@@ -26,6 +26,181 @@
 	}
 }
 
+@keyframes ng-splash-tile-in {
+	0% {
+		opacity: 0;
+		transform: translate3d(0, 36px, 0) scale(0.56) rotate(-8deg);
+	}
+	55% {
+		opacity: 1;
+		transform: translate3d(0, -7px, 0) scale(1.06) rotate(2deg);
+	}
+	78% {
+		transform: translate3d(0, 2px, 0) scale(0.985) rotate(-0.6deg);
+	}
+	100% {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+	}
+}
+
+@keyframes ng-splash-mark-in {
+	0% {
+		opacity: 0;
+		transform: scale(0.35) rotate(-28deg);
+	}
+	58% {
+		opacity: 1;
+		transform: scale(1.14) rotate(5deg);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1) rotate(0deg);
+	}
+}
+
+@keyframes ng-splash-halo-in {
+	0% {
+		opacity: 0;
+		transform: scale(0.45);
+	}
+	55% {
+		opacity: 0.9;
+		transform: scale(1.08);
+	}
+	100% {
+		opacity: 0.75;
+		transform: scale(1);
+	}
+}
+
+@keyframes ng-splash-breathe {
+	from {
+		opacity: 0.75;
+		transform: scale(1);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1.14);
+	}
+}
+
+@keyframes ng-splash-ring {
+	0% {
+		opacity: 0;
+		transform: scale(0.72);
+	}
+	20% {
+		opacity: 0.8;
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.65);
+	}
+}
+
+@keyframes ng-splash-shine {
+	0% {
+		opacity: 0;
+		transform: translate3d(-220%, 0, 0) skewX(-18deg);
+	}
+	20% {
+		opacity: 0.95;
+	}
+	100% {
+		opacity: 0;
+		transform: translate3d(320%, 0, 0) skewX(-18deg);
+	}
+}
+
+@keyframes ng-splash-float {
+	from {
+		transform: translate3d(0, 0, 0);
+	}
+	to {
+		transform: translate3d(0, -6px, 0);
+	}
+}
+
+@keyframes ng-splash-wordmark-in {
+	0% {
+		opacity: 0;
+		clip-path: inset(0 100% 0 0);
+		transform: translate3d(-14px, 10px, 0) scale(0.97);
+	}
+	100% {
+		opacity: 1;
+		clip-path: inset(0 0 0 0);
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes ng-splash-line-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 16px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes ng-splash-scenery-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 46px, 0) scaleY(0.94);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scaleY(1);
+	}
+}
+
+@keyframes ng-splash-actions-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 22px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes ng-splash-aurora-a {
+	from {
+		opacity: 0.45;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	to {
+		opacity: 0.8;
+		transform: translate3d(36px, 52px, 0) scale(1.18);
+	}
+}
+
+@keyframes ng-splash-aurora-b {
+	from {
+		opacity: 0.35;
+		transform: translate3d(0, 0, 0) scale(0.94);
+	}
+	to {
+		opacity: 0.7;
+		transform: translate3d(-44px, -34px, 0) scale(1.18);
+	}
+}
+
+@keyframes ng-slide-text-in {
+	from {
+		opacity: 0;
+		transform: translate3d(26px, 10px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
 @keyframes ng-scan {
 	0%,
 	100% {
@@ -66,6 +241,125 @@
 	}
 	.animate-fade-in {
 		animation: ng-fade-in var(--duration-fade) ease-out both;
+	}
+	.animate-splash-tile {
+		animation: ng-splash-tile-in 780ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+		will-change: transform, opacity;
+	}
+	.animate-splash-stage {
+		animation: ng-splash-float 4200ms ease-in-out 1260ms infinite alternate;
+	}
+	.animate-splash-mark {
+		animation: ng-splash-mark-in 680ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+		will-change: transform, opacity;
+	}
+	.animate-splash-wordmark {
+		animation: ng-splash-wordmark-in 700ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+		will-change: transform, opacity, clip-path;
+	}
+	.animate-splash-line {
+		animation: ng-splash-line-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation-delay: var(--splash-delay, 0ms);
+		will-change: transform, opacity;
+	}
+	.animate-splash-scenery {
+		animation: ng-splash-scenery-in 820ms var(--ease-screen) 320ms both;
+		transform-origin: 50% 100%;
+		will-change: transform, opacity;
+	}
+	.animate-splash-actions {
+		animation: ng-splash-actions-in 640ms cubic-bezier(0.22, 1, 0.36, 1) 620ms both;
+		will-change: transform, opacity;
+	}
+	.animate-slide-title {
+		animation: ng-slide-text-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+	}
+	.animate-slide-body {
+		animation: ng-slide-text-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+	}
+
+	/* Hiệu ứng nạp splash: hào quang, vòng sóng, vệt sáng và quầng nền */
+	.splash-halo {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 190px;
+		height: 190px;
+		margin: -95px 0 0 -95px;
+		border-radius: 999px;
+		background: radial-gradient(
+			circle,
+			rgba(10, 111, 194, 0.28) 0%,
+			rgba(54, 173, 74, 0.2) 38%,
+			rgba(54, 173, 74, 0) 70%
+		);
+		pointer-events: none;
+		will-change: transform, opacity;
+		animation:
+			ng-splash-halo-in 820ms var(--ease-screen) 150ms both,
+			ng-splash-breathe 3600ms ease-in-out 1100ms infinite alternate;
+	}
+	.splash-ring {
+		position: absolute;
+		inset: 0;
+		border: 2px solid rgba(54, 173, 74, 0.5);
+		border-radius: 32px;
+		pointer-events: none;
+		will-change: transform, opacity;
+		animation: ng-splash-ring 950ms var(--ease-screen) 300ms both;
+	}
+	.splash-ring-2 {
+		border-color: rgba(30, 136, 217, 0.42);
+		animation-delay: 470ms;
+		animation-duration: 1050ms;
+	}
+	.splash-tile-shine {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.splash-tile-shine::after {
+		content: "";
+		position: absolute;
+		top: -45%;
+		bottom: -45%;
+		left: 0;
+		width: 45%;
+		background: linear-gradient(
+			100deg,
+			transparent 0%,
+			rgba(54, 173, 74, 0.18) 30%,
+			rgba(255, 255, 255, 0.95) 50%,
+			rgba(30, 136, 217, 0.16) 68%,
+			transparent 100%
+		);
+		transform: translate3d(-220%, 0, 0) skewX(-18deg);
+		animation: ng-splash-shine 860ms var(--ease-screen) 460ms both;
+	}
+	.splash-aurora {
+		position: absolute;
+		z-index: 0;
+		border-radius: 999px;
+		pointer-events: none;
+		will-change: transform, opacity;
+	}
+	.splash-aurora-a {
+		top: 2%;
+		left: -110px;
+		width: 290px;
+		height: 290px;
+		background: radial-gradient(circle, rgba(30, 136, 217, 0.32) 0%, rgba(30, 136, 217, 0) 68%);
+		animation: ng-splash-aurora-a 7600ms ease-in-out infinite alternate;
+	}
+	.splash-aurora-b {
+		top: 28%;
+		right: -120px;
+		width: 320px;
+		height: 320px;
+		background: radial-gradient(circle, rgba(54, 173, 74, 0.26) 0%, rgba(54, 173, 74, 0) 68%);
+		animation: ng-splash-aurora-b 8600ms ease-in-out 400ms infinite alternate;
 	}
 	.animate-scan {
 		animation: ng-scan var(--duration-scan) ease-in-out infinite;
@@ -111,8 +405,10 @@
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;
+		animation-delay: 0s !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
 		scroll-behavior: auto !important;
 	}
 }

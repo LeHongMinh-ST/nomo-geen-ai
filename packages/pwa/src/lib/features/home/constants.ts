@@ -10,9 +10,9 @@ export const homeCopy = {
 	title: 'NomoGreen AI',
 	logoAlt: 'NomoGreen',
 	description:
-		'Trợ lý AI cho vườn, chuồng, ao và sức khỏe gia đình — nền tảng PWA đã sẵn sàng với Design System v2.',
+		'Sổ tay trồng trọt, chăn nuôi và bữa ăn gia đình. Bản demo PWA với Design System v2.',
 	metaDescription:
-		'NomoGreen AI — trợ lý AI cho vườn, chuồng, ao và sức khỏe gia đình, hoạt động như ứng dụng PWA.',
+		'NomoGreen giúp ghi chép việc trồng trọt, chăn nuôi và gợi ý bữa ăn gia đình, chạy như ứng dụng PWA.',
 	setupTitle: 'Nền tảng đã thiết lập',
 	readyBadge: 'Sẵn sàng',
 	techStack: [

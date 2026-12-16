@@ -20,7 +20,7 @@
 				<Icon name="leaf" size={22} strokeWidth={1.75} class="text-green-action" />
 			</span>
 			<img
-				src={asset('logo-nomogreen.webp')}
+				src={asset('logo-nomogreen-wordmark.webp')}
 				alt={homeCopy.logoAlt}
 				width="167"
 				height="30"

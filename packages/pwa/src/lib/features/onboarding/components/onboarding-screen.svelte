@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Button } from '#lib/components';
+	import { cubicIn, cubicOut } from 'svelte/easing';
+	import type { TransitionConfig } from 'svelte/transition';
+	import { Button, TextLink } from '#lib/components';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import aiScan from '../assets/ai-scan.webp';
@@ -12,7 +14,6 @@
 		onboardingCopy,
 		onboardingRoutes,
 		onboardingSlides,
-		SPLASH_ADVANCE_MS,
 		splashCopy,
 	} from '../constants';
 	import OnboardingDots from './onboarding-dots.svelte';
@@ -20,13 +21,54 @@
 
 	let step = $state<OnboardingStep>('splash');
 
+	const prefersReducedMotion = (): boolean =>
+		typeof window !== 'undefined' &&
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	function stepIn(
+		_node: Element,
+		{ duration = 280 }: { duration?: number } = {},
+	): TransitionConfig {
+		if (prefersReducedMotion()) return { duration: 0 };
+		return {
+			duration,
+			easing: cubicOut,
+			css: (t) =>
+				`opacity: ${t}; transform: translate3d(0, ${(1 - t) * 8}px, 0) scale(${0.985 + t * 0.015});`,
+		};
+	}
+
+	function stepOut(
+		_node: Element,
+		{ duration = 180 }: { duration?: number } = {},
+	): TransitionConfig {
+		if (prefersReducedMotion()) return { duration: 0 };
+		return {
+			duration,
+			easing: cubicIn,
+			css: (t) => `opacity: ${t};`,
+		};
+	}
+
+	function textOut(
+		_node: Element,
+		{ duration = 140 }: { duration?: number } = {},
+	): TransitionConfig {
+		if (prefersReducedMotion()) return { duration: 0 };
+		return {
+			duration,
+			easing: cubicOut,
+			css: (t) => `opacity: ${t}; transform: translate3d(${(1 - t) * -14}px, 0, 0);`,
+		};
+	}
+
 	const illustrations: Record<
 		OnboardingSlideId,
 		{ src: string; alt: string; panel: string }
 	> = {
 		ai: {
 			src: aiScan,
-			alt: 'Bàn tay cầm điện thoại chụp lá cây, chậu cây bên cạnh và thẻ trả lời AI',
+			alt: 'Bàn tay cầm điện thoại chụp lá cây, chậu cây bên cạnh và thẻ trả lời',
 			panel: 'linear-gradient(180deg, #F4FBFF 0%, #E2F4FD 48%, #CDEBF8 100%)',
 		},
 		safety: {
@@ -41,24 +83,20 @@
 		},
 	};
 
+	const view = $derived(step === 'splash' ? 'splash' : 'slides');
 	const slideIndex = $derived(
 		step === 'splash' ? 0 : onboardingSlides.findIndex((slide) => slide.id === step),
 	);
 	const slide = $derived(step === 'splash' ? undefined : onboardingSlides[slideIndex]);
-	const illustration = $derived(slide ? illustrations[slide.id] : undefined);
 	const progressDots = $derived(step === 'splash' ? 0 : slideIndex);
-
-	// Splash tự chuyển sang giới thiệu; chạm cụm chấm để đi tiếp ngay.
-	$effect(() => {
-		if (step !== 'splash') return;
-		const timer = window.setTimeout(() => {
-			step = 'ai';
-		}, SPLASH_ADVANCE_MS);
-		return () => window.clearTimeout(timer);
-	});
 
 	function goToLogin(): void {
 		void goto(resolve(onboardingRoutes.login));
+	}
+
+	function selectSlide(index: number): void {
+		const next = onboardingSlides[index];
+		if (next && next.id !== step) step = next.id;
 	}
 
 	function advance(): void {
@@ -79,113 +117,175 @@
 	<title>NomoGreen AI</title>
 	<meta
 		name="description"
-		content="NomoGreen AI — trợ lý AI cho vườn, chuồng, ao và sức khỏe gia đình."
+		content="NomoGreen giúp ghi chép việc trồng trọt, chăn nuôi và gợi ý bữa ăn cho gia đình."
 	/>
 </svelte:head>
 
-{#if step === 'splash'}
-	<div class="app-frame relative flex min-h-dvh flex-col items-center overflow-hidden bg-gradient-splash">
+<div class="grid min-h-dvh">
+	{#key view}
+		{#if step === 'splash'}
+			<div
+				class="app-frame relative col-start-1 row-start-1 flex min-h-dvh flex-col items-center overflow-hidden bg-gradient-splash"
+				out:stepOut|global
+			>
+		<span class="splash-aurora splash-aurora-a" aria-hidden="true"></span>
+		<span class="splash-aurora splash-aurora-b" aria-hidden="true"></span>
+
 		<div
 			class="relative z-10 flex flex-col items-center px-6 text-center"
 			style="padding-top: clamp(170px, calc(29.6dvh + env(safe-area-inset-top, 0px)), 270px)"
 		>
-			<div
-				class="flex size-[104px] items-center justify-center rounded-[30px] bg-white shadow-splash"
-			>
-				<svg
-					width="64"
-					height="64"
-					viewBox="0 0 64 64"
-					fill="none"
-					aria-hidden="true"
-					focusable="false"
+			<div class="animate-splash-stage relative flex size-[104px] items-center justify-center">
+				<span class="splash-halo" aria-hidden="true"></span>
+				<span class="splash-ring" aria-hidden="true"></span>
+				<span class="splash-ring splash-ring-2" aria-hidden="true"></span>
+				<div
+					class="animate-splash-tile relative z-10 flex size-[104px] items-center justify-center overflow-hidden rounded-[30px] bg-white shadow-splash"
 				>
-					<path
-						d="M15 36C15 20 27 10 51 10c-1 23-10 36-27 36-5 0-8-3-9-10z"
-						fill="#1E8B3C"
+					<img
+						src={asset('logo-nomogreen-mark.png')}
+						alt=""
+						width="54"
+						height="64"
+						class="animate-splash-mark relative z-10 block h-16 w-auto"
 					/>
-					<path
-						d="M18 45C26 32 36 23 47 16"
-						stroke="#FFFFFF"
-						stroke-width="2.6"
-						stroke-linecap="round"
-					/>
-				</svg>
+					<span class="splash-tile-shine" aria-hidden="true"></span>
+				</div>
 			</div>
 			<img
-				src={asset('logo-nomogreen.webp')}
+				src={asset('logo-nomogreen-wordmark.webp')}
 				alt={splashCopy.logoAlt}
 				width="267"
 				height="48"
-				class="mt-5 block h-auto w-[267px] max-w-full"
+				class="animate-splash-wordmark mt-5 block h-auto w-[267px] max-w-full"
 			/>
 			<p class="m-0 mt-4 text-17 leading-[25px] font-normal text-ink-3">
 				{#each splashCopy.taglineLines as line, index (line)}
-					{#if index > 0}{' '}{/if}<span class="block">{line}</span>
+					{#if index > 0}{' '}{/if}<span
+						class="animate-splash-line block"
+						style={`--splash-delay: ${560 + index * 100}ms`}>{line}</span
+					>
 				{/each}
 			</p>
 		</div>
 
-		<SplashScenery class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[126px] w-full" />
+		<SplashScenery
+			class="animate-splash-scenery pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[126px] w-full"
+		/>
 
-		<button
-			type="button"
-			aria-label={splashCopy.continueLabel}
-			onclick={() => (step = 'ai')}
-			class="safe-bottom-dots absolute left-1/2 z-20 flex min-h-11 min-w-11 -translate-x-1/2 items-center justify-center rounded-pill px-4 py-3 transition-transform duration-150 active:scale-95"
+		<div
+			class="animate-splash-actions relative z-10 mt-auto flex w-full flex-col items-center px-6"
+			style="padding-bottom: max(40px, calc(env(safe-area-inset-bottom, 0px) + 16px))"
 		>
-			<OnboardingDots active={0} count={ONBOARDING_SLIDE_COUNT} />
-		</button>
-	</div>
-{:else if slide && illustration}
-	<div class="app-frame flex min-h-dvh flex-col overflow-x-hidden bg-white">
-		<section
-			class="relative h-[61.5dvh] max-h-[560px] min-h-[420px] shrink-0 overflow-hidden rounded-b-[28px]"
-			style:background-image={illustration.panel}
-		>
-			<div
-				class="safe-top-onboarding absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5"
-			>
-				<img
-					src={asset('logo-nomogreen.webp')}
-					alt={splashCopy.logoAlt}
-					width="128"
-					height="23"
-					class="block h-[23px] w-[128px]"
-				/>
-				<button
-					type="button"
-					onclick={goToLogin}
-					class="inline-flex min-h-11 items-center justify-center rounded-pill bg-white px-4 text-15 font-medium text-ink shadow-lift-sm transition-transform duration-150 active:scale-[0.98]"
+			<Button variant="primary" size="l" full class="h-[54px]" onclick={advance}>
+				{splashCopy.continueLabel}
+				<svg
+					width="18"
+					height="18"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+					focusable="false"
 				>
-					{onboardingCopy.skip}
-				</button>
-			</div>
-
-			<div
-				class="pointer-events-none absolute inset-x-0 bottom-2 z-0 flex justify-center px-3"
-			>
-				<img
-					src={illustration.src}
-					alt={illustration.alt}
-					width="800"
-					height="800"
-					class="block h-auto w-full max-w-[366px]"
-				/>
-			</div>
-		</section>
-
-		<div class="safe-pb-onboarding flex flex-1 flex-col items-center px-5 pt-5">
-			<div role="img" aria-label={onboardingCopy.progressLabel(slideIndex + 1)}>
-				<OnboardingDots active={progressDots} count={ONBOARDING_SLIDE_COUNT} />
-			</div>
-			<h1 class="type-screen-title m-0 mt-4 max-w-[330px] text-center text-ink">
-				{slide.title}
-			</h1>
-			<p class="type-body m-0 mt-3 max-w-[330px] text-center text-ink-2">{slide.body}</p>
-			<div class="mt-auto w-full pt-6">
-				<Button variant="primary" size="l" full onclick={advance}>{slide.cta}</Button>
-			</div>
+					<path d="M5 12h14M13 6l6 6-6 6" />
+				</svg>
+			</Button>
+			<p class="m-0 mt-2 flex min-h-11 items-center justify-center gap-1.5 type-body text-ink-3">
+				<span>{splashCopy.loginPrompt}</span>
+				<TextLink tone="blue" class="min-h-11 font-semibold" onclick={goToLogin}>
+					{splashCopy.loginAction}
+				</TextLink>
+			</p>
 		</div>
 	</div>
-{/if}
+		{:else if slide}
+			<div
+				class="app-frame col-start-1 row-start-1 flex min-h-dvh flex-col overflow-x-hidden bg-white"
+				in:stepIn|global
+				out:stepOut|global
+			>
+				<div
+					class="relative h-[61.5dvh] max-h-[560px] min-h-[420px] shrink-0 overflow-hidden rounded-b-[28px]"
+				>
+					<div
+						class="flex h-full w-full transition-transform duration-[420ms] ease-[var(--ease-screen)] will-change-transform"
+						style:transform={`translate3d(-${slideIndex * 100}%, 0, 0)`}
+					>
+						{#each onboardingSlides as item, index (item.id)}
+							{@const art = illustrations[item.id]}
+							<section
+								class="relative h-full w-full shrink-0 overflow-hidden"
+								style:background-image={art.panel}
+								aria-hidden={index === slideIndex ? undefined : 'true'}
+							>
+								<div
+									class="pointer-events-none absolute inset-x-0 bottom-2 z-0 flex justify-center px-3"
+								>
+									<img
+										src={art.src}
+										alt={art.alt}
+										width="800"
+										height="800"
+										class="block h-auto w-full max-w-[366px] transition-transform duration-[760ms] ease-[var(--ease-screen)] will-change-transform {index ===
+										slideIndex
+											? 'scale-100'
+											: 'scale-[1.08]'}"
+									/>
+								</div>
+							</section>
+						{/each}
+					</div>
+
+					<div
+						class="safe-top-onboarding absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5"
+					>
+						<img
+							src={asset('logo-nomogreen-wordmark.webp')}
+							alt={splashCopy.logoAlt}
+							width="128"
+							height="23"
+							class="block h-[23px] w-[128px]"
+						/>
+						<button
+							type="button"
+							onclick={goToLogin}
+							class="inline-flex min-h-11 items-center justify-center rounded-pill bg-white px-4 text-15 font-medium text-ink shadow-lift-sm transition-transform duration-150 active:scale-[0.98]"
+						>
+							{onboardingCopy.skip}
+						</button>
+					</div>
+				</div>
+
+				<div class="safe-pb-onboarding flex flex-1 flex-col items-center px-5 pt-5">
+					<OnboardingDots
+						active={progressDots}
+						count={ONBOARDING_SLIDE_COUNT}
+						onSelect={selectSlide}
+					/>
+					<div class="mt-4 grid w-full max-w-[330px] justify-items-center">
+						{#key step}
+							<div
+								class="col-start-1 row-start-1 flex flex-col items-center"
+								out:textOut|global
+							>
+								<h1 class="animate-slide-title type-screen-title m-0 text-center text-ink">
+									{slide.title}
+								</h1>
+								<p class="animate-slide-body type-body m-0 mt-3 text-center text-ink-2">
+									{slide.body}
+								</p>
+							</div>
+						{/key}
+					</div>
+					<div class="mt-auto w-full pt-6">
+						<Button variant="primary" size="l" full onclick={advance}>{slide.cta}</Button>
+					</div>
+				</div>
+			</div>
+		{/if}
+	{/key}
+</div>
