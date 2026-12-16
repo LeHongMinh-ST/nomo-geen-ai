@@ -304,7 +304,7 @@
 					onAction={() => notify(homeCopy.toasts.newsAllPending)}
 				/>
 			</div>
-			<div class="no-scrollbar mt-2 flex gap-2.5 overflow-x-auto px-5">
+			<div class="mt-2 flex gap-2.5 overflow-x-auto px-5">
 				{#each homeCopy.newsFilters as filter (filter.value)}
 					<Chip
 						variant="filter"

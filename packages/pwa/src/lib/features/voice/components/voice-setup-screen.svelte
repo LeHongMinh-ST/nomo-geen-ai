@@ -131,7 +131,7 @@
 
 	<main
 		bind:this={scrollEl}
-		class="no-scrollbar absolute inset-x-0 top-[150px] bottom-[210px] flex flex-col gap-3.5 overflow-y-auto px-5 pt-3 pb-2"
+		class="absolute inset-x-0 top-[150px] bottom-[210px] flex flex-col gap-3.5 overflow-y-auto px-5 pt-3 pb-2"
 	>
 		{#each chat as item (item.id)}
 			{#if item.role === 'assistant'}

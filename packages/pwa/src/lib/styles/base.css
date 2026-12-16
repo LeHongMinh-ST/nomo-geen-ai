@@ -11,6 +11,15 @@
 		text-rendering: optimizeLegibility;
 	}
 
+	/* Ẩn scrollbar toàn app cho giống native; cuộn cảm ứng/con lăn/bàn phím vẫn hoạt động */
+	* {
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+	*::-webkit-scrollbar {
+		display: none;
+	}
+
 	body {
 		margin: 0;
 		min-height: 100dvh;
@@ -95,15 +104,6 @@
 }
 
 @layer utilities {
-	/* Thanh cuộn ngang ẩn scrollbar (dải chip/thẻ) */
-	.no-scrollbar {
-		-ms-overflow-style: none;
-		scrollbar-width: none;
-	}
-	.no-scrollbar::-webkit-scrollbar {
-		display: none;
-	}
-
 	/* Khung app mobile-first 390–430px đặt giữa màn hình rộng */
 	.app-frame {
 		position: relative;
