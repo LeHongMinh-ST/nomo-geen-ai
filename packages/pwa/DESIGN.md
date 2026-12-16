@@ -346,6 +346,7 @@ Giao diện như buổi sáng ngoài vườn: nền trắng/mint thoáng, xanh l
 Bốn nguyên tắc lấy nguyên văn từ board 01 Nền tảng: **Sáng & thoáng** (nền trắng, section ngăn bằng dải xám-mint 8px, không header màu đậm), **Viền mảnh thay bóng** (thẻ phẳng, viền mint 1px; bóng chỉ cho phần tử nổi), **Bo tròn mềm** (nút/chip bo tròn hoàn toàn, thẻ bo 20, ảnh bo 12), **Đồng ruộng** (minh họa phong cảnh, cây lúa, chậu cây; icon điều hướng lồng lá).
 
 **Key Characteristics:**
+
 - Nền trắng/mint, viền mảnh 1–1,5px mint; bóng đổ chỉ cho CTA chính, thanh nổi, toast/sheet.
 - Xanh lá (`green-*`) là màu chính; xanh dương (`blue-*`) chỉ cho hành động phụ/liên kết/gói dịch vụ; màu chỉ dành cho trạng thái, **không** dùng màu riêng cho từng lĩnh vực.
 - Trạng thái luôn = nền nhạt + chữ đậm + icon; không khối màu bão hòa lớn.
@@ -358,6 +359,7 @@ Bốn nguyên tắc lấy nguyên văn từ board 01 Nền tảng: **Sáng & tho
 Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương phụ, trạng thái (vàng/cam/đỏ) và trung tính xanh-đen. Giá trị hex nằm trong frontmatter; luôn dùng token, không hardcode biến thể mới ngoài các cặp trạng thái đã định nghĩa.
 
 ### Primary — Xanh lá
+
 - `green-700`: chữ xanh trên nền mint, icon/khối xanh đậm, nhãn "An toàn", link "Kiểm tra với AI".
 - `green-600`: nút chính, chip lọc đang chọn, CTA trong thẻ.
 - `green-500`: điểm nhấn lá trong minh họa/gradient avatar, chân path lá của icon điều hướng.
@@ -367,6 +369,7 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 - `green-pressed`, `green-mid`, `green-dark`: trạng thái nhấn và gradient CTA chính.
 
 ### Mint — Nền & viền
+
 - `mint-50`: nền thẻ, ô icon, nền bong bóng AI, nền tonal xanh lá.
 - `mint-100`: khối banner, header thẻ, badge an toàn, nền nút tonal nhấn.
 - `mint-200`: viền thẻ/ nút tonal xanh lá.
@@ -374,6 +377,7 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 - `mint-300`: viền nhấn mạnh của tonal xanh lá khi đang nhấn.
 
 ### Secondary — Xanh dương phụ
+
 - `blue-600`: nút phụ ("Mua gói", "Đăng ký"), liên kết, chữ link trong AI, viền/nền tonal xanh dương.
 - `blue-500`: icon liên hệ.
 - `blue-50`: nền nút/chip tonal xanh dương, nền badge thông tin.
@@ -382,12 +386,14 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 - `blue-pressed`, `blue-ink-dark`: trạng thái nhấn và chữ xanh đậm trên nền xanh nhạt.
 
 ### Status — Trạng thái
+
 - Vàng chú ý: `yellow-500` (điểm chú ý, nhắc lịch), `yellow-50` (nền chú ý), `yellow-ink` (chữ trên nền chú ý), `yellow-ink-2` (giờ trong chip nhắc việc), `yellow-caution` (dot "Cần chú ý" của DS lĩnh vực).
 - Cam chờ: `orange-500` (dot "Chờ đủ ngày", vòng đếm ngưng thuốc), `orange-600` (khối cảnh báo "Cần chú ý" trong verdict), `orange-50` (nền cảnh báo thời tiết/thú y), `orange-ink`/`orange-ink-2`/`orange-ink-3` (chữ trên nền cảnh báo), `orange-border`/`orange-border-2` (viền cảnh báo).
 - Đỏ nguy hiểm: `red-500` (giảm giá, nguy hiểm, dot "Không được dùng", chấm thông báo), `red-50` (nền nguy hiểm), `red-wash` (nền verdict "Không nên"), `red-ink`/`red-ink-2` (chữ nguy hiểm), `red-border` (viền nguy hiểm).
 - Cặp nền/chữ chuẩn: An toàn = `mint-100` + `green-700`; Chú ý = `yellow-50` + `yellow-ink`; Không nên = `red-50` + `red-ink`; Thông tin = `blue-50` + `blue-600`. Luôn kèm icon.
 
 ### Neutral
+
 - `ink`: chữ chính (xanh-đen), tiêu đề, chữ trên nền trắng.
 - `ink-2`: chữ phụ, "Tất cả »", caption, placeholder phụ; `ink-3` chữ phụ trên nền header/nền xanh nhạt; `ink-4` chữ mô tả trong thẻ; `ink-placeholder` placeholder ô nhập; `ink-disabled` chữ/ icon vô hiệu hóa.
 - `ink-warm`: chữ trên nền cảnh báo thời tiết; `ink-red`/`ink-red-2`: chữ trên nền hồng/đỏ nhạt; `ink-blue`: chữ trên nền xanh nhạt.
@@ -397,18 +403,20 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 - Bộ vô hiệu hóa: `disabled-bg`/`disabled-ink` (nút chính), `disabled-blue-*` (nút phụ xanh dương), `disabled-red-*` (nút xóa).
 
 ### Gradients (giá trị component, không phải token màu độc lập)
-| Vai trò | Giá trị |
-|---|---|
-| Nền khối nổi bật (banner, block AI) | `linear-gradient(180deg, #D8F1FA 0%, #E4F5E8 100%)` |
-| Bầu trời header (board) | `linear-gradient(180deg, #F7FBFC 0%, #DDF1F8 100%)` |
-| Header Trang chủ (màn) | `linear-gradient(180deg, #D8F1FA 0%, #E8F1EB 100%)` |
-| Avatar/chip AI gradient | `linear-gradient(135deg, #8CC441 0%, #36AD4A 100%)` |
-| CTA chính nổi bật (màn kết quả/nhãn) | `linear-gradient(135deg, #6FB43A 0%, #2A9441 100%)` |
-| Splash | `linear-gradient(180deg, #D8F0FA 0%, #F4FAFC 55%, #E4F5E8 100%)` |
-| Vòng quét ảnh (scanline) | `#5FDB6E`, bóng `0 0 14px 4px rgba(95,219,110,0.7)` |
-| Nền camera | `linear-gradient(160deg, #3E5A33 0%, #6E8F4E 45%, #2F4429 100%)` |
+
+| Vai trò                              | Giá trị                                                          |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| Nền khối nổi bật (banner, block AI)  | `linear-gradient(180deg, #D8F1FA 0%, #E4F5E8 100%)`              |
+| Bầu trời header (board)              | `linear-gradient(180deg, #F7FBFC 0%, #DDF1F8 100%)`              |
+| Header Trang chủ (màn)               | `linear-gradient(180deg, #D8F1FA 0%, #E8F1EB 100%)`              |
+| Avatar/chip AI gradient              | `linear-gradient(135deg, #8CC441 0%, #36AD4A 100%)`              |
+| CTA chính nổi bật (màn kết quả/nhãn) | `linear-gradient(135deg, #6FB43A 0%, #2A9441 100%)`              |
+| Splash                               | `linear-gradient(180deg, #D8F0FA 0%, #F4FAFC 55%, #E4F5E8 100%)` |
+| Vòng quét ảnh (scanline)             | `#5FDB6E`, bóng `0 0 14px 4px rgba(95,219,110,0.7)`              |
+| Nền camera                           | `linear-gradient(160deg, #3E5A33 0%, #6E8F4E 45%, #2F4429 100%)` |
 
 ### Named Rules
+
 **The Viền Trước, Bóng Sau Rule.** Thẻ mặc định phẳng: nền `mint-50` hoặc `white`, viền 1–1,5px `card-border`/`card-border-soft`. Chỉ phần tử nổi (ô tìm kiếm, thanh nav, bottom sheet, nút AI, CTA chính, toast) mới có bóng; chi tiết ở Elevation & Depth.
 
 **The Trạng Thái Nền Nhạt Rule.** Mọi trạng thái dùng cặp nền nhạt + chữ đậm tương ứng + icon cùng họ màu; không dùng khối màu bão hòa lớn để báo trạng thái.
@@ -429,22 +437,23 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 
 ### Hierarchy
 
-| Vai trò | Cỡ / dòng | Weight | Dùng cho |
-|---|---|---|---|
-| Display | 26/34 | 600 | Tiêu đề màn đăng nhập, chọn cách bắt đầu |
-| Tiêu đề màn | 24/32 | 600 | H1 onboarding, kết quả chẩn đoán |
-| Hero greeting | 22/30 | 600 | "Chào cô Lan!", tên hồ sơ 22/600 |
-| Tiêu đề section | 20/28 | 600 | Board DS, tiêu đề section thẻ; màn Trang chủ dùng 21/600, tiêu đề section trong thẻ 19–20/600 |
-| Tiêu đề thẻ | 17/24 | 600 | Kết luận verdict, tên thẻ, tên cây/đàn; thẻ mật độ cao dùng 16–18/500–600 |
-| Số liệu | 20/28 | 500 | Giá, số lượng; số lớn 24/32–32/36 (vòng đếm/điểm sức khỏe), số đếm thẻ dùng 17/18/22–30/600–700 |
-| Body L | 16/24 | 400 | Đoạn nội dung chính, nhãn ô nhập, textarea |
-| Body | 15/22 | 400 | Nội dung thẻ, mô tả, danh sách |
-| Nút | 17/24 | 500 | CTA L 52–56px; nút M/ HĐH thường dùng 15–16/500; chữ trong chip 14–15 |
-| Liên kết | 15/22 | 400–500 | Link xanh dương, "Tất cả »", "Xem cách che phủ" |
-| Caption / nhãn tab | 13/18 | 400–500 | Nhãn phụ, thời gian, nav label, chú thích; thông tin nhỏ được 12/18 |
-| Chữ nhỏ nhất cho phép | 12 | — | Không dùng text <12px (11px trong mock chỉ là nhãn chỗ đặt ảnh trong board, không phải UI text) |
+| Vai trò               | Cỡ / dòng | Weight  | Dùng cho                                                                                        |
+| --------------------- | --------- | ------- | ----------------------------------------------------------------------------------------------- |
+| Display               | 26/34     | 600     | Tiêu đề màn đăng nhập, chọn cách bắt đầu                                                        |
+| Tiêu đề màn           | 24/32     | 600     | H1 onboarding, kết quả chẩn đoán                                                                |
+| Hero greeting         | 22/30     | 600     | "Chào cô Lan!", tên hồ sơ 22/600                                                                |
+| Tiêu đề section       | 20/28     | 600     | Board DS, tiêu đề section thẻ; màn Trang chủ dùng 21/600, tiêu đề section trong thẻ 19–20/600   |
+| Tiêu đề thẻ           | 17/24     | 600     | Kết luận verdict, tên thẻ, tên cây/đàn; thẻ mật độ cao dùng 16–18/500–600                       |
+| Số liệu               | 20/28     | 500     | Giá, số lượng; số lớn 24/32–32/36 (vòng đếm/điểm sức khỏe), số đếm thẻ dùng 17/18/22–30/600–700 |
+| Body L                | 16/24     | 400     | Đoạn nội dung chính, nhãn ô nhập, textarea                                                      |
+| Body                  | 15/22     | 400     | Nội dung thẻ, mô tả, danh sách                                                                  |
+| Nút                   | 17/24     | 500     | CTA L 52–56px; nút M/ HĐH thường dùng 15–16/500; chữ trong chip 14–15                           |
+| Liên kết              | 15/22     | 400–500 | Link xanh dương, "Tất cả »", "Xem cách che phủ"                                                 |
+| Caption / nhãn tab    | 13/18     | 400–500 | Nhãn phụ, thời gian, nav label, chú thích; thông tin nhỏ được 12/18                             |
+| Chữ nhỏ nhất cho phép | 12        | —       | Không dùng text <12px (11px trong mock chỉ là nhãn chỗ đặt ảnh trong board, không phải UI text) |
 
 ### Named Rules
+
 **The Chữ Lớn ×1,15 Rule.** Mọi cỡ chữ trong app phải nhân theo chế độ "Chữ lớn" trong Cài đặt ×1,15 (toàn bộ thang chữ, không chỉ tiêu đề); bố cục không được cắt chữ khi bật.
 
 **The Không Bold Dày Rule.** Tiêu đề 600, nội dung 400–500. 700 chỉ dùng cho số/ngày an toàn cần nhấn (ví dụ "7 ngày", "16 ngày", số liệu Plus) và luôn là ngoại lệ có chủ đích.
@@ -470,20 +479,22 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 Hệ độ sâu "viền trước, bóng sau": thẻ phẳng có viền mint 1–1,5px; mặt phẳng trắng/mint tách lớp bằng viền và nền, không đổ bóng. Bóng chỉ xuất hiện cho **phần tử nổi** và **phản hồi trạng thái**: CTA chính, nút AI, ô tìm kiếm, thanh nav, thanh hành động đáy, pin/label trên ảnh, capsule, bottom sheet, dialog, toast.
 
 ### Shadow Vocabulary
-| Vai trò | Giá trị |
-|---|---|
-| Quầng CTA chính / nút AI | `0 6px 16px rgba(46,158,71,0.28)`; nút AI giữa dùng `rgba(46,158,71,0.30)` |
-| Nổi mức 1 (ô tìm kiếm, thẻ nổi) | `0 4px 12px rgba(16,38,26,0.06)` |
-| Nổi trên ảnh / capsule / nút tròn trắng | `0 2px 8px rgba(16,38,26,0.08)` |
-| Thanh điều hướng / thanh hành động đáy | `0 -4px 16px rgba(16,38,26,0.06)` (màn dùng `0.07`); `0 -2px 14px rgba(16,38,26,0.07)` cho dải treo mảnh |
-| Capsule nổi nhiều lớp (thông báo) | `0 3px 10px rgba(16,38,26,0.09), 0 0 0 1px rgba(16,38,26,0.04)` |
-| Segmented đang chọn | `0 1px 4px rgba(16,38,26,0.08)` |
-| Logo tile splash | `0 12px 30px rgba(10,111,194,0.16)` |
-| Viền inset ô icon/avatar trắng | `inset 0 0 0 1.5px #DCEBE0` |
-| Viền avatar đang dùng | `0 0 0 3px #FFFFFF` |
-| Viền ảnh/chấm nhỏ | dùng `border` 1–2px (`icon-ring`, `white`) thay bóng |
+
+| Vai trò                                 | Giá trị                                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Quầng CTA chính / nút AI                | `0 6px 16px rgba(46,158,71,0.28)`; nút AI giữa dùng `rgba(46,158,71,0.30)`                               |
+| Nổi mức 1 (ô tìm kiếm, thẻ nổi)         | `0 4px 12px rgba(16,38,26,0.06)`                                                                         |
+| Nổi trên ảnh / capsule / nút tròn trắng | `0 2px 8px rgba(16,38,26,0.08)`                                                                          |
+| Thanh điều hướng / thanh hành động đáy  | `0 -4px 16px rgba(16,38,26,0.06)` (màn dùng `0.07`); `0 -2px 14px rgba(16,38,26,0.07)` cho dải treo mảnh |
+| Capsule nổi nhiều lớp (thông báo)       | `0 3px 10px rgba(16,38,26,0.09), 0 0 0 1px rgba(16,38,26,0.04)`                                          |
+| Segmented đang chọn                     | `0 1px 4px rgba(16,38,26,0.08)`                                                                          |
+| Logo tile splash                        | `0 12px 30px rgba(10,111,194,0.16)`                                                                      |
+| Viền inset ô icon/avatar trắng          | `inset 0 0 0 1.5px #DCEBE0`                                                                              |
+| Viền avatar đang dùng                   | `0 0 0 3px #FFFFFF`                                                                                      |
+| Viền ảnh/chấm nhỏ                       | dùng `border` 1–2px (`icon-ring`, `white`) thay bóng                                                     |
 
 ### Named Rules
+
 **The Bóng Chỉ Cho Nổi Rule.** Không thêm bóng cho thẻ mặc định, list item, chip, header; nền và viền đã tạo phân cấp. Bóng CTA chỉ dành cho một nút chính mỗi màn (nút AI giữa nav là ngoại lệ cố định).
 
 **The Một Quầng Xanh Rule.** Quầng xanh lá chỉ dùng cho CTA chính/nút AI; không dùng quầng màu cho nút phụ, chip, badge.
@@ -501,27 +512,30 @@ Hệ độ sâu "viền trước, bóng sau": thẻ phẳng có viền mint 1–
 ## Components
 
 ### Buttons
+
 - **Chuẩn:** cao 52px (L, CTA chính), padding ngang 20–32px, bo pill, font 17/24 500 (nút trong thẻ 15–16/500), icon 24px kèm trước/sau với gap 8–10px. Không dùng nút chữ không nền cho hành động chính.
 - **5 nhóm biến thể (mỗi nhóm có Mặc định / Đang nhấn / Vô hiệu / Đang tải):**
-  | Nhóm | Mặc định | Đang nhấn | Vô hiệu | Dùng cho |
-  |---|---|---|---|---|
-  | Chính | nền `green-600`, chữ trắng, quầng CTA | nền `green-pressed` | nền `disabled-bg`, chữ `disabled-ink` | Chụp ảnh, Lưu, Xác nhận |
-  | Phụ xanh dương | nền `blue-600`, chữ trắng | nền `blue-pressed` | nền `disabled-blue-bg`, chữ `disabled-blue-ink` | Mua gói, Đăng ký |
-  | Tonal xanh lá | nền `mint-50`, chữ `green-700`, viền 1px `mint-200` | nền `mint-100`, chữ `green-pressed`, viền `mint-300` | nền `surface-board`, chữ `ink-disabled`, viền `line` | Kết nối, Thêm, Hỏi thêm |
-  | Tonal xanh dương | nền `blue-50`, chữ `blue-600`, viền 1px `blue-200` | nền `blue-pressed-soft`, chữ `blue-pressed`, viền `blue-pressed-line` | nền `disabled-tonal-bg`, chữ `disabled-tonal-ink`, viền `disabled-tonal-line` | Tin nhắn, Xem, Gọi video |
-  | Xóa | nền `red-50`, chữ `red-ink`, viền 1px `red-border` | nền `red-pressed-bg`, chữ `red-ink-2`, viền `red-pressed-line` | nền `disabled-red-bg`, chữ `disabled-red-ink`, viền `disabled-red-line` | Hành động nguy hiểm |
+  | Nhóm             | Mặc định                                            | Đang nhấn                                                             | Vô hiệu                                                                       | Dùng cho                 |
+  | ---------------- | --------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------ |
+  | Chính            | nền `green-600`, chữ trắng, quầng CTA               | nền `green-pressed`                                                   | nền `disabled-bg`, chữ `disabled-ink`                                         | Chụp ảnh, Lưu, Xác nhận  |
+  | Phụ xanh dương   | nền `blue-600`, chữ trắng                           | nền `blue-pressed`                                                    | nền `disabled-blue-bg`, chữ `disabled-blue-ink`                               | Mua gói, Đăng ký         |
+  | Tonal xanh lá    | nền `mint-50`, chữ `green-700`, viền 1px `mint-200` | nền `mint-100`, chữ `green-pressed`, viền `mint-300`                  | nền `surface-board`, chữ `ink-disabled`, viền `line`                          | Kết nối, Thêm, Hỏi thêm  |
+  | Tonal xanh dương | nền `blue-50`, chữ `blue-600`, viền 1px `blue-200`  | nền `blue-pressed-soft`, chữ `blue-pressed`, viền `blue-pressed-line` | nền `disabled-tonal-bg`, chữ `disabled-tonal-ink`, viền `disabled-tonal-line` | Tin nhắn, Xem, Gọi video |
+  | Xóa              | nền `red-50`, chữ `red-ink`, viền 1px `red-border`  | nền `red-pressed-bg`, chữ `red-ink-2`, viền `red-pressed-line`        | nền `disabled-red-bg`, chữ `disabled-red-ink`, viền `disabled-red-line`       | Hành động nguy hiểm      |
 - **Đang tải:** giữ nguyên nền/chữ của biến thể, thay icon bằng spinner 18px nét 2.5, quay `ngSpin`; chữ đổi sang dạng tiếp diễn ("Đang gửi", "Đang mở", "Đang nối", "Đang tải", "Đang xóa").
 - **Cỡ:** L 52px (CTA chính; một số CTA rộng/toàn màn dùng 54px hoặc 56px, gradient `green-mid → green-dark`, chữ 17/600); M 44px (cặp nút trong thẻ, padding 0 18px, font 15/500); card shortcut 60px cao, bo 20, nền trắng viền `line`, gồm avatar tròn 44px nền `blue-600` và nhãn `blue-600` 16/500; nút trong dialog 48px; nút trong bottom sheet/danh sách tối thiểu 44px; nút hành động trên header 44px tròn; nút tròn lớn giữa nav 60px; nút ghi âm 84px.
 - **Liên kết hành động:** chữ `blue-600` 15/400–500, có thể kèm chevron 16–18px; min-height 36px (trong thẻ) hoặc 44px (trên header/điều hướng). "Tất cả" dùng `ink-2` 15px kèm chevron đôi 18px, min-height 44px.
 - **Focus:** mock không vẽ focus ring riêng; khi build bắt buộc có `:focus-visible` rõ ràng (viền 2px `blue-600` + offset 2px) — không bỏ outline mặc định mà không thay thế.
 
 ### Inputs & Fields
+
 - **Search (header/trang chủ):** cao 56px, bo 18px, nền trắng, viền 1,5px `card-border`, bóng nổi mức 1, padding 0 18px, icon kính lúp 24px nét 1.75 `ink-2`, placeholder 16px `ink-placeholder`.
 - **Field có nhãn:** cao 52px, bo 14px, nền trắng, viền 1,5px; label 15/500 `ink` phía trên, helper 13px `ink-2`; focus viền `green-action`; lỗi viền `red-500` kèm dòng lỗi 13px `red-ink` có icon cảnh báo 16px; ô số điện thoại dùng prefix `+84` 18/500 tách bằng viền `line` và ô nhập 19px.
 - **Ô chat AI:** thanh pill nền trắng viền 1,5px `card-border`, padding 5px, bên trong: nút tròn 44px chụp ảnh (nền trắng, viền inset `icon-ring`, icon 22px `green-700`), vùng nhập/placeholder 15px `ink-placeholder`, nút micro 44px trong suốt icon `green-700`, nút gửi tròn 44px nền `green-600` icon 20px trắng; các nút phải đạt 44px.
 - **Textarea/nhập dài:** dùng cùng viền/bo 14px; không có trong mock.
 
 ### Chips, Badges & Status
+
 - **Chip lọc (44px):** pill, padding 0 20px, font 15; đang chọn nền `green-600` chữ trắng; chưa chọn nền trắng, viền 1px `line`, chữ `green-700`; font weight 400/500; dùng cho danh mục rau ăn lá/rau ăn quả/gia vị.
 - **Chip câu hỏi gợi ý:** min-height 40px, padding 8 14, pill, nền `mint-50`, viền 1px `mint-200`, chữ `ink` 14px, icon bong bóng 16px nét `green-action`; gap 8.
 - **Chip chọn cây trồng:** cao 48px, padding 0 16px 0 6px, pill, gap 8, font 15; đang chọn viền 1,5px `green-action`, nền `green-600`, chữ trắng 500, avatar tròn 36px nền trắng; chưa chọn viền 1px `line`, nền trắng, chữ 400, avatar 36px nền `mint-50`; icon trong avatar 20px nét 1.75 `green-action`.
@@ -532,12 +546,15 @@ Hệ độ sâu "viền trước, bóng sau": thẻ phẳng có viền mint 1–
 - **Chấm trạng thái DS lĩnh vực:** dot 10px bo 999 kèm tiêu đề 16/600 + mô tả 14/20 `ink-2`; An toàn `green-action`, Chờ đủ ngày `orange-500`, Cần chú ý `yellow-caution`, Không được dùng `red-500`.
 
 ### Section Headers & Links
+
 - **Tiêu đề section:** 20/28 600 (board) hoặc 21/600, 19/600 trên màn; có thể kèm nút "Tất cả »" bên phải (15px `ink-2`, chevron đôi 18px, min-height 44px).
 - **Header nhóm trong thẻ:** 16–18/500–600; mô tả 13–14 `ink-2`; khoảng cách tiêu đề → nội dung 8–10px.
 - **Link "Xem báo cáo AI", "Kiểm tra với AI":** 15px `blue-600` hoặc `green-700` tùy ngữ cảnh hành động (hành động AI dùng `green-700` kèm icon mũi tên), không gạch chân.
 
 ### Cards
+
 Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/hồ sơ), nền trắng; thẻ nhấn mạnh nền `mint-50`; viền ngoài thông thường `card-border` hoặc `card-border-soft`, lỗi `red-border`, cảnh báo `orange-border`.
+
 - **Thẻ giá nông sản (rộng 300):** header nền `mint-50` padding 12 16, gap 10, icon lá 28px nét `green-action`, tên 18/500; thân padding 14 16 16 gap 10; giá 20/500 + badge biến động; dòng phụ 15px hai bên; link tên chợ 15px `blue-600`.
 - **Thẻ chuyên gia (rộng 280):** nền `surface-tint`, viền `card-border-soft`, padding 20 16 16; avatar tròn 64 nền `mint-100` + chấm online 14px `green-leaf` viền trắng 2px; tên 18/500; chuyên môn 15 `ink-4`; meta 15 gap 20 kèm icon 18px; divider `line` 1px margin 12 0 10; cặp nút 44px tonal xanh dương + tonal xanh lá.
 - **Thẻ bài viết (rộng 330):** padding 10, gap 12; ảnh 96×96 bo 12 nền `image-tint`; tiêu đề 16/22 500; trích đoạn 14/20 `ink-placeholder`.
@@ -550,6 +567,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 - **Thẻ rỗng/loading/lỗi:** xem mục Overlays & States.
 
 ### Headers, Navigation & Overlays
+
 - **Header & nav:** đã mô tả ở Layout; nút tròn 44px nền trắng, icon 22px nét 1.75 (`ink` mặc định, `green-700` cho hành động thêm, `red-500` chấm báo 8px viền trắng). Icon nav có lá: path nền 32px viewBox nét 1.5; lá fill `mint-100`, stroke `green-500`.
 - **Bottom sheet:** overlay `overlay-soft`; sheet trắng, bo top 28px, padding 22 20 34, gap 10; tay nắm 40×5 bo pill `handle`, căn giữa; tiêu đề 20/28 600; danh sách hàng min-height 60, gap 14, viền dưới `line-soft`; ô icon 44px bo 14 nền theo loại hành động (tưới `blue-50`/`blue-600`; bón/thu hoạch `mint-50`/`green-action`; phun `yellow-50`/`orange-ink`); chữ hàng 16px; chevron 18px `ink-2`; board mẫu dùng bán kính 24px top — màn hình chuẩn dùng 28px.
 - **Dialog xác nhận:** overlay `overlay`; hộp trắng rộng 326, bo 24, padding 24 20 20, căn giữa, gap 10; ô icon 56px tròn trắng inset `icon-ring` icon 26px `green-700`; tiêu đề 19/26 600; mô tả 15/22 `ink-2`; cặp nút 48px cách 10px: trái tonal xanh lá, phải chính `green-600`.
@@ -560,6 +578,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 - **Màn chờ (splash & carousel giới thiệu):** nền gradient splash; khối logo tile 104px bo 30 nền trắng bóng splash, logo wordmark 267×48 bên dưới; mô tả 17/25 `ink-3` căn giữa, khối bắt đầu cách top 250px; dấu trang cuối màn (đáy 70px): chấm active 22×8px pill `green-action`, chấm thường 8×8px `dot-muted`/`dot-faint`, gap 8px; cả dải chấm là vùng chạm "Tiếp tục" (padding 12px).
 
 ### AI & Safety Patterns
+
 - **Kết quả AI dạng "đèn giao thông":** thẻ rộng 350/358, nền trắng, viền 1,5px theo trạng thái, bo 20, overflow hidden. Đầu thẻ nền tint trạng thái padding 16, gap 12: ô tròn 48px nền solid + icon 24px nét 2.5 trắng; nhãn 19/26 600 ink trạng thái; ngữ cảnh 13 `ink-4`. Thân padding 16, gap 14: kết luận 17/24 600 một câu; danh sách tiêu chí (ô 22px tròn nền/chữ trạng thái + icon 13px nét 3, text 15/22); một CTA hành động cao 48px pill.
   - An toàn: tint `verdict-safe-tint`, border `mint-200`, solid `green-action`, ink `green-700`; CTA chính nền `green-600`.
   - Cần chú ý: tint `verdict-warn-tint`, border `orange-border`, solid `orange-600`, ink `yellow-ink`; CTA tonal xanh dương.
@@ -573,6 +592,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 - **Khối giải thích AI:** bo 24, gradient nền khối nổi bật, padding 16; avatar gradient 36px; tiêu đề 17/600; nội dung 16/25; từ khóa in đậm 600 (liều, số ngày cách ly).
 
 ### Data Display & Motion
+
 - **Chart thẻ:** viền 1,5px `card-border`, bo 20, padding 16, gap 6; tiêu đề 16/500 + badge; giá trị lớn 24/32 500 + đơn vị 14 `ink-2`; đường lưới ngang `line-soft`; đường giá `green-action` 2.5px, vùng tô `mint-100`, điểm cuối r=5 viền trắng 2px; nhãn trục 12 `ink-2`.
 - **Thanh chi phí:** track 14px bo pill `surface-fill`, fill màu theo hạng mục (`green-action`, `green-300`, `blue-500`, `blue-300`), nhãn 14px, giá trị canh phải; chú thích đơn vị 13 `ink-2`.
 - **Gauge sức khỏe:** 180×104, cung 180° stroke 14 bo đầu, track `line-soft`, giá trị `green-leaf`; điểm 32/36 600 `green-700`, "/ 100" 12 `ink-2`; ngưỡng <50 đỏ, 50–74 vàng, ≥75 xanh (`green-700`).
@@ -588,6 +608,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
   - Tôn trọng `prefers-reduced-motion: reduce`: tắt animation chuyển màn/sheet/fade (mock đã có rule này); giữ trạng thái tĩnh.
 
 ### Domain DS — Trồng trọt / Chăn nuôi / Thủy sản
+
 - **Chip lọc lĩnh vực** dùng chung như mục Chips; đặt ngay trên danh sách cần lọc (việc hôm nay, sắp thu hoạch, nhật ký, lịch, trang trại). Icon trong chip nét `green-700`; chip đang chọn nền `green-600` chữ/icon trắng. Không tạo màu riêng lĩnh vực.
 - **Icon bổ sung (11):** Trồng trọt, Gà/gia cầm, Lợn, Cá/thủy sản, Tiêm phòng, Thuốc thú y, Trứng, Thức ăn, Cân trọng lượng, Chuồng trại, Ao/nước — cùng quy tắc nét 1.85, màu `green-700`, ô trắng 48px bo 14 viền inset `icon-ring` (path đầy đủ ở Phụ lục A).
 - **Minh họa vật nuôi:** phong cách phẳng, nền ô 72px bo 20 theo con vật: gà ta `animal-bg-chicken`, lợn thịt `animal-bg-pig`, cá rô phi `animal-bg-fish`, cá trắm cỏ `animal-bg-carp`, trứng gà `animal-bg-egg`; cải ngọt/cà chua nền `mint-50`. Màu minh họa chỉ dùng trong hình, không dùng làm màu trạng thái/lĩnh vực.
@@ -600,6 +621,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 ## Do's and Don'ts
 
 ### Do
+
 - **Do** dùng nền trắng/mint + viền mảnh mint 1–1,5px cho thẻ; giữ bóng chỉ cho CTA chính, nút AI, ô tìm kiếm, nav, sheet, dialog, toast.
 - **Do** dùng token màu đúng vai trò: `green-*` cho hành động chính/trạng thái tốt, `blue-*` cho phụ/liên kết/gói dịch vụ, `yellow/orange/red` cho chú ý/chờ/nguy hiểm.
 - **Do** đặt chữ/icon màu trắng trên mọi nền xanh lá/xanh dương đậm (`green-600`, `green-action`, `green-leaf`, `blue-600`); nền nhạt chỉ dùng chữ đậm theo token trạng thái.
@@ -614,6 +636,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 - **Do** ghi rõ miễn trừ tham khảo ở kết quả AI/đọc nhãn/kiểm tra thu hoạch (13/18 `ink-2`, căn giữa).
 
 ### Don't
+
 - **Don't** dùng khối màu bão hòa lớn, header nền đậm, dark theme hoặc đổ bóng cho thẻ phẳng mặc định.
 - **Don't** dùng màu riêng cho từng lĩnh vực (Trồng trọt/Chăn nuôi/Thủy sản); không dùng màu minh họa vật nuôi làm màu trạng thái.
 - **Don't** đặt chữ xanh/đen hoặc icon màu tối trên nền xanh đậm; mọi bề mặt `green-600`/`green-action`/`blue-600` phải có chữ/icon trắng.

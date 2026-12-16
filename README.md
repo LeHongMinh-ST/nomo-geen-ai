@@ -76,6 +76,22 @@ Yêu cầu:
 - Node.js **>= 22.17** (SvelteKit 3 yêu cầu)
 - pnpm (khuyến nghị pnpm 12, khớp lockfile)
 
+### Tooling lint & hook commit (root)
+
+```bash
+pnpm install      # cài devDependencies root + kích hoạt husky hooks
+pnpm lint         # Biome (PWA/Server/root) + Prettier Markdown/YAML + check:structure
+pnpm lint:fix     # tự sửa format/lint an toàn
+pnpm format       # format toàn repo: Biome cho code, Prettier cho Markdown/YAML
+pnpm typecheck    # svelte-check PWA + tsc server
+pnpm test         # Vitest unit PWA
+```
+
+- **Biome 2.6.11** kiểm tra format + lint cho JS/TS/JSON/CSS/HTML/Svelte; cảnh báo bị coi là lỗi (`--error-on-warnings`). Cấu hình chung ở `biome.jsonc`, phần riêng theo package ở `packages/pwa/biome.jsonc` (tab, single quote, Tailwind directives, Svelte full support) và `packages/server/biome.jsonc` (single quote, tắt `useImportType` cho NestJS).
+- **Prettier 3.9.9** chỉ sở hữu Markdown/MDX/YAML; `.prettierignore` loại lockfile, mock và static để không đè Biome/frontmatter.
+- **Husky + lint-staged**: `.husky/pre-commit` chạy `lint-staged` (Biome cho code/JSON/CSS/HTML/Svelte, Prettier cho Markdown/YAML trên file staged); `.husky/commit-msg` chạy `commitlint` (Conventional Commits, header ≤100, type `feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert`).
+- **commitlint**: thử nhanh bằng `echo "feat(pwa): thêm tooling" | pnpm commitlint`.
+
 ### PWA
 
 ```bash
