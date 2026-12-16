@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { Badge, Button, Card, HeaderLandscape, Icon, PotPlant } from '#lib/components';
+	import { Badge, Button, ButtonLink, Card, HeaderLandscape, Icon, PotPlant } from '#lib/components';
 	import { installManager } from '#lib/pwa/install.svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { homeCopy, homeRoutes } from '../constants';
 
 	const designSystemHref = resolve(homeRoutes.designSystem);
@@ -10,6 +9,7 @@
 
 <svelte:head>
 	<title>{homeCopy.title}</title>
+	<meta name="description" content={homeCopy.metaDescription} />
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col">
@@ -20,7 +20,7 @@
 				<Icon name="leaf" size={22} strokeWidth={1.75} class="text-green-action" />
 			</span>
 			<img
-				src="/logo-nomogreen.png"
+				src={asset('logo-nomogreen.png')}
 				alt={homeCopy.logoAlt}
 				width="167"
 				height="30"
@@ -47,13 +47,13 @@
 					<span>{item}</span>
 				{/each}
 			</div>
-			<Button variant="primary" size="l" full onclick={() => goto(designSystemHref)}>
+			<ButtonLink variant="primary" size="l" full href={designSystemHref}>
 				<Icon name="nhan-dien" size={24} strokeWidth={1.75} />
 				{homeCopy.actions.viewDesignSystem}
-			</Button>
-			<Button variant="tonal-green" size="m" full onclick={() => goto(designSystemHref)}>
+			</ButtonLink>
+			<ButtonLink variant="tonal-green" size="m" full href={designSystemHref}>
 				{homeCopy.actions.viewDesignSystemHint}
-			</Button>
+			</ButtonLink>
 			{#if installManager.canInstall}
 				<Button
 					variant="secondary"

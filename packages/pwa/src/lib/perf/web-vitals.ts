@@ -1,4 +1,5 @@
 import { type Metric, onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals';
+import { dev } from '$app/env';
 
 export type WebVitalsReporter = (metric: Metric) => void;
 
@@ -9,7 +10,7 @@ export type WebVitalsReporter = (metric: Metric) => void;
 export function initWebVitals(report?: WebVitalsReporter): void {
 	const handle = (metric: Metric) => {
 		report?.(metric);
-		if (import.meta.env.DEV) {
+		if (dev) {
 			console.debug(`[web-vitals] ${metric.name}: ${Math.round(metric.value)} (${metric.rating})`);
 		}
 	};

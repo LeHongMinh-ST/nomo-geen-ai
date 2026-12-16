@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 
+const FALLBACK_FILE = '200.html';
 const args = process.argv.slice(2);
 function getArg(name, fallback) {
 	const index = args.indexOf(name);
@@ -32,19 +33,20 @@ function resolveFile(pathname) {
 
 createServer(async (request, response) => {
 	const url = new URL(request.url ?? '/', `http://${request.headers.host ?? host}`);
-	const pathname = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
+	const requestPath = url.pathname;
+	const pathname = requestPath.endsWith('/') ? `${requestPath}index.html` : requestPath;
 
 	let file = resolveFile(pathname);
 	let info = file ? await stat(file).catch(() => null) : null;
 
 	// SPA fallback cho route không có phần mở rộng; asset thiếu trả 404 thật.
 	if (!info?.isFile()) {
-		if (extname(pathname)) {
+		if (extname(requestPath) && requestPath !== '/') {
 			response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
 			response.end('Not found');
 			return;
 		}
-		file = join(root, 'index.html');
+		file = join(root, FALLBACK_FILE);
 		info = await stat(file).catch(() => null);
 	}
 
@@ -57,11 +59,11 @@ createServer(async (request, response) => {
 	const data = await readFile(file);
 	response.writeHead(200, {
 		'content-type': contentTypes[extname(file)] ?? 'application/octet-stream',
-		'cache-control': pathname.startsWith('/_app/immutable/')
+		'cache-control': requestPath.startsWith('/_app/immutable/')
 			? 'public, max-age=31536000, immutable'
 			: 'no-cache',
 	});
 	response.end(request.method === 'HEAD' ? undefined : data);
 }).listen(port, host, () => {
-	console.log(`Static preview: http://${host}:${port} (SPA fallback → index.html)`);
+	console.log(`Static preview: http://${host}:${port} (SPA fallback → ${FALLBACK_FILE})`);
 });

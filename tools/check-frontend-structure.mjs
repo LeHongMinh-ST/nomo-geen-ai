@@ -176,6 +176,13 @@ walkFiles(PWA_SRC, (fullPath, name) => {
       "SvelteKit 3 uses the '#lib' subpath import instead of '$lib'.",
     );
   }
+  if (/from ['"]\$app\/(?:stores|environment)['"]/.test(content)) {
+    fail(
+      'DEPRECATED SVELTEKIT MODULE',
+      fullPath,
+      'Use $app/state and $app/env; $app/stores and $app/environment were removed or renamed in SvelteKit 3.',
+    );
+  }
 
   for (const match of content.matchAll(
     /['"]#lib\/features\/([a-z0-9-]+)([^'"]*)['"]/g,

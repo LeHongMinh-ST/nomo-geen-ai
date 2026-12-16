@@ -5,7 +5,7 @@ export interface BeforeInstallPromptEvent extends Event {
 
 /**
  * Quản lý hành vi cài PWA (beforeinstallprompt / appinstalled / display-mode).
- * Không dùng trong SSR: chỉ gọi init() trong onMount.
+ * Chỉ gọi init() một lần từ hooks.client.ts trong browser.
  */
 class InstallManager {
 	promptEvent = $state<BeforeInstallPromptEvent | null>(null);

@@ -58,6 +58,7 @@ function createNavigation(
 		},
 		complete: Promise.resolve(),
 		willUnload: false,
+		shallow: false,
 		...rest,
 	} as OnNavigate;
 }
@@ -130,6 +131,14 @@ describe('route transitions', () => {
 
 		expect(startViewTransition).toHaveBeenCalledOnce();
 		expect(documentElement.dataset.navDirection).toBe('back');
+	});
+
+	it('skips shallow navigations so data updates do not animate as page changes', () => {
+		const { targetDocument, startViewTransition } = createDocument();
+		const handler = createRouteTransitionHandler(targetDocument);
+
+		expect(handler(createNavigation({ shallow: true }))).toBeUndefined();
+		expect(startViewTransition).not.toHaveBeenCalled();
 	});
 
 	it('skips snapshots for unsupported browsers, reduced motion and same-pathname navigations', () => {

@@ -15,11 +15,11 @@ test.describe('PWA native behaviors', () => {
 			const get = (selector: string) =>
 				document.querySelector(selector)?.getAttribute('content') ?? '';
 			const style = getComputedStyle(document.body);
-			const systemButton = [...document.querySelectorAll('button')].find((b) =>
-				b.textContent?.includes('Xem Design System'),
+			const systemLink = [...document.querySelectorAll('a')].find((link) =>
+				link.textContent?.includes('Xem Design System'),
 			);
-			if (!systemButton) throw new Error('Missing Xem Design System button');
-			const buttonStyle = getComputedStyle(systemButton);
+			if (!systemLink) throw new Error('Missing Xem Design System link');
+			const linkStyle = getComputedStyle(systemLink);
 			return {
 				viewport: get('meta[name="viewport"]'),
 				appleCapable: get('meta[name="apple-mobile-web-app-capable"]'),
@@ -31,7 +31,7 @@ test.describe('PWA native behaviors', () => {
 				})(),
 				overscroll: style.overscrollBehaviorY,
 				touchAction: getComputedStyle(document.documentElement).touchAction,
-				buttonSelect: buttonStyle.userSelect,
+				linkSelect: linkStyle.userSelect,
 				displayMode: document.documentElement.dataset.displayMode,
 			};
 		});
@@ -43,7 +43,7 @@ test.describe('PWA native behaviors', () => {
 		expect(meta.appleIcon).toBe('/apple-touch-icon.png');
 		expect(meta.overscroll).toBe('none');
 		expect(meta.touchAction).toBe('manipulation');
-		expect(meta.buttonSelect).toBe('none');
+		expect(meta.linkSelect).toBe('none');
 		expect(meta.displayMode).toMatch(/browser|standalone/);
 
 		const manifestResponse = await page.request.get('/manifest.webmanifest');
@@ -73,6 +73,39 @@ test.describe('PWA native behaviors', () => {
 		});
 		expect(swUrl).toContain('/sw.js');
 		expect(errors).toEqual([]);
+	});
+
+	test('trang lỗi 404 dùng +error.svelte tiếng Việt', async ({ page }) => {
+		await page.goto('/khong-ton-tai');
+
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' }),
+		).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Về trang chủ' })).toBeVisible();
+	});
+
+	test('kiểm tra cập nhật service worker sau điều hướng client', async ({ page }) => {
+		await page.addInitScript(() => {
+			const updates: number[] = [];
+			(window as Window & { __swUpdates?: number[] }).__swUpdates = updates;
+			const registrationPrototype = ServiceWorkerRegistration.prototype;
+			const original = registrationPrototype.update;
+			registrationPrototype.update = function update(this: ServiceWorkerRegistration) {
+				updates.push(Date.now());
+				return original.call(this);
+			};
+		});
+		await page.goto('/');
+		await page.evaluate(() => navigator.serviceWorker.ready);
+		await page.getByRole('link', { name: 'Xem Design System' }).click();
+		await expect(page).toHaveURL(/\/design-system$/);
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => (window as Window & { __swUpdates?: number[] }).__swUpdates?.length ?? 0,
+				),
+			)
+			.toBeGreaterThan(0);
 	});
 
 	test('nút cài ứng dụng phản hồi beforeinstallprompt', async ({ page }) => {

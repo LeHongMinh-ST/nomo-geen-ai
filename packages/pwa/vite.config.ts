@@ -13,14 +13,15 @@ export default defineConfig({
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 				},
 				adapter: adapter({
-					fallback: 'index.html',
+					// SvelteKit khuyến nghị tránh fallback index.html để không xung đột khi prerender.
+					fallback: '200.html',
 				}),
 			},
 			{
 				registerType: 'autoUpdate',
 				injectRegister: false,
 				kit: {
-					adapterFallback: 'index.html',
+					adapterFallback: '200.html',
 					spa: true,
 				},
 				manifest: {

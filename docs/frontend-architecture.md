@@ -16,11 +16,11 @@ Quy chuẩn source cho `packages/pwa`, dùng **SvelteKit 3 (SPA tĩnh)** và h�
 
 File chuẩn ở `src/`:
 
-- `app.html`: template HTML (meta, icon, preload font, `data-sveltekit-preload-data="tap"`).
+- `app.html`: template HTML (meta, icon, preload font, `%sveltekit.assets%`, `data-sveltekit-preload-code="viewport"`, `data-sveltekit-preload-data="tap"`).
 - `app.css`: Tailwind + token CSS.
 - `app.d.ts`: khai báo namespace `App` (Error/Locals/PageData/PageState/Platform).
 - `ambient.d.ts`: khai báo module ambient (`virtual:pwa-register`), theo khuyến nghị SvelteKit docs tách khỏi `app.d.ts`.
-- `hooks.client.ts`: hook `init` của client — khởi tạo một lần trong browser (install manager, web vitals, đăng ký service worker).
+- `hooks.client.ts`: hook `init` của client — khởi tạo đồng bộ một lần trong browser (install manager, web vitals), đăng ký service worker production không await để không trễ hydration.
 - `hooks.server.ts` / `hooks.ts`: chỉ thêm khi có server-side handling.
 
 **Alias import chuẩn SvelteKit 3:** SvelteKit 3 đã bỏ `$lib`; dùng package.json subpath imports trong `packages/pwa/package.json`:
@@ -69,19 +69,20 @@ Quy tắc:
 ### 3.1. Định tuyến & điều hướng
 
 - Route chỉ khai báo trong `src/routes`; tên file theo chuẩn `+page.svelte`, `+layout.svelte`, `+layout.ts`, `+error.svelte`, `+server.ts`; file/thư mục nội bộ của route dùng tiền tố `_` hoặc đặt ngoài `routes`.
-- Dùng `resolve()` từ `$app/paths` cho link/goto nội bộ để hỗ trợ `base` path và route id typed, không hard-code đường dẫn trong component. Ví dụ `const href = resolve('/design-system'); goto(href);`.
-- Dùng API `$app/navigation` (`onNavigate`, `goto`, `preloadData`, `preloadCode`) và `$app/state` (`page`) — không dùng `$app/stores` cũ.
-- Preload khi chạm trên mobile: `data-sveltekit-preload-data="tap"` trong `app.html`; giữ app shell `+layout` không remount để chuyển màn mượt.
+- Dùng `resolve()` từ `$app/paths` cho đường dẫn nội bộ và `asset()` cho asset trong `static/`, không hard-code đường dẫn.
+- Điều hướng trang bằng thẻ `<a>` thật (dùng `ButtonLink` trong UI kit cho CTA), **không** dùng `button + goto` để điều hướng: `<a>` có semantics link, mở tab mới và kích hoạt preload của SvelteKit. Dùng `goto()` chỉ cho điều hướng programmatic sau hành động.
+- Dùng API `$app/navigation` (`onNavigate`, `afterNavigate`, `goto`, `preloadData`, `preloadCode`), `$app/state` (`page`, `navigating`, `updated`) và `$app/env` (`dev`, `browser`, `building`) — không dùng `$app/stores` hay `$app/environment` cũ, không dùng `import.meta.env` cho code SvelteKit.
+- Preload mobile: `data-sveltekit-preload-code="viewport"` + `data-sveltekit-preload-data="tap"` trong `app.html`; giữ app shell `+layout` không remount để chuyển màn mượt.
 - Dữ liệu route đi qua `load` (`+page.ts` / `+layout.ts`) hoặc query client; không fetch trong `onMount` của layout dùng chung. Chưa có backend riêng trên frontend nên không thêm `+server.ts`; API gọi qua lớp `queries.ts` của feature.
 - Điều hướng cùng trang (hash/query) không chạy View Transition.
 
 ### 3.2. Chế độ app & build
 
-- App là **SPA tĩnh**: `src/routes/+layout.ts` đặt `export const ssr = false; export const prerender = false;`; `@sveltejs/adapter-static` fallback `index.html` để PWA/service worker phục vụ mọi route.
+- App là **SPA tĩnh**: `src/routes/+layout.ts` đặt `export const ssr = false; export const prerender = false;`; `@sveltejs/adapter-static` fallback `200.html` (không dùng `index.html` để tránh xung đột với prerender theo SvelteKit docs) để PWA/service worker phục vụ mọi route.
 - Cấu hình SvelteKit 3 nằm trong `vite.config.ts` qua `sveltekit(config)` / `withPwa(config, options)` (không cần `svelte.config.js`).
 - Chỉ dùng `static/` cho asset phát hành nguyên trạng (icon, font, robots); asset xử lý bởi Vite import từ `src`.
 - Không truy cập `window`/`document` ở top-level module; luôn guard `typeof window !== 'undefined'` hoặc đặt trong hook/onMount để giữ code SSR-safe nếu sau này bật SSR.
-- Biến môi trường public tương lai dùng cơ chế env của SvelteKit (`import.meta.env`/env module); không đưa secret vào bundle client.
+- Biến môi trường public tương lai dùng cơ chế env của SvelteKit (`src/env.ts` + `$app/env/public`); không đưa secret vào bundle client.
 
 ### 3.3. Svelte 5 & TypeScript
 
@@ -92,9 +93,10 @@ Quy tắc:
 
 ### 3.4. Hook, PWA & tiện ích toàn cục
 
-- Khởi tạo browser-side một lần nằm ở `src/hooks.client.ts` (`export async function init()`): install manager, web-vitals, đăng ký service worker production.
-- `virtual:pwa-register` chỉ import động sau khi kiểm tra `import.meta.env.PROD` vì module chỉ có ở bản build production; không đăng ký SW trong dev.
-- PWA dùng `@vite-pwa/sveltekit` với `registerType: 'autoUpdate'`, `injectRegister: false`; manifest và icon đặt trong `static/`.
+- Khởi tạo browser-side một lần nằm ở `src/hooks.client.ts` (`export function init(): void`): install manager, web-vitals; không `await` trong `init` để không trễ hydration.
+- `virtual:pwa-register` chỉ import động trong nhánh production (`if (dev) return`) và gọi nền (không await) vì module chỉ có ở bản build production; không đăng ký SW trong dev.
+- PWA dùng `@vite-pwa/sveltekit` với `registerType: 'autoUpdate'`, `injectRegister: false`; manifest và icon đặt trong `static/`. Service worker được kiểm tra bản mới sau mỗi điều hướng client bằng `afterNavigate` → `registration.update()` trong root layout (theo SvelteKit docs).
+- Trang lỗi: `src/routes/+error.svelte` cho lỗi route/404 (dùng `page` từ `$app/state`), `src/error.html` làm fallback tĩnh.
 
 ### 3.5. UI & accessibility
 
@@ -102,6 +104,7 @@ Quy tắc:
 - Không dùng native picker (`type="date|time|datetime-local|month|week"`); bổ sung component kit tương ứng khi cần.
 - Màu, chữ, bo góc, bóng, chuyển động lấy từ `packages/pwa/DESIGN.md` → `src/lib/styles/tokens.css`. Không thêm token/màu trong component.
 - Giữ semantic HTML, focus visible, vùng chạm ≥44px, không bỏ qua `prefers-reduced-motion`.
+- Mỗi trang có `<title>` và `<meta name="description">` riêng trong `<svelte:head>`; `app.html` có `lang="vi"`.
 
 ## 4. Chuyển màn native-like
 
@@ -111,9 +114,9 @@ Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 - `route-transitions.css`: animation `ngRoute` dùng token `--duration-route` (240 ms) và `--ease-screen`; forward màn mới trượt từ phải vào, màn cũ lùi nhẹ; back đảo chiều. Chỉ animate `transform`/`opacity`.
 - Quy ước:
   - Link, `goto`, form → forward; browser/hardware back (`popstate`, `delta < 0`) → back.
-  - Điều hướng cùng pathname (hash/query) không chạy View Transition.
+  - Điều hướng cùng pathname (hash/query) và shallow navigation không chạy View Transition.
   - Trình duyệt chưa hỗ trợ `document.startViewTransition` hoặc `prefers-reduced-motion: reduce` → chuyển trang tức thời, không snapshot, vẫn giữ điều hướng bình thường.
-  - `app.html` đặt `data-sveltekit-preload-data="tap"` để bắt đầu tải route đích ngay khi chạm, giảm thời gian chờ trước khi chuyển màn.
+  - `app.html` đặt `data-sveltekit-preload-code="viewport"` và `data-sveltekit-preload-data="tap"` để tải code sớm theo viewport, data ngay khi chạm, giảm thời gian chờ trước khi chuyển màn.
   - App shell (`+layout`) và các phần dùng chung phải giữ nguyên giữa các route; không tự viết animation chuyển trang trong từng feature, không dùng `prefers-reduced-motion` khác đi.
   - Nếu cần shared element sau này, đặt `view-transition-name` qua class/attribute ở kernel hoặc feature, nhưng không đặt tên cho toàn bộ danh sách dài.
 
@@ -122,6 +125,7 @@ Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 - Unit test nằm trong `src/lib/**/__test__/*.test.ts` (Vitest + jsdom).
 - E2E nằm trong `tests/e2e/*.spec.ts` (Playwright, mobile viewport 390×844).
 - Test liên quan chuyển màn: `src/lib/kernel/navigation/__test__/route-transitions.test.ts` và `tests/e2e/route-transitions.spec.ts`.
+- Test best practices PWA: `tests/e2e/pwa.spec.ts` kiểm tra meta/manifest/SW, trang lỗi 404 (`+error.svelte`), cập nhật SW sau điều hướng client; `src/lib/components/__test__/ButtonLink.test.ts` kiểm tra CTA dùng `<a>`.
 - Chạy kiểm tra:
 
 ```bash

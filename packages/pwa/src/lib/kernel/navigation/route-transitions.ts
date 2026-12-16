@@ -27,6 +27,7 @@ export function createRouteTransitionHandler(targetDocument?: Document) {
 	return (navigation: OnNavigate): Promise<void> | undefined => {
 		const doc = targetDocument ?? (typeof document === 'undefined' ? undefined : document);
 		if (!doc || typeof doc.startViewTransition !== 'function') return;
+		if (navigation.shallow) return;
 
 		const from = navigation.from?.url;
 		const to = navigation.to?.url;

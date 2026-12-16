@@ -34,7 +34,7 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
 
-		await page.getByRole('button', { name: 'Xem Design System' }).click();
+		await page.getByRole('link', { name: 'Xem Design System' }).click();
 		await expect(page).toHaveURL(/\/design-system$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Design System v2' })).toBeVisible();
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
@@ -52,7 +52,7 @@ test.describe('Native-like route transitions', () => {
 		await installTransitionRecorder(page);
 		await page.goto('/');
 
-		await page.getByRole('button', { name: 'Xem Design System' }).click();
+		await page.getByRole('link', { name: 'Xem Design System' }).click();
 		await expect(page).toHaveURL(/\/design-system$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Design System v2' })).toBeVisible();
 		expect(await recordedEvents(page)).toEqual([]);

@@ -31,6 +31,7 @@
 		TrendBadge,
 		VerdictCard
 	} from '#lib/components';
+	import { asset } from '$app/paths';
 
 	let search = $state('');
 	let fieldName = $state('Vườn rau sau nhà');
@@ -121,12 +122,22 @@
 
 <svelte:head>
 	<title>Design System v2 — NomoGreen</title>
+	<meta
+		name="description"
+		content="Design System v2 của NomoGreen AI: token màu, typography, component và mẫu giao diện PWA."
+	/>
 </svelte:head>
 
 <div class="app-frame safe-top-page safe-pb-page flex flex-col gap-6 px-4">
 	<header class="flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-3">
-			<img src="/logo-nomogreen.png" alt="NomoGreen" width="167" height="30" class="block h-[30px] w-[167px]" />
+			<img
+				src={asset('logo-nomogreen.png')}
+				alt="NomoGreen"
+				width="167"
+				height="30"
+				class="block h-[30px] w-[167px]"
+			/>
 			<Button variant="tonal-green" size="m" onclick={() => (largeText = !largeText)}>
 				{largeText ? 'Chữ thường' : 'Chữ lớn ×1,15'}
 			</Button>
@@ -370,7 +381,13 @@
 				<HeaderLandscape class="absolute top-0 left-0 h-[200px] w-full" />
 				<div class="absolute top-[55px] right-3.5 left-3.5 flex items-center justify-between">
 					<IconButton label="Mở menu" icon="menu" variant="floating" />
-					<img src="/logo-nomogreen.png" alt="NomoGreen" width="167" height="30" class="block h-[30px] w-[167px]" />
+					<img
+						src={asset('logo-nomogreen.png')}
+						alt="NomoGreen"
+						width="167"
+						height="30"
+						class="block h-[30px] w-[167px]"
+					/>
 					<IconButton label="Thông báo" variant="floating" onclick={() => (toastOpen = true)}>
 						<Icon name="thong-bao" size={22} strokeWidth={1.75} />
 						<span class="absolute top-[9px] right-[11px] size-2 rounded-pill border-[1.5px] border-white bg-red-500"></span>
