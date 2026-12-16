@@ -1,4 +1,6 @@
-import type { IconName } from '#lib/icons/paths';
+import type { IconName, NavIconName } from '#lib/icons/paths';
+
+export type NavValue = NavIconName | 'ai';
 
 export interface SegmentItem {
 	value: string;

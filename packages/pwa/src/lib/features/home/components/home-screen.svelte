@@ -1,10 +1,57 @@
 <script lang="ts">
-	import { Badge, Button, ButtonLink, Card, HeaderLandscape, Icon, PotPlant } from '#lib/components';
+	import {
+		BottomNav,
+		Button,
+		ButtonLink,
+		Chip,
+		HeaderLandscape,
+		Icon,
+		type NavValue,
+		PotPlant,
+		SectionHeader,
+		Toast,
+	} from '#lib/components';
 	import { installManager } from '#lib/pwa/install.svelte';
-	import { asset, resolve } from '$app/paths';
-	import { homeCopy, homeRoutes } from '../constants';
+	import { cn } from '#lib/utils/cn';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { homeCopy, homeRoutes, type NewsCategory } from '../constants';
 
-	const designSystemHref = resolve(homeRoutes.designSystem);
+	let newsFilter = $state<'all' | NewsCategory>('all');
+	let toastOpen = $state(false);
+	let toastMessage = $state('');
+
+	const filteredNews = $derived(
+		newsFilter === 'all'
+			? homeCopy.news
+			: homeCopy.news.filter((article) => article.category === newsFilter)
+	);
+
+	function voiceHref(question: string = homeCopy.voicePrompt): string {
+		const base = resolve(homeRoutes.voice);
+		return question ? `${base}?q=${encodeURIComponent(question)}` : base;
+	}
+
+	function notify(message: string): void {
+		toastMessage = message;
+		toastOpen = true;
+	}
+
+	function handleNavigate(value: NavValue): void {
+		if (value === 'trang-chu') {
+			window.scrollTo({ top: 0 });
+			return;
+		}
+		if (value === 'tin-tuc') {
+			document.getElementById('tin-tuc')?.scrollIntoView({ block: 'start' });
+			return;
+		}
+		if (value === 'hoi-dap' || value === 'ai') {
+			void goto(resolve(homeRoutes.voice));
+			return;
+		}
+		void goto(resolve(homeRoutes.setup));
+	}
 </script>
 
 <svelte:head>
@@ -12,49 +59,172 @@
 	<meta name="description" content={homeCopy.metaDescription} />
 </svelte:head>
 
-<div class="app-frame flex min-h-dvh flex-col">
-	<div class="relative h-[236px] shrink-0 overflow-hidden bg-white">
-		<HeaderLandscape class="absolute top-0 left-0 h-[200px] w-full" />
-		<div class="safe-top-row absolute right-3.5 left-3.5 flex items-center justify-between">
-			<span class="flex size-11 items-center justify-center rounded-pill bg-white shadow-lift-sm">
-				<Icon name="leaf" size={22} strokeWidth={1.75} class="text-green-action" />
-			</span>
-			<img
-				src={asset('logo-nomogreen-wordmark.webp')}
-				alt={homeCopy.logoAlt}
-				width="167"
-				height="30"
-				class="block h-[30px] w-[167px]"
-			/>
-			<span class="size-11" aria-hidden="true"></span>
-		</div>
-	</div>
+<div class="app-frame flex min-h-dvh flex-col bg-white">
+	<main class="flex-1 pb-[calc(124px+env(safe-area-inset-bottom,0px))]">
+		<header class="relative h-[236px]">
+			<HeaderLandscape class="absolute top-0 left-0 h-[200px] w-full" />
 
-	<main class="safe-pb-page flex flex-1 flex-col gap-5 px-4">
-		<div class="flex flex-col items-center gap-2 text-center">
-			<PotPlant size={200} class="h-auto w-[200px]" />
-			<h1 class="type-display m-0 text-ink">{homeCopy.title}</h1>
-			<p class="type-body m-0 max-w-[320px] text-ink-2">{homeCopy.description}</p>
-		</div>
+			<div class="safe-top-row absolute right-4 left-4 flex items-center gap-2.5">
+				<span
+					class="flex size-12 shrink-0 items-center justify-center rounded-pill border-2 border-white bg-white text-18 font-semibold text-green-700 shadow-lift-sm"
+					aria-hidden="true">{homeCopy.avatarInitial}</span
+				>
+				<div class="flex min-w-0 flex-1 flex-col">
+					<h1 class="m-0 flex min-w-0 flex-col text-ink">
+						<span class="text-14 leading-5 font-normal text-ink-3">{homeCopy.greeting}</span>
+						<span class="truncate text-20 leading-[26px] font-semibold">{homeCopy.userName}</span>
+					</h1>
+					<span class="flex items-center gap-1 text-13 leading-[18px] text-ink-3">
+						<Icon name="vi-tri" size={14} strokeWidth={1.75} />
+						{homeCopy.location}
+					</span>
+				</div>
+				<button
+					type="button"
+					aria-label={homeCopy.notificationsLabel}
+					class="relative flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-ink shadow-lift-sm active:scale-95"
+					onclick={() => notify(homeCopy.toasts.notification)}
+				>
+					<Icon name="thong-bao" size={22} strokeWidth={1.75} />
+					<span
+						class="absolute top-0.5 right-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-pill border-2 border-white bg-red-500 px-[5px] text-11 leading-none font-semibold text-white"
+						aria-hidden="true">{homeCopy.notificationsBadge}</span
+					>
+				</button>
+			</div>
 
-		<Card class="flex flex-col gap-3">
-			<div class="flex items-center justify-between gap-3">
-				<span class="text-17 font-semibold text-ink">{homeCopy.setupTitle}</span>
-				<Badge tone="safe">{homeCopy.readyBadge}</Badge>
+			<div
+				class="absolute top-[176px] right-5 left-5 flex h-[54px] items-center gap-0.5 rounded-[18px] border-[1.5px] border-[#9ED3AA] bg-white pr-1 pl-3.5 shadow-lift-1"
+			>
+				<Icon name="search" size={22} strokeWidth={1.75} class="shrink-0 text-ink-2" />
+				<a
+					href={voiceHref()}
+					class="min-w-0 flex-1 truncate pl-2 text-15 text-ink-placeholder no-underline"
+				>
+					{homeCopy.askPrompt}
+				</a>
+				<button
+					type="button"
+					aria-label={homeCopy.cameraLabel}
+					class="flex size-11 shrink-0 items-center justify-center rounded-pill text-green-700 active:bg-mint-50"
+					onclick={() => notify(homeCopy.toasts.cameraPending)}
+				>
+					<Icon name="camera" size={22} strokeWidth={1.75} />
+				</button>
+				<a
+					href={voiceHref()}
+					aria-label={homeCopy.voiceLabel}
+					class="flex size-11 shrink-0 items-center justify-center rounded-pill text-blue-600 active:bg-blue-50"
+				>
+					<Icon name="mic" size={22} strokeWidth={1.75} />
+				</a>
 			</div>
-			<div class="grid grid-cols-2 gap-2 type-caption text-ink-2">
-				{#each homeCopy.techStack as item (item)}
-					<span>{item}</span>
-				{/each}
+		</header>
+
+		<section
+			class="mt-[18px] rounded-t-[28px] bg-[linear-gradient(180deg,#C9EEFA_0%,#DDF4EC_55%,#E4F5E8_100%)] px-2.5 pb-3.5"
+		>
+			<div class="relative h-[76px]">
+				<h2 class="absolute top-[22px] left-[22px] m-0 text-22 leading-[30px] font-semibold text-ink">
+					{homeCopy.weatherTitle}
+				</h2>
+				<svg
+					width="96"
+					height="76"
+					viewBox="0 0 104 84"
+					class="absolute right-[22px] bottom-0"
+					aria-hidden="true"
+					focusable="false"
+				>
+					<path d="M58 84 C58 60 54 44 44 30" fill="none" stroke="#3F8F3A" stroke-linecap="round" stroke-width="3" />
+					<path d="M62 84 C64 62 72 48 86 40" fill="none" stroke="#3F8F3A" stroke-linecap="round" stroke-width="3" />
+					<path d="M44 30 C30 30 22 22 22 10 C34 10 42 18 44 30Z" fill="#8CC441" />
+					<path d="M50 52 C38 56 28 52 22 42 C34 38 44 42 50 52Z" fill="#5FAF4E" />
+					<path d="M86 40 C88 28 96 22 104 22 C102 34 96 40 86 40Z" fill="#8CC441" />
+					<path d="M68 60 C74 50 84 46 96 48 C90 58 80 62 68 60Z" fill="#5FAF4E" />
+				</svg>
 			</div>
-			<ButtonLink variant="primary" size="l" full href={designSystemHref}>
-				<Icon name="nhan-dien" size={24} strokeWidth={1.75} />
-				{homeCopy.actions.viewDesignSystem}
-			</ButtonLink>
-			<ButtonLink variant="tonal-green" size="m" full href={designSystemHref}>
-				{homeCopy.actions.viewDesignSystemHint}
-			</ButtonLink>
-			{#if installManager.canInstall}
+
+			<a
+				href={voiceHref(homeCopy.weatherQuestion)}
+				class="block rounded-[24px] bg-white px-4 pt-3.5 text-ink no-underline"
+			>
+				<div class="flex items-center justify-between gap-3">
+					<span class="text-17 leading-6 font-medium">{homeCopy.location}</span>
+					<span class="inline-flex min-h-10 items-center gap-0.5 text-14 text-ink-2">
+						{homeCopy.weatherDetail}
+						<Icon name="chevrons-right" size={18} strokeWidth={1.75} />
+					</span>
+				</div>
+				<div
+					class="flex h-24 items-center gap-3.5 overflow-hidden rounded-block bg-[linear-gradient(135deg,#EAF6FD_0%,#D8EEFA_100%)] px-3.5 py-3"
+				>
+					<svg width="56" height="56" viewBox="0 0 40 40" class="shrink-0" aria-hidden="true" focusable="false">
+						<circle cx="20" cy="20" r="9" fill="#F5A623" />
+						<g stroke="#F5A623" stroke-linecap="round" stroke-width="2.6">
+							<path d="M20 3v4 M20 33v4 M3 20h4 M33 20h4 M8 8l2.8 2.8 M29.2 29.2L32 32 M8 32l2.8-2.8 M29.2 10.8L32 8" />
+						</g>
+					</svg>
+					<span class="flex flex-col">
+						<span class="text-[34px] leading-[38px] font-medium">{homeCopy.weatherTemp}</span>
+						<span class="text-14 leading-5 text-ink-blue">{homeCopy.weatherSummary}</span>
+					</span>
+				</div>
+				<div class="mt-1.5 grid grid-cols-3">
+					{#each homeCopy.weatherForecast as item, index (item.day)}
+						<span
+							class={cn(
+								'flex flex-col items-center gap-0.5 px-0.5 pt-2.5 pb-3',
+								index < homeCopy.weatherForecast.length - 1 && 'border-r border-line-soft'
+							)}
+						>
+							<span class="text-14 text-ink-2">{item.day}</span>
+							{#if item.kind === 'sun'}
+								<svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+									<circle cx="20" cy="20" r="9" fill="#F5A623" />
+									<g stroke="#F5A623" stroke-linecap="round" stroke-width="2.6">
+										<path d="M20 3v4 M20 33v4 M3 20h4 M33 20h4 M8 8l2.8 2.8 M29.2 29.2L32 32 M8 32l2.8-2.8 M29.2 10.8L32 8" />
+									</g>
+								</svg>
+							{:else if item.kind === 'rain'}
+								<svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+									<path d="M12 26a7 7 0 0 1 1-13.9A9 9 0 0 1 30 15a5.5 5.5 0 0 1 0 11z" fill="#9CC9E8" />
+									<path d="M15 30l-2 4 M21 30l-2 4 M27 30l-2 4" stroke="#0A6FC2" stroke-linecap="round" stroke-width="2.4" />
+								</svg>
+							{:else}
+								<svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+									<circle cx="15" cy="15" r="6" fill="#F5A623" />
+									<path d="M13 30a6.5 6.5 0 0 1 1-12.9A8 8 0 0 1 29 20a5 5 0 0 1 0 10z" fill="#CFE3F1" />
+								</svg>
+							{/if}
+							<b class="text-17 font-semibold text-ink">{item.temp}</b>
+							<span class="text-13 text-ink-2">{item.note}</span>
+						</span>
+					{/each}
+				</div>
+			</a>
+
+			<div class="mt-3 flex items-center gap-3 rounded-[20px] bg-yellow-50 py-3 pr-3 pl-4">
+				<span class="flex-1 text-15 leading-[21px] text-ink">
+					<strong class="font-semibold text-yellow-ink">{homeCopy.weatherAlertBold}</strong>
+					{' '}{homeCopy.weatherAlertRest}
+				</span>
+				<a
+					href={voiceHref(homeCopy.alertQuestion)}
+					class="flex h-[60px] shrink-0 items-center gap-1.5 rounded-block bg-white pr-3 pl-2 text-15 font-medium text-blue-600 no-underline"
+				>
+					<span
+						class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-yellow-500 text-white"
+					>
+						<Icon name="alert-dot" size={18} strokeWidth={2.2} />
+					</span>
+					<span class="max-w-[48px] text-center leading-[17px]">{homeCopy.weatherAlertAction}</span>
+				</a>
+			</div>
+		</section>
+
+		{#if installManager.canInstall}
+			<div class="mx-5 mt-4">
 				<Button
 					variant="secondary"
 					size="l"
@@ -64,11 +234,118 @@
 					}}
 				>
 					<Icon name="download" size={24} strokeWidth={1.75} />
-					{homeCopy.actions.installApp}
+					{homeCopy.installApp}
 				</Button>
-			{:else if installManager.showIosInstallHint}
-				<p class="type-caption m-0 text-ink-2">{homeCopy.iosInstallHint}</p>
-			{/if}
-		</Card>
+			</div>
+		{:else if installManager.showIosInstallHint}
+			<p class="type-caption mx-5 mt-3 text-ink-2">{homeCopy.iosInstallHint}</p>
+		{/if}
+
+		<section
+			class="mx-5 mt-[18px] flex flex-col items-center gap-3 rounded-[24px] border border-divider bg-white px-5 pt-5 pb-6 text-center shadow-lift-1"
+		>
+			<div class="flex w-full items-center justify-between">
+				<h2 class="m-0 text-21 leading-7 font-semibold text-ink">{homeCopy.scanTitle}</h2>
+				<button
+					type="button"
+					class="inline-flex min-h-11 items-center gap-1 bg-transparent text-15 text-ink-2"
+					onclick={() => notify(homeCopy.toasts.historyEmpty)}
+				>
+					{homeCopy.scanHistory}
+					<Icon name="chevrons-right" size={18} strokeWidth={1.75} />
+				</button>
+			</div>
+			<PotPlant size={200} class="h-auto w-[200px]" />
+			<p class="m-0 text-17 leading-[25px] font-medium text-ink">{homeCopy.scanDescription}</p>
+			<Button
+				variant="primary"
+				size="l"
+				class="px-8"
+				onclick={() => notify(homeCopy.toasts.cameraPending)}
+			>
+				<Icon name="camera" size={24} strokeWidth={1.75} />
+				{homeCopy.scanCamera}
+			</Button>
+			<ButtonLink variant="tonal-green" size="m" href={voiceHref()} class="h-11 px-[18px] text-15">
+				<Icon name="mic" size={20} strokeWidth={1.75} />
+				{homeCopy.scanVoice}
+			</ButtonLink>
+		</section>
+
+		<section id="hoi-dap" class="scroll-mt-4 px-5 pt-[22px] pb-1">
+			<SectionHeader title={homeCopy.askTitle} actionLabel={homeCopy.askOther} actionHref={voiceHref()} />
+			<p class="m-0 mb-1 text-15 text-ink-2">{homeCopy.askSubtitle}</p>
+			<div>
+				{#each homeCopy.suggestedQuestions as item, index (item.id)}
+					<a
+						href={voiceHref(item.question)}
+						class={cn(
+							'flex items-center gap-3 px-1 py-3.5 text-ink no-underline',
+							index < homeCopy.suggestedQuestions.length - 1 && 'border-b border-line-soft'
+						)}
+					>
+						<span
+							class="flex size-9 shrink-0 items-center justify-center rounded-thumb bg-white text-green-700 shadow-inset-ring"
+						>
+							<Icon name="hoi-dap" size={19} strokeWidth={1.9} />
+						</span>
+						<span class="flex-1 text-16">{item.question}</span>
+						<Icon name="chevron-right" size={18} strokeWidth={1.85} class="shrink-0 text-ink-disabled" />
+					</a>
+				{/each}
+			</div>
+		</section>
+
+		<section id="tin-tuc" class="scroll-mt-4 pt-[18px] pb-[22px]">
+			<div class="px-5">
+				<SectionHeader
+					title={homeCopy.newsTitle}
+					actionLabel={homeCopy.newsAll}
+					onAction={() => notify(homeCopy.toasts.newsAllPending)}
+				/>
+			</div>
+			<div class="no-scrollbar mt-2 flex gap-2.5 overflow-x-auto px-5">
+				{#each homeCopy.newsFilters as filter (filter.value)}
+					<Chip
+						variant="filter"
+						selected={newsFilter === filter.value}
+						class="h-[46px] shrink-0 px-[22px]"
+						onclick={() => (newsFilter = filter.value)}
+					>
+						{filter.label}
+					</Chip>
+				{/each}
+			</div>
+			<div class="mt-3.5 flex flex-col gap-3 px-5">
+				{#each filteredNews as article (article.id)}
+					<button
+						type="button"
+						class="flex w-full gap-3.5 rounded-card border-[1.5px] border-card-border bg-white p-2.5 text-left text-ink"
+						onclick={() => notify(homeCopy.toasts.newsPending)}
+					>
+						<span
+							class={cn(
+								'flex size-24 shrink-0 items-center justify-center rounded-thumb px-1 text-center text-11 leading-[14px] text-ink-2',
+								article.imageClass
+							)}>{article.imageLabel}</span
+						>
+						<span class="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
+							<span class="text-15 leading-[21px] font-semibold text-ink">{article.title}</span>
+							<span class="text-13 leading-[18px] text-ink-2">{article.description}</span>
+							<span class="mt-auto text-12 text-ink-disabled">
+								{article.categoryLabel} · {article.timeLabel}
+							</span>
+						</span>
+					</button>
+				{/each}
+			</div>
+		</section>
 	</main>
+
+	<BottomNav fixed active="trang-chu" onNavigate={handleNavigate} />
+	<Toast
+		bind:open={toastOpen}
+		message={toastMessage}
+		class="bottom-[calc(136px+env(safe-area-inset-bottom,0px))]"
+	/>
 </div>

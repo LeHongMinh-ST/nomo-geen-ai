@@ -6,7 +6,7 @@ test.describe('PWA native behaviors', () => {
 		page.on('pageerror', (error) => errors.push(error.message));
 
 		await page.goto('/home');
-		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 		await expect
 			.poll(() => page.evaluate(() => document.fonts.check('16px "Be Vietnam Pro"')))
 			.toBe(true);
@@ -15,11 +15,11 @@ test.describe('PWA native behaviors', () => {
 			const get = (selector: string) =>
 				document.querySelector(selector)?.getAttribute('content') ?? '';
 			const style = getComputedStyle(document.body);
-			const systemLink = [...document.querySelectorAll('a')].find((link) =>
-				link.textContent?.includes('Xem Design System'),
+			const askLink = [...document.querySelectorAll('a')].find((link) =>
+				link.textContent?.includes('Hỏi đáp'),
 			);
-			if (!systemLink) throw new Error('Missing Xem Design System link');
-			const linkStyle = getComputedStyle(systemLink);
+			if (!askLink) throw new Error('Missing ask link');
+			const linkStyle = getComputedStyle(askLink);
 			return {
 				viewport: get('meta[name="viewport"]'),
 				appleCapable: get('meta[name="apple-mobile-web-app-capable"]'),
@@ -97,8 +97,9 @@ test.describe('PWA native behaviors', () => {
 		});
 		await page.goto('/home');
 		await page.evaluate(() => navigator.serviceWorker.ready);
-		await page.getByRole('link', { name: 'Xem Design System' }).click();
-		await expect(page).toHaveURL(/\/design-system$/);
+		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await expect(page).toHaveURL(/\/voice$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 		await expect
 			.poll(() =>
 				page.evaluate(
@@ -177,8 +178,8 @@ test.describe('Design System interactions', () => {
 				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt'),
 			);
 			if (!selectedCrop) throw new Error('Missing selected crop chip');
-			const aiNav = document.querySelector('button[aria-label="Trợ lý AI"]');
-			if (!aiNav) throw new Error('Missing AI nav button');
+			const aiNav = document.querySelector('button[aria-label="Bấm và nói"]');
+			if (!aiNav) throw new Error('Missing voice nav button');
 			const input = document.querySelector('input');
 			if (!input) throw new Error('Missing input');
 			const read = (element: Element) => {

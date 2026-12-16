@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { Button, HeaderLandscape, TextField, TextLink } from '#lib/components';
-	import { asset } from '$app/paths';
-	import { authCopy } from '../constants';
+	import { goto } from '$app/navigation';
+	import { asset, resolve } from '$app/paths';
+	import { authCopy, authRoutes } from '../constants';
 	import { validateAccount } from '../validation';
 
 	let username = $state('');
@@ -32,7 +33,8 @@
 		passwordError = errors.password ?? '';
 		clearFeedback();
 		if (usernameError || passwordError) return;
-		notice = authCopy.feedback.accountReady;
+		// Temporary: no auth backend yet, a valid form goes straight to the home screen.
+		void goto(resolve(authRoutes.home));
 	}
 
 	function handleForgotPassword(): void {

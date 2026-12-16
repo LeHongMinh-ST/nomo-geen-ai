@@ -106,10 +106,13 @@ test.describe('Login screen', () => {
 		await usernameInput.fill('0912345678');
 		await passwordInput.fill('matkhau123');
 		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-		await expect(page.getByRole('status')).toContainText('Thông tin hợp lệ');
+		await expect(page).toHaveURL(/\/home$/);
+		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 
-		await usernameInput.fill('lan@example.com');
+		await page.goto('/login');
+		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill('lan@example.com');
+		await page.getByLabel('Mật khẩu', { exact: true }).fill('matkhau123');
 		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-		await expect(page.getByRole('status')).toContainText('Thông tin hợp lệ');
+		await expect(page).toHaveURL(/\/home$/);
 	});
 });

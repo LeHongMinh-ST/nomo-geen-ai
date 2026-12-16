@@ -4,6 +4,13 @@ export type RouteDirection = 'forward' | 'back';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+let nextDirection: RouteDirection | null = null;
+
+/** Forces the direction for the next client-side navigation (e.g. a fallback goto for "back"). */
+export function setNextRouteDirection(direction: RouteDirection): void {
+	nextDirection = direction;
+}
+
 /**
  * Back/forward history navigations move backward; links, forms and goto move forward.
  * SvelteKit reports a negative delta when traversing back through history.
@@ -25,6 +32,9 @@ export function createRouteTransitionHandler(targetDocument?: Document) {
 	let sequence = 0;
 
 	return (navigation: OnNavigate): Promise<void> | undefined => {
+		const hintedDirection = nextDirection;
+		nextDirection = null;
+
 		const doc = targetDocument ?? (typeof document === 'undefined' ? undefined : document);
 		if (!doc || typeof doc.startViewTransition !== 'function') return;
 		if (navigation.shallow) return;
@@ -40,7 +50,7 @@ export function createRouteTransitionHandler(targetDocument?: Document) {
 
 		const root = doc.documentElement;
 		const currentSequence = ++sequence;
-		root.dataset.navDirection = resolveRouteDirection(navigation);
+		root.dataset.navDirection = hintedDirection ?? resolveRouteDirection(navigation);
 
 		const clearDirection = () => {
 			if (sequence === currentSequence) {

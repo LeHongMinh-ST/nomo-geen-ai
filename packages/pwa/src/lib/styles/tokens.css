@@ -207,7 +207,8 @@
 	--shadow-scan: 0 0 14px 4px rgba(95, 219, 110, 0.7);
 
 	--ease-screen: cubic-bezier(0.22, 0.8, 0.24, 1);
-	--duration-route: 0.24s;
+	--ease-route: cubic-bezier(0.32, 0.72, 0, 1);
+	--duration-route: 0.34s;
 	--duration-push: 0.34s;
 	--duration-sheet: 0.36s;
 	--duration-fade: 0.3s;

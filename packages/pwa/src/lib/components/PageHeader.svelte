@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { IconName } from '#lib/icons/paths';
+	import { goBack as navigateBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
 
@@ -34,7 +35,7 @@
 
 	function goBack() {
 		if (onBack) onBack();
-		else history.back();
+		else navigateBack(backHref ?? '/home');
 	}
 
 	const hasAction = $derived(Boolean(actionIcon || actionLabel));
@@ -43,24 +44,14 @@
 <header class={cn('safe-top-header bg-header-bg px-3.5 pb-3', className)}>
 	<div class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
 		{#if back}
-			{#if backHref}
-				<a
-					href={backHref}
-					aria-label={backLabel}
-					class="flex size-11 items-center justify-center rounded-pill bg-white text-ink"
-				>
-					<Icon name="arrow-left" size={22} strokeWidth={1.75} />
-				</a>
-			{:else}
-				<button
-					type="button"
-					aria-label={backLabel}
-					class="flex size-11 items-center justify-center rounded-pill bg-white text-ink"
-					onclick={goBack}
-				>
-					<Icon name="arrow-left" size={22} strokeWidth={1.75} />
-				</button>
-			{/if}
+			<button
+				type="button"
+				aria-label={backLabel}
+				class="flex size-11 items-center justify-center rounded-pill bg-white text-ink"
+				onclick={goBack}
+			>
+				<Icon name="arrow-left" size={22} strokeWidth={1.75} />
+			</button>
 		{:else}
 			<span class="size-11" aria-hidden="true"></span>
 		{/if}

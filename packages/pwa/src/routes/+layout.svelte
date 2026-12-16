@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
+	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
 	import { queryClient } from '#lib/query/client';
 	import { dev } from '$app/env';
@@ -12,7 +13,14 @@
 
 	// SvelteKit chỉ tự kiểm tra SW khi full navigation/error recovery.
 	// Chủ động gọi registration.update() sau mỗi điều hướng client để nhận bản deploy mới.
-	afterNavigate(() => {
+	afterNavigate((navigation) => {
+		const url = navigation.to?.url;
+		trackNavigation({
+			type: navigation.type,
+			path: url ? `${url.pathname}${url.search}` : '/',
+			delta: navigation.type === 'popstate' ? navigation.delta : undefined
+		});
+
 		if (dev || !('serviceWorker' in navigator)) return;
 		void navigator.serviceWorker
 			.getRegistration()

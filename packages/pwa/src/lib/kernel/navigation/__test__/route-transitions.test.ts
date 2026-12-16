@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OnNavigate } from '$app/navigation';
-import { createRouteTransitionHandler, resolveRouteDirection } from '../route-transitions';
+import {
+	createRouteTransitionHandler,
+	resolveRouteDirection,
+	setNextRouteDirection,
+} from '../route-transitions';
 
 function createDocument({
 	supported = true,
@@ -131,6 +135,22 @@ describe('route transitions', () => {
 
 		expect(startViewTransition).toHaveBeenCalledOnce();
 		expect(documentElement.dataset.navDirection).toBe('back');
+	});
+
+	it('uses an explicit direction hint once for fallback back navigations', async () => {
+		const { targetDocument, documentElement, startViewTransition, finishTransition } =
+			createDocument();
+		const handler = createRouteTransitionHandler(targetDocument);
+
+		setNextRouteDirection('back');
+		handler(createNavigation({ type: 'link', fromPath: '/voice', toPath: '/home' }));
+		expect(startViewTransition).toHaveBeenCalledOnce();
+		expect(documentElement.dataset.navDirection).toBe('back');
+		finishTransition();
+		await Promise.resolve();
+
+		handler(createNavigation({ type: 'link', fromPath: '/home', toPath: '/voice' }));
+		expect(documentElement.dataset.navDirection).toBe('forward');
 	});
 
 	it('skips shallow navigations so data updates do not animate as page changes', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { NavValue } from '#lib/components';
 	import {
 		Badge,
 		BottomNav,
@@ -46,7 +47,7 @@
 	let sheetOpen = $state(false);
 	let confirmOpen = $state(false);
 	let toastOpen = $state(false);
-	let navActive = $state<'trang-chu' | 'trang-trai' | 'cong-dong' | 'ca-nhan' | 'ai'>('trang-chu');
+	let navActive = $state<NavValue>('trang-chu');
 
 	$effect(() => {
 		if (largeText) document.documentElement.dataset.textScale = 'large';
@@ -95,7 +96,7 @@
 	];
 	const uiIcons: IconName[] = [
 		'arrow-left', 'chevron-right', 'chevron-down', 'chevrons-right', 'plus', 'search', 'mic', 'send',
-		'chat', 'leaf', 'check', 'x', 'alert-dot', 'info', 'trend-up', 'trend-down', 'camera', 'flash',
+		'chat', 'leaf', 'check', 'x', 'alert-dot', 'alert-circle', 'info', 'trend-up', 'trend-down', 'camera', 'flash',
 		'gallery', 'clock', 'wifi-off', 'star', 'briefcase', 'history'
 	];
 
@@ -226,12 +227,12 @@
 						<span class="type-caption">Trang chủ</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="trang-trai" size={30} />
-						<span class="type-caption">Trang trại</span>
+						<NavIcon name="hoi-dap" size={30} />
+						<span class="type-caption">Hỏi đáp</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="cong-dong" size={30} />
-						<span class="type-caption">Cộng đồng</span>
+						<NavIcon name="tin-tuc" size={30} />
+						<span class="type-caption">Tin tức</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
 						<NavIcon name="ca-nhan" size={30} />

@@ -1,9 +1,8 @@
 <script lang="ts">
-	import type { NavIconName } from '#lib/icons/paths';
 	import { cn } from '#lib/utils/cn';
+	import Icon from './Icon.svelte';
 	import NavIcon from './NavIcon.svelte';
-
-	type NavValue = NavIconName | 'ai';
+	import type { NavValue } from './types';
 
 	interface Props {
 		active?: NavValue;
@@ -19,86 +18,66 @@
 		class: className = ''
 	}: Props = $props();
 
-	const items: { value: NavIconName; label: string }[] = [
+	const items: { value: NavValue; label: string }[] = [
 		{ value: 'trang-chu', label: 'Trang chủ' },
-		{ value: 'trang-trai', label: 'Trang trại' },
-		{ value: 'cong-dong', label: 'Cộng đồng' },
+		{ value: 'hoi-dap', label: 'Hỏi đáp' },
+		{ value: 'ai', label: 'Bấm và nói' },
+		{ value: 'tin-tuc', label: 'Tin tức' },
 		{ value: 'ca-nhan', label: 'Cá nhân' }
 	];
 </script>
 
 <div
 	class={cn(
-		'relative z-40 safe-h-nav-shell w-full',
-		fixed ? 'fixed bottom-0 left-1/2 max-w-[430px] -translate-x-1/2' : 'max-w-[430px]',
+		'relative z-40 w-full max-w-[430px]',
+		fixed
+			? 'pointer-events-none fixed bottom-0 left-1/2 h-[calc(116px+env(safe-area-inset-bottom,0px))] -translate-x-1/2'
+			: 'h-[116px]',
 		className
 	)}
 >
 	<nav
 		aria-label="Điều hướng chính"
-		class="safe-h-nav absolute inset-x-0 bottom-0 grid grid-cols-5 rounded-t-[24px] bg-white pt-3 shadow-nav"
+		class="pointer-events-auto absolute inset-x-0 bottom-0 grid h-[calc(88px+env(safe-area-inset-bottom,0px))] grid-cols-5 rounded-t-[22px] bg-white pt-2.5 pb-[env(safe-area-inset-bottom,0px)] shadow-nav-strong"
 	>
-		{#each items.slice(0, 2) as item (item.value)}
-			<button
-				type="button"
-				aria-current={active === item.value ? 'page' : undefined}
-				class={cn(
-					'flex flex-col items-center gap-1 type-caption transition-transform duration-100 active:scale-95',
-					active === item.value ? 'font-medium text-green-600' : 'font-normal text-ink-2'
-				)}
-				onclick={() => onNavigate?.(item.value)}
-			>
-				<NavIcon name={item.value} size={30} />
-				{item.label}
-			</button>
-		{/each}
-
-		<button
-			type="button"
-			aria-current={active === 'ai' ? 'page' : undefined}
-			class="flex flex-col items-center pt-9 type-caption font-medium text-green-700 transition-transform duration-100 active:scale-95"
-			onclick={() => onNavigate?.('ai')}
-		>
-			Trợ lý AI
-		</button>
-
-		{#each items.slice(2) as item (item.value)}
-			<button
-				type="button"
-				aria-current={active === item.value ? 'page' : undefined}
-				class={cn(
-					'flex flex-col items-center gap-1 type-caption transition-transform duration-100 active:scale-95',
-					active === item.value ? 'font-medium text-green-600' : 'font-normal text-ink-2'
-				)}
-				onclick={() => onNavigate?.(item.value)}
-			>
-				<NavIcon name={item.value} size={30} />
-				{item.label}
-			</button>
+		{#each items as item (item.value)}
+			{#if item.value === 'ai'}
+				<button
+					type="button"
+					aria-current={active === 'ai' ? 'page' : undefined}
+					class={cn(
+						'flex flex-col items-center gap-[3px] pt-[38px] text-13 leading-[18px] transition-transform duration-100 active:scale-95',
+						active === 'ai' ? 'font-medium text-green-700' : 'font-normal text-ink-2'
+					)}
+					onclick={() => onNavigate?.('ai')}
+				>
+					{item.label}
+				</button>
+			{:else}
+				<button
+					type="button"
+					aria-current={active === item.value ? 'page' : undefined}
+					class={cn(
+						'flex flex-col items-center gap-[3px] text-13 leading-[18px] transition-transform duration-100 active:scale-95',
+						active === item.value
+							? 'font-semibold text-green-700'
+							: 'font-normal text-ink-2'
+					)}
+					onclick={() => onNavigate?.(item.value)}
+				>
+					<NavIcon name={item.value} size={30} />
+					{item.label}
+				</button>
+			{/if}
 		{/each}
 	</nav>
 
 	<button
 		type="button"
-		aria-label="Trợ lý AI"
-		class="absolute top-0 left-1/2 flex size-[60px] -translate-x-1/2 items-center justify-center rounded-pill bg-green-action text-white shadow-cta-ai active:brightness-95"
+		aria-label="Bấm và nói"
+		class="pointer-events-auto absolute top-0 left-1/2 flex size-16 -translate-x-1/2 items-center justify-center rounded-pill bg-green-action text-white shadow-cta-ai transition-transform duration-100 active:scale-95 active:brightness-95"
 		onclick={() => onNavigate?.('ai')}
 	>
-		<svg
-			width="32"
-			height="32"
-			viewBox="0 0 32 32"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="1.75"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			aria-hidden="true"
-			focusable="false"
-		>
-			<path
-				d="M5 10V7a2 2 0 0 1 2-2h3 M22 5h3a2 2 0 0 1 2 2v3 M27 22v3a2 2 0 0 1-2 2h-3 M10 27H7a2 2 0 0 1-2-2v-3 M16 23v-7 M16 18c-3.5 0-5.5-2-5.5-5.5 3.5 0 5.5 2 5.5 5.5z M16 16c3 0 5-2 5-5-3 0-5 2-5 5z"
-			/>
-		</svg>
+		<Icon name="mic" size={30} strokeWidth={2} />
 	</button>
 </div>

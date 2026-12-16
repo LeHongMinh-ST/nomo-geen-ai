@@ -312,7 +312,7 @@
 	</div>
 	{#if error}
 		<p class="m-0 flex items-center gap-1 type-caption text-red-ink" role="alert">
-			<Icon name="alert-dot" size={14} strokeWidth={2.25} class="shrink-0" />
+			<Icon name="alert-circle" size={16} strokeWidth={2} class="shrink-0" />
 			{error}
 		</p>
 	{:else if hint}

@@ -62,6 +62,7 @@ export type {
 	BannerTone,
 	ChartBar,
 	ChartPoint,
+	NavValue,
 	ProgressStep,
 	SegmentItem,
 	SelectOption,

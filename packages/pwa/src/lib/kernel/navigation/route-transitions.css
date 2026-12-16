@@ -7,8 +7,8 @@
 		opacity: 1;
 	}
 	to {
-		transform: translate3d(-30%, 0, 0);
-		opacity: 0.92;
+		transform: translate3d(-24%, 0, 0);
+		opacity: 0.86;
 	}
 }
 
@@ -32,8 +32,8 @@
 
 @keyframes ng-route-new-back {
 	from {
-		transform: translate3d(-30%, 0, 0);
-		opacity: 0.92;
+		transform: translate3d(-24%, 0, 0);
+		opacity: 0.86;
 	}
 	to {
 		transform: translate3d(0, 0, 0);
@@ -41,14 +41,20 @@
 	}
 }
 
+::view-transition {
+	overflow: clip;
+	pointer-events: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
 	animation-duration: var(--duration-route);
-	animation-timing-function: var(--ease-screen);
+	animation-timing-function: var(--ease-route);
 	animation-fill-mode: both;
 	mix-blend-mode: normal;
 }
 
+/* Forward: new screen slides in from the right over the old screen drifting left. */
 html[data-nav-direction="forward"]::view-transition-old(root) {
 	z-index: 1;
 	animation-name: ng-route-old-forward;
@@ -57,11 +63,14 @@ html[data-nav-direction="forward"]::view-transition-old(root) {
 html[data-nav-direction="forward"]::view-transition-new(root) {
 	z-index: 2;
 	animation-name: ng-route-new-forward;
+	box-shadow: -12px 0 32px rgba(16, 38, 26, 0.16);
 }
 
+/* Back: old screen slides out to the right, revealing the previous screen from the left. */
 html[data-nav-direction="back"]::view-transition-old(root) {
 	z-index: 2;
 	animation-name: ng-route-old-back;
+	box-shadow: 12px 0 32px rgba(16, 38, 26, 0.16);
 }
 
 html[data-nav-direction="back"]::view-transition-new(root) {

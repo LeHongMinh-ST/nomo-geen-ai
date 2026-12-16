@@ -4,6 +4,7 @@
  */
 export const authRoutes = {
 	login: '/login',
+	home: '/home',
 } as const;
 
 export const authCopy = {
@@ -41,7 +42,6 @@ export const authCopy = {
 		passwordShort: 'Mật khẩu cần ít nhất 6 ký tự.',
 	},
 	feedback: {
-		accountReady: 'Thông tin hợp lệ. Cần kết nối máy chủ xác thực để đăng nhập.',
 		forgotPending: 'Khôi phục mật khẩu sẽ hoạt động khi máy chủ xác thực được kết nối.',
 	},
 } as const;

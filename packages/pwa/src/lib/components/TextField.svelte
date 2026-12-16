@@ -74,7 +74,7 @@
 	</div>
 	{#if error}
 		<p id={`${id}-error`} class="flex items-center gap-1 type-caption text-red-ink">
-			<Icon name="alert-dot" size={14} strokeWidth={2.25} class="shrink-0" />
+			<Icon name="alert-circle" size={16} strokeWidth={2} class="shrink-0" />
 			{error}
 		</p>
 	{:else if hint}

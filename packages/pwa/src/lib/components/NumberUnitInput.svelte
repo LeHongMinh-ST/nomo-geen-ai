@@ -64,10 +64,10 @@
 
 	const statusStyles = $derived.by(() => {
 		if (error || status === 'error') {
-			return { border: 'border-red-500', message: 'text-red-ink', icon: 'alert-dot' as const };
+			return { border: 'border-red-500', message: 'text-red-ink', icon: 'alert-circle' as const };
 		}
 		if (status === 'warn') {
-			return { border: 'border-orange-border-2', message: 'text-orange-ink-2', icon: 'alert-dot' as const };
+			return { border: 'border-orange-border-2', message: 'text-orange-ink-2', icon: 'alert-circle' as const };
 		}
 		if (status === 'ok') {
 			return { border: 'border-green-action', message: 'text-green-700', icon: 'check' as const };
@@ -172,7 +172,7 @@
 	{/if}
 	{#if error}
 		<p class="m-0 flex items-center gap-1 type-caption text-red-ink" role="alert">
-			<Icon name="alert-dot" size={14} strokeWidth={2.25} class="shrink-0" />
+			<Icon name="alert-circle" size={16} strokeWidth={2} class="shrink-0" />
 			{error}
 		</p>
 	{:else if statusMessage}
