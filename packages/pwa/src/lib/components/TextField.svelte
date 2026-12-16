@@ -44,7 +44,7 @@
 	</label>
 	<div
 		class={cn(
-			'flex h-[52px] items-center rounded-input border-[1.5px] bg-white px-4 transition-colors focus-within:border-green-action has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600',
+			'flex h-[52px] items-center rounded-input border-[1.5px] bg-white px-4 transition-colors focus-within:border-green-action',
 			error ? 'border-red-500' : 'border-card-border'
 		)}
 	>

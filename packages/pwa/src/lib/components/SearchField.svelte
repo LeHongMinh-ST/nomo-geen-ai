@@ -25,7 +25,7 @@
 
 <search
 	class={cn(
-		'flex h-14 items-center gap-2.5 rounded-search border-[1.5px] border-card-border bg-white px-[18px] shadow-lift-1 transition-colors focus-within:border-green-action has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600',
+		'flex h-14 items-center gap-2.5 rounded-search border-[1.5px] border-card-border bg-white px-[18px] shadow-lift-1 transition-colors focus-within:border-green-action',
 		className
 	)}
 >

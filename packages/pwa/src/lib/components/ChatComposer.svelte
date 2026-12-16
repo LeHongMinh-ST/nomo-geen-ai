@@ -28,7 +28,7 @@
 
 <form
 	class={cn(
-		'flex items-center gap-1.5 rounded-pill border-[1.5px] border-card-border bg-white p-[5px] transition-colors focus-within:border-green-action has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600',
+		'flex items-center gap-1.5 rounded-pill border-[1.5px] border-card-border bg-white p-[5px] transition-colors focus-within:border-green-action',
 		className
 	)}
 	onsubmit={submit}
