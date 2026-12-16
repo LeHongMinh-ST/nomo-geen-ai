@@ -225,4 +225,22 @@ test.describe('Design System interactions', () => {
 		await expect(confirm).toBeHidden();
 		await expect(page.getByRole('status').filter({ hasText: 'Đã lưu vào nhật ký' })).toBeVisible();
 	});
+
+	test('gallery component base và 0-text mới mở được ActionSheet, IntentClarify và thẻ nháp', async ({
+		page,
+	}) => {
+		await page.goto('/design-system');
+		await expect(page.getByText('Form & chọn liệu')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeAttached();
+
+		await page.getByRole('button', { name: 'Mở ActionSheet mẫu' }).click();
+		const actionSheet = page.getByRole('dialog');
+		await expect(actionSheet).toBeVisible();
+		await expect(actionSheet).toContainText('Chọn hành động mẫu');
+		await page.keyboard.press('Escape');
+		await expect(actionSheet).toBeHidden();
+
+		await page.getByRole('button', { name: 'Thử phân loại ý định' }).click();
+		await expect(page.getByRole('dialog')).toContainText('Cô muốn làm gì?');
+	});
 });

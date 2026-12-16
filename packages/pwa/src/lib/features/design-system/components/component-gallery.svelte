@@ -1,0 +1,425 @@
+<script lang="ts">
+	import {
+		Accordion,
+		ActionSheet,
+		AudioPlayer,
+		Avatar,
+		BarChart,
+		Button,
+		CarouselDots,
+		Checkbox,
+		DateTimePicker,
+		Gauge,
+		HealthScoreGauge,
+		InlineBanner,
+		LineChart,
+		NumberUnitInput,
+		OnboardingSlides,
+		OtpInput,
+		PhoneField,
+		ProgressBar,
+		ProgressSteps,
+		Radio,
+		ResendTimer,
+		SectionHeader,
+		SelectCombobox,
+		type SelectOption,
+		SettingRow,
+		ShareSheet,
+		Sparkline,
+		Switch,
+		TextAreaField,
+		TimeSlotPicker,
+		type TimeSlotValue, 
+		VoiceNote,
+		WizardStepper
+	} from '#lib/components';
+	import {
+		AiAnswerCard,
+		AiProcessingSteps,
+		ChatHistoryList,
+		SuggestedQuestionChips
+	} from '#lib/features/assistant';
+	import {
+		AssistantQuestionBubble,
+		type CaptureChoice,
+		CaptureStatusBanner,
+		DraftConfirmationCard,
+		DraftEditSheet,
+		type EntityDraft, 
+		IntentClarifySheet,
+		OfflineCaptureQueue,
+		UserTranscriptBubble,
+		VoiceCaptureSheet,
+		VoiceMicFab
+	} from '#lib/features/capture';
+
+	const speciesOptions: SelectOption[] = [
+		{ value: 'cai_ngot', label: 'Cải ngọt', description: 'Rau ăn lá · phổ biến', icon: 'trong-trot' },
+		{ value: 'cai_xanh', label: 'Cải xanh', description: 'Rau ăn lá' },
+		{ value: 'cai_be', label: 'Cải bẹ', description: 'Rau ăn lá' },
+		{ value: 'ca_chua', label: 'Cà chua', description: 'Rau ăn quả' }
+	];
+
+	const areaUnits = [
+		{ value: 'm²', label: 'm²', factorToBase: 1 },
+		{ value: 'sào', label: 'sào BB', factorToBase: 360 },
+		{ value: 'công', label: 'công NB', factorToBase: 1000 }
+	];
+
+	const wizardSteps = [
+		{ value: 'location', label: 'Vị trí' },
+		{ value: 'type', label: 'Loại hình' },
+		{ value: 'species', label: 'Cây/con', optional: true },
+		{ value: 'detail', label: 'Chi tiết' },
+		{ value: 'goal', label: 'Mục tiêu', optional: true }
+	];
+
+	const progressSteps = [
+		{ label: 'Nhận diện cây', status: 'done' as const },
+		{ label: 'Phân tích triệu chứng', status: 'active' as const },
+		{ label: 'Đối chiếu dữ liệu bệnh', status: 'pending' as const }
+	];
+
+	const accordionItems = [
+		{
+			id: 'withdrawal',
+			title: 'Thời gian cách ly là gì?',
+			content: 'Là khoảng thời gian phải chờ sau lần phun thuốc cuối trước khi thu hoạch để bảo đảm dư lượng còn trong ngưỡng an toàn.'
+		},
+		{
+			id: 'wash',
+			title: 'Rửa rau có loại bỏ hết thuốc không?',
+			content: 'Rửa và ngâm giúp giảm bớt một phần dư lượng bề mặt nhưng không thay thế việc chờ đủ thời gian cách ly.'
+		}
+	];
+
+	const questions = [
+		{ value: 'tomato-leaf', label: 'Lá cà chua bị vàng?' },
+		{ value: 'spray-today', label: 'Phun thuốc hôm nay được không?' },
+		{ value: 'fish-surface', label: 'Cá nổi đầu buổi sáng phải làm sao?' }
+	];
+
+	const historyItems = [
+		{ id: 'h1', title: 'Lá cà chua bị vàng', preview: 'Có thể do thiếu đạm hoặc nấm lá…', timestamp: 'Hôm qua', contextLabel: 'Cà chua L1' },
+		{ id: 'h2', title: 'Phun thuốc hôm nay được không?', preview: 'Dự báo mưa 80% buổi chiều…', timestamp: '15/12', contextLabel: 'Dưa leo giàn 2' }
+	];
+
+	const answerData = {
+		question: 'Cải ngọt còn 2 ngày nữa mới hết cách ly, có nên hái không?',
+		conclusion: 'Chưa nên hái. Cải ngọt còn trong thời gian cách ly của lần phun gần nhất.',
+		details: [
+			'Lần phun cuối ngày 15/12, thời gian cách ly 7 ngày.',
+			'Ngày an toàn sớm nhất là 22/12/2026 theo giờ phun.',
+			'Rửa hoặc nấu chín không loại bỏ hết tồn dư.'
+		],
+		sources: [
+			{ title: 'Nhật ký Luống 6 · Cải ngọt', subtitle: 'Phun AbaGreen 3.6EC ngày 15/12' },
+			{ title: 'Kho tri thức an toàn thực phẩm', subtitle: 'Đã duyệt' }
+		],
+		confidence: 0.96,
+		disclaimer: 'Đánh giá sơ bộ dựa trên thông tin đã ghi; không thay thế xét nghiệm dư lượng.'
+	};
+
+	const sampleDraft: EntityDraft = {
+		draft_version: 4,
+		intent: 'create_crop_planting',
+		schema_version: 'crop_planting@1',
+		bundle: [
+			{
+				entity_type: 'SITE',
+				operation: 'create',
+				payload: { type: 'luong', name: 'Luống cải ngọt 1', area_m2: 10, area_precision: 'approx' }
+			},
+			{
+				entity_type: 'PRODUCTION_UNIT',
+				operation: 'create',
+				payload: {
+					domain: 'CROP',
+					species_id: 'cai_ngot',
+					variety: null,
+					start_date: '2026-12-15',
+					planting_method: 'sowing'
+				}
+			},
+			{
+				entity_type: 'EVENT_LOG',
+				operation: 'create',
+				payload: { event_type: 'planting', date: '2026-12-15', time_precision: 'day' }
+			}
+		],
+		field_provenance: [
+			{ path: 'bundle[0].payload.area_m2', value: 10, source: 'user_voice', raw: 'khoảng 10 mét vuông', status: 'approx' },
+			{ path: 'bundle[1].payload.species_id', value: 'cai_ngot', source: 'user_chip', status: 'confirmed' },
+			{ path: 'bundle[1].payload.variety', value: null, source: 'user_skip', status: 'deferred' }
+		],
+		missing_required: [],
+		missing_recommended: ['plant_count'],
+		warnings: [],
+		requires_confirmation: true,
+		species_status: 'VERIFIED',
+		schedule_preview: [{ label: 'Tưới nước', date: '16/12/2026 17:00' }]
+	};
+
+	const captureOptions: CaptureChoice[] = [
+		{ value: 'cai_ngot', label: 'Cải ngọt' },
+		{ value: 'cai_xanh', label: 'Cải xanh' },
+		{ value: 'cai_be', label: 'Cải bẹ' },
+		{ value: 'khac', label: 'Loại khác' }
+	];
+
+	const actionItems = [
+		{ value: 'water', label: 'Tưới nước', description: 'Ghi nhanh hoặc kiểm tra thời điểm', icon: 'tuoi' as const, tone: 'info' as const },
+		{ value: 'fertilize', label: 'Bón phân', description: 'Kiểm tra liều trước khi ghi', icon: 'thuc-an' as const, tone: 'safe' as const },
+		{ value: 'spray', label: 'Phun thuốc', description: 'Bắt buộc kiểm tra trước hành động', icon: 'vat-tu' as const, tone: 'warn' as const }
+	];
+
+	let selectedSpecies = $state('');
+	let areaValue = $state<number | null>(0.5);
+	let areaUnit = $state('sào');
+	let plantDate = $state('2026-12-15T07:00');
+	let timeSlot = $state<TimeSlotValue>('now');
+	let phone = $state('');
+	let note = $state('');
+	let checked = $state(true);
+	let radioValue = $state('family');
+	let switchOn = $state(false);
+	let otp = $state('');
+	let actionOpen = $state(false);
+	let shareOpen = $state(false);
+	let editOpen = $state(false);
+	let clarifyOpen = $state(false);
+	let voiceOpen = $state(false);
+	let saved = $state(false);
+	let speciesChoice = $state('');
+	let slideIndex = $state(0);
+	let wizardCurrent = $state(1);
+	let progressValue = $state(64);
+
+	$effect(() => {
+		if (!saved) return;
+		const timer = setTimeout(() => (saved = false), 3500);
+		return () => clearTimeout(timer);
+	});
+</script>
+
+<section class="flex flex-col gap-3">
+	<SectionHeader title="Form & chọn liệu" />
+	<div class="flex flex-col gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
+		<SelectCombobox
+			label="Loại cây"
+			options={speciesOptions}
+			bind:value={selectedSpecies}
+			hint="Tìm theo tên hoặc mô tả"
+		/>
+		<NumberUnitInput
+			label="Diện tích"
+			bind:value={areaValue}
+			bind:unit={areaUnit}
+			units={areaUnits}
+			baseUnit="m²"
+			approx
+			status="ok"
+			statusMessage="Đã quy đổi về m² để tính liều"
+		/>
+		<DateTimePicker label="Ngày trồng" mode="datetime" bind:value={plantDate} hint="Không dùng pickernative" />
+		<TimeSlotPicker label="Thời điểm thực hiện" bind:value={timeSlot} />
+		<PhoneField bind:value={phone} hint="Dùng cho OTP và liên hệ khuyến nông" />
+		<TextAreaField label="Ghi chú" placeholder="Thông tin thêm" bind:value={note} />
+		<div class="flex flex-col gap-2.5">
+			<Checkbox label="Tự bỏ qua khi trời mưa" description="Áp dụng cho nhắc tưới/bón" bind:checked={checked} />
+			<Radio
+				name="gallery-goal"
+				value="family"
+				label="Thực phẩm sạch cho gia đình"
+				checked={radioValue === 'family'}
+				onchange={(value) => (radioValue = value)}
+			/>
+			<Radio
+				name="gallery-goal"
+				value="sell"
+				label="Bán ra thị trường"
+				checked={radioValue === 'sell'}
+				onchange={(value) => (radioValue = value)}
+			/>
+			<Switch label="Thông báo buổi sáng" description="Gom nhắc việc trong ngày thành 1 thông báo" bind:checked={switchOn} />
+		</div>
+		<div class="flex flex-col gap-2">
+			<span class="text-15 font-medium text-ink">Mã OTP</span>
+			<OtpInput bind:value={otp} />
+			<ResendTimer cooldown={5} />
+		</div>
+		<div class="flex flex-wrap gap-2">
+			<Button variant="tonal-green" size="m" onclick={() => (actionOpen = true)}>Mở ActionSheet mẫu</Button>
+			<Button variant="tonal-blue" size="m" onclick={() => (shareOpen = true)}>Mở ShareSheet mẫu</Button>
+			<Button variant="tonal-green" size="m" onclick={() => (clarifyOpen = true)}>Thử phân loại ý định</Button>
+		</div>
+	</div>
+</section>
+
+<section class="flex flex-col gap-3">
+	<SectionHeader title="Trạng thái, tiến trình & media" />
+	<div class="flex flex-col gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
+		<InlineBanner
+			tone="warn"
+			title="Dự báo mưa lớn chiều nay"
+			description="Cân nhắc dời lịch phun thuốc sang sáng mai."
+		/>
+		<ProgressBar label="Tiến độ phân tích ảnh" value={progressValue} showValue />
+		<WizardStepper steps={wizardSteps} current={wizardCurrent} onStepClick={(index) => (wizardCurrent = index)} />
+		<ProgressSteps steps={progressSteps} />
+		<Accordion items={accordionItems} initialOpen={['withdrawal']} />
+		<div class="flex items-center gap-3">
+			<Avatar name="Cô Lan" online />
+			<Avatar name="Chú Hùng" size="sm" />
+			<Avatar name="Bác sĩ thú y" size="lg" />
+		</div>
+		<SettingRow
+			title="Thông báo buổi sáng"
+			description="Gom nhắc việc cùng ngày"
+			icon="thong-bao"
+			valueText="07:00"
+			onclick={() => {}}
+		/>
+		<AudioPlayer label="Bản ghi hôm nay" duration={4} />
+		<VoiceNote
+			label="Ghi âm nhanh"
+			duration={3}
+			transcript="Sáng nay cho 30 gà ăn 3 kg cám"
+		/>
+		<CarouselDots count={3} current={slideIndex} onselect={(index) => (slideIndex = index)} />
+		<div class="overflow-hidden rounded-card border border-card-border">
+			<OnboardingSlides
+				slides={[
+					{ title: 'Hỏi gì cũng có AI', description: 'Trợ lý AI đồng hành ngoài vườn, trong chuồng, ngoài ao.' },
+					{ title: 'Phun đúng – thu hoạch an toàn', description: 'Kiểm tra trước khi dùng và đếm ngược thời gian cách ly.' },
+					{ title: 'Rau nhà – bữa ăn khỏe', description: 'Ghi nhật ký dễ dàng bằng giọng nói và chip chọn nhanh.' }
+				]}
+				class="min-h-0"
+			/>
+		</div>
+	</div>
+</section>
+
+<section class="flex flex-col gap-3">
+	<SectionHeader title="Biểu đồ & điểm sức khỏe" />
+	<div class="flex flex-col gap-4">
+		<div class="flex flex-wrap items-center justify-around gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
+			<HealthScoreGauge score={82} />
+			<Gauge value={64} label="Độ ẩm" unit="%" tone="yellow" />
+			<Sparkline values={[12, 14, 13, 16, 15, 18]} label="Xu hướng giá 7 ngày" />
+		</div>
+		<LineChart
+			title="Điểm sức khỏe theo tuần"
+			unit="điểm"
+			points={[
+				{ label: 'T1', value: 74 },
+				{ label: 'T2', value: 78 },
+				{ label: 'T3', value: 76 },
+				{ label: 'T4', value: 82 }
+			]}
+			source="Tổng hợp từ nhật ký mẫu"
+		/>
+		<BarChart
+			title="Cơ cấu chi phí mẫu"
+			unit="triệu đồng"
+			items={[
+				{ label: 'Thức ăn', value: 3.2, tone: 'green' },
+				{ label: 'Phân bón', value: 0.52, tone: 'blue' },
+				{ label: 'Thuốc BVTV', value: 0.33, tone: 'orange' }
+			]}
+			source="Dữ liệu minh họa"
+		/>
+	</div>
+</section>
+
+<section class="flex flex-col gap-3">
+	<SectionHeader title="Hội thoại 0-text & Trợ lý AI" />
+	<div class="flex flex-col gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
+		<div class="flex items-center gap-3">
+			<VoiceMicFab size="lg" onclick={() => (voiceOpen = true)} />
+			<p class="m-0 type-body text-ink-2">Nhấn nút micro để mở luồng “Nói để ghi”.</p>
+		</div>
+		<UserTranscriptBubble
+			text="Hôm nay tôi vừa trồng 1 luống rau cải"
+			durationLabel="0:04"
+			onReplay={() => {}}
+		/>
+		<AssistantQuestionBubble
+			question="Dạ, em ghi nhận hôm nay mình trồng 1 luống rau cải. Loại cải nào ạ?"
+			chips={captureOptions}
+			value={speciesChoice}
+			onChoose={(next) => (speciesChoice = String(next))}
+			onReadAloud={() => {}}
+			onSkip={() => {}}
+		/>
+		<CaptureStatusBanner
+			tone="warn"
+			message="Bản nháp chưa được lưu"
+			detail="Cần xác nhận trước khi ghi vào Trang trại."
+			actionLabel="Xem chi tiết"
+			onAction={() => {}}
+		/>
+		<OfflineCaptureQueue
+			items={[
+				{ id: 'q1', label: 'Ghi âm: Sáng nay cho gà ăn 3 kg cám', kind: 'voice', status: 'pending', detail: 'Chờ mạng để chuyển lời' },
+				{ id: 'q2', label: 'Nhật ký tưới cải ngọt', kind: 'log', status: 'failed', detail: 'Lỗi khi đồng bộ' }
+			]}
+			onRetry={() => {}}
+			onDiscard={() => {}}
+		/>
+		<DraftConfirmationCard
+			draft={sampleDraft}
+			contextLabel="Vườn nhà cô Lan (Uy Nỗ, Đông Anh)"
+			onEdit={() => (editOpen = true)}
+			onConfirm={() => (saved = true)}
+			onCancel={() => {}}
+			onReadAloud={() => {}}
+		/>
+		{#if saved}
+			<CaptureStatusBanner
+				tone="safe"
+				message="Đã lưu bản nháp mẫu"
+				detail="Thao tác này chỉ minh họa trong Design System, chưa ghi vào trang trại thật."
+			/>
+		{/if}
+		<AiProcessingSteps steps={progressSteps} title="Đang phân tích ảnh lá cải" />
+		<SuggestedQuestionChips questions={questions} title="Gợi ý câu hỏi" onselect={() => {}} />
+		<AiAnswerCard
+			data={answerData}
+			actions={[{ label: 'Kiểm tra trước khi phun', icon: 'an-toan', onclick: () => {} }]}
+			onReadAloud={() => {}}
+			onFeedback={() => {}}
+		/>
+		<ChatHistoryList items={historyItems} searchable onselect={() => {}} />
+		<Button variant="tonal-green" size="m" onclick={() => (progressValue = progressValue === 64 ? 90 : 64)}>
+			Đổi tiến độ mẫu
+		</Button>
+	</div>
+</section>
+
+<ActionSheet bind:open={actionOpen} title="Chọn hành động mẫu" items={actionItems} onselect={() => {}} />
+<ShareSheet
+	bind:open={shareOpen}
+	title="Chia sẻ hồ sơ mẫu"
+	text="Hồ sơ nguồn gốc NomoGreen AI (dữ liệu minh họa)"
+	url="https://nomogreen.vn/trace/demo"
+/>
+<DraftEditSheet
+	bind:open={editOpen}
+	title="Sửa loài cây"
+	fieldLabel="Loại cải"
+	question="Chọn lại loại cải cho bản nháp"
+	options={captureOptions}
+	value={speciesChoice}
+	onchoose={(next) => (speciesChoice = next)}
+/>
+<IntentClarifySheet bind:open={clarifyOpen} />
+<VoiceCaptureSheet
+	bind:open={voiceOpen}
+	contextLabel="Vườn nhà cô Lan"
+	processing={false}
+	errorMessage=""
+	asrLow={false}
+	onSubmitText={() => {}}
+/>

@@ -64,6 +64,21 @@ Quy tắc:
 
 - Feature mới: tạo thư mục theo layout trên, khai báo gateway `index.ts`, thêm test trong `__test__/`, rồi kiểm tra bằng `pnpm check:structure`.
 
+### 2.1. Bộ component base và domain 0-text đã dựng
+
+- **Base UI kit (`src/lib/components/`)**:
+  - Form/picker: `FormField`, `TextAreaField`, `SelectCombobox`, `NumberUnitInput` (quy đổi đơn vị theo `UnitOption`, badge `~` ước tính, trạng thái ok/warn/error), `DateTimePicker` + `TimeSlotPicker` (custom, không dùng native picker), `Checkbox`, `Radio`, `Switch`, `OtpInput`, `PhoneField`, `ResendTimer`.
+  - Feedback/navigation: `InlineBanner`, `ProgressBar`, `ProgressSteps`, `WizardStepper`, `ActionSheet`, `Accordion`, `CarouselDots`, `OnboardingSlides`, `SettingRow`, `ShareSheet`, `Avatar`.
+  - Media/chart: `AudioPlayer`, `VoiceNote`, `Gauge`, `HealthScoreGauge`, `LineChart`, `BarChart`, `Sparkline`.
+  - Tất cả export qua `src/lib/components/index.ts`; types chung ở `src/lib/components/types.ts`.
+- **Feature `capture` (`src/lib/features/capture/`)**:
+  - Contract `EntityDraft`, `field_provenance`, `DraftScheduleItem`, `OfflineQueueItem` tại `types.ts`; helper `formatDraftRows()` tại `draft-display.ts` dùng đúng path `bundle[i].payload.*`.
+  - Component: `VoiceCaptureSheet` (push-to-talk, xin quyền, lỗi/denied, xử lý, fallback gõ tay, không auto-commit), `VoiceMicFab`, `AssistantQuestionBubble`, `UserTranscriptBubble`, `OptionChipGroup`, `IntentClarifySheet`, `DraftConfirmationCard`, `DraftEntityRow`, `FieldProvenanceBadge`, `DraftEditSheet`, `DraftSchedulePreview`, `CaptureStatusBanner`, `OfflineCaptureQueue`.
+- **Feature `assistant` (`src/lib/features/assistant/`)**:
+  - `AiAnswerCard` (kết luận + bước/lý do + nguồn + độ tin cậy + feedback + actions + disclaimer), `AiSources`, `AiProcessingSteps`, `SuggestedQuestionChips`, `ChatHistoryList`.
+- **Gallery**: `ComponentGallery` trong `features/design-system/components/component-gallery.svelte` được nhúng cuối `/design-system` để trưng bày component base, capture và assistant mới; dùng dữ liệu mẫu, không ghi dữ liệu thật.
+- **Quy ước cho component domain mới**: nhận dữ liệu qua props typed + callback (`onConfirm`, `onEdit`, `onChoose`, `onRetry`, `onFeedback`), không tự gọi API/commit/tính A/B/C; trạng thái offline/loading/error/empty do parent truyền vào hoặc quản lý ở lớp feature; unit test đặt trong `__test__/` cạnh component.
+
 ## 3. Best practices SvelteKit áp dụng cho dự án
 
 ### 3.1. Định tuyến & điều hướng
@@ -126,12 +141,14 @@ Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 - E2E nằm trong `tests/e2e/*.spec.ts` (Playwright, mobile viewport 390×844).
 - Test liên quan chuyển màn: `src/lib/kernel/navigation/__test__/route-transitions.test.ts` và `tests/e2e/route-transitions.spec.ts`.
 - Test best practices PWA: `tests/e2e/pwa.spec.ts` kiểm tra meta/manifest/SW, trang lỗi 404 (`+error.svelte`), cập nhật SW sau điều hướng client; `src/lib/components/__test__/ButtonLink.test.ts` kiểm tra CTA dùng `<a>`.
+- Test bộ component mới: `src/lib/components/__test__/NumberUnitInput.test.ts`, `SelectCombobox.test.ts`; `src/lib/features/capture/__test__/DraftConfirmationCard.test.ts`, `OptionChipGroup.test.ts`, `VoiceCaptureSheet.test.ts`; `src/lib/features/assistant/__test__/AiAnswerCard.test.ts`.
 - Chạy kiểm tra:
 
 ```bash
 cd packages/pwa
 pnpm check:structure
 pnpm check
+pnpm lint
 pnpm test:unit
 pnpm build
 pnpm test:e2e

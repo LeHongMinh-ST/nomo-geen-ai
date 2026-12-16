@@ -32,6 +32,7 @@
 		VerdictCard
 	} from '#lib/components';
 	import { asset } from '$app/paths';
+	import ComponentGallery from './component-gallery.svelte';
 
 	let search = $state('');
 	let fieldName = $state('Vườn rau sau nhà');
@@ -529,6 +530,8 @@
 			</p>
 		</Card>
 	</section>
+
+	<ComponentGallery />
 
 	<footer class="flex flex-col gap-1 border-t border-line pt-4">
 		<span class="type-caption text-ink-2">
