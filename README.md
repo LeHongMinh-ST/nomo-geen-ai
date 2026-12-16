@@ -147,7 +147,8 @@ pnpm start:prod
 Kiểm tra chất lượng:
 
 ```bash
-pnpm lint         # oxlint --type-aware
+pnpm lint        # biome check --error-on-warnings .
+pnpm lint:fix    # biome check --write --error-on-warnings .
 ```
 
 ### Biến môi trường
