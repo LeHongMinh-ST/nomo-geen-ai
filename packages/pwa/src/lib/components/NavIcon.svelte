@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { navIconPaths, type NavIconName } from '#lib/icons/paths';
+	import { type NavIconName, navIconPaths } from '#lib/icons/paths';
 
 	interface Props {
 		name: NavIconName;

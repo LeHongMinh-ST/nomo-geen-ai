@@ -35,16 +35,16 @@
 		-webkit-appearance: none;
 	}
 
-	input[type='search']::-webkit-search-decoration,
-	input[type='search']::-webkit-search-cancel-button {
+	input[type="search"]::-webkit-search-decoration,
+	input[type="search"]::-webkit-search-cancel-button {
 		display: none;
 		-webkit-appearance: none;
 	}
 
 	button,
 	a,
-	[role='button'],
-	[role='tab'],
+	[role="button"],
+	[role="tab"],
 	nav,
 	label {
 		touch-action: manipulation;
@@ -57,7 +57,7 @@
 	input,
 	textarea,
 	select,
-	[contenteditable='true'] {
+	[contenteditable="true"] {
 		-webkit-user-select: text;
 		user-select: text;
 		-webkit-touch-callout: default;

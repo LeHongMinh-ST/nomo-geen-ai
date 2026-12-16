@@ -1,5 +1,5 @@
-import { createRawSnippet } from 'svelte';
 import { fireEvent, render } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import Chip from '../Chip.svelte';
 
@@ -8,7 +8,7 @@ const label = createRawSnippet(() => ({ render: () => 'Cải ngọt' }));
 describe('Chip', () => {
 	it('option đang chọn có nền xanh đậm và chữ trắng', () => {
 		const { getByRole, getByText } = render(Chip, {
-			props: { children: label, variant: 'option', icon: 'leaf', selected: true }
+			props: { children: label, variant: 'option', icon: 'leaf', selected: true },
 		});
 		const button = getByRole('button', { name: 'Cải ngọt' });
 
@@ -21,7 +21,7 @@ describe('Chip', () => {
 	it('option chưa chọn nền trắng, chữ ink và gọi onclick', async () => {
 		const onclick = vi.fn();
 		const { getByRole } = render(Chip, {
-			props: { children: label, variant: 'option', icon: 'leaf', selected: false, onclick }
+			props: { children: label, variant: 'option', icon: 'leaf', selected: false, onclick },
 		});
 		const button = getByRole('button', { name: 'Cải ngọt' });
 

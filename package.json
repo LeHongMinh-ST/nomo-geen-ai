@@ -1,0 +1,33 @@
+{
+  "name": "nomo-green-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NomoGreen AI — PWA-first nền tảng quản lý sản xuất nông nghiệp",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.17.0"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "lint": "pnpm run lint:pwa && pnpm run lint:server && pnpm run lint:root && pnpm run lint:format && pnpm run check:structure",
+    "lint:pwa": "pnpm --dir packages/pwa run lint",
+    "lint:server": "pnpm --dir packages/server run lint",
+    "lint:root": "biome check --error-on-warnings biome.jsonc package.json commitlint.config.mjs .lintstagedrc.mjs tools",
+    "lint:format": "prettier --check --ignore-unknown \"**/*.{md,mdx,yml,yaml}\"",
+    "lint:fix": "pnpm --dir packages/pwa run lint:fix && pnpm --dir packages/server run lint:fix && biome check --write --error-on-warnings biome.jsonc package.json commitlint.config.mjs .lintstagedrc.mjs tools && prettier --write --ignore-unknown \"**/*.{md,mdx,yml,yaml}\"",
+    "format": "biome format --write . && prettier --write --ignore-unknown \"**/*.{md,mdx,yml,yaml}\"",
+    "check:structure": "node tools/check-frontend-structure.mjs",
+    "typecheck": "pnpm --dir packages/pwa run check && pnpm --dir packages/server exec tsc --noEmit -p tsconfig.build.json",
+    "test": "pnpm --dir packages/pwa run test:unit",
+    "commitlint": "commitlint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@commitlint/cli": "^21.2.2",
+    "@commitlint/config-conventional": "^21.2.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.5.1",
+    "prettier": "3.9.9",
+    "typescript": "^6.0.3"
+  }
+}

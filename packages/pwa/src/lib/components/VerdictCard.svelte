@@ -1,9 +1,9 @@
 <script lang="ts">
+	import type { IconName } from '#lib/icons/paths';
 	import { cn } from '#lib/utils/cn';
 	import Button from './Button.svelte';
-	import Icon from './Icon.svelte';
-	import type { IconName } from '#lib/icons/paths';
 	import type { ButtonVariant } from './button-styles';
+	import Icon from './Icon.svelte';
 	import type { VerdictCriterion, VerdictTone } from './types';
 
 	interface Props {

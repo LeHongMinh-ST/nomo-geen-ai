@@ -1,0 +1,68 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  // Replaces ESLint/oxlint for JS/TS/JSON/CSS/HTML/Svelte. Prettier keeps
+  // Markdown and YAML, which Biome has no parser for; paths are split by
+  // extension so the two tools never write the same file.
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/build",
+      "!**/.svelte-kit",
+      "!**/coverage",
+      "!**/test-results",
+      "!**/playwright-report",
+      "!**/blob-report",
+      "!**/static",
+      "!docs/mock",
+      "!**/.vscode",
+      "!**/*.tsbuildinfo",
+      "!**/pnpm-lock.yaml",
+      // Prettier sở hữu Markdown/YAML; Biome không format các file này.
+      "!**/*.md",
+      "!**/*.mdx",
+      "!**/*.yml",
+      "!**/*.yaml"
+    ]
+  },
+  // PWA dùng tab + single quote + printWidth 100 (SvelteKit convention);
+  // server dùng 2 space + single quote + printWidth 80 (xem package configs).
+  // Mặc định root: 2 space, single quote, 80 cột cho tool scripts.
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 80
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    },
+    "parser": {
+      // NestJS controller dùng parameter decorators (@Body, @Param, @Query).
+      "unsafeParameterDecoratorsEnabled": true
+    }
+  },
+  // Tailwind v4 directives (@theme, @utility, @custom-variant) trong CSS.
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  // Svelte 5 templates/styles need full HTML-like support.
+  "html": {
+    "experimentalFullSupportEnabled": true
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  }
+}

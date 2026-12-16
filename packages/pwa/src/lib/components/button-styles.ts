@@ -17,19 +17,19 @@ const variantClasses: Record<ButtonVariant, string> = {
 	'tonal-blue':
 		'border border-blue-200 bg-blue-50 text-blue-600 active:border-blue-pressed-line active:bg-blue-pressed-soft active:text-blue-pressed disabled:border-disabled-tonal-line disabled:bg-disabled-tonal-bg disabled:text-disabled-tonal-ink',
 	danger:
-		'border border-red-border bg-red-50 text-red-ink active:border-red-pressed-line active:bg-red-pressed-bg active:text-red-ink-2 disabled:border-disabled-red-line disabled:bg-disabled-red-bg disabled:text-disabled-red-ink'
+		'border border-red-border bg-red-50 text-red-ink active:border-red-pressed-line active:bg-red-pressed-bg active:text-red-ink-2 disabled:border-disabled-red-line disabled:bg-disabled-red-bg disabled:text-disabled-red-ink',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
 	l: 'h-[52px] gap-2.5 px-7 type-button',
 	m: 'h-11 gap-1.5 px-[18px] type-button-m',
-	dialog: 'h-12 gap-2 px-5 text-16'
+	dialog: 'h-12 gap-2 px-5 text-16',
 };
 
 export function buttonClasses(
 	variant: ButtonVariant = 'primary',
 	size: ButtonSize = 'l',
-	className: ClassValue = ''
+	className: ClassValue = '',
 ): string {
 	return cn(base, variantClasses[variant], sizeClasses[size], className);
 }

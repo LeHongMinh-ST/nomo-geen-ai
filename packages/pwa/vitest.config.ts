@@ -8,13 +8,11 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			'#lib': fileURLToPath(new URL('./src/lib', import.meta.url)),
-			'#features': fileURLToPath(new URL('./src/features', import.meta.url)),
-			'#kernel': fileURLToPath(new URL('./src/kernel', import.meta.url))
-		}
+		},
 	},
 	test: {
 		environment: 'jsdom',
 		include: ['src/**/*.{test,spec}.ts'],
-		exclude: ['tests/e2e/**', 'node_modules/**']
-	}
+		exclude: ['tests/e2e/**', 'node_modules/**'],
+	},
 });

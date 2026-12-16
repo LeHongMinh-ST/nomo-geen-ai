@@ -1,0 +1,63 @@
+import type { OnNavigate } from '$app/navigation';
+
+export type RouteDirection = 'forward' | 'back';
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/**
+ * Back/forward history navigations move backward; links, forms and goto move forward.
+ * SvelteKit reports a negative delta when traversing back through history.
+ */
+export function resolveRouteDirection(
+	navigation: Pick<OnNavigate, 'type'> & { delta?: number },
+): RouteDirection {
+	if (navigation.type === 'popstate' && (navigation.delta ?? 0) < 0) return 'back';
+	return 'forward';
+}
+
+/**
+ * Creates the SvelteKit `onNavigate` callback that runs client-side route changes inside
+ * the View Transitions API. The direction attribute drives the native-like CSS animations
+ * in `route-transitions.css`; unsupported browsers and reduced-motion users get instant,
+ * accessible navigation without a transition.
+ */
+export function createRouteTransitionHandler(targetDocument?: Document) {
+	let sequence = 0;
+
+	return (navigation: OnNavigate): Promise<void> | undefined => {
+		const doc = targetDocument ?? (typeof document === 'undefined' ? undefined : document);
+		if (!doc || typeof doc.startViewTransition !== 'function') return;
+
+		const from = navigation.from?.url;
+		const to = navigation.to?.url;
+		if (from && to && from.pathname === to.pathname) return;
+
+		const view = doc.defaultView;
+		const reducedMotion =
+			typeof view?.matchMedia === 'function' && view.matchMedia(REDUCED_MOTION_QUERY).matches;
+		if (reducedMotion) return;
+
+		const root = doc.documentElement;
+		const currentSequence = ++sequence;
+		root.dataset.navDirection = resolveRouteDirection(navigation);
+
+		const clearDirection = () => {
+			if (sequence === currentSequence) {
+				delete root.dataset.navDirection;
+			}
+		};
+
+		const { promise, resolve } = Promise.withResolvers<void>();
+		try {
+			const transition = doc.startViewTransition(async () => {
+				resolve();
+				await navigation.complete;
+			});
+			transition.finished.then(clearDirection, clearDirection);
+		} catch {
+			clearDirection();
+			resolve();
+		}
+		return promise;
+	};
+}

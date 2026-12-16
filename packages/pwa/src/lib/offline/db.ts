@@ -34,7 +34,7 @@ class NomoGreenDb extends Dexie {
 		super('nomogreen-pwa');
 		this.version(1).stores({
 			outbox: '++id, clientTurnId, idempotencyKey, sessionId, status, createdAt',
-			cache: 'key, updatedAt, expiresAt'
+			cache: 'key, updatedAt, expiresAt',
 		});
 	}
 }
@@ -48,12 +48,12 @@ export function getDb(): NomoGreenDb {
 
 export function createOutboxItem(
 	input: Pick<OutboxItem, 'clientTurnId' | 'idempotencyKey' | 'modality' | 'payload'> &
-		Partial<Pick<OutboxItem, 'sessionId'>>
+		Partial<Pick<OutboxItem, 'sessionId'>>,
 ): OutboxItem {
 	return {
 		...input,
 		status: 'pending',
 		attempts: 0,
-		createdAt: Date.now()
+		createdAt: Date.now(),
 	};
 }

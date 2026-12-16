@@ -10,18 +10,18 @@ export default defineConfig({
 			{
 				compilerOptions: {
 					runes: ({ filename }) =>
-						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+						filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
 				},
 				adapter: adapter({
-					fallback: 'index.html'
-				})
+					fallback: 'index.html',
+				}),
 			},
 			{
 				registerType: 'autoUpdate',
 				injectRegister: false,
 				kit: {
 					adapterFallback: 'index.html',
-					spa: true
+					spa: true,
 				},
 				manifest: {
 					id: '/',
@@ -43,16 +43,16 @@ export default defineConfig({
 							src: '/icon-512-maskable.png',
 							sizes: '512x512',
 							type: 'image/png',
-							purpose: 'maskable'
+							purpose: 'maskable',
 						},
-						{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
-					]
+						{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+					],
 				},
 				generateSW: {
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff2,webmanifest}'],
-					modifyURLPrefix: {}
-				}
-			}
-		)
-	]
+					modifyURLPrefix: {},
+				},
+			},
+		),
+	],
 });

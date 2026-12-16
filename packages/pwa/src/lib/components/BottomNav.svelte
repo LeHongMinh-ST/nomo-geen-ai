@@ -1,7 +1,7 @@
 <script lang="ts">
+	import type { NavIconName } from '#lib/icons/paths';
 	import { cn } from '#lib/utils/cn';
 	import NavIcon from './NavIcon.svelte';
-	import type { NavIconName } from '#lib/icons/paths';
 
 	type NavValue = NavIconName | 'ai';
 

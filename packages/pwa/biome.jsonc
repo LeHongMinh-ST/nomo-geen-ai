@@ -1,0 +1,17 @@
+{
+	// Kế thừa cấu hình Biome root (biome.jsonc).
+	"extends": "//",
+	"formatter": {
+		"indentStyle": "tab",
+		"lineWidth": 100
+	},
+	"linter": {
+		"rules": {
+			"complexity": {
+				// CSS cần !important để tắt animation trong prefers-reduced-motion
+				// và reset View Transitions; các chỗ dùng khác vẫn nên tránh.
+				"noImportantStyles": "off"
+			}
+		}
+	}
+}

@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import type { Snippet } from 'svelte';
+	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import type { IconName } from '#lib/icons/paths';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
-	import type { IconName } from '#lib/icons/paths';
 
 	type Variant = 'white' | 'floating' | 'overlay' | 'ai' | 'plain';
 

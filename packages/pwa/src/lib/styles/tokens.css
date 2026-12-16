@@ -1,220 +1,222 @@
 /* Nguồn chuẩn: packages/pwa/DESIGN.md (frontmatter) — không thêm màu/bo góc/bóng ngoài tài liệu. */
 @theme static {
-  /* ---------- Colors (107 tokens từ DESIGN.md) ---------- */
-  --color-*: initial;
-  --color-green-700: #1B7A34;
-  --color-green-600: #1E8B3C;
-  --color-green-500: #36AD4A;
-  --color-green-300: #8CC441;
-  --color-green-action: #2E9E47;
-  --color-green-leaf: #5FAF4E;
-  --color-green-deep: #3F8F3A;
-  --color-green-soft: #7CC35A;
-  --color-green-pressed: #166E2F;
-  --color-green-mid: #6FB43A;
-  --color-green-dark: #2A9441;
-  --color-mint-50: #F3FAF4;
-  --color-mint-100: #E4F5E8;
-  --color-mint-200: #CDEAD3;
-  --color-mint-300: #A9D9B4;
-  --color-header-bg: #E8F1EB;
-  --color-blue-600: #0A6FC2;
-  --color-blue-500: #1E88D9;
-  --color-blue-50: #EAF3FC;
-  --color-blue-100: #D8F1FA;
-  --color-blue-200: #C5DFF5;
-  --color-blue-300: #9CC6EE;
-  --color-blue-pressed: #08589B;
-  --color-blue-ink-dark: #0A4F8C;
-  --color-yellow-500: #F5A623;
-  --color-yellow-50: #FFF6E0;
-  --color-yellow-ink: #7A5200;
-  --color-yellow-ink-2: #8A4B00;
-  --color-yellow-caution: #F5C04A;
-  --color-orange-500: #E08A1A;
-  --color-orange-600: #E0951A;
-  --color-orange-50: #FFFBF0;
-  --color-orange-ink: #9A6400;
-  --color-orange-ink-2: #B54708;
-  --color-orange-ink-3: #7A3A06;
-  --color-orange-border: #F6DFA8;
-  --color-orange-border-2: #F5B971;
-  --color-red-500: #E5484D;
-  --color-red-50: #FDECEC;
-  --color-red-wash: #FEF2F2;
-  --color-red-ink: #B42318;
-  --color-red-ink-2: #911B12;
-  --color-red-border: #F6C9CB;
-  --color-ink: #10261A;
-  --color-ink-2: #5F6F66;
-  --color-ink-3: #3F5560;
-  --color-ink-4: #4C5E54;
-  --color-ink-placeholder: #6B7A71;
-  --color-ink-disabled: #8A988F;
-  --color-ink-warm: #5F5236;
-  --color-ink-red: #5A2420;
-  --color-ink-red-2: #7A2A22;
-  --color-ink-blue: #2F4A5C;
-  --color-line: #E4ECE6;
-  --color-line-soft: #EEF3EF;
-  --color-divider: #DDEBE2;
-  --color-card-border: #D6ECDC;
-  --color-card-border-soft: #E1EEE5;
-  --color-image-tint: #DDEBD3;
-  --color-icon-ring: #DCEBE0;
-  --color-band: #EEF3EF;
-  --color-handle: #D5E0D8;
-  --color-circle-muted: #9DB3A5;
-  --color-surface-board: #F6F9F7;
-  --color-surface-page: #FFFFFF;
-  --color-surface-tint: #FAFCFB;
-  --color-surface-skeleton: #F3F6F4;
-  --color-surface-fill: #EEF3EF;
-  --color-disabled-bg: #DCE7DF;
-  --color-disabled-ink: #7D8C83;
-  --color-disabled-blue-bg: #DCE5EE;
-  --color-disabled-blue-ink: #7D8A96;
-  --color-disabled-blue-line: #E4EAF0;
-  --color-disabled-red-bg: #F8F3F3;
-  --color-disabled-red-ink: #B09A99;
-  --color-disabled-red-line: #EFE6E6;
-  --color-disabled-tonal-bg: #F4F7FA;
-  --color-disabled-tonal-ink: #8A96A2;
-  --color-disabled-tonal-line: #E4EAF0;
-  --color-blue-pressed-soft: #D8E9F9;
-  --color-blue-pressed-line: #9CC6EE;
-  --color-red-pressed-bg: #F9D7D8;
-  --color-red-pressed-line: #EFA7AA;
-  --color-verdict-safe-tint: #F0F9F2;
-  --color-verdict-warn-tint: #FFF9EA;
-  --color-warning-50-strong: #FFF1E0;
-  --color-warning-ink-strong: #9A3D06;
-  --color-weather-icon-bg: #FFF0C7;
-  --color-icon-circle-mint: #EAF6EC;
-  --color-toast-link: #9FD8AE;
-  --color-dot-muted: #B7D9C0;
-  --color-dot-faint: #D5E3D9;
-  --color-illustration-sky: #EAF5F8;
-  --color-illustration-cloud: #E4F4EC;
-  --color-illustration-frame: #9ED9B0;
-  --color-illustration-pot: #F28C5B;
-  --color-illustration-pot-rim: #F6A57E;
-  --color-illustration-soil: #5A3E2B;
-  --color-animal-bg-chicken: #F6EAD8;
-  --color-animal-bg-pig: #F8E3E8;
-  --color-animal-bg-fish: #E3EEF3;
-  --color-animal-bg-carp: #E9EEDC;
-  --color-animal-bg-egg: #F6EEDD;
-  --color-overlay: rgba(16,38,26,0.4);
-  --color-overlay-soft: rgba(16,38,26,0.35);
-  --color-white: #FFFFFF;
-  --color-black: #000000;
+	/* ---------- Colors (107 tokens từ DESIGN.md) ---------- */
+	--color-*: initial;
+	--color-green-700: #1b7a34;
+	--color-green-600: #1e8b3c;
+	--color-green-500: #36ad4a;
+	--color-green-300: #8cc441;
+	--color-green-action: #2e9e47;
+	--color-green-leaf: #5faf4e;
+	--color-green-deep: #3f8f3a;
+	--color-green-soft: #7cc35a;
+	--color-green-pressed: #166e2f;
+	--color-green-mid: #6fb43a;
+	--color-green-dark: #2a9441;
+	--color-mint-50: #f3faf4;
+	--color-mint-100: #e4f5e8;
+	--color-mint-200: #cdead3;
+	--color-mint-300: #a9d9b4;
+	--color-header-bg: #e8f1eb;
+	--color-blue-600: #0a6fc2;
+	--color-blue-500: #1e88d9;
+	--color-blue-50: #eaf3fc;
+	--color-blue-100: #d8f1fa;
+	--color-blue-200: #c5dff5;
+	--color-blue-300: #9cc6ee;
+	--color-blue-pressed: #08589b;
+	--color-blue-ink-dark: #0a4f8c;
+	--color-yellow-500: #f5a623;
+	--color-yellow-50: #fff6e0;
+	--color-yellow-ink: #7a5200;
+	--color-yellow-ink-2: #8a4b00;
+	--color-yellow-caution: #f5c04a;
+	--color-orange-500: #e08a1a;
+	--color-orange-600: #e0951a;
+	--color-orange-50: #fffbf0;
+	--color-orange-ink: #9a6400;
+	--color-orange-ink-2: #b54708;
+	--color-orange-ink-3: #7a3a06;
+	--color-orange-border: #f6dfa8;
+	--color-orange-border-2: #f5b971;
+	--color-red-500: #e5484d;
+	--color-red-50: #fdecec;
+	--color-red-wash: #fef2f2;
+	--color-red-ink: #b42318;
+	--color-red-ink-2: #911b12;
+	--color-red-border: #f6c9cb;
+	--color-ink: #10261a;
+	--color-ink-2: #5f6f66;
+	--color-ink-3: #3f5560;
+	--color-ink-4: #4c5e54;
+	--color-ink-placeholder: #6b7a71;
+	--color-ink-disabled: #8a988f;
+	--color-ink-warm: #5f5236;
+	--color-ink-red: #5a2420;
+	--color-ink-red-2: #7a2a22;
+	--color-ink-blue: #2f4a5c;
+	--color-line: #e4ece6;
+	--color-line-soft: #eef3ef;
+	--color-divider: #ddebe2;
+	--color-card-border: #d6ecdc;
+	--color-card-border-soft: #e1eee5;
+	--color-image-tint: #ddebd3;
+	--color-icon-ring: #dcebe0;
+	--color-band: #eef3ef;
+	--color-handle: #d5e0d8;
+	--color-circle-muted: #9db3a5;
+	--color-surface-board: #f6f9f7;
+	--color-surface-page: #ffffff;
+	--color-surface-tint: #fafcfb;
+	--color-surface-skeleton: #f3f6f4;
+	--color-surface-fill: #eef3ef;
+	--color-disabled-bg: #dce7df;
+	--color-disabled-ink: #7d8c83;
+	--color-disabled-blue-bg: #dce5ee;
+	--color-disabled-blue-ink: #7d8a96;
+	--color-disabled-blue-line: #e4eaf0;
+	--color-disabled-red-bg: #f8f3f3;
+	--color-disabled-red-ink: #b09a99;
+	--color-disabled-red-line: #efe6e6;
+	--color-disabled-tonal-bg: #f4f7fa;
+	--color-disabled-tonal-ink: #8a96a2;
+	--color-disabled-tonal-line: #e4eaf0;
+	--color-blue-pressed-soft: #d8e9f9;
+	--color-blue-pressed-line: #9cc6ee;
+	--color-red-pressed-bg: #f9d7d8;
+	--color-red-pressed-line: #efa7aa;
+	--color-verdict-safe-tint: #f0f9f2;
+	--color-verdict-warn-tint: #fff9ea;
+	--color-warning-50-strong: #fff1e0;
+	--color-warning-ink-strong: #9a3d06;
+	--color-weather-icon-bg: #fff0c7;
+	--color-icon-circle-mint: #eaf6ec;
+	--color-toast-link: #9fd8ae;
+	--color-dot-muted: #b7d9c0;
+	--color-dot-faint: #d5e3d9;
+	--color-illustration-sky: #eaf5f8;
+	--color-illustration-cloud: #e4f4ec;
+	--color-illustration-frame: #9ed9b0;
+	--color-illustration-pot: #f28c5b;
+	--color-illustration-pot-rim: #f6a57e;
+	--color-illustration-soil: #5a3e2b;
+	--color-animal-bg-chicken: #f6ead8;
+	--color-animal-bg-pig: #f8e3e8;
+	--color-animal-bg-fish: #e3eef3;
+	--color-animal-bg-carp: #e9eedc;
+	--color-animal-bg-egg: #f6eedd;
+	--color-overlay: rgba(16, 38, 26, 0.4);
+	--color-overlay-soft: rgba(16, 38, 26, 0.35);
+	--color-white: #ffffff;
+	--color-black: #000000;
 
-  /* ---------- Typography (Be Vietnam Pro self-host) ---------- */
-  --font-*: initial;
-  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
-  --font-mono: ui-monospace, Menlo, monospace;
+	/* ---------- Typography (Be Vietnam Pro self-host) ---------- */
+	--font-*: initial;
+	--font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+	--font-mono: ui-monospace, Menlo, monospace;
 
-  /* Thang cỡ chữ gốc (rem) — Chữ lớn ×1,15 chỉ đổi root font-size, mọi text tự giãn */
-  --text-*: initial;
-  --text-12: 0.75000rem;
-  --text-12--line-height: 1.00000rem;
-  --text-13: 0.81250rem;
-  --text-13--line-height: 1.12500rem;
-  --text-14: 0.87500rem;
-  --text-14--line-height: 1.25000rem;
-  --text-15: 0.93750rem;
-  --text-15--line-height: 1.37500rem;
-  --text-16: 1.00000rem;
-  --text-16--line-height: 1.50000rem;
-  --text-17: 1.06250rem;
-  --text-17--line-height: 1.50000rem;
-  --text-18: 1.12500rem;
-  --text-18--line-height: 1.50000rem;
-  --text-19: 1.18750rem;
-  --text-19--line-height: 1.62500rem;
-  --text-20: 1.25000rem;
-  --text-20--line-height: 1.75000rem;
-  --text-21: 1.31250rem;
-  --text-21--line-height: 1.75000rem;
-  --text-22: 1.37500rem;
-  --text-22--line-height: 1.87500rem;
-  --text-24: 1.50000rem;
-  --text-24--line-height: 2.00000rem;
-  --text-26: 1.62500rem;
-  --text-26--line-height: 2.12500rem;
-  --text-28: 1.75000rem;
-  --text-28--line-height: 2.00000rem;
-  --text-30: 1.87500rem;
-  --text-30--line-height: 2.12500rem;
-  --text-32: 2.00000rem;
-  --text-32--line-height: 2.25000rem;
-  --text-36: 2.25000rem;
-  --text-36--line-height: 2.75000rem;
+	/* Thang cỡ chữ gốc (rem) — Chữ lớn ×1,15 chỉ đổi root font-size, mọi text tự giãn */
+	--text-*: initial;
+	--text-12: 0.75rem;
+	--text-12--line-height: 1rem;
+	--text-13: 0.8125rem;
+	--text-13--line-height: 1.125rem;
+	--text-14: 0.875rem;
+	--text-14--line-height: 1.25rem;
+	--text-15: 0.9375rem;
+	--text-15--line-height: 1.375rem;
+	--text-16: 1rem;
+	--text-16--line-height: 1.5rem;
+	--text-17: 1.0625rem;
+	--text-17--line-height: 1.5rem;
+	--text-18: 1.125rem;
+	--text-18--line-height: 1.5rem;
+	--text-19: 1.1875rem;
+	--text-19--line-height: 1.625rem;
+	--text-20: 1.25rem;
+	--text-20--line-height: 1.75rem;
+	--text-21: 1.3125rem;
+	--text-21--line-height: 1.75rem;
+	--text-22: 1.375rem;
+	--text-22--line-height: 1.875rem;
+	--text-24: 1.5rem;
+	--text-24--line-height: 2rem;
+	--text-26: 1.625rem;
+	--text-26--line-height: 2.125rem;
+	--text-28: 1.75rem;
+	--text-28--line-height: 2rem;
+	--text-30: 1.875rem;
+	--text-30--line-height: 2.125rem;
+	--text-32: 2rem;
+	--text-32--line-height: 2.25rem;
+	--text-36: 2.25rem;
+	--text-36--line-height: 2.75rem;
 
-  /* ---------- Rounded ---------- */
-  --radius-*: initial;
-  --radius-pill: 999px;
-  --radius-card: 20px;
-  --radius-card-lg: 22px;
-  --radius-card-xl: 24px;
-  --radius-block: 16px;
-  --radius-block-sm: 14px;
-  --radius-row: 18px;
-  --radius-thumb: 12px;
-  --radius-thumb-lg: 14px;
-  --radius-input: 14px;
-  --radius-search: 18px;
-  --radius-icon-tile: 16px;
-  --radius-icon-tile-sm: 14px;
-  --radius-nav-top: 24px 24px 0 0;
-  --radius-sheet-top: 28px 28px 0 0;
-  --radius-dialog: 24px;
-  --radius-bubble-out: 20px 20px 6px 20px;
-  --radius-bubble-in: 6px 20px 20px 20px;
+	/* ---------- Rounded ---------- */
+	--radius-*: initial;
+	--radius-pill: 999px;
+	--radius-card: 20px;
+	--radius-card-lg: 22px;
+	--radius-card-xl: 24px;
+	--radius-block: 16px;
+	--radius-block-sm: 14px;
+	--radius-row: 18px;
+	--radius-thumb: 12px;
+	--radius-thumb-lg: 14px;
+	--radius-input: 14px;
+	--radius-search: 18px;
+	--radius-icon-tile: 16px;
+	--radius-icon-tile-sm: 14px;
+	--radius-nav-top: 24px 24px 0 0;
+	--radius-sheet-top: 28px 28px 0 0;
+	--radius-dialog: 24px;
+	--radius-bubble-out: 20px 20px 6px 20px;
+	--radius-bubble-in: 6px 20px 20px 20px;
 
-  /* ---------- Spacing (hệ 4pt, px để Chữ lớn không đổi khoảng cách) ---------- */
-  --spacing: 4px;
+	/* ---------- Spacing (hệ 4pt, px để Chữ lớn không đổi khoảng cách) ---------- */
+	--spacing: 4px;
 
-  /* ---------- Elevation & depth (DESIGN.md) ---------- */
-  --shadow-*: initial;
-  --shadow-cta: 0 6px 16px rgba(46,158,71,0.28); /* Quầng CTA chính */
-  --shadow-cta-ai: 0 6px 16px rgba(46,158,71,0.30); /* Quầng nút AI giữa */
-  --shadow-lift-1: 0 4px 12px rgba(16,38,26,0.06); /* Nổi mức 1: ô tìm kiếm, thẻ nổi */
-  --shadow-lift-sm: 0 2px 8px rgba(16,38,26,0.08); /* Nổi trên ảnh, nút tròn trắng */
-  --shadow-nav: 0 -4px 16px rgba(16,38,26,0.06); /* Thanh điều hướng đáy */
-  --shadow-nav-strong: 0 -4px 16px rgba(16,38,26,0.07); /* Thanh hành động đáy */
-  --shadow-top-fade: 0 -2px 14px rgba(16,38,26,0.07); /* Dải treo mảnh phía trên */
-  --shadow-capsule: 0 3px 10px rgba(16,38,26,0.09), 0 0 0 1px rgba(16,38,26,0.04); /* Capsule nổi nhiều lớp */
-  --shadow-segment: 0 1px 4px rgba(16,38,26,0.08); /* Tab segmented đang chọn */
-  --shadow-splash: 0 12px 30px rgba(10,111,194,0.16); /* Logo tile màn chờ */
-  --shadow-inset-ring: inset 0 0 0 1.5px #DCEBE0; /* Viền inset ô icon/avatar trắng */
-  --shadow-avatar-active: 0 0 0 3px #FFFFFF; /* Viền avatar đang dùng */
+	/* ---------- Elevation & depth (DESIGN.md) ---------- */
+	--shadow-*: initial;
+	--shadow-cta: 0 6px 16px rgba(46, 158, 71, 0.28); /* Quầng CTA chính */
+	--shadow-cta-ai: 0 6px 16px rgba(46, 158, 71, 0.3); /* Quầng nút AI giữa */
+	--shadow-lift-1: 0 4px 12px rgba(16, 38, 26, 0.06); /* Nổi mức 1: ô tìm kiếm, thẻ nổi */
+	--shadow-lift-sm: 0 2px 8px rgba(16, 38, 26, 0.08); /* Nổi trên ảnh, nút tròn trắng */
+	--shadow-nav: 0 -4px 16px rgba(16, 38, 26, 0.06); /* Thanh điều hướng đáy */
+	--shadow-nav-strong: 0 -4px 16px rgba(16, 38, 26, 0.07); /* Thanh hành động đáy */
+	--shadow-top-fade: 0 -2px 14px rgba(16, 38, 26, 0.07); /* Dải treo mảnh phía trên */
+	--shadow-capsule:
+		0 3px 10px rgba(16, 38, 26, 0.09), 0 0 0 1px rgba(16, 38, 26, 0.04); /* Capsule nổi nhiều lớp */
+	--shadow-segment: 0 1px 4px rgba(16, 38, 26, 0.08); /* Tab segmented đang chọn */
+	--shadow-splash: 0 12px 30px rgba(10, 111, 194, 0.16); /* Logo tile màn chờ */
+	--shadow-inset-ring: inset 0 0 0 1.5px #dcebe0; /* Viền inset ô icon/avatar trắng */
+	--shadow-avatar-active: 0 0 0 3px #ffffff; /* Viền avatar đang dùng */
 }
 
 /* Tokens riêng cho gradient và chuyển động (không thuộc namespace @theme của Tailwind) */
 :root {
-  color-scheme: light;
-  --gradient-panel: linear-gradient(180deg, #D8F1FA 0%, #E4F5E8 100%);
-  --gradient-sky: linear-gradient(180deg, #F7FBFC 0%, #DDF1F8 100%);
-  --gradient-home: linear-gradient(180deg, #D8F1FA 0%, #E8F1EB 100%);
-  --gradient-avatar: linear-gradient(135deg, #8CC441 0%, #36AD4A 100%);
-  --gradient-cta-featured: linear-gradient(135deg, #6FB43A 0%, #2A9441 100%);
-  --gradient-splash: linear-gradient(180deg, #D8F0FA 0%, #F4FAFC 55%, #E4F5E8 100%);
-  --gradient-camera: linear-gradient(160deg, #3E5A33 0%, #6E8F4E 45%, #2F4429 100%);
-  --color-scan: #5FDB6E;
-  --shadow-scan: 0 0 14px 4px rgba(95,219,110,0.7);
+	color-scheme: light;
+	--gradient-panel: linear-gradient(180deg, #d8f1fa 0%, #e4f5e8 100%);
+	--gradient-sky: linear-gradient(180deg, #f7fbfc 0%, #ddf1f8 100%);
+	--gradient-home: linear-gradient(180deg, #d8f1fa 0%, #e8f1eb 100%);
+	--gradient-avatar: linear-gradient(135deg, #8cc441 0%, #36ad4a 100%);
+	--gradient-cta-featured: linear-gradient(135deg, #6fb43a 0%, #2a9441 100%);
+	--gradient-splash: linear-gradient(180deg, #d8f0fa 0%, #f4fafc 55%, #e4f5e8 100%);
+	--gradient-camera: linear-gradient(160deg, #3e5a33 0%, #6e8f4e 45%, #2f4429 100%);
+	--color-scan: #5fdb6e;
+	--shadow-scan: 0 0 14px 4px rgba(95, 219, 110, 0.7);
 
-  --ease-screen: cubic-bezier(0.22, 0.8, 0.24, 1);
-  --duration-push: 0.34s;
-  --duration-sheet: 0.36s;
-  --duration-fade: 0.3s;
-  --duration-ring: 0.6s;
-  --duration-scan: 2.4s;
+	--ease-screen: cubic-bezier(0.22, 0.8, 0.24, 1);
+	--duration-route: 0.24s;
+	--duration-push: 0.34s;
+	--duration-sheet: 0.36s;
+	--duration-fade: 0.3s;
+	--duration-ring: 0.6s;
+	--duration-scan: 2.4s;
 }
 
 /* Chế độ "Chữ lớn" trong Cài đặt: nhân toàn bộ thang chữ ×1,15 (16px → 18,4px)
    Chỉ token chữ dùng rem nên khoảng cách, bo góc, kích thước chạm giữ nguyên. */
-html[data-text-scale='large'] {
-  font-size: 18.4px;
+html[data-text-scale="large"] {
+	font-size: 18.4px;
 }

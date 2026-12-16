@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { HTMLAttributes } from 'svelte/elements';
 	import type { Snippet } from 'svelte';
+	import type { HTMLAttributes } from 'svelte/elements';
 	import { cn } from '#lib/utils/cn';
 
 	type Tone = 'default' | 'soft' | 'tint' | 'mint' | 'warn' | 'danger' | 'plain';

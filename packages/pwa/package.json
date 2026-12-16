@@ -4,16 +4,16 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*",
-		"#features/*": "./src/features/*",
-		"#kernel/*": "./src/kernel/*"
+		"#lib": "./src/lib",
+		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "node scripts/preview.mjs",
 		"prepare": "svelte-kit sync || echo ''",
+		"lint": "biome check --error-on-warnings .",
+		"lint:fix": "biome check --write --error-on-warnings .",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"check:structure": "node ../../tools/check-frontend-structure.mjs",
@@ -25,6 +25,7 @@
 		"test:pwa": "pnpm test:unit && pnpm test:e2e"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "2.6.11",
 		"@playwright/test": "^1.66.0",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",

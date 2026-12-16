@@ -1,5 +1,5 @@
-import { createRawSnippet } from 'svelte';
 import { fireEvent, render } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import Button from '../Button.svelte';
 
@@ -17,7 +17,7 @@ describe('Button', () => {
 
 	it('primary cỡ dialog vẫn giữ chữ trắng khi gộp text-16', () => {
 		const { getByRole } = render(Button, {
-			props: { children: label, variant: 'primary', size: 'dialog' }
+			props: { children: label, variant: 'primary', size: 'dialog' },
 		});
 		const button = getByRole('button', { name: 'Chụp ảnh' });
 
@@ -28,7 +28,7 @@ describe('Button', () => {
 
 	it('secondary dùng nền blue-600, chữ trắng', () => {
 		const { getByRole } = render(Button, {
-			props: { children: label, variant: 'secondary' }
+			props: { children: label, variant: 'secondary' },
 		});
 		const button = getByRole('button', { name: 'Chụp ảnh' });
 
@@ -40,7 +40,7 @@ describe('Button', () => {
 	it('loading thì disabled, aria-busy và không kích hoạt click', async () => {
 		const onclick = vi.fn();
 		const { getByRole } = render(Button, {
-			props: { children: label, loading: true, onclick }
+			props: { children: label, loading: true, onclick },
 		});
 		const button = getByRole('button', { name: 'Chụp ảnh' }) as HTMLButtonElement;
 

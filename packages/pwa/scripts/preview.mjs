@@ -1,5 +1,5 @@
-import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -21,7 +21,7 @@ const contentTypes = {
 	'.svg': 'image/svg+xml',
 	'.png': 'image/png',
 	'.woff2': 'font/woff2',
-	'.txt': 'text/plain; charset=utf-8'
+	'.txt': 'text/plain; charset=utf-8',
 };
 
 function resolveFile(pathname) {
@@ -59,7 +59,7 @@ createServer(async (request, response) => {
 		'content-type': contentTypes[extname(file)] ?? 'application/octet-stream',
 		'cache-control': pathname.startsWith('/_app/immutable/')
 			? 'public, max-age=31536000, immutable'
-			: 'no-cache'
+			: 'no-cache',
 	});
 	response.end(request.method === 'HEAD' ? undefined : data);
 }).listen(port, host, () => {

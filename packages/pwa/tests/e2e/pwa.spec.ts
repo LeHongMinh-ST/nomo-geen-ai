@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('PWA native behaviors', () => {
-	test('trang chủ có meta app, font self-host, manifest và service worker', async ({
-		page
-	}) => {
+	test('trang chủ có meta app, font self-host, manifest và service worker', async ({ page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 
@@ -17,26 +15,24 @@ test.describe('PWA native behaviors', () => {
 			const get = (selector: string) =>
 				document.querySelector(selector)?.getAttribute('content') ?? '';
 			const style = getComputedStyle(document.body);
-			const buttonStyle = getComputedStyle(
-				[...document.querySelectorAll('button')].find((b) =>
-					b.textContent?.includes('Xem Design System')
-				)!
+			const systemButton = [...document.querySelectorAll('button')].find((b) =>
+				b.textContent?.includes('Xem Design System'),
 			);
+			if (!systemButton) throw new Error('Missing Xem Design System button');
+			const buttonStyle = getComputedStyle(systemButton);
 			return {
 				viewport: get('meta[name="viewport"]'),
 				appleCapable: get('meta[name="apple-mobile-web-app-capable"]'),
 				mobileCapable: get('meta[name="mobile-web-app-capable"]'),
 				theme: get('meta[name="theme-color"]'),
 				appleIcon: (() => {
-					const href = document
-						.querySelector('link[rel="apple-touch-icon"]')
-						?.getAttribute('href');
+					const href = document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href');
 					return href ? new URL(href, window.location.origin).pathname : null;
 				})(),
 				overscroll: style.overscrollBehaviorY,
 				touchAction: getComputedStyle(document.documentElement).touchAction,
 				buttonSelect: buttonStyle.userSelect,
-				displayMode: document.documentElement.dataset.displayMode
+				displayMode: document.documentElement.dataset.displayMode,
 			};
 		});
 
@@ -66,9 +62,9 @@ test.describe('PWA native behaviors', () => {
 				expect.objectContaining({
 					src: '/icon-512-maskable.png',
 					sizes: '512x512',
-					purpose: 'maskable'
-				})
-			])
+					purpose: 'maskable',
+				}),
+			]),
 		);
 
 		const swUrl = await page.evaluate(async () => {
@@ -91,7 +87,7 @@ test.describe('PWA native behaviors', () => {
 				prompt: async () => {
 					(window as Window & { __installPrompted?: boolean }).__installPrompted = true;
 				},
-				userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' })
+				userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
 			});
 			window.dispatchEvent(event);
 		});
@@ -100,7 +96,9 @@ test.describe('PWA native behaviors', () => {
 		await expect(installButton).toBeVisible();
 		await installButton.click();
 		await expect
-			.poll(() => page.evaluate(() => (window as Window & { __installPrompted?: boolean }).__installPrompted))
+			.poll(() =>
+				page.evaluate(() => (window as Window & { __installPrompted?: boolean }).__installPrompted),
+			)
 			.toBe(true);
 		await expect(installButton).toBeHidden();
 	});
@@ -109,23 +107,22 @@ test.describe('PWA native behaviors', () => {
 test.describe('Design System interactions', () => {
 	test('Chữ lớn ×1,15 và mọi nền xanh đậm có chữ trắng', async ({ page }) => {
 		await page.goto('/design-system');
-		await expect(
-			page.getByRole('heading', { level: 1, name: 'Design System v2' })
-		).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Design System v2' })).toBeVisible();
 
 		await page.getByRole('button', { name: 'Chữ lớn ×1,15' }).click();
 		await expect
 			.poll(() =>
 				page.evaluate(() => {
-					const heading = document.querySelector('h1.type-display')!;
+					const heading = document.querySelector('h1.type-display');
+					if (!heading) throw new Error('Missing heading');
 					return {
 						root: getComputedStyle(document.documentElement).fontSize,
 						heading: getComputedStyle(heading).fontSize,
 						tabFits: Array.from(document.querySelectorAll('[role="tab"]')).every(
-							(tab) => tab.scrollWidth <= tab.clientWidth
-						)
+							(tab) => tab.scrollWidth <= tab.clientWidth,
+						),
 					};
-				})
+				}),
 			)
 			.toEqual({ root: '18.4px', heading: '29.9px', tabFits: true });
 
@@ -136,12 +133,21 @@ test.describe('Design System interactions', () => {
 
 		const colors = await page.evaluate(() => {
 			const buttons = [...document.querySelectorAll('button')];
-			const primary = buttons.find((b) => b.textContent?.includes('Chụp ảnh'))!;
+			const byText = (text: string) => {
+				const button = buttons.find((b) => b.textContent?.includes(text));
+				if (!button) throw new Error(`Missing button: ${text}`);
+				return button;
+			};
+			const primary = byText('Chụp ảnh');
+			const verdictCta = byText('Ghi nhận thu hoạch');
 			const selectedCrop = buttons.find(
-				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt')
-			)!;
-			const verdictCta = buttons.find((b) => b.textContent?.includes('Ghi nhận thu hoạch'))!;
-			const aiNav = document.querySelector('button[aria-label="Trợ lý AI"]')!;
+				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt'),
+			);
+			if (!selectedCrop) throw new Error('Missing selected crop chip');
+			const aiNav = document.querySelector('button[aria-label="Trợ lý AI"]');
+			if (!aiNav) throw new Error('Missing AI nav button');
+			const input = document.querySelector('input');
+			if (!input) throw new Error('Missing input');
 			const read = (element: Element) => {
 				const style = getComputedStyle(element);
 				return { color: style.color, background: style.backgroundColor };
@@ -151,18 +157,18 @@ test.describe('Design System interactions', () => {
 				verdictCta: read(verdictCta),
 				selectedCrop: read(selectedCrop),
 				aiNav: read(aiNav),
-				inputFontSize: getComputedStyle(document.querySelector('input')!).fontSize
+				inputFontSize: getComputedStyle(input).fontSize,
 			};
 		});
 
 		expect(colors.primary).toEqual({ color: 'rgb(255, 255, 255)', background: 'rgb(30, 139, 60)' });
 		expect(colors.verdictCta).toEqual({
 			color: 'rgb(255, 255, 255)',
-			background: 'rgb(30, 139, 60)'
+			background: 'rgb(30, 139, 60)',
 		});
 		expect(colors.selectedCrop).toEqual({
 			color: 'rgb(255, 255, 255)',
-			background: 'rgb(30, 139, 60)'
+			background: 'rgb(30, 139, 60)',
 		});
 		expect(colors.aiNav.color).toBe('rgb(255, 255, 255)');
 		expect(colors.aiNav.background).toBe('rgb(46, 158, 71)');

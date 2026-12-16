@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	installManager,
-	type BeforeInstallPromptEvent
-} from '../install.svelte';
+import { type BeforeInstallPromptEvent, installManager } from '../install.svelte';
 
 describe('installManager', () => {
 	it('gọi prompt(), ghi nhận accepted và ẩn nút cài', async () => {
 		const prompt = vi.fn().mockResolvedValue(undefined);
 		installManager.promptEvent = {
 			prompt,
-			userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' })
+			userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
 		} as unknown as BeforeInstallPromptEvent;
 
 		expect(installManager.canInstall).toBe(true);

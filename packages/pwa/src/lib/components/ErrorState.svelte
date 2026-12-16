@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cn } from '#lib/utils/cn';
-	import Icon from './Icon.svelte';
 	import Button from './Button.svelte';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		title?: string;

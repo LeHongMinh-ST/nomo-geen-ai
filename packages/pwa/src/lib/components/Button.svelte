@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { HTMLButtonAttributes, MouseEventHandler } from 'svelte/elements';
 	import type { Snippet } from 'svelte';
+	import type { HTMLButtonAttributes, MouseEventHandler } from 'svelte/elements';
 	import { cn } from '#lib/utils/cn';
-	import { buttonClasses, type ButtonSize, type ButtonVariant } from './button-styles';
+	import { type ButtonSize, type ButtonVariant, buttonClasses } from './button-styles';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children'> {
 		variant?: ButtonVariant;

@@ -3,17 +3,9 @@
 	"compilerOptions": {
 		"strict": true,
 		"paths": {
-			"#lib": ["./src/lib/index.ts"],
-			"#lib/*": ["./src/lib/*"],
-			"#features/*": ["./src/features/*"],
-			"#kernel/*": ["./src/kernel/*"]
+			"#lib": ["./src/lib"],
+			"#lib/*": ["./src/lib/*"]
 		}
 	},
-	"include": [
-		"src",
-		"tests",
-		"vite.config.ts",
-		"vitest.config.ts",
-		"playwright.config.ts"
-	]
+	"include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
+	import type { IconName } from '#lib/icons/paths';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
-	import type { IconName } from '#lib/icons/paths';
 
 	interface Props extends Omit<HTMLInputAttributes, 'value' | 'id' | 'class'> {
 		label: string;

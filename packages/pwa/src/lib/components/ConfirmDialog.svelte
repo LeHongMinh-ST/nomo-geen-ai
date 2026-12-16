@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { AlertDialog as AlertDialogPrimitive } from 'bits-ui';
-	import { cn } from '#lib/utils/cn';
-	import Icon from './Icon.svelte';
-	import { buttonClasses } from './button-styles';
 	import type { IconName } from '#lib/icons/paths';
+	import { cn } from '#lib/utils/cn';
+	import { buttonClasses } from './button-styles';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		open?: boolean;

@@ -1,0 +1,17 @@
+{
+  // Kế thừa cấu hình Biome root (biome.jsonc).
+  "extends": "//",
+  "formatter": {
+    "lineWidth": 80
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        // BẮT BUỘC tắt trong NestJS: `useImportType` đổi import class injectable
+        // sang `import type`, emitDecoratorMetadata mất metadata và Nest không
+        // resolve được constructor dependencies lúc runtime.
+        "useImportType": "off"
+      }
+    }
+  }
+}

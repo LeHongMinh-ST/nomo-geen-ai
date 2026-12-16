@@ -1,0 +1,17 @@
+node_modules
+.pnpm-store
+dist
+build
+.svelte-kit
+coverage
+playwright-report
+test-results
+blob-report
+
+# Lockfile do pnpm quản lý
+pnpm-lock.yaml
+**/pnpm-lock.yaml
+
+# Tài nguyên tĩnh / mock không phải Markdown nguồn
+docs/mock
+packages/pwa/static

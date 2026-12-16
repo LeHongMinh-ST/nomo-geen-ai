@@ -29,8 +29,7 @@ class InstallManager {
 		this.initialized = true;
 
 		this.mediaQuery = window.matchMedia('(display-mode: standalone)');
-		const iosStandalone =
-			(navigator as Navigator & { standalone?: boolean }).standalone === true;
+		const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
 		this.isStandalone = this.mediaQuery.matches || iosStandalone;
 		this.isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 		this.syncDisplayMode();

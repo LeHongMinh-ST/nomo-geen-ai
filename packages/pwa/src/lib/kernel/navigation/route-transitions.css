@@ -1,0 +1,77 @@
+/* Native-like screen transitions driven by View Transitions API.
+   Direction is set on <html data-nav-direction="forward|back"> by route-transitions.ts. */
+
+@keyframes ng-route-old-forward {
+	from {
+		transform: translate3d(0, 0, 0);
+		opacity: 1;
+	}
+	to {
+		transform: translate3d(-30%, 0, 0);
+		opacity: 0.92;
+	}
+}
+
+@keyframes ng-route-new-forward {
+	from {
+		transform: translate3d(100%, 0, 0);
+	}
+	to {
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes ng-route-old-back {
+	from {
+		transform: translate3d(0, 0, 0);
+	}
+	to {
+		transform: translate3d(100%, 0, 0);
+	}
+}
+
+@keyframes ng-route-new-back {
+	from {
+		transform: translate3d(-30%, 0, 0);
+		opacity: 0.92;
+	}
+	to {
+		transform: translate3d(0, 0, 0);
+		opacity: 1;
+	}
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--duration-route);
+	animation-timing-function: var(--ease-screen);
+	animation-fill-mode: both;
+	mix-blend-mode: normal;
+}
+
+html[data-nav-direction="forward"]::view-transition-old(root) {
+	z-index: 1;
+	animation-name: ng-route-old-forward;
+}
+
+html[data-nav-direction="forward"]::view-transition-new(root) {
+	z-index: 2;
+	animation-name: ng-route-new-forward;
+}
+
+html[data-nav-direction="back"]::view-transition-old(root) {
+	z-index: 2;
+	animation-name: ng-route-old-back;
+}
+
+html[data-nav-direction="back"]::view-transition-new(root) {
+	z-index: 1;
+	animation-name: ng-route-new-back;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-nav-direction]::view-transition-old(root),
+	html[data-nav-direction]::view-transition-new(root) {
+		animation: none !important;
+	}
+}

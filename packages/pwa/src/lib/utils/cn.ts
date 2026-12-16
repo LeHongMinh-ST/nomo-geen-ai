@@ -1,4 +1,4 @@
-import { clsx, type ClassValue } from 'clsx';
+import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 /**
@@ -25,10 +25,10 @@ const twMerge = extendTailwindMerge({
 				'28',
 				'30',
 				'32',
-				'36'
-			]
-		}
-	}
+				'36',
+			],
+		},
+	},
 });
 
 /** Gộp class Tailwind (component base + class truyền vào). */

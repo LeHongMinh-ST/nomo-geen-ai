@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { iconPaths, type IconName } from '#lib/icons/paths';
+	import { type IconName, iconPaths } from '#lib/icons/paths';
 
 	interface Props {
 		name: IconName;

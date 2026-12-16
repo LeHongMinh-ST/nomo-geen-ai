@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Husky generated shims (never commit)
+.husky/_/
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.production
+
+# Build
+dist/
+build/
+.svelte-kit/
+out/
+*.tsbuildinfo
+
+# Tests / coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+logs/
+*.log
+
+# Tooling caches
+.direnv/
+.cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+
+# Playwright browser cache
+playwright/.cache/
