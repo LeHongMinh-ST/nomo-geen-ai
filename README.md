@@ -1,0 +1,149 @@
+# NomoGreen AI
+
+NomoGreen AI là nền tảng **PWA-first** hỗ trợ nông hộ Việt Nam quản lý sản xuất nông nghiệp, ghi nhật ký, chăm sóc cây trồng – vật nuôi – thủy sản và kiểm tra an toàn trước hành động. Trọng tâm trải nghiệm là **hội thoại tạo dữ liệu, 0-text-first**: người dùng nói/chọn/chụp ảnh, AI hiểu ý định, hỏi bổ sung tối thiểu, tóm tắt để xác nhận rồi mới lưu.
+
+> **Trạng thái hiện tại:** khung dự án (skeleton). Chưa triển khai nghiệp vụ, cơ sở dữ liệu hay AI. PWA đã có Design System v2 (token, font self-host, base component, trang `/design-system`) + manifest/service worker; server có `GET /health`.
+
+## Tài liệu dự án
+
+- [Phân tích nghiệp vụ & toán](docs/phan-tich-nghiep-vu.md) — quy tắc nghiệp vụ, luồng hội thoại, công thức toán, đặc tả chức năng, đối chiếu mock.
+- [Kế hoạch kỹ thuật](docs/ke-hoach-ky-thuat.md) — kiến trúc, mô hình dữ liệu kỹ thuật, thuật toán hội thoại, API, state machine, stack, lộ trình và cổng chấp nhận.
+- [Design System v2](packages/pwa/DESIGN.md) — token màu, typography, component và quy ước giao diện cho PWA.
+- [Kiến trúc frontend PWA](docs/frontend-architecture.md) — phân lớp `routes` / `features` / `kernel` / `lib`, gateway, quy tắc test và chuyển màn native-like.
+- Mock giao diện gốc: `docs/mock/NomoGreen – Design System & Trang chủ (1).html`
+
+## Kiến trúc & công nghệ
+
+| Thành phần | Công nghệ | Ghi chú |
+|---|---|---|
+| PWA (`packages/pwa`) | Svelte 5, SvelteKit 3 SPA, Vite 8, TypeScript | `adapter-static` + `ssr = false`; phát hành tĩnh qua CDN |
+| PWA / offline shell | `@vite-pwa/sveltekit` (Workbox) | Manifest, icon, service worker auto-update |
+| Backend (`packages/server`) | NestJS 12, Fastify, TypeScript ESM | Modular monolith; REST/JSON + OpenAPI theo kế hoạch kỹ thuật |
+| Dữ liệu & hạ tầng (dự kiến) | PostgreSQL 16+, Drizzle ORM, pg-boss, S3-compatible, managed ASR/LLM/TTS | Chưa cài ở skeleton; sẽ bổ sung theo module nghiệp vụ |
+| Native (dự kiến) | Capacitor hoặc TWA bọc lại PWA hiện có | Chỉ dùng khi PWA không đáp ứng push/background/store |
+
+Ràng buộc đã chốt trong kế hoạch kỹ thuật:
+
+- Không dùng React/Next.js hay Flutter cho MVP; một mã nguồn PWA cho Android/iOS/web.
+- AI/ASR chỉ tạo bản nháp và gợi ý; **không ghi trực tiếp DB**, không tự điền thông tin an toàn.
+- Mọi lần lưu dữ liệu phải qua thẻ xác nhận + bộ kiểm tra nghiệp vụ và lưu trọn gói, chống trùng.
+- Cảnh báo an toàn bắt buộc không phụ thuộc Web Push trên iOS; cần kênh dự phòng theo kế hoạch.
+- Chuyển màn/điều hướng PWA phải **mượt như app native** theo gate §3.9.2 kế hoạch kỹ thuật (View Transitions API + app shell cố định + preload/cache; 60 fps, tap→phản hồi ≤100 ms, transition 180–250 ms, không long task/nháy trắng) trên Android cấu hình thấp + iPhone thật; fail gate → dùng Capacitor/TWA hoặc native, không hạ chuẩn.
+- UI bám token trong `packages/pwa/DESIGN.md`; tiếng Việt, ưu tiên thao tác một tay và chữ lớn.
+
+## Cấu trúc thư mục
+
+```text
+.
+├── docs/
+│   ├── phan-tich-nghiep-vu.md
+│   ├── ke-hoach-ky-thuat.md
+│   ├── frontend-architecture.md
+│   └── mock/
+├── tools/
+│   └── check-frontend-structure.mjs
+├── packages/
+│   ├── pwa/          # SvelteKit SPA + PWA
+│   │   ├── src/
+│   │   │   ├── features/         # home, design-system (components/constants/__test__/index.ts)
+│   │   │   ├── kernel/navigation/ # route-transitions.ts/.css (View Transitions native-like)
+│   │   │   ├── lib/components/   # base component DS v2 (Button, Chip, BottomSheet, VerdictCard…)
+│   │   │   ├── lib/styles/       # tokens.css, typography.css, motion.css, base.css, fonts.css
+│   │   │   ├── lib/icons/        # 31 icon path từ mock + 24 icon UI
+│   │   │   ├── lib/offline/      # Dexie outbox + cache
+│   │   │   ├── lib/query/        # TanStack Query client
+│   │   │   ├── lib/perf/         # web-vitals
+│   │   │   └── routes/           # route mỏng compose từ features (`/`, `/design-system`)
+│   │   ├── static/fonts/         # Be Vietnam Pro woff2 self-host
+│   │   ├── DESIGN.md
+│   │   └── vite.config.ts
+│   ├── server/       # NestJS + Fastify
+│   │   └── src/
+│   │       ├── main.ts
+│   │       ├── app.module.ts
+│   │       └── app.controller.ts
+│   ├── android/      # chỗ dành cho wrapper native (chưa có mã)
+│   └── ios/          # chỗ dành cho wrapper native (chưa có mã)
+└── README.md
+```
+
+## Bắt đầu
+
+Yêu cầu:
+
+- Node.js **>= 22.17** (SvelteKit 3 yêu cầu)
+- pnpm (khuyến nghị pnpm 12, khớp lockfile)
+
+### PWA
+
+```bash
+cd packages/pwa
+pnpm install
+pnpm dev
+# mở http://localhost:5173/design-system để xem Design System v2
+```
+
+Thư viện PWA đã cài theo kế hoạch kỹ thuật (§3.9): Svelte 5 + SvelteKit 3 SPA + Vite 8, Tailwind CSS v4, bits-ui, Dexie 4, `@tanstack/svelte-query`, `openapi-fetch`/`openapi-typescript`, `web-vitals`, `@vite-pwa/sveltekit`.
+
+- Token giao diện: nguồn chuẩn `packages/pwa/DESIGN.md` → `src/lib/styles/tokens.css`; chữ dùng rem để chế độ “Chữ lớn” ×1,15 giãn toàn bộ thang chữ (`html[data-text-scale="large"]`).
+- Base component: `src/lib/components` (Button, IconButton, Chip, Badge, Card, SearchField, TextField, ChatComposer, SegmentedTabs, PageHeader, BottomNav, BottomSheet, ConfirmDialog, Toast, Skeleton, EmptyState, ErrorState, VerdictCard, CountdownRing, Timeline, icon & minh họa).
+- Cấu trúc source chuẩn: `routes` chỉ compose screen từ `features`; feature có gateway `index.ts`, copy tiếng Việt trong `constants.ts`, test trong `__test__/`; hạ tầng dùng chung ở `kernel`, UI kit ở `lib`. Chuyển màn View Transitions nằm tại `src/kernel/navigation/`; chi tiết ở [docs/frontend-architecture.md](docs/frontend-architecture.md).
+- Font Be Vietnam Pro 400/500/600/700 self-host subset tiếng Việt/Latin trong `static/fonts/be-vietnam-pro`, được precache cùng app shell.
+- Hành vi native PWA: `viewport-fit=cover` + safe-area (`env(safe-area-inset-*)`), icon PNG 192/512/maskable + `apple-touch-icon`, manifest `standalone`/`portrait-primary`, chặn pull-to-refresh và tap highlight, không cho chọn chữ trên nút/link, input ≥16px (tránh iOS zoom), phản hồi nhấn (`active:scale`), và nút “Cài ứng dụng” theo `beforeinstallprompt`/`appinstalled`.
+- `pnpm preview` chạy static server (`scripts/preview.mjs`) mô phỏng CDN: SPA fallback về `index.html`, cache immutable cho `_app/immutable`, để service worker cài đúng khi thử bản build.
+
+Kiểm tra và build bản tĩnh:
+
+```bash
+pnpm check:structure  # checker kiến trúc frontend PWA
+pnpm check            # svelte-check
+pnpm build            # kết quả ở packages/pwa/build/
+pnpm preview          # static preview tại http://127.0.0.1:4173
+```
+
+Kiểm thử tự động:
+
+```bash
+pnpm test:unit    # Vitest + Testing Library (jsdom)
+pnpm exec playwright install chromium   # một lần nếu máy chưa có Chromium
+pnpm test:e2e     # Playwright E2E trên static preview (Chromium mobile 390×844)
+pnpm test:pwa     # chạy cả unit + e2e
+```
+
+### Backend
+
+```bash
+cd packages/server
+pnpm install
+pnpm start:dev
+# GET http://localhost:3000/health  ->  {"status":"ok"}
+```
+
+Build và chạy production:
+
+```bash
+pnpm build
+pnpm start:prod
+```
+
+Kiểm tra chất lượng:
+
+```bash
+pnpm lint         # oxlint --type-aware
+```
+
+### Biến môi trường
+
+| Biến | Mặc định | Phạm vi | Mô tả |
+|---|---|---|---|
+| `PORT` | `3000` | `packages/server` | Cổng HTTP của Fastify/NestJS |
+
+Hiện server đọc biến môi trường trực tiếp từ shell/CI; chưa có cơ chế nạp `.env` tự động.
+
+## Quy ước phát triển
+
+- Mỗi package có `package.json` và lockfile riêng (`packages/pwa`, `packages/server`).
+- PWA tuân thủ [kiến trúc frontend](docs/frontend-architecture.md): `routes` chỉ compose `features`, feature chỉ public qua `index.ts`, UI copy trong `constants.ts`, unit test trong `__test__/`, không dùng native form control/picker ngoài UI kit. Chạy `pnpm check:structure` khi thêm/đổi feature.
+- Thay đổi hành vi nghiệp vụ phải đối chiếu [phân tích nghiệp vụ](docs/phan-tich-nghiep-vu.md) và cập nhật [kế hoạch kỹ thuật](docs/ke-hoach-ky-thuat.md) khi hợp đồng/API/tham số thay đổi.
+- Giữ đúng phạm vi MVP R1: cây trồng, gà, nhật ký, nhắc việc, thu hoạch và luồng hội thoại 0-text; các phần ao/cá, chi phí/kho, cộng đồng để sau theo lộ trình.
+- Với thay đổi giao diện PWA, dùng token trong `packages/pwa/DESIGN.md` và kiểm chứng bằng `pnpm check`, `pnpm build`, sau đó mở `pnpm preview` trên trình duyệt.

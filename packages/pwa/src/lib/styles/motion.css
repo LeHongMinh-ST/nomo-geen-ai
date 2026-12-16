@@ -1,0 +1,118 @@
+/* Motion tokens & keyframes theo DESIGN.md / mock DS v2 */
+@keyframes ng-push-in {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: none;
+	}
+}
+
+@keyframes ng-sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+	to {
+		transform: none;
+	}
+}
+
+@keyframes ng-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes ng-scan {
+	0%,
+	100% {
+		top: 12%;
+	}
+	50% {
+		top: 82%;
+	}
+}
+
+@keyframes ng-pulse-ring {
+	0% {
+		transform: scale(1);
+		opacity: 0.55;
+	}
+	100% {
+		transform: scale(1.6);
+		opacity: 0;
+	}
+}
+
+@keyframes ng-leaf-bob {
+	0%,
+	100% {
+		transform: translateY(0) scaleY(1);
+	}
+	50% {
+		transform: translateY(-5px) scaleY(1.1);
+	}
+}
+
+@layer utilities {
+	.animate-push-in {
+		animation: ng-push-in var(--duration-push) var(--ease-screen) both;
+	}
+	.animate-sheet-in {
+		animation: ng-sheet-in var(--duration-sheet) var(--ease-screen) both;
+	}
+	.animate-fade-in {
+		animation: ng-fade-in var(--duration-fade) ease-out both;
+	}
+	.animate-scan {
+		animation: ng-scan var(--duration-scan) ease-in-out infinite;
+	}
+	.animate-pulse-ring {
+		animation: ng-pulse-ring 1.4s ease-out infinite;
+	}
+	.animate-leaf-bob {
+		animation: ng-leaf-bob 1.2s ease-in-out infinite;
+	}
+
+	/* Gradients của DS v2 */
+	.bg-gradient-panel {
+		background-image: var(--gradient-panel);
+	}
+	.bg-gradient-sky {
+		background-image: var(--gradient-sky);
+	}
+	.bg-gradient-home {
+		background-image: var(--gradient-home);
+	}
+	.bg-gradient-avatar {
+		background-image: var(--gradient-avatar);
+	}
+	.bg-gradient-cta-featured {
+		background-image: var(--gradient-cta-featured);
+	}
+	.bg-gradient-splash {
+		background-image: var(--gradient-splash);
+	}
+	.bg-gradient-camera {
+		background-image: var(--gradient-camera);
+	}
+	.scanline {
+		background: var(--color-scan);
+		box-shadow: var(--shadow-scan);
+	}
+}
+
+/* Tôn trọng người dùng giảm chuyển động (mock đã có rule này) */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

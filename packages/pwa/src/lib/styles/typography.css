@@ -1,0 +1,88 @@
+/*
+ * Typography roles theo packages/pwa/DESIGN.md.
+ * Dùng rem để chế độ "Chữ lớn" (html[data-text-scale='large'] { font-size: 18.4px })
+ * nhân toàn bộ thang chữ ×1,15 mà không phải override từng class.
+ */
+@utility type-display {
+	font-size: 1.625rem;
+	line-height: 2.125rem;
+	font-weight: 600;
+}
+
+@utility type-screen-title {
+	font-size: 1.5rem;
+	line-height: 2rem;
+	font-weight: 600;
+}
+
+@utility type-hero {
+	font-size: 1.375rem;
+	line-height: 1.875rem;
+	font-weight: 600;
+}
+
+@utility type-section {
+	font-size: 1.25rem;
+	line-height: 1.75rem;
+	font-weight: 600;
+}
+
+@utility type-card-title {
+	font-size: 1.0625rem;
+	line-height: 1.5rem;
+	font-weight: 600;
+}
+
+@utility type-metric {
+	font-size: 1.25rem;
+	line-height: 1.75rem;
+	font-weight: 500;
+}
+
+@utility type-body-l {
+	font-size: 1rem;
+	line-height: 1.5rem;
+	font-weight: 400;
+}
+
+@utility type-body {
+	font-size: 0.9375rem;
+	line-height: 1.375rem;
+	font-weight: 400;
+}
+
+@utility type-button {
+	font-size: 1.0625rem;
+	line-height: 1.5rem;
+	font-weight: 500;
+}
+
+@utility type-button-m {
+	font-size: 0.9375rem;
+	line-height: 1.375rem;
+	font-weight: 500;
+}
+
+@utility type-chip-domain {
+	font-size: 0.9375rem;
+	line-height: 1.375rem;
+	font-weight: 600;
+}
+
+@utility type-badge {
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	font-weight: 500;
+}
+
+@utility type-link {
+	font-size: 0.9375rem;
+	line-height: 1.375rem;
+	font-weight: 400;
+}
+
+@utility type-caption {
+	font-size: 0.8125rem;
+	line-height: 1.125rem;
+	font-weight: 400;
+}

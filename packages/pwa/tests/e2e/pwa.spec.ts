@@ -1,0 +1,189 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('PWA native behaviors', () => {
+	test('trang chủ có meta app, font self-host, manifest và service worker', async ({
+		page
+	}) => {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+
+		await page.goto('/');
+		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
+		await expect
+			.poll(() => page.evaluate(() => document.fonts.check('16px "Be Vietnam Pro"')))
+			.toBe(true);
+
+		const meta = await page.evaluate(() => {
+			const get = (selector: string) =>
+				document.querySelector(selector)?.getAttribute('content') ?? '';
+			const style = getComputedStyle(document.body);
+			const buttonStyle = getComputedStyle(
+				[...document.querySelectorAll('button')].find((b) =>
+					b.textContent?.includes('Xem Design System')
+				)!
+			);
+			return {
+				viewport: get('meta[name="viewport"]'),
+				appleCapable: get('meta[name="apple-mobile-web-app-capable"]'),
+				mobileCapable: get('meta[name="mobile-web-app-capable"]'),
+				theme: get('meta[name="theme-color"]'),
+				appleIcon: (() => {
+					const href = document
+						.querySelector('link[rel="apple-touch-icon"]')
+						?.getAttribute('href');
+					return href ? new URL(href, window.location.origin).pathname : null;
+				})(),
+				overscroll: style.overscrollBehaviorY,
+				touchAction: getComputedStyle(document.documentElement).touchAction,
+				buttonSelect: buttonStyle.userSelect,
+				displayMode: document.documentElement.dataset.displayMode
+			};
+		});
+
+		expect(meta.viewport).toContain('viewport-fit=cover');
+		expect(meta.appleCapable).toBe('yes');
+		expect(meta.mobileCapable).toBe('yes');
+		expect(meta.theme).toBe('#E8F1EB');
+		expect(meta.appleIcon).toBe('/apple-touch-icon.png');
+		expect(meta.overscroll).toBe('none');
+		expect(meta.touchAction).toBe('manipulation');
+		expect(meta.buttonSelect).toBe('none');
+		expect(meta.displayMode).toMatch(/browser|standalone/);
+
+		const manifestResponse = await page.request.get('/manifest.webmanifest');
+		expect(manifestResponse.ok()).toBe(true);
+		const manifest = await manifestResponse.json();
+		expect(manifest.display).toBe('standalone');
+		expect(manifest.display_override).toContain('standalone');
+		expect(manifest.orientation).toBe('portrait-primary');
+		expect(manifest.start_url).toBe('/');
+		expect(manifest.scope).toBe('/');
+		expect(manifest.theme_color).toBe('#E8F1EB');
+		expect(manifest.icons).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }),
+				expect.objectContaining({ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }),
+				expect.objectContaining({
+					src: '/icon-512-maskable.png',
+					sizes: '512x512',
+					purpose: 'maskable'
+				})
+			])
+		);
+
+		const swUrl = await page.evaluate(async () => {
+			const registration = await navigator.serviceWorker.ready;
+			return registration.active?.scriptURL ?? '';
+		});
+		expect(swUrl).toContain('/sw.js');
+		expect(errors).toEqual([]);
+	});
+
+	test('nút cài ứng dụng phản hồi beforeinstallprompt', async ({ page }) => {
+		await page.goto('/');
+		await page.waitForFunction(() => document.documentElement.dataset.displayMode !== undefined);
+		await page.evaluate(() => {
+			const event = new Event('beforeinstallprompt') as Event & {
+				prompt?: () => Promise<void>;
+				userChoice?: Promise<{ outcome: string; platform: string }>;
+			};
+			Object.assign(event, {
+				prompt: async () => {
+					(window as Window & { __installPrompted?: boolean }).__installPrompted = true;
+				},
+				userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' })
+			});
+			window.dispatchEvent(event);
+		});
+
+		const installButton = page.getByRole('button', { name: 'Cài ứng dụng' });
+		await expect(installButton).toBeVisible();
+		await installButton.click();
+		await expect
+			.poll(() => page.evaluate(() => (window as Window & { __installPrompted?: boolean }).__installPrompted))
+			.toBe(true);
+		await expect(installButton).toBeHidden();
+	});
+});
+
+test.describe('Design System interactions', () => {
+	test('Chữ lớn ×1,15 và mọi nền xanh đậm có chữ trắng', async ({ page }) => {
+		await page.goto('/design-system');
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Design System v2' })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Chữ lớn ×1,15' }).click();
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const heading = document.querySelector('h1.type-display')!;
+					return {
+						root: getComputedStyle(document.documentElement).fontSize,
+						heading: getComputedStyle(heading).fontSize,
+						tabFits: Array.from(document.querySelectorAll('[role="tab"]')).every(
+							(tab) => tab.scrollWidth <= tab.clientWidth
+						)
+					};
+				})
+			)
+			.toEqual({ root: '18.4px', heading: '29.9px', tabFits: true });
+
+		await page.getByRole('button', { name: 'Chữ thường' }).click();
+		await expect
+			.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+			.toBe('16px');
+
+		const colors = await page.evaluate(() => {
+			const buttons = [...document.querySelectorAll('button')];
+			const primary = buttons.find((b) => b.textContent?.includes('Chụp ảnh'))!;
+			const selectedCrop = buttons.find(
+				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt')
+			)!;
+			const verdictCta = buttons.find((b) => b.textContent?.includes('Ghi nhận thu hoạch'))!;
+			const aiNav = document.querySelector('button[aria-label="Trợ lý AI"]')!;
+			const read = (element: Element) => {
+				const style = getComputedStyle(element);
+				return { color: style.color, background: style.backgroundColor };
+			};
+			return {
+				primary: read(primary),
+				verdictCta: read(verdictCta),
+				selectedCrop: read(selectedCrop),
+				aiNav: read(aiNav),
+				inputFontSize: getComputedStyle(document.querySelector('input')!).fontSize
+			};
+		});
+
+		expect(colors.primary).toEqual({ color: 'rgb(255, 255, 255)', background: 'rgb(30, 139, 60)' });
+		expect(colors.verdictCta).toEqual({
+			color: 'rgb(255, 255, 255)',
+			background: 'rgb(30, 139, 60)'
+		});
+		expect(colors.selectedCrop).toEqual({
+			color: 'rgb(255, 255, 255)',
+			background: 'rgb(30, 139, 60)'
+		});
+		expect(colors.aiNav.color).toBe('rgb(255, 255, 255)');
+		expect(colors.aiNav.background).toBe('rgb(46, 158, 71)');
+		expect(parseFloat(colors.inputFontSize)).toBeGreaterThanOrEqual(16);
+	});
+
+	test('bottom sheet, hộp thoại xác nhận và toast hoạt động', async ({ page }) => {
+		await page.goto('/design-system');
+
+		await page.getByRole('button', { name: 'Mở bottom sheet' }).click();
+		const sheet = page.getByRole('dialog');
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText('Ghi lại việc vừa làm');
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+
+		await page.getByRole('button', { name: 'Mở hộp thoại' }).click();
+		const confirm = page.getByRole('alertdialog');
+		await expect(confirm).toBeVisible();
+		await page.getByRole('button', { name: 'Xác nhận' }).click();
+		await expect(confirm).toBeHidden();
+		await expect(page.getByRole('status').filter({ hasText: 'Đã lưu vào nhật ký' })).toBeVisible();
+	});
+});
