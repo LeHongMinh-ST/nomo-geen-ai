@@ -2,7 +2,7 @@
 
 NomoGreen AI là nền tảng **PWA-first** hỗ trợ nông hộ Việt Nam quản lý sản xuất nông nghiệp, ghi nhật ký, chăm sóc cây trồng – vật nuôi – thủy sản và kiểm tra an toàn trước hành động. Trọng tâm trải nghiệm là **hội thoại tạo dữ liệu, 0-text-first**: người dùng nói/chọn/chụp ảnh, AI hiểu ý định, hỏi bổ sung tối thiểu, tóm tắt để xác nhận rồi mới lưu.
 
-> **Trạng thái hiện tại:** khung dự án (skeleton). Chưa triển khai nghiệp vụ, cơ sở dữ liệu hay AI. PWA đã có Design System v2 (token, font self-host, base component, trang `/design-system`) + manifest/service worker; server có `GET /health`.
+> **Trạng thái hiện tại:** khung dự án (skeleton). Chưa triển khai nghiệp vụ, cơ sở dữ liệu hay AI. PWA đã có Design System v2 (token, font self-host, base component, trang `/design-system`), luồng start 4 màn (splash + 3 màn giới thiệu) → đăng nhập SĐT/OTP hoặc tài khoản & mật khẩu, minh họa WebP + manifest/service worker; server có `GET /health`.
 
 ## Tài liệu dự án
 
@@ -46,7 +46,7 @@ Ràng buộc đã chốt trong kế hoạch kỹ thuật:
 │   ├── pwa/          # SvelteKit SPA + PWA
 │   │   ├── src/
 │   │   │   ├── routes/            # route mỏng SvelteKit compose screen từ `#lib/features/<name>`
-│   │   │   ├── lib/features/      # home, design-system (components/constants/__test__/index.ts)
+│   │   │   ├── lib/features/      # onboarding, auth, home, design-system (components/constants/__test__/index.ts)
 │   │   │   ├── lib/kernel/        # navigation/route-transitions.ts/.css (View Transitions native-like)
 │   │   │   ├── lib/components/    # base component DS v2 (Button, Chip, BottomSheet, VerdictCard…)
 │   │   │   ├── lib/styles/        # tokens.css, typography.css, motion.css, base.css, fonts.css
@@ -98,13 +98,15 @@ pnpm test         # Vitest unit PWA
 cd packages/pwa
 pnpm install
 pnpm dev
-# mở http://localhost:5173/design-system để xem Design System v2
+# mở http://localhost:5173/ để xem splash → giới thiệu → đăng nhập (/login)
+# http://localhost:5173/design-system để xem Design System v2
 ```
 
 Thư viện PWA đã cài theo kế hoạch kỹ thuật (§3.9): Svelte 5 + SvelteKit 3 SPA + Vite 8, Tailwind CSS v4, bits-ui, Dexie 4, `@tanstack/svelte-query`, `openapi-fetch`/`openapi-typescript`, `web-vitals`, `@vite-pwa/sveltekit`.
 
 - Token giao diện: nguồn chuẩn `packages/pwa/DESIGN.md` → `src/lib/styles/tokens.css`; chữ dùng rem để chế độ “Chữ lớn” ×1,15 giãn toàn bộ thang chữ (`html[data-text-scale="large"]`).
 - Base component: `src/lib/components` (Button, IconButton, Chip, Badge, Card, SearchField, TextField, ChatComposer, SegmentedTabs, PageHeader, BottomNav, BottomSheet, ConfirmDialog, Toast, Skeleton, EmptyState, ErrorState, VerdictCard, CountdownRing, Timeline, icon & minh họa).
+- Màn hình sản phẩm đầu tiên: `features/onboarding` (splash tự chuyển + 3 màn giới thiệu dùng minh họa WebP, tự chuyển sang `/login`) và `features/auth` (đăng nhập SĐT +84 nhận OTP hoặc tab tài khoản & mật khẩu, chỉ Zalo/Google — chưa có Apple khi chưa có native iOS). Logo và minh họa dùng WebP tối ưu trong `static/` và `features/onboarding/assets/`.
 - Cấu trúc source chuẩn SvelteKit 3: `src/routes` chỉ compose screen từ `#lib/features/<name>`; code ngoài route nằm trong `src/lib` và import qua subpath `#lib`/`#lib/*` (không dùng `$lib`); feature nằm ở `src/lib/features/<name>` có gateway `index.ts`, copy tiếng Việt trong `constants.ts`, test trong `__test__/`; hạ tầng dùng chung ở `src/lib/kernel`, UI kit ở `src/lib/components`. Chuyển màn View Transitions nằm tại `src/lib/kernel/navigation/`; khởi tạo browser-side ở `src/hooks.client.ts`; chi tiết ở [docs/frontend-architecture.md](docs/frontend-architecture.md).
 - Font Be Vietnam Pro 400/500/600/700 self-host subset tiếng Việt/Latin trong `static/fonts/be-vietnam-pro`, được precache cùng app shell.
 - Hành vi native PWA: `viewport-fit=cover` + safe-area (`env(safe-area-inset-*)`), icon PNG 192/512/maskable + `apple-touch-icon`, manifest `standalone`/`portrait-primary`, chặn pull-to-refresh và tap highlight, không cho chọn chữ trên nút/link, input ≥16px (tránh iOS zoom), phản hồi nhấn (`active:scale`), và nút “Cài ứng dụng” theo `beforeinstallprompt`/`appinstalled`.

@@ -111,7 +111,7 @@
 		width: 100%;
 		max-width: 430px;
 		min-height: 100dvh;
-		background: var(--color-surface-page);
+		background-color: var(--color-surface-page);
 	}
 
 	/* Safe-area cho PWA standalone (không còn thanh trình duyệt) */
@@ -135,6 +135,21 @@
 	}
 	.safe-pb-sheet {
 		padding-bottom: max(34px, calc(env(safe-area-inset-bottom, 0px) + 18px));
+	}
+	.safe-top-onboarding {
+		padding-top: max(56px, calc(env(safe-area-inset-top, 0px) + 12px));
+	}
+	.safe-bottom-dots {
+		bottom: max(44px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+	}
+	.safe-pb-onboarding {
+		padding-bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+	}
+	.safe-top-login {
+		padding-top: max(84px, calc(env(safe-area-inset-top, 0px) + 40px));
+	}
+	.safe-pb-login {
+		padding-bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));
 	}
 	.safe-bottom-toast {
 		bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 12px));

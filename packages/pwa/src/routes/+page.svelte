@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HomeScreen } from '#lib/features/home';
+	import { OnboardingScreen } from '#lib/features/onboarding';
 </script>
 
-<HomeScreen />
+<OnboardingScreen />

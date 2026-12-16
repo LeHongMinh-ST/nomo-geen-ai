@@ -132,7 +132,7 @@
 	<header class="flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-3">
 			<img
-				src={asset('logo-nomogreen.png')}
+				src={asset('logo-nomogreen.webp')}
 				alt="NomoGreen"
 				width="167"
 				height="30"
@@ -382,7 +382,7 @@
 				<div class="absolute top-[55px] right-3.5 left-3.5 flex items-center justify-between">
 					<IconButton label="Mở menu" icon="menu" variant="floating" />
 					<img
-						src={asset('logo-nomogreen.png')}
+						src={asset('logo-nomogreen.webp')}
 						alt="NomoGreen"
 						width="167"
 						height="30"

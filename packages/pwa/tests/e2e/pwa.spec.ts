@@ -5,7 +5,7 @@ test.describe('PWA native behaviors', () => {
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 
-		await page.goto('/');
+		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
 		await expect
 			.poll(() => page.evaluate(() => document.fonts.check('16px "Be Vietnam Pro"')))
@@ -95,7 +95,7 @@ test.describe('PWA native behaviors', () => {
 				return original.call(this);
 			};
 		});
-		await page.goto('/');
+		await page.goto('/home');
 		await page.evaluate(() => navigator.serviceWorker.ready);
 		await page.getByRole('link', { name: 'Xem Design System' }).click();
 		await expect(page).toHaveURL(/\/design-system$/);
@@ -109,7 +109,7 @@ test.describe('PWA native behaviors', () => {
 	});
 
 	test('nút cài ứng dụng phản hồi beforeinstallprompt', async ({ page }) => {
-		await page.goto('/');
+		await page.goto('/home');
 		await page.waitForFunction(() => document.documentElement.dataset.displayMode !== undefined);
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt') as Event & {

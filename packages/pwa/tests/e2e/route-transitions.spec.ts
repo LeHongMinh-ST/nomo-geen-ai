@@ -31,7 +31,7 @@ test.describe('Native-like route transitions', () => {
 		page,
 	}) => {
 		await installTransitionRecorder(page);
-		await page.goto('/');
+		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
 
 		await page.getByRole('link', { name: 'Xem Design System' }).click();
@@ -40,7 +40,7 @@ test.describe('Native-like route transitions', () => {
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
 
 		await page.goBack();
-		await expect(page).toHaveURL(/\/$/);
+		await expect(page).toHaveURL(/\/home$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'NomoGreen AI' })).toBeVisible();
 		await expect
 			.poll(() => recordedEvents(page))
@@ -50,7 +50,7 @@ test.describe('Native-like route transitions', () => {
 	test('reduced motion skips View Transitions but still navigates', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await installTransitionRecorder(page);
-		await page.goto('/');
+		await page.goto('/home');
 
 		await page.getByRole('link', { name: 'Xem Design System' }).click();
 		await expect(page).toHaveURL(/\/design-system$/);
