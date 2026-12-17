@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import type { ApiClient } from '#lib/kernel/api';
 import AssistantSheet from '../components/AssistantSheet.svelte';
 
 describe('AssistantSheet', () => {
@@ -35,5 +36,74 @@ describe('AssistantSheet', () => {
 
 		await fireEvent.click(getByRole('button', { name: /Gà đi phân/ }));
 		expect(onRecent).toHaveBeenCalledWith('Gà đi phân lẫn màu là bệnh gì?');
+	});
+
+	it('tải lịch sử từ backend, mở hội thoại, gửi feedback và đóng hội thoại', async () => {
+		const detail = {
+			conversation: {
+				id: 'conv-1',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE' as const,
+				createdAt: '2026-12-17T10:00:00.000Z',
+				updatedAt: '2026-12-17T10:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'msg-1',
+					conversationId: 'conv-1',
+					role: 'USER' as const,
+					content: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-17T10:00:00.000Z',
+				},
+				{
+					id: 'msg-2',
+					conversationId: 'conv-1',
+					role: 'ASSISTANT' as const,
+					content: 'Theo tri thức đã duyệt.\n• Bắt sâu thủ công',
+					modality: 'TEXT',
+					citations: [
+						{
+							knowledgeItemId: 'kb-1',
+							version: 1,
+							title: 'Phòng trừ sâu tơ trên cải ngọt',
+							chunkId: 'legacy:kb-1@1',
+						},
+					],
+					metadata: { answerKind: 'GROUNDED' },
+					answerLogId: 'ans-1',
+					createdAt: '2026-12-17T10:00:01.000Z',
+				},
+			],
+		};
+		const client = {
+			listAdvisoryConversations: vi.fn().mockResolvedValue([detail.conversation]),
+			getAdvisoryConversation: vi.fn().mockResolvedValue(detail),
+			submitAdvisoryFeedback: vi.fn().mockResolvedValue({ id: 'fb-1' }),
+			closeAdvisoryConversation: vi
+				.fn()
+				.mockResolvedValue({ ...detail.conversation, status: 'CLOSED' }),
+		} as unknown as ApiClient;
+		const { getByRole, findByText, findByRole, getByText } = render(AssistantSheet, {
+			props: { open: true, client },
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'Xem lịch sử hỏi đáp' }));
+		expect(await findByText('Sâu tơ trên cải ngọt xử lý thế nào?')).toBeTruthy();
+		expect(client.listAdvisoryConversations).toHaveBeenCalledOnce();
+
+		await fireEvent.click(getByRole('button', { name: /Sâu tơ trên cải ngọt/ }));
+		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
+		expect(getByText('Mã đoạn: legacy:kb-1@1')).toBeTruthy();
+		expect(client.getAdvisoryConversation).toHaveBeenCalledWith('conv-1');
+
+		await fireEvent.click(getByRole('button', { name: 'Hữu ích' }));
+		expect(client.submitAdvisoryFeedback).toHaveBeenCalledWith('ans-1', { rating: 'USEFUL' });
+
+		await fireEvent.click(getByRole('button', { name: 'Đóng hội thoại' }));
+		expect((await findByRole('button', { name: 'Đã đóng' })).hasAttribute('disabled')).toBe(true);
+		expect(client.closeAdvisoryConversation).toHaveBeenCalledWith('conv-1');
 	});
 });

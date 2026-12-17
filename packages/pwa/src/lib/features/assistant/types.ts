@@ -1,14 +1,21 @@
 import type { ButtonVariant } from '#lib/components/button-styles';
 import type { IconName } from '#lib/icons/paths';
+import type { AdvisoryAnswerKind } from '#lib/kernel/api';
+
+export type { AdvisoryAnswerKind };
 
 export interface AiSourceItem {
 	title: string;
 	subtitle?: string;
 	url?: string;
+	chunkId?: string;
+	version?: number;
+	knowledgeItemId?: string;
 }
 
 export interface AiAnswerData {
 	question?: string;
+	answerKind?: AdvisoryAnswerKind;
 	conclusion: string;
 	details?: string[];
 	sources?: AiSourceItem[];

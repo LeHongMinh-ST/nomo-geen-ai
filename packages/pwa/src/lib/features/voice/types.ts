@@ -45,10 +45,3 @@ export interface SetupChatItem {
 	text: string;
 	recorded?: ProfileEntity[];
 }
-
-export interface AiAnswer {
-	question: string;
-	conclusion: string;
-	details: string[];
-	disclaimer?: string;
-}

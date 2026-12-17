@@ -1,7 +1,6 @@
 import type { EntityDraft, EntityDraftBundleItem, FieldProvenance } from '#lib/features/capture';
 import type { IconName } from '#lib/icons/paths';
 import type {
-	AiAnswer,
 	ParsedProduction,
 	ProfileAnimal,
 	ProfileEntity,
@@ -277,69 +276,5 @@ export function buildVoiceLogDraft(text: string): EntityDraft {
 		bundle,
 		field_provenance: provenance,
 		requires_confirmation: true,
-	};
-}
-
-export function answerQuestion(question: string): AiAnswer {
-	const q = question.trim();
-	const norm = normalizeText(q);
-
-	if (/phun/.test(norm)) {
-		return {
-			question: q,
-			conclusion: 'Không nên phun hôm nay: chiều mai mưa lớn 80%.',
-			details: [
-				'Hoãn phun thuốc, khơi rãnh thoát nước quanh khu trồng.',
-				'Nếu cần phun gấp, chọn buổi sáng trời khô ráo và theo dõi dự báo.',
-			],
-			disclaimer: 'Dự báo tại Đông Anh, Hà Nội.',
-		};
-	}
-
-	if (/ca chua/.test(norm) && /(vang|la)/.test(norm)) {
-		return {
-			question: q,
-			conclusion: 'Lá cà chua vàng thường do thiếu đạm, úng rễ hoặc sâu hại.',
-			details: [
-				'Kiểm tra đất có bị úng không, thoát nước tốt cho luống.',
-				'Bón bổ sung đạm nhẹ hoặc phân hữu cơ hoai mục.',
-				'Lật mặt lá xem có rệp, nhện hay nấm không.',
-			],
-		};
-	}
-
-	if (/\bga\b/.test(norm) && /(u ru|phan trang)/.test(norm)) {
-		return {
-			question: q,
-			conclusion: 'Gà ủ rũ, đi phân trắng có thể do cầu trùng hoặc bạch lỵ.',
-			details: [
-				'Tách gà ốm khỏi đàn, vệ sinh chuồng và máng ăn.',
-				'Cho uống đủ nước, bổ sung điện giải.',
-				'Liên hệ thú y để xác định bệnh trước khi dùng thuốc.',
-			],
-			disclaimer: 'Thông tin tham khảo, không thay thế thăm khám thú y.',
-		};
-	}
-
-	if (/thoi tiet|mua|nang|troi/.test(norm)) {
-		return {
-			question: q,
-			conclusion: 'Hôm nay nắng nhẹ 28°C, độ ẩm 75%; chiều mai mưa lớn 80%.',
-			details: [
-				'Chiều nay 29°, không mưa.',
-				'Ngày mai 24°, mưa 80%; thứ Sáu 21°, rét nhẹ.',
-				'Hoãn phun thuốc và che chắn vật nuôi trước mưa.',
-			],
-			disclaimer: 'Dự báo tại Đông Anh, Hà Nội.',
-		};
-	}
-
-	return {
-		question: q,
-		conclusion: 'Em chưa có đủ thông tin cho câu này.',
-		details: [
-			'Cô nói rõ cây trồng hoặc con vật đang gặp vấn đề giúp em.',
-			'Cô có thể hỏi: “Lá cà chua bị vàng là sao?” hoặc “Gà ủ rũ, đi phân trắng?”.',
-		],
 	};
 }

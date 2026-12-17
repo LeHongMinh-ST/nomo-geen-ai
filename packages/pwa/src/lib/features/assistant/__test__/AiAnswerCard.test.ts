@@ -78,4 +78,55 @@ describe('AiAnswerCard', () => {
 			label: 'Cách chăm sóc cải ngọt?',
 		});
 	});
+
+	it('hiển thị trạng thái GROUNDED và citation theo chunkId', () => {
+		const { getByText, getByRole } = render(AiAnswerCard, {
+			props: {
+				data: {
+					answerKind: 'GROUNDED',
+					conclusion: 'Theo tri thức đã duyệt.',
+					sources: [
+						{
+							title: 'Phòng trừ sâu tơ trên cải ngọt',
+							subtitle: 'Phiên bản 1',
+							chunkId: 'legacy:kb-1@1',
+						},
+					],
+					disclaimer: 'Thông tin tham khảo.',
+				},
+			},
+		});
+
+		expect(getByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
+		expect(getByText('Mã đoạn: legacy:kb-1@1')).toBeTruthy();
+		const card = getByRole('article');
+		expect(card.getAttribute('data-answer-kind')).toBe('GROUNDED');
+	});
+
+	it('hiển thị trạng thái policy khi không có nguồn', () => {
+		const { getByText, getByRole, queryByText } = render(AiAnswerCard, {
+			props: {
+				data: {
+					answerKind: 'FALLBACK',
+					conclusion: 'Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này.',
+					disclaimer: 'Trợ lý không kết luận.',
+				},
+			},
+		});
+
+		expect(getByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toBeTruthy();
+		expect(queryByText('Nguồn tham khảo')).toBeNull();
+		expect(getByRole('article').getAttribute('data-answer-kind')).toBe('FALLBACK');
+	});
+
+	it('báo lỗi khi gửi phản hồi thất bại', async () => {
+		const onFeedback = vi.fn().mockRejectedValue(new Error('network'));
+		const { getByRole, findByText } = render(AiAnswerCard, {
+			props: { data, onFeedback },
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'Hữu ích' }));
+		expect(await findByText('Chưa gửi được phản hồi. Vui lòng thử lại.')).toBeTruthy();
+		expect(getByRole('button', { name: 'Hữu ích' }).getAttribute('aria-pressed')).toBe('false');
+	});
 });

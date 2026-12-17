@@ -88,14 +88,23 @@ test.describe('Home dashboard', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 	});
 
-	test('câu hỏi gợi ý mở màn nói chuyện và trả lời sau khi dừng nói', async ({ page }) => {
+	test('câu hỏi gợi ý mở màn nói chuyện và trả lời qua Advisory API sau khi dừng nói', async ({
+		page,
+	}) => {
 		await page.goto('/home');
 		await page.getByRole('link', { name: 'Lá cà chua bị vàng là sao?' }).click();
 		await expect(page).toHaveURL(/\/voice\?q=/);
 		await expect(page.getByText('Đang nghe cô nói…')).toBeVisible();
 
+		const askPromise = page.waitForResponse(
+			(response) =>
+				new URL(response.url()).pathname === '/api/v1/advisory/questions' &&
+				response.request().method() === 'POST',
+		);
 		await page.getByRole('button', { name: 'Dừng ghi âm và gửi' }).click();
-		await expect(page.getByText(/Lá cà chua vàng thường do/)).toBeVisible();
+		expect((await askPromise).status()).toBe(201);
+		await expect(page.getByRole('article')).toBeVisible();
+		await expect(page.getByText(/(GROUNDED|FALLBACK|ESCALATE|REFUSED) ·/)).toBeVisible();
 		await page.getByRole('button', { name: 'Về trang chủ' }).click();
 		await expect(page).toHaveURL(/\/home$/);
 	});
