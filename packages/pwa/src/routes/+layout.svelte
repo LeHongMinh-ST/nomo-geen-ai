@@ -1,11 +1,9 @@
 <script lang="ts">
 	import '../app.css';
-	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { authState } from '#lib/features/auth';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
 	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
-	import { queryClient } from '#lib/query/client';
 	import { dev } from '$app/env';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
@@ -37,6 +35,4 @@
 	});
 </script>
 
-<QueryClientProvider client={queryClient}>
-	{@render children()}
-</QueryClientProvider>
+{@render children()}

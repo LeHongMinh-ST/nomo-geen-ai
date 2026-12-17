@@ -347,6 +347,7 @@ describe('API client', () => {
 			status: 409,
 			message: 'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
 		});
+	});
 
 	it('calls home data endpoints with expected paths, methods and query params', async () => {
 		setAccessToken('access-1');
