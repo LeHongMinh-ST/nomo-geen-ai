@@ -2,14 +2,20 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Card from '#lib/components/Card.svelte';
+	import { captureCopy } from '../constants';
 	import type { OfflineQueueItem } from '../types';
 
 	interface Props {
 		items: OfflineQueueItem[];
 		title?: string;
 		emptyText?: string;
+		discardLabel?: string;
+		viewScheduleLabel?: string;
+		undoLabel?: string;
 		onRetry?: (id: string) => void;
 		onDiscard?: (id: string) => void;
+		onViewSchedule?: (id: string) => void;
+		onUndo?: (id: string) => void;
 		class?: string;
 	}
 
@@ -17,16 +23,25 @@
 		items,
 		title = 'Đang chờ mạng',
 		emptyText = 'Không có bản ghi nào đang chờ đồng bộ.',
+		discardLabel = captureCopy.actions.cancel,
+		viewScheduleLabel = captureCopy.actions.viewSchedule,
+		undoLabel = captureCopy.actions.undo,
 		onRetry,
 		onDiscard,
+		onViewSchedule,
+		onUndo,
 		class: className = ''
 	}: Props = $props();
 
-	const statusLabel = {
-		pending: 'Chờ mạng',
-		syncing: 'Đang đồng bộ',
-		failed: 'Lỗi đồng bộ'
-	} as const;
+	const statusLabel = captureCopy.queueStatus;
+
+	function badgeTone(status: OfflineQueueItem['status']) {
+		if (status === 'failed') return 'danger' as const;
+		if (status === 'saved') return 'safe' as const;
+		if (status === 'transcribed') return 'info' as const;
+		if (status === 'transcribing' || status === 'syncing') return 'info' as const;
+		return 'warn' as const;
+	}
 </script>
 
 <Card class={`flex flex-col gap-3 ${className}`}>
@@ -43,19 +58,30 @@
 							<span class="text-15 font-medium text-ink">{item.label}</span>
 							{#if item.detail}<span class="type-caption text-ink-2">{item.detail}</span>{/if}
 						</div>
-						<Badge
-							compact
-							tone={item.status === 'failed' ? 'danger' : item.status === 'syncing' ? 'info' : 'warn'}
-						>
+						<Badge compact tone={badgeTone(item.status)}>
 							{statusLabel[item.status]}
 						</Badge>
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#if item.status === 'failed' && onRetry}
-							<Button variant="tonal-blue" size="m" onclick={() => onRetry?.(item.id)}>Thử lại</Button>
+							<Button variant="tonal-blue" size="m" onclick={() => onRetry?.(item.id)}>
+								{captureCopy.actions.retry}
+							</Button>
 						{/if}
-						{#if onDiscard}
-							<Button variant="tonal-green" size="m" onclick={() => onDiscard?.(item.id)}>Xóa</Button>
+						{#if (item.status === 'pending' || item.status === 'failed' || item.status === 'transcribing') && onDiscard}
+							<Button variant="tonal-green" size="m" onclick={() => onDiscard?.(item.id)}>
+								{discardLabel}
+							</Button>
+						{/if}
+						{#if (item.status === 'transcribed' || item.status === 'saved') && onViewSchedule}
+							<Button variant="tonal-green" size="m" onclick={() => onViewSchedule?.(item.id)}>
+								{viewScheduleLabel}
+							</Button>
+						{/if}
+						{#if item.status === 'saved' && onUndo}
+							<Button variant="tonal-blue" size="m" onclick={() => onUndo?.(item.id)}>
+								{undoLabel}
+							</Button>
 						{/if}
 					</div>
 				</li>

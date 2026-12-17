@@ -2,8 +2,9 @@
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
-	import { formatDraftRows } from '../draft-display';
-	import type { EntityDraft } from '../types';
+	import { captureCopy } from '../constants';
+	import { formatDraftRows, formatSlotLabel } from '../draft-display';
+	import type { DraftSlotError, EntityDraft } from '../types';
 	import DraftEntityRow from './DraftEntityRow.svelte';
 	import DraftSchedulePreview from './DraftSchedulePreview.svelte';
 
@@ -13,13 +14,18 @@
 		title?: string;
 		loading?: boolean;
 		disabled?: boolean;
+		stale?: boolean;
+		staleMessage?: string;
 		error?: string;
+		slotErrors?: DraftSlotError[];
 		confirmLabel?: string;
 		editLabel?: string;
 		cancelLabel?: string;
+		reloadLabel?: string;
 		onConfirm?: () => void;
 		onEdit?: (bundleIndex: number) => void;
 		onCancel?: () => void;
+		onReload?: () => void;
 		onReadAloud?: () => void;
 		class?: string;
 	}
@@ -30,13 +36,18 @@
 		title = 'Em sẽ lưu',
 		loading = false,
 		disabled = false,
+		stale = false,
+		staleMessage,
 		error,
+		slotErrors,
 		confirmLabel = 'Đúng, lưu',
 		editLabel = 'Sửa',
 		cancelLabel = 'Hủy',
+		reloadLabel = captureCopy.draft.reload,
 		onConfirm,
 		onEdit,
 		onCancel,
+		onReload,
 		onReadAloud,
 		class: className = ''
 	}: Props = $props();
@@ -45,9 +56,38 @@
 	const unverified = $derived(draft.species_status === 'UNVERIFIED');
 	const warnings = $derived(draft.warnings ?? []);
 	const busy = $derived(loading || disabled);
+	const validationErrors = $derived(slotErrors ?? draft.validation_errors ?? []);
+	const missingLabels = $derived((draft.missing_required ?? []).map(formatSlotLabel));
+
+	function rowErrors(bundleIndex: number): string[] {
+		return validationErrors
+			.filter((item) => {
+				if (!item.path) return false;
+				return (
+					item.path === `bundle[${bundleIndex}]` ||
+					item.path.startsWith(`bundle[${bundleIndex}].`)
+				);
+			})
+			.map((item) =>
+				item.slot_code ? `${formatSlotLabel(item.slot_code)}: ${item.message}` : item.message
+			);
+	}
+
+	const unassignedErrors = $derived(
+		validationErrors.filter((item) => {
+			if (!item.path) return true;
+			const match = /^bundle\[(\d+)\]/.exec(item.path);
+			if (!match) return true;
+			const index = Number(match[1]);
+			return !rows.some((row) => row.bundleIndex === index);
+		})
+	);
 </script>
 
-<article class={`overflow-hidden rounded-card border-[1.5px] border-card-border bg-white text-ink ${className}`}>
+<article
+	class={`overflow-hidden rounded-card border-[1.5px] border-card-border bg-white text-ink ${className}`}
+	aria-busy={loading || undefined}
+>
 	<header class="flex items-start gap-3 border-b border-line-soft bg-mint-50 p-4">
 		<span class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-green-700 shadow-inset-ring">
 			<Icon name="chat" size={22} strokeWidth={1.75} />
@@ -72,14 +112,40 @@
 	</header>
 
 	<div class="flex flex-col gap-3 p-4">
+		{#if loading}
+			<p class="m-0 type-caption text-ink-2" role="status">Đang lưu bản nháp…</p>
+		{/if}
+		{#if stale}
+			<InlineBanner
+				tone="warn"
+				title={captureCopy.draft.staleTitle}
+				description={staleMessage ?? captureCopy.draft.staleDetail}
+				actionLabel={onReload ? reloadLabel : undefined}
+				onAction={onReload}
+			/>
+		{/if}
 		{#if rows.length}
 			<div class="flex flex-col gap-2">
 				{#each rows as row (row.key)}
-					<DraftEntityRow {row} editable={Boolean(onEdit) && !busy} onedit={onEdit} />
+					<DraftEntityRow
+						{row}
+						editable={Boolean(onEdit) && !busy && !stale}
+						errors={rowErrors(row.bundleIndex)}
+						onedit={onEdit}
+					/>
 				{/each}
 			</div>
 		{:else}
 			<p class="m-0 type-body text-ink-2">Chưa có nội dung để lưu.</p>
+		{/if}
+		{#if unassignedErrors.length}
+			<div class="flex flex-col gap-1 rounded-block border border-red-border bg-red-50 p-3" role="alert">
+				{#each unassignedErrors as item, index (`error-${index}`)}
+					<p class="m-0 type-caption text-red-ink">
+						? {item.slot_code ? `${formatSlotLabel(item.slot_code)}: ` : ''}{item.message}
+					</p>
+				{/each}
+			</div>
 		{/if}
 
 		{#if draft.schedule_preview?.length}
@@ -103,8 +169,8 @@
 		{#if draft.missing_required?.length}
 			<InlineBanner
 				tone="warn"
-				title="Còn thiếu thông tin bắt buộc"
-				description={draft.missing_required.join(', ')}
+				title={captureCopy.draft.missingTitle}
+				description={`? ${missingLabels.join(', ')}`}
 			/>
 		{/if}
 		{#if error}
@@ -112,11 +178,18 @@
 		{/if}
 
 		<div class="flex flex-col gap-2.5 pt-1">
-			<Button variant="primary" size="l" full loading={loading} disabled={busy} onclick={onConfirm}>
+			<Button
+				variant="primary"
+				size="l"
+				full
+				loading={loading}
+				disabled={busy || stale}
+				onclick={onConfirm}
+			>
 				{loading ? 'Đang lưu…' : confirmLabel}
 			</Button>
 			<div class="grid grid-cols-2 gap-2.5">
-				<Button variant="tonal-green" size="m" full disabled={busy} onclick={() => onEdit?.(0)}>
+				<Button variant="tonal-green" size="m" full disabled={busy || stale} onclick={() => onEdit?.(0)}>
 					{editLabel}
 				</Button>
 				<Button variant="tonal-green" size="m" full disabled={busy} onclick={onCancel}>

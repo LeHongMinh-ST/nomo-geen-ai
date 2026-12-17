@@ -1,15 +1,29 @@
 <script lang="ts">
 	import { cn } from '#lib/utils/cn';
+	import Button from './Button.svelte';
 	import type { WizardStep } from './types';
 
 	interface Props {
 		steps: WizardStep[];
 		current: number;
 		onStepClick?: (index: number) => void;
+		onBack?: () => void;
+		backLabel?: string;
+		onSkip?: () => void;
+		skipLabel?: string;
 		class?: string;
 	}
 
-	let { steps, current, onStepClick, class: className = '' }: Props = $props();
+	let {
+		steps,
+		current,
+		onStepClick,
+		onBack,
+		backLabel = 'Quay lại',
+		onSkip,
+		skipLabel = 'Bỏ qua',
+		class: className = ''
+	}: Props = $props();
 	const activeIndex = $derived(Math.min(Math.max(current, 0), Math.max(steps.length - 1, 0)));
 </script>
 
@@ -51,4 +65,15 @@
 			</li>
 		{/each}
 	</ol>
+	{#if onBack || onSkip}
+		<div class="flex items-center gap-2">
+			{#if onBack}
+				<Button variant="tonal-green" size="m" onclick={onBack}>{backLabel}</Button>
+			{/if}
+			{#if onSkip}
+				<Button variant="tonal-green" size="m" onclick={onSkip}>{skipLabel}</Button>
+			{/if}
+		</div>
+	{/if}
 </nav>
+

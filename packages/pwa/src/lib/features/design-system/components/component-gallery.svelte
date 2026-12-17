@@ -4,15 +4,11 @@
 		ActionSheet,
 		AudioPlayer,
 		Avatar,
-		BarChart,
 		Button,
 		CarouselDots,
 		Checkbox,
 		DateTimePicker,
-		Gauge,
-		HealthScoreGauge,
 		InlineBanner,
-		LineChart,
 		NumberUnitInput,
 		OnboardingSlides,
 		OtpInput,
@@ -26,11 +22,10 @@
 		type SelectOption,
 		SettingRow,
 		ShareSheet,
-		Sparkline,
 		Switch,
 		TextAreaField,
 		TimeSlotPicker,
-		type TimeSlotValue, 
+		type TimeSlotValue,
 		VoiceNote,
 		WizardStepper
 	} from '#lib/components';
@@ -46,13 +41,14 @@
 		CaptureStatusBanner,
 		DraftConfirmationCard,
 		DraftEditSheet,
-		type EntityDraft, 
+		type EntityDraft,
 		IntentClarifySheet,
 		OfflineCaptureQueue,
 		UserTranscriptBubble,
 		VoiceCaptureSheet,
 		VoiceMicFab
 	} from '#lib/features/capture';
+	import CaptureConversationDemo from './capture-conversation-demo.svelte';
 
 	const speciesOptions: SelectOption[] = [
 		{ value: 'cai_ngot', label: 'Cải ngọt', description: 'Rau ăn lá · phổ biến', icon: 'trong-trot' },
@@ -164,8 +160,12 @@
 	const captureOptions: CaptureChoice[] = [
 		{ value: 'cai_ngot', label: 'Cải ngọt' },
 		{ value: 'cai_xanh', label: 'Cải xanh' },
-		{ value: 'cai_be', label: 'Cải bẹ' },
-		{ value: 'khac', label: 'Loại khác' }
+		{ value: 'cai_be', label: 'Cải bẹ' }
+	];
+
+	const locationOptions: SelectOption[] = [
+		{ value: 'ha_noi', label: 'Hà Nội' },
+		{ value: 'bac_ninh', label: 'Bắc Ninh' }
 	];
 
 	const actionItems = [
@@ -175,6 +175,7 @@
 	];
 
 	let selectedSpecies = $state('');
+	let multiSpecies = $state<string[]>([]);
 	let areaValue = $state<number | null>(0.5);
 	let areaUnit = $state('sào');
 	let plantDate = $state('2026-12-15T07:00');
@@ -301,37 +302,45 @@
 	</div>
 </section>
 
-<section class="flex flex-col gap-3">
-	<SectionHeader title="Biểu đồ & điểm sức khỏe" />
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-around gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
-			<HealthScoreGauge score={82} />
-			<Gauge value={64} label="Độ ẩm" unit="%" tone="yellow" />
-			<Sparkline values={[12, 14, 13, 16, 15, 18]} label="Xu hướng giá 7 ngày" />
+	{#await import('./component-gallery-charts.svelte')}
+		<p class="m-0 type-caption text-ink-2" role="status">Đang tải biểu đồ…</p>
+	{:then module}
+		{@const GalleryCharts = module.default}
+		<GalleryCharts />
+	{/await}
+
+	<section class="flex flex-col gap-3">
+		<SectionHeader title="Trạng thái lỗi & disabled" />
+		<div class="flex flex-col gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
+			<SelectCombobox
+				label="Tỉnh/Thành (lỗi)"
+				options={locationOptions}
+				error="Vui lòng chọn tỉnh/thành"
+			/>
+			<SelectCombobox label="Đang tải danh mục" options={[]} loading />
+			<SelectCombobox
+				label="Chọn nhiều cây (multi)"
+				options={speciesOptions}
+				multiple
+				bind:values={multiSpecies}
+				hint="Chọn tối đa 4 ứng viên; có nút Xong để đóng"
+			/>
+			<NumberUnitInput
+				label="Liều lượng (vượt khuyến cáo)"
+				value={12}
+				unit="ml"
+				units={[{ value: 'ml', label: 'ml', factorToBase: 1 }]}
+				status="error"
+				statusMessage="Cao hơn khuyến cáo 20%"
+				approx
+			/>
+			<DateTimePicker label="Ngày phun (lỗi)" error="Ngày không hợp lệ" />
+			<Checkbox label="Đã đọc hướng dẫn" required error="Cần xác nhận trước khi lưu" />
+			<Radio name="gallery-error-radio" value="a" label="Chọn phương án A" checked={false} error="Chọn một mục" />
+			<Switch label="Tự bỏ qua khi mưa" disabled description="Đang khóa trong mẫu này" />
+			<TextAreaField label="Ghi chú (lỗi)" error="Tối đa 200 ký tự" />
 		</div>
-		<LineChart
-			title="Điểm sức khỏe theo tuần"
-			unit="điểm"
-			points={[
-				{ label: 'T1', value: 74 },
-				{ label: 'T2', value: 78 },
-				{ label: 'T3', value: 76 },
-				{ label: 'T4', value: 82 }
-			]}
-			source="Tổng hợp từ nhật ký mẫu"
-		/>
-		<BarChart
-			title="Cơ cấu chi phí mẫu"
-			unit="triệu đồng"
-			items={[
-				{ label: 'Thức ăn', value: 3.2, tone: 'green' },
-				{ label: 'Phân bón', value: 0.52, tone: 'blue' },
-				{ label: 'Thuốc BVTV', value: 0.33, tone: 'orange' }
-			]}
-			source="Dữ liệu minh họa"
-		/>
-	</div>
-</section>
+	</section>
 
 <section class="flex flex-col gap-3">
 	<SectionHeader title="Hội thoại 0-text & Trợ lý AI" />
@@ -376,6 +385,10 @@
 			onCancel={() => {}}
 			onReadAloud={() => {}}
 		/>
+		<CaptureStatusBanner status="processing" />
+		<CaptureStatusBanner status="unclear" onRetry={() => {}} />
+		<CaptureStatusBanner status="offline" oncancel={() => {}} onRetry={() => {}} />
+		<CaptureConversationDemo />
 		{#if saved}
 			<CaptureStatusBanner
 				tone="safe"
@@ -405,15 +418,17 @@
 	text="Hồ sơ nguồn gốc NomoGreen AI (dữ liệu minh họa)"
 	url="https://nomogreen.vn/trace/demo"
 />
-<DraftEditSheet
-	bind:open={editOpen}
-	title="Sửa loài cây"
-	fieldLabel="Loại cải"
-	question="Chọn lại loại cải cho bản nháp"
-	options={captureOptions}
-	value={speciesChoice}
-	onchoose={(next) => (speciesChoice = next)}
-/>
+	<DraftEditSheet
+		bind:open={editOpen}
+		title="Sửa loài cây"
+		fieldLabel="Loại cải"
+		question="Chọn lại loại cải cho bản nháp"
+		options={captureOptions}
+		value={speciesChoice}
+		hasDependents
+		onVoice={() => (voiceOpen = true)}
+		onchoose={(next) => (speciesChoice = next)}
+	/>
 <IntentClarifySheet bind:open={clarifyOpen} />
 <VoiceCaptureSheet
 	bind:open={voiceOpen}

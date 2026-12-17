@@ -49,4 +49,52 @@ describe('VoiceCaptureSheet', () => {
 		expect(await findByText(/Chưa được cấp quyền mic/)).toBeTruthy();
 		expect(getByRole('button', { name: 'Thử lại' })).toBeTruthy();
 	});
+
+	it('ghi âm, nghe lại trước khi gửi và chỉ phát onRecorded khi bấm Gửi', async () => {
+		class FakeMediaRecorder {
+			state = 'inactive';
+			ondataavailable: ((event: BlobEvent) => void) | null = null;
+			onstop: (() => void) | null = null;
+			mimeType = 'audio/webm';
+			start() {
+				this.state = 'recording';
+			}
+			stop() {
+				this.state = 'inactive';
+				this.onstop?.();
+			}
+		}
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		const stopTrack = vi.fn();
+		const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] });
+		Object.defineProperty(navigator, 'mediaDevices', {
+			value: { getUserMedia },
+			configurable: true,
+		});
+		const onRecorded = vi.fn();
+		const { getByRole, findByRole } = render(VoiceCaptureSheet, {
+			props: { open: true, onRecorded },
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'Bắt đầu ghi âm' }));
+		const stopButton = await findByRole('button', { name: 'Dừng ghi âm' });
+		expect(getByRole('status', { name: 'Đang ghi âm' })).toBeTruthy();
+		await fireEvent.click(stopButton);
+
+		expect(await findByRole('button', { name: 'Gửi' })).toBeTruthy();
+		expect(onRecorded).not.toHaveBeenCalled();
+		await fireEvent.click(getByRole('button', { name: 'Gửi' }));
+		expect(onRecorded).toHaveBeenCalledOnce();
+		expect(onRecorded.mock.calls[0][0]).toBeInstanceOf(Blob);
+		expect(stopTrack).toHaveBeenCalled();
+	});
+
+	it('hiển thị trạng thái offline, không tự lưu giọng nói', () => {
+		const { getByText } = render(VoiceCaptureSheet, {
+			props: { open: true, offline: true },
+		});
+
+		expect(getByText('Chưa có mạng')).toBeTruthy();
+		expect(getByText(/Không tự lưu khi chưa xác nhận/)).toBeTruthy();
+	});
 });

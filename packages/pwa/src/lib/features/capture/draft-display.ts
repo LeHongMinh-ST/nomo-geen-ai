@@ -85,6 +85,10 @@ function readable(value: unknown): string {
 	return text;
 }
 
+export function formatSlotLabel(slotCode: string): string {
+	return KEY_LABELS[slotCode] ?? readable(slotCode);
+}
+
 function formatFieldValue(key: string, value: unknown): string {
 	if (typeof value === 'string') {
 		if (key === 'domain') return DOMAIN_LABELS[value] ?? readable(value);

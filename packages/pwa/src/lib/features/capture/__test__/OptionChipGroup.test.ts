@@ -47,4 +47,29 @@ describe('OptionChipGroup', () => {
 		await fireEvent.click(target);
 		expect(onchange).not.toHaveBeenCalled();
 	});
+
+	it('giới hạn tối đa 4 ứng viên và có chip Khác/Để sau/Không biết', async () => {
+		const onfallback = vi.fn();
+		const manyOptions = [
+			...options,
+			{ value: 'cai_tim', label: 'Cải tím' },
+			{ value: 'cai_trang', label: 'Cải trắng' },
+		];
+		const { getByRole, queryByRole } = render(OptionChipGroup, {
+			props: {
+				options: manyOptions,
+				fallbackActions: ['other', 'later', 'unknown'],
+				onfallback,
+			},
+		});
+
+		expect(getByRole('button', { name: 'Cải bẹ' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Cải tím' })).toBeTruthy();
+		expect(queryByRole('button', { name: 'Cải trắng' })).toBeNull();
+
+		await fireEvent.click(getByRole('button', { name: 'Khác' }));
+		await fireEvent.click(getByRole('button', { name: 'Để sau' }));
+		await fireEvent.click(getByRole('button', { name: 'Không biết' }));
+		expect(onfallback.mock.calls.map(([action]) => action)).toEqual(['other', 'later', 'unknown']);
+	});
 });

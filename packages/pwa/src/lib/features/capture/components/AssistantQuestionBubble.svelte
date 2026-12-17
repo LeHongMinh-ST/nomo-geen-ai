@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import type { CaptureChoice } from '../types';
+	import type { CaptureChoice, CaptureFallbackAction } from '../types';
 	import OptionChipGroup from './OptionChipGroup.svelte';
 
 	interface Props {
@@ -9,11 +9,14 @@
 		chips?: CaptureChoice[];
 		value?: string | string[];
 		multiple?: boolean;
+		maxWords?: number;
 		allowSkip?: boolean;
 		skipLabel?: string;
+		fallbackActions?: CaptureFallbackAction[];
 		heard?: boolean;
 		speaking?: boolean;
 		onChoose?: (value: string | string[]) => void;
+		onFallback?: (action: CaptureFallbackAction) => void;
 		onSkip?: () => void;
 		onReadAloud?: () => void;
 		children?: Snippet;
@@ -25,16 +28,34 @@
 		chips = [],
 		value = '',
 		multiple = false,
+		maxWords = 15,
 		allowSkip = true,
 		skipLabel = 'Để sau',
+		fallbackActions = ['other', 'unknown'],
 		heard = false,
 		speaking = false,
 		onChoose,
+		onFallback,
 		onSkip,
 		onReadAloud,
 		children,
 		class: className = ''
 	}: Props = $props();
+
+	const words = $derived(question.trim().split(/\s+/).filter(Boolean));
+	const truncated = $derived(words.length > maxWords);
+	const displayQuestion = $derived(
+		truncated ? `${words.slice(0, maxWords).join(' ')}…` : question
+	);
+
+	function handleFallback(action: CaptureFallbackAction) {
+		if (action === 'later') {
+			onSkip?.();
+			return;
+		}
+		if (onFallback) onFallback(action);
+		else onChoose?.(action);
+	}
 </script>
 
 <div class={`flex items-start gap-2.5 ${className}`}>
@@ -42,9 +63,16 @@
 		<Icon name="leaf" size={18} strokeWidth={1.75} />
 	</span>
 	<div class="flex min-w-0 max-w-[320px] flex-1 flex-col gap-2.5 rounded-[6px_20px_20px_20px] border border-divider bg-mint-50 px-3.5 py-3 text-15 leading-[22px] text-ink">
-		<p class="m-0 font-medium">{question}</p>
+		<p class="m-0 font-medium" title={truncated ? question : undefined}>{displayQuestion}</p>
 		{#if chips.length}
-			<OptionChipGroup options={chips} {value} {multiple} onchange={onChoose} />
+			<OptionChipGroup
+				options={chips}
+				{value}
+				{multiple}
+				{fallbackActions}
+				onchange={onChoose}
+				onfallback={handleFallback}
+			/>
 		{/if}
 		{#if children}{@render children()}{/if}
 		<div class="flex flex-wrap items-center gap-2">
