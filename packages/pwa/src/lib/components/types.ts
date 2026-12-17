@@ -18,6 +18,7 @@ export interface TimelineItem {
 }
 
 export type VerdictTone = 'safe' | 'warn' | 'danger';
+export type VerdictLevel = 'A' | 'B' | 'C';
 export type VerdictCriterionState = 'pass' | 'warn' | 'fail';
 
 export interface VerdictCriterion {

@@ -8,7 +8,7 @@
 		/** Tổng thời gian cách ly/ngưng thuốc (ngày). */
 		total: number;
 		/** [chưa an toàn, sắp an toàn, đã an toàn] */
-		statusLabels?: [string, string, string];
+		statusLabels?: readonly [string, string, string];
 		note?: string;
 		/** Ngưng thuốc dùng màu cam thay vì vàng ở trạng thái sắp an toàn. */
 		warnTone?: 'yellow' | 'orange';

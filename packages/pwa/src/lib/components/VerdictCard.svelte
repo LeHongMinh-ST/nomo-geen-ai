@@ -4,29 +4,50 @@
 	import Button from './Button.svelte';
 	import type { ButtonVariant } from './button-styles';
 	import Icon from './Icon.svelte';
-	import type { VerdictCriterion, VerdictTone } from './types';
+	import type { VerdictCriterion, VerdictLevel, VerdictTone } from './types';
 
 	interface Props {
 		tone?: VerdictTone;
+		/** Mức kết luận do Rule Engine truyền vào; component không tự tính. */
+		level?: VerdictLevel;
 		label: string;
 		context: string;
 		verdict: string;
 		criteria: VerdictCriterion[];
-		ctaLabel: string;
+		ctaLabel?: string;
 		onCta?: () => void;
+		secondaryCtaLabel?: string;
+		onSecondaryCta?: () => void;
+		disclaimer?: string;
+		loading?: boolean;
+		disabled?: boolean;
 		class?: string;
 	}
 
 	let {
-		tone = 'safe',
+		tone,
+		level,
 		label,
 		context,
 		verdict,
 		criteria,
 		ctaLabel,
 		onCta,
+		secondaryCtaLabel,
+		onSecondaryCta,
+		disclaimer,
+		loading = false,
+		disabled = false,
 		class: className = ''
 	}: Props = $props();
+
+	const levelTone: Record<VerdictLevel, VerdictTone> = {
+		A: 'safe',
+		B: 'warn',
+		C: 'danger'
+	};
+
+	const resolvedTone = $derived<VerdictTone>(tone ?? (level ? levelTone[level] : 'safe'));
 
 	const toneConfig: Record<
 		VerdictTone,
@@ -71,14 +92,15 @@
 
 	const criteriaStyle: Record<
 		VerdictCriterion['state'],
-		{ bg: string; fg: string; icon: IconName }
+		{ bg: string; fg: string; icon: IconName; stateLabel: string }
 	> = {
-		pass: { bg: 'bg-mint-100', fg: 'text-green-700', icon: 'check' },
-		warn: { bg: 'bg-yellow-50', fg: 'text-yellow-ink', icon: 'alert-dot' },
-		fail: { bg: 'bg-red-50', fg: 'text-red-ink', icon: 'x' }
+		pass: { bg: 'bg-mint-100', fg: 'text-green-700', icon: 'check', stateLabel: 'Đạt' },
+		warn: { bg: 'bg-yellow-50', fg: 'text-yellow-ink', icon: 'alert-dot', stateLabel: 'Cần chú ý' },
+		fail: { bg: 'bg-red-50', fg: 'text-red-ink', icon: 'x', stateLabel: 'Không đạt' }
 	};
 
-	const config = $derived(toneConfig[tone]);
+	const config = $derived(toneConfig[resolvedTone]);
+	const busy = $derived(loading);
 </script>
 
 <article
@@ -97,10 +119,20 @@
 		>
 			<Icon name={config.icon} size={24} strokeWidth={2.5} />
 		</span>
-		<div class="flex min-w-0 flex-col">
+		<div class="flex min-w-0 flex-1 flex-col">
 			<span class={cn('text-19 font-semibold', config.ink)}>{label}</span>
 			<span class="type-caption text-ink-4">{context}</span>
 		</div>
+		{#if level}
+			<span
+				class={cn(
+					'shrink-0 rounded-pill bg-white/80 px-2.5 py-1 text-13 font-medium',
+					config.ink
+				)}
+			>
+				Mức {level}
+			</span>
+		{/if}
 	</div>
 
 	<div class="flex flex-col gap-3.5 p-4">
@@ -117,19 +149,40 @@
 						)}
 					>
 						<Icon name={style.icon} size={13} strokeWidth={3} />
+						<span class="sr-only">{style.stateLabel}:</span>
 					</span>
 					<span class="type-body text-ink">{item.text}</span>
 				</div>
 			{/each}
 		</div>
-		<Button
-			variant={config.ctaVariant}
-			size="dialog"
-			full
-			class={cn('font-medium', config.ctaShadow && 'shadow-cta')}
-			onclick={onCta}
-		>
-			{ctaLabel}
-		</Button>
+		{#if ctaLabel}
+			<Button
+				variant={config.ctaVariant}
+				size="dialog"
+				full
+				loading={busy}
+				disabled={disabled}
+				class={cn('font-medium', config.ctaShadow && 'shadow-cta')}
+				onclick={onCta}
+			>
+				{ctaLabel}
+			</Button>
+		{/if}
+		{#if secondaryCtaLabel}
+			<Button
+				variant="tonal-green"
+				size="m"
+				full
+				disabled={disabled || busy}
+				onclick={onSecondaryCta}
+			>
+				{secondaryCtaLabel}
+			</Button>
+		{/if}
+		{#if disclaimer}
+			<p class="m-0 border-t border-line-soft pt-3 text-center type-caption text-ink-2">
+				{disclaimer}
+			</p>
+		{/if}
 	</div>
 </article>
