@@ -431,6 +431,17 @@
 	<GallerySafety />
 {/await}
 
+{#await import('./component-gallery-farm.svelte')}
+	<section aria-label="Trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà">
+		<p class="m-0 type-caption text-ink-2" role="status">
+			Đang tải mẫu trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà…
+		</p>
+	</section>
+{:then module}
+	{@const GalleryFarm = module.default}
+	<GalleryFarm />
+{/await}
+
 <ActionSheet bind:open={actionOpen} title="Chọn hành động mẫu" items={actionItems} onselect={() => {}} />
 <ShareSheet
 	bind:open={shareOpen}
