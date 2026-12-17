@@ -63,6 +63,8 @@ export class ModelRouterService {
     const capability = USE_CASE_CAPABILITY[options.useCase];
     const requestId = options.context?.requestId ?? uuidv7();
     const providerIds = [route.primary, ...(route.fallback ?? [])];
+    const speechUseCase =
+      options.useCase === 'speech.asr' || options.useCase === 'speech.tts';
     let lastError: unknown;
 
     for (const providerId of providerIds) {
@@ -75,6 +77,17 @@ export class ModelRouterService {
         continue;
       }
       const { profile, adapter } = registered;
+      if (
+        speechUseCase &&
+        providerId !== route.primary &&
+        profile.kind === 'local'
+      ) {
+        lastError = serviceUnavailable(
+          'AI_PROVIDER_UNAVAILABLE',
+          `Route ${options.useCase} không được fallback sang provider local.`,
+        );
+        continue;
+      }
       if (!profile.capabilities.includes(capability)) {
         lastError = serviceUnavailable(
           'AI_CAPABILITY_UNSUPPORTED',

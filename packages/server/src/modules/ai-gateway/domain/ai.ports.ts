@@ -17,6 +17,7 @@ export interface LlmUsage {
 
 export interface ModelMeta {
   provider?: string;
+  providerId?: string;
   modelVersion: string;
   promptVersion: string;
   usage?: LlmUsage;
@@ -95,6 +96,11 @@ export interface AsrResult extends ModelMeta {
   confidence: number;
 }
 
+export interface TtsOptions {
+  voice?: string;
+  speed?: number;
+}
+
 export interface TtsResult extends ModelMeta {
   audio: Buffer;
   mime: string;
@@ -154,7 +160,11 @@ export interface AsrPort {
 }
 
 export interface TtsPort {
-  synthesize(text: string, context?: AiCallContext): Promise<TtsResult>;
+  synthesize(
+    text: string,
+    options?: TtsOptions,
+    context?: AiCallContext,
+  ): Promise<TtsResult>;
 }
 
 export interface EmbeddingPort {

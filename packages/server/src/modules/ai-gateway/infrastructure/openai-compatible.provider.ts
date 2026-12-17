@@ -19,6 +19,7 @@ import type {
   IntentExtractionResult,
   LlmAnswer,
   LlmAnswerInput,
+  TtsOptions,
   TtsResult,
   VisionAnalysisInput,
   VisionAnalysisResult,
@@ -327,10 +328,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
         typeof body.model === 'string' ? body.model : this.asrModelName(),
       promptVersion: 'openai-asr.v1',
       provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 
-  async synthesize(text: string): Promise<TtsResult> {
+  async synthesize(text: string, options?: TtsOptions): Promise<TtsResult> {
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/audio/speech`, {
@@ -342,7 +344,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
         body: JSON.stringify({
           model: this.ttsModelName(),
           input: text,
-          voice: 'alloy',
+          voice: options?.voice ?? 'alloy',
+          ...(options?.speed !== undefined ? { speed: options.speed } : {}),
         }),
         signal: AbortSignal.timeout(this.timeoutMs()),
       });
@@ -371,6 +374,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       modelVersion: this.ttsModelName(),
       promptVersion: 'openai-tts.v1',
       provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 

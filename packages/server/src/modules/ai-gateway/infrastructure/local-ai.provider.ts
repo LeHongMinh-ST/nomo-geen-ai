@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import type {
   AiProvider,
@@ -9,6 +8,7 @@ import type {
   IntentExtractionResult,
   LlmAnswer,
   LlmAnswerInput,
+  TtsOptions,
   TtsResult,
   VisionAnalysisInput,
   VisionAnalysisResult,
@@ -132,18 +132,36 @@ export class LocalAiProvider implements AiProvider {
     };
   }
 
-  async transcribe(): Promise<AsrResult> {
-    throw serviceUnavailable(
-      'AI_PROVIDER_UNAVAILABLE',
-      'Chưa cấu hình dịch vụ nhận dạng giọng nói.',
-    );
+  /**
+   * Dev/local fallback ASR: no real speech model, returns a fixed Vietnamese
+   * phrase so the capture pipeline stays testable end-to-end without keys.
+   */
+  async transcribe(audio: Buffer, mime: string): Promise<AsrResult> {
+    void audio;
+    void mime;
+    return {
+      transcript: LOCAL_ASR_TRANSCRIPT,
+      confidence: 0.3,
+      modelVersion: 'local-asr-v1',
+      promptVersion: 'local-asr.v1',
+      provider: 'local',
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
+    };
   }
 
-  async synthesize(): Promise<TtsResult> {
-    throw serviceUnavailable(
-      'AI_PROVIDER_UNAVAILABLE',
-      'Chưa cấu hình dịch vụ đọc văn bản.',
-    );
+  /**
+   * Dev/local fallback TTS: synthesizes a deterministic short WAV tone derived
+   * from text/voice so media storage, signing and playback work without keys.
+   */
+  async synthesize(text: string, options?: TtsOptions): Promise<TtsResult> {
+    return {
+      audio: buildDeterministicWav(text, options),
+      mime: 'audio/wav',
+      modelVersion: 'local-tts-v1',
+      promptVersion: 'local-tts.v1',
+      provider: 'local',
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
+    };
   }
 
   private modelVersion(): string {
@@ -153,4 +171,40 @@ export class LocalAiProvider implements AiProvider {
       'local-extractive-v1'
     );
   }
+}
+
+const LOCAL_ASR_TRANSCRIPT = 'Hôm nay trồng 1 luống cải ngọt';
+const LOCAL_TTS_SAMPLE_RATE = 8_000;
+
+function buildDeterministicWav(text: string, options?: TtsOptions): Buffer {
+  const speed = options?.speed && options.speed > 0 ? options.speed : 1;
+  const baseSamples = Math.min(8_000, Math.max(400, text.length * 20));
+  const sampleCount = Math.round(baseSamples / speed);
+  const voiceSeed = [...(options?.voice ?? 'local')].reduce(
+    (sum, char) => sum + char.charCodeAt(0),
+    0,
+  );
+  const frequency = 180 + (voiceSeed % 12) * 20;
+  const data = Buffer.alloc(sampleCount * 2);
+  for (let i = 0; i < sampleCount; i += 1) {
+    const sample = Math.round(
+      Math.sin((2 * Math.PI * frequency * i) / LOCAL_TTS_SAMPLE_RATE) * 4_000,
+    );
+    data.writeInt16LE(sample, i * 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(LOCAL_TTS_SAMPLE_RATE, 24);
+  header.writeUInt32LE(LOCAL_TTS_SAMPLE_RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
 }
