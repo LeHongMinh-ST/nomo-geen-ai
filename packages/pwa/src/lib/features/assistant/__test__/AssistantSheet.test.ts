@@ -1,9 +1,12 @@
 import { fireEvent, render } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { ApiClient } from '#lib/kernel/api';
 import AssistantSheet from '../components/AssistantSheet.svelte';
 
 describe('AssistantSheet', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
 	it('chỉ hiện Hỏi AI và Chụp chẩn đoán, ẩn tạm hai thẻ còn lại', () => {
 		const { getByRole, queryByRole, getByText } = render(AssistantSheet, {
 			props: { open: true },
@@ -200,5 +203,136 @@ describe('AssistantSheet', () => {
 		await fireEvent.click(getByRole('button', { name: 'Đóng hội thoại' }));
 		expect((await findByRole('button', { name: 'Đã đóng' })).hasAttribute('disabled')).toBe(true);
 		expect(client.closeAdvisoryConversation).toHaveBeenCalledWith('conv-b');
+	});
+
+	function historyDetail() {
+		return {
+			conversation: {
+				id: 'conv-1',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE' as const,
+				createdAt: '2026-12-17T10:00:00.000Z',
+				updatedAt: '2026-12-17T10:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'msg-1',
+					conversationId: 'conv-1',
+					role: 'USER' as const,
+					content: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-17T10:00:00.000Z',
+				},
+				{
+					id: 'msg-2',
+					conversationId: 'conv-1',
+					role: 'ASSISTANT' as const,
+					content: 'Theo tri thức đã duyệt\n• Bắt sâu thủ công',
+					modality: 'TEXT',
+					citations: [
+						{
+							knowledgeItemId: 'kb-1',
+							version: 1,
+							title: 'Phòng trừ sâu tơ trên cải ngọt',
+							chunkId: 'legacy:kb-1@1',
+						},
+					],
+					metadata: { answerKind: 'GROUNDED' },
+					answerLogId: 'ans-1',
+					createdAt: '2026-12-17T10:00:01.000Z',
+				},
+			],
+		};
+	}
+
+	it('nghe đọc câu trả lời trong lịch sử bằng TTS backend và dừng khi đóng', async () => {
+		const audioInstances: Array<{
+			src: string;
+			onended: (() => void) | null;
+			onerror: (() => void) | null;
+			play: Mock;
+			pause: Mock;
+		}> = [];
+		const pauseSpy = vi.fn();
+		class FakeAudio {
+			src: string;
+			onended: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			play: Mock;
+			pause: Mock;
+
+			constructor(src: string) {
+				this.src = src;
+				this.play = vi.fn(async () => {});
+				this.pause = pauseSpy;
+				audioInstances.push(this);
+			}
+		}
+		vi.stubGlobal('Audio', FakeAudio);
+		const detail = historyDetail();
+		const synthesizeSpeech = vi.fn().mockResolvedValue({
+			audio: {
+				mediaId: 'media-1',
+				mime: 'audio/wav',
+				sizeBytes: 100,
+				ttlAt: null,
+				url: '/api/v1/media-assets/media-1/content?expires=1&token=t',
+				urlExpiresAt: '2026-12-17T12:00:00.000Z',
+			},
+			cached: false,
+			meta: {},
+		});
+		const client = {
+			listAdvisoryConversations: vi.fn().mockResolvedValue([detail.conversation]),
+			getAdvisoryConversation: vi.fn().mockResolvedValue(detail),
+			synthesizeSpeech,
+		} as unknown as ApiClient;
+		const { getByRole, findByText, findAllByRole } = render(AssistantSheet, {
+			props: { open: true, client },
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'Xem lịch sử hỏi đáp' }));
+		const historyItem = (await findAllByRole('button', { name: /Hội thoại/ }))[0];
+		if (!historyItem) throw new Error('Missing history item');
+		await fireEvent.click(historyItem);
+		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
+
+		await fireEvent.click(getByRole('button', { name: 'Nghe đọc' }));
+		expect(synthesizeSpeech).toHaveBeenCalledWith({
+			text: 'Theo tri thức đã duyệt. Bắt sâu thủ công',
+		});
+		expect(await findByText('Đang đọc…')).toBeTruthy();
+		await vi.waitFor(() => expect(audioInstances).toHaveLength(1));
+		expect(audioInstances[0]?.src).toBe(
+			'http://127.0.0.1:3000/api/v1/media-assets/media-1/content?expires=1&token=t',
+		);
+		expect(audioInstances[0]?.play).toHaveBeenCalledOnce();
+
+		await fireEvent.click(getByRole('button', { name: 'Đóng trợ lý' }));
+		expect(pauseSpy).toHaveBeenCalledOnce();
+	});
+
+	it('hiển thị lỗi khi TTS trong lịch sử thất bại', async () => {
+		const detail = historyDetail();
+		const synthesizeSpeech = vi.fn().mockRejectedValue(new Error('Dịch vụ TTS lỗi'));
+		const client = {
+			listAdvisoryConversations: vi.fn().mockResolvedValue([detail.conversation]),
+			getAdvisoryConversation: vi.fn().mockResolvedValue(detail),
+			synthesizeSpeech,
+		} as unknown as ApiClient;
+		const { getByRole, findByRole, findByText, findAllByRole } = render(AssistantSheet, {
+			props: { open: true, client },
+		});
+
+		await fireEvent.click(getByRole('button', { name: 'Xem lịch sử hỏi đáp' }));
+		const historyItem = (await findAllByRole('button', { name: /Hội thoại/ }))[0];
+		if (!historyItem) throw new Error('Missing history item');
+		await fireEvent.click(historyItem);
+		await fireEvent.click(await findByRole('button', { name: 'Nghe đọc' }));
+
+		expect(await findByText('Chưa đọc được câu trả lời')).toBeTruthy();
+		expect(await findByText('Dịch vụ TTS lỗi')).toBeTruthy();
 	});
 });

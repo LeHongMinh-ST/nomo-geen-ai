@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from 'bits-ui';
+	import { onDestroy } from 'svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
@@ -12,11 +13,13 @@
 	} from '#lib/kernel/api';
 	import { cn } from '#lib/utils/cn';
 	import {
+		answerSpeechText,
 		conversationTitle,
 		formatConversationTime,
 		toConversationAnswerData,
 	} from '../advisory';
 	import { advisoryCopy, assistantCopy } from '../constants';
+	import { createReadAloud } from '../read-aloud.svelte';
 	import type { ChatHistoryItem } from '../types';
 	import AiAnswerCard from './AiAnswerCard.svelte';
 	import ChatHistoryList from './ChatHistoryList.svelte';
@@ -54,6 +57,7 @@
 	let closingConversation = $state(false);
 	let closeError = $state('');
 	let conversationRequestSeq = 0;
+	const readAloud = createReadAloud(resolveClient);
 
 	const toneClasses: Record<'green' | 'blue' | 'orange' | 'red', string> = {
 		green: 'bg-green-600',
@@ -104,8 +108,11 @@
 			activeConversationLoading = false;
 			view = 'home';
 			closeError = '';
+			readAloud.stop();
 		}
 	});
+
+	onDestroy(() => readAloud.stop());
 
 	async function resolveClient(): Promise<ApiClient> {
 		if (client) return client;
@@ -129,6 +136,7 @@
 	}
 
 	function openHistory(): void {
+		readAloud.stop();
 		view = 'history';
 		historyError = '';
 		if (!historyLoading) void loadHistory();
@@ -163,6 +171,7 @@
 
 	async function openConversation(id: string): Promise<void> {
 		const requestSeq = ++conversationRequestSeq;
+		readAloud.stop();
 		view = 'conversation';
 		activeConversationId = id;
 		activeConversation = null;
@@ -403,6 +412,7 @@
 							class="inline-flex min-h-11 items-center gap-1.5 self-start bg-transparent text-14 text-ink-2"
 							onclick={() => {
 								closeError = '';
+								readAloud.stop();
 								cancelConversationLoad();
 								view = 'history';
 							}}
@@ -435,8 +445,12 @@
 										</div>
 									{:else if message.role === 'ASSISTANT'}
 										{@const question = questionBefore(activeConversation.messages, index)}
+										{@const answerData = toConversationAnswerData(message, question)}
 										<AiAnswerCard
-											data={toConversationAnswerData(message, question)}
+											data={answerData}
+											speaking={readAloud.speaking(message.id)}
+											onReadAloud={() =>
+												void readAloud.toggle(message.id, answerSpeechText(answerData))}
 											onFeedback={message.answerLogId
 												? (value) => submitMessageFeedback(message, value)
 												: undefined}
@@ -444,6 +458,13 @@
 									{/if}
 								{/each}
 							</div>
+							{#if readAloud.error}
+								<InlineBanner
+									tone="danger"
+									title={advisoryCopy.readAloud.errorTitle}
+									description={readAloud.error}
+								/>
+							{/if}
 							{#if closeError}
 								<InlineBanner tone="danger" description={closeError} />
 							{/if}
