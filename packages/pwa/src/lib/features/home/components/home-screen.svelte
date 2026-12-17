@@ -12,6 +12,7 @@
 		Toast,
 	} from '#lib/components';
 	import { AssistantSheet } from '#lib/features/assistant';
+	import { authState } from '#lib/features/auth';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
@@ -24,6 +25,9 @@
 	let assistantOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
+
+	const userName = $derived(authState.session?.household.displayName ?? '');
+	const avatarInitial = $derived(userName.trim().charAt(0).toUpperCase() || '');
 
 	const filteredNews = $derived(
 		newsFilter === 'all'
@@ -84,12 +88,12 @@
 			<div class="safe-top-row absolute right-4 left-4 flex items-center gap-2.5">
 				<span
 					class="flex size-12 shrink-0 items-center justify-center rounded-pill border-2 border-white bg-white text-18 font-semibold text-green-700 shadow-lift-sm"
-					aria-hidden="true">{homeCopy.avatarInitial}</span
+					aria-hidden="true">{avatarInitial}</span
 				>
 				<div class="flex min-w-0 flex-1 flex-col">
 					<h1 class="m-0 flex min-w-0 flex-col text-ink">
 						<span class="text-14 leading-5 font-normal text-ink-3">{homeCopy.greeting}</span>
-						<span class="truncate text-20 leading-[26px] font-semibold">{homeCopy.userName}</span>
+						<span class="truncate text-20 leading-[26px] font-semibold">{userName}</span>
 					</h1>
 					<span class="flex items-center gap-1 text-13 leading-[18px] text-ink-3">
 						<Icon name="vi-tri" size={14} strokeWidth={1.75} />

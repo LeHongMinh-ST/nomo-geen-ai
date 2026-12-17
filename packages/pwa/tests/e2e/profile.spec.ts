@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import type { Response } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { isApiResponse, SESSION_STORAGE_KEY } from './helpers';
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 	test('bottom nav Cá nhân mở hub và các lối vào khớp mock', async ({ page }) => {
@@ -61,8 +63,22 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(readAnswers).toHaveAttribute('aria-checked', 'true');
 		await expect(notifications).toHaveAttribute('aria-checked', 'true');
 
+		const largeTextPatch = page.waitForResponse((response) =>
+			isApiResponse(response, '/households/me/preferences', 'PATCH'),
+		);
 		await largeText.click();
+		const largeTextResponse: Response = await largeTextPatch;
+		expect(largeTextResponse.status()).toBe(200);
+		expect((await largeTextResponse.json()).textScale).toBe('large');
+
+		const readAnswersPatch = page.waitForResponse((response) =>
+			isApiResponse(response, '/households/me/preferences', 'PATCH'),
+		);
 		await readAnswers.click();
+		const readAnswersResponse: Response = await readAnswersPatch;
+		expect(readAnswersResponse.status()).toBe(200);
+		expect((await readAnswersResponse.json()).voiceEnabled).toBe(false);
+
 		await expect(largeText).toHaveAttribute('aria-checked', 'true');
 		await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
 		await expect(readAnswers).toHaveAttribute('aria-checked', 'false');
@@ -119,8 +135,15 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page).toHaveURL(/\/profile$/);
 
 		await trigger.click();
+		const logoutResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/auth/logout', 'POST'),
+		);
 		await page.getByRole('alertdialog').getByRole('button', { name: 'Đăng xuất' }).click();
+		expect((await logoutResponse).status()).toBe(204);
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible();
+		expect(
+			await page.evaluate((key) => window.localStorage.getItem(key), SESSION_STORAGE_KEY),
+		).toBeNull();
 	});
 });

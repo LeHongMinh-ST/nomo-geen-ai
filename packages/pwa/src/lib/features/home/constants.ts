@@ -16,8 +16,6 @@ export const homeCopy = {
 	metaDescription:
 		'Thời tiết, hỏi đáp nhanh và tin tức nhà nông. NomoGreen đồng hành cùng cô trong việc trồng trọt, chăn nuôi.',
 	greeting: 'Chào buổi sáng,',
-	userName: 'cô Lan',
-	avatarInitial: 'L',
 	location: 'Đông Anh, Hà Nội',
 	notificationsLabel: 'Thông báo, 1 tin mới',
 	notificationsBadge: '1',

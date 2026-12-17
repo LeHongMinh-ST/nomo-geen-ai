@@ -26,6 +26,7 @@ async function bootstrap() {
   app.enableCors({
     origin: origin.split(',').map((item) => item.trim()),
     credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
   app.enableShutdownHooks();
 

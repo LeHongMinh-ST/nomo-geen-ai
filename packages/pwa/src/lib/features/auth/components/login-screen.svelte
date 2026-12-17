@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Button, HeaderLandscape, TextField, TextLink } from '#lib/components';
+	import { Button, HeaderLandscape, InlineBanner, TextField, TextLink } from '#lib/components';
+	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import { authCopy, authRoutes } from '../constants';
+	import { login } from '../store.svelte';
 	import { validateAccount } from '../validation';
 
 	let username = $state('');
@@ -11,9 +13,12 @@
 	let passwordError = $state('');
 	let showPassword = $state(false);
 	let notice = $state('');
+	let errorMessage = $state('');
+	let submitting = $state(false);
 
 	function clearFeedback(): void {
 		notice = '';
+		errorMessage = '';
 	}
 
 	function handleUsernameInput(): void {
@@ -26,15 +31,22 @@
 		clearFeedback();
 	}
 
-	function submitAccount(event: SubmitEvent): void {
+	async function submitAccount(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		const errors = validateAccount(username, password);
 		usernameError = errors.username ?? '';
 		passwordError = errors.password ?? '';
 		clearFeedback();
-		if (usernameError || passwordError) return;
-		// Temporary: no auth backend yet, a valid form goes straight to the home screen.
-		void goto(resolve(authRoutes.home));
+		if (usernameError || passwordError || submitting) return;
+		submitting = true;
+		try {
+			await login(username.trim(), password);
+			await goto(resolve(authRoutes.home), { replaceState: true });
+		} catch (error) {
+			errorMessage = apiErrorMessage(error);
+		} finally {
+			submitting = false;
+		}
 	}
 
 	function handleForgotPassword(): void {
@@ -113,10 +125,20 @@
 						{authCopy.account.forgotPassword}
 					</TextLink>
 				</div>
-				<Button type="submit" variant="primary" size="l" full>
+				{#if errorMessage}
+					<InlineBanner tone="danger" description={errorMessage} class="mb-3" />
+				{/if}
+				<Button type="submit" variant="primary" size="l" full loading={submitting} disabled={submitting}>
 					{authCopy.account.button}
 				</Button>
 			</form>
+
+			<p class="m-0 mt-4 flex min-h-11 items-center justify-center gap-1.5 text-15 text-ink-2">
+				<span>{authCopy.account.registerPrompt}</span>
+				<TextLink href={authRoutes.register} class="font-semibold">
+					{authCopy.account.registerAction}
+				</TextLink>
+			</p>
 
 			{#if notice}
 				<p

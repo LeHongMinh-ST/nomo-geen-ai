@@ -23,6 +23,15 @@ export const voiceRegionLabels: Record<VoiceRegion, string> = {
 
 const STORAGE_KEY = 'nomogreen-settings-v1';
 
+/** True when the user has explicit settings already stored on this device. */
+export function hasSavedAppSettings(): boolean {
+	try {
+		return typeof window !== 'undefined' && window.localStorage.getItem(STORAGE_KEY) !== null;
+	} catch {
+		return false;
+	}
+}
+
 function isVoiceRegion(value: unknown): value is VoiceRegion {
 	return value === 'bac' || value === 'trung' || value === 'nam';
 }

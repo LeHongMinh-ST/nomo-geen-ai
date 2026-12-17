@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('Cộng đồng, Thông báo và header sticky', () => {
 	test('Cộng đồng lọc bài viết, đăng bài mới và chuyển tab Tin tức', async ({ page }) => {

@@ -1,9 +1,10 @@
 /**
- * Copy and routes for the auth feature (login screen).
+ * Copy and routes for the auth feature (login + register screens).
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
 export const authRoutes = {
 	login: '/login',
+	register: '/register',
 	home: '/home',
 } as const;
 
@@ -25,6 +26,25 @@ export const authCopy = {
 		hidePasswordLabel: 'Ẩn mật khẩu',
 		forgotPassword: 'Quên mật khẩu?',
 		button: 'Đăng nhập',
+		registerPrompt: 'Chưa có tài khoản?',
+		registerAction: 'Đăng ký ngay',
+	},
+	register: {
+		metaTitle: 'Đăng ký — NomoGreen AI',
+		metaDescription: 'Tạo tài khoản NomoGreen AI bằng số điện thoại hoặc email và mật khẩu.',
+		title: 'Đăng ký',
+		subtitle: 'Tạo tài khoản bằng số điện thoại hoặc email',
+		displayNameLabel: 'Họ và tên',
+		displayNamePlaceholder: 'Ví dụ: Nguyễn Thị Lan',
+		usernamePlaceholder: 'Số điện thoại hoặc email',
+		passwordPlaceholder: 'Ít nhất 8 ký tự',
+		provinceLabel: 'Mã tỉnh/thành phố',
+		provincePlaceholder: 'Ví dụ: 01',
+		communeLabel: 'Mã xã/phường',
+		communePlaceholder: 'Ví dụ: 00001',
+		button: 'Tạo tài khoản',
+		loginPrompt: 'Đã có tài khoản?',
+		loginAction: 'Đăng nhập',
 	},
 	legal: {
 		before: 'Bằng việc tiếp tục, bạn đồng ý với ',
@@ -40,6 +60,10 @@ export const authCopy = {
 		usernameShort: 'Tài khoản cần ít nhất 3 ký tự.',
 		passwordRequired: 'Nhập mật khẩu.',
 		passwordShort: 'Mật khẩu cần ít nhất 6 ký tự.',
+		registerPasswordShort: 'Mật khẩu cần ít nhất 8 ký tự.',
+		displayNameRequired: 'Nhập họ và tên.',
+		provinceRequired: 'Nhập mã tỉnh/thành phố.',
+		communeRequired: 'Nhập mã xã/phường.',
 	},
 	feedback: {
 		forgotPending: 'Khôi phục mật khẩu sẽ hoạt động khi máy chủ xác thực được kết nối.',
