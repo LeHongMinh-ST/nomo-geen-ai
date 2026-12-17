@@ -13,7 +13,6 @@
 	} from '#lib/components';
 	import { AssistantSheet } from '#lib/features/assistant';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
-	import { installManager } from '#lib/pwa/install.svelte';
 	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -240,24 +239,6 @@
 				</a>
 			</div>
 			</div>
-
-		{#if installManager.canInstall}
-			<div class="mx-5 mt-4">
-				<Button
-					variant="secondary"
-					size="l"
-					full
-					onclick={() => {
-						void installManager.install();
-					}}
-				>
-					<Icon name="download" size={24} strokeWidth={1.75} />
-					{homeCopy.installApp}
-				</Button>
-			</div>
-		{:else if installManager.showIosInstallHint}
-			<p class="type-caption mx-5 mt-3 text-ink-2">{homeCopy.iosInstallHint}</p>
-		{/if}
 
 			<section
 				class="mt-4 flex flex-col items-center gap-3 rounded-[24px] border border-divider bg-white px-5 pt-5 pb-6 text-center shadow-lift-1"
