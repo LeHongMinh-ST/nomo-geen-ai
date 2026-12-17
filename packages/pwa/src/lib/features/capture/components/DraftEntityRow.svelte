@@ -14,17 +14,6 @@
 
 	let { row, editable = true, errors = [], onedit, class: className = '' }: Props = $props();
 
-	const provenanceSummary = $derived.by(() => {
-		const seen = new Set<string>();
-		return row.provenance
-			.map((entry) => ({ source: entry.source, status: entry.status }))
-			.filter((entry) => {
-				const key = `${entry.source}:${entry.status ?? ''}`;
-				if (seen.has(key)) return false;
-				seen.add(key);
-				return entry.source !== 'user_skip' || entry.status === 'deferred';
-			});
-	});
 </script>
 
 {#snippet rowContent()}
@@ -33,9 +22,17 @@
 			<span aria-hidden="true">+</span>
 			{row.entityLabel}
 		</span>
-		<span class="flex flex-col gap-0.5 type-caption text-ink-2">
-			{#each row.lines as line (line)}
-				<span>{line}</span>
+		<span class="flex flex-col gap-1 type-caption text-ink-2">
+			{#each row.fieldLines as line (line.key)}
+				<span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+					<span>{line.text}</span>
+					{#if line.provenance}
+						<FieldProvenanceBadge
+							source={line.provenance.source}
+							status={line.provenance.status}
+						/>
+					{/if}
+				</span>
 			{/each}
 		</span>
 		{#if errors.length}
@@ -45,13 +42,6 @@
 						<Icon name="alert-circle" size={14} strokeWidth={2} class="mt-0.5 shrink-0" />
 						{error}
 					</span>
-				{/each}
-			</span>
-		{/if}
-		{#if provenanceSummary.length}
-			<span class="mt-0.5 flex flex-wrap gap-1">
-				{#each provenanceSummary as entry (`${entry.source}-${entry.status ?? ''}`)}
-					<FieldProvenanceBadge source={entry.source} status={entry.status} />
 				{/each}
 			</span>
 		{/if}

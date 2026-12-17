@@ -5,12 +5,19 @@ import { clearAccessToken, getAccessToken, setAccessToken } from './token-store'
 import type {
 	AuthResponse,
 	AuthTokens,
+	CaptureCommitResponse,
+	CaptureSessionResponse,
+	ConfirmCaptureRequest,
+	CorrectCaptureFieldRequest,
+	CreateCaptureSessionRequest,
 	HouseholdProfile,
 	HouseholdResponse,
 	LoginRequest,
 	MeResponse,
 	paths,
 	RegisterRequest,
+	SpeechTranscriptionResponse,
+	SubmitCaptureTurnRequest,
 	UpdatePreferencesRequest,
 } from './types';
 
@@ -33,6 +40,19 @@ export interface ApiClient {
 	me(): Promise<MeResponse>;
 	getHousehold(): Promise<HouseholdResponse>;
 	updatePreferences(body: UpdatePreferencesRequest): Promise<HouseholdProfile>;
+	createCaptureSession(body?: CreateCaptureSessionRequest): Promise<CaptureSessionResponse>;
+	getCaptureSession(sessionId: string): Promise<CaptureSessionResponse>;
+	submitCaptureTurn(
+		sessionId: string,
+		body: SubmitCaptureTurnRequest,
+	): Promise<CaptureSessionResponse>;
+	correctCaptureField(
+		sessionId: string,
+		body: CorrectCaptureFieldRequest,
+	): Promise<CaptureSessionResponse>;
+	confirmCapture(sessionId: string, body: ConfirmCaptureRequest): Promise<CaptureCommitResponse>;
+	cancelCapture(sessionId: string): Promise<CaptureSessionResponse>;
+	transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -130,6 +150,20 @@ export function createApiClient({
 		return request;
 	}
 
+	async function readResponse<T>(response: Response): Promise<T> {
+		if (!response.ok) {
+			let body: unknown;
+			try {
+				body = await response.json();
+			} catch {
+				body = undefined;
+			}
+			throw apiErrorFromBody(body, response.status);
+		}
+		if (response.status === 204) return undefined as T;
+		return (await response.json()) as T;
+	}
+
 	async function apiFetch(request: Request): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		const skipRefresh = NON_REFRESHABLE_PATHS.some((path) => pathname.endsWith(path));
@@ -213,6 +247,63 @@ export function createApiClient({
 		async updatePreferences(body: UpdatePreferencesRequest): Promise<HouseholdProfile> {
 			const record = await unwrap(client.PATCH('/households/me/preferences', { body }));
 			return toHouseholdProfile(record);
+		},
+		createCaptureSession(body: CreateCaptureSessionRequest = {}): Promise<CaptureSessionResponse> {
+			return unwrap(client.POST('/capture/sessions', { body }));
+		},
+		getCaptureSession(sessionId: string): Promise<CaptureSessionResponse> {
+			return unwrap(client.GET('/capture/sessions/{id}', { params: { path: { id: sessionId } } }));
+		},
+		submitCaptureTurn(
+			sessionId: string,
+			body: SubmitCaptureTurnRequest,
+		): Promise<CaptureSessionResponse> {
+			return unwrap(
+				client.POST('/capture/sessions/{id}/turns', {
+					params: { path: { id: sessionId } },
+					body,
+				}),
+			);
+		},
+		correctCaptureField(
+			sessionId: string,
+			body: CorrectCaptureFieldRequest,
+		): Promise<CaptureSessionResponse> {
+			return unwrap(
+				client.POST('/capture/sessions/{id}/correct-field', {
+					params: { path: { id: sessionId } },
+					body,
+				}),
+			);
+		},
+		confirmCapture(sessionId: string, body: ConfirmCaptureRequest): Promise<CaptureCommitResponse> {
+			return unwrap(
+				client.POST('/capture/sessions/{id}/confirm', {
+					params: { path: { id: sessionId } },
+					body,
+				}),
+			);
+		},
+		cancelCapture(sessionId: string): Promise<CaptureSessionResponse> {
+			return unwrap(
+				client.POST('/capture/sessions/{id}/cancel', {
+					params: { path: { id: sessionId } },
+				}),
+			);
+		},
+		async transcribeAudio(
+			audio: Blob,
+			filename = 'capture-audio.webm',
+		): Promise<SpeechTranscriptionResponse> {
+			const form = new FormData();
+			form.append('file', audio, filename);
+			const request = new Request(`${baseUrl}/speech/asr/upload`, {
+				method: 'POST',
+				body: form,
+				credentials: 'include',
+			});
+			const response = await apiFetch(request);
+			return readResponse<SpeechTranscriptionResponse>(response);
 		},
 	};
 }

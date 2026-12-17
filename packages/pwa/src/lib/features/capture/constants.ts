@@ -63,4 +63,18 @@ export const captureCopy = {
 		voiceEdit: 'Nói để sửa',
 		dependentReset: 'Đã bỏ gợi ý cũ cho các mục phụ thuộc.',
 	},
+	editor: {
+		title: 'Sửa thông tin',
+		species: 'Loài cây',
+		siteName: 'Tên khu vực',
+		activity: 'Hoạt động',
+		note: 'Ghi chú',
+		careOptions: [
+			{ value: 'watering', label: 'Tưới nước' },
+			{ value: 'weeding', label: 'Làm cỏ' },
+			{ value: 'pruning', label: 'Tỉa cành/lá' },
+			{ value: 'manual_pest_removal', label: 'Bắt sâu thủ công' },
+			{ value: 'observation', label: 'Quan sát' },
+		],
+	},
 } as const;

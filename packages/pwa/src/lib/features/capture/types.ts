@@ -11,7 +11,7 @@ export type ProvenanceSource =
 	| 'gps';
 
 export type ProvenanceStatus =
-	'auto' | 'approx' | 'confirmed' | 'deferred' | 'missing' | 'unverified';
+	'auto' | 'approx' | 'confirmed' | 'deferred' | 'missing' | 'unverified' | 'rejected' | 'unknown';
 
 export interface FieldProvenance {
 	path: string;
@@ -64,12 +64,20 @@ export interface EntityDraft {
 	schedule_preview?: DraftScheduleItem[];
 }
 
+export interface DraftDisplayLine {
+	key: string;
+	label: string;
+	text: string;
+	provenance?: FieldProvenance;
+}
+
 export interface DraftDisplayRow {
 	key: string;
 	bundleIndex: number;
 	entityType: string;
 	entityLabel: string;
 	lines: string[];
+	fieldLines: DraftDisplayLine[];
 	provenance: FieldProvenance[];
 }
 
