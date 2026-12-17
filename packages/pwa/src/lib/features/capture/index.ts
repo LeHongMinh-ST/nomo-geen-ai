@@ -11,12 +11,15 @@ export { default as OptionChipGroup } from './components/OptionChipGroup.svelte'
 export { default as UserTranscriptBubble } from './components/UserTranscriptBubble.svelte';
 export { default as VoiceCaptureSheet } from './components/VoiceCaptureSheet.svelte';
 export { default as VoiceMicFab } from './components/VoiceMicFab.svelte';
-export { formatDraftRows } from './draft-display';
+export { formatDraftRows, formatSlotLabel } from './draft-display';
 export type {
 	CaptureChoice,
+	CaptureFallbackAction,
+	CaptureStatus,
 	DraftDisplayRow,
 	DraftOperation,
 	DraftScheduleItem,
+	DraftSlotError,
 	EntityDraft,
 	EntityDraftBundleItem,
 	FieldProvenance,

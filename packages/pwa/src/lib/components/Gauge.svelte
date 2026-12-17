@@ -6,6 +6,7 @@
 		max?: number;
 		label?: string;
 		unit?: string;
+		source?: string;
 		tone?: 'green' | 'yellow' | 'red' | 'blue';
 		size?: 'sm' | 'md';
 		class?: string;
@@ -16,6 +17,7 @@
 		max = 100,
 		label = 'Điểm',
 		unit,
+		source,
 		tone = 'green',
 		size = 'md',
 		class: className = ''
@@ -65,4 +67,7 @@
 		</span>
 		<span class="type-caption text-ink-2">{unit ?? '/ 100'}</span>
 	</div>
+	{#if source}
+		<span class="type-caption text-ink-2">{source}</span>
+	{/if}
 </div>

@@ -1,27 +1,36 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { cn } from '#lib/utils/cn';
-	import type { CaptureChoice } from '../types';
+	import { captureCopy } from '../constants';
+	import type { CaptureChoice, CaptureFallbackAction } from '../types';
 
 	interface Props {
 		options: CaptureChoice[];
 		value?: string | string[];
 		multiple?: boolean;
+		maxCandidates?: number;
+		fallbackActions?: CaptureFallbackAction[];
 		disabled?: boolean;
 		class?: string;
 		onchange?: (value: string | string[]) => void;
+		onfallback?: (action: CaptureFallbackAction) => void;
 	}
 
 	let {
 		options,
 		value = $bindable(''),
 		multiple = false,
+		maxCandidates = 4,
+		fallbackActions = [],
 		disabled = false,
 		class: className = '',
-		onchange
+		onchange,
+		onfallback
 	}: Props = $props();
 
 	const selectedValues = $derived(Array.isArray(value) ? value : value ? [value] : []);
+	const visibleOptions = $derived(options.slice(0, Math.max(1, maxCandidates)));
+	const fallbackLabels: Record<CaptureFallbackAction, string> = captureCopy.fallback;
 
 	function choose(option: CaptureChoice) {
 		if (disabled) return;
@@ -39,7 +48,7 @@
 </script>
 
 <div class={cn('flex flex-wrap gap-2', className)}>
-	{#each options as option (option.value)}
+	{#each visibleOptions as option (option.value)}
 		{@const selected = selectedValues.includes(option.value)}
 		<button
 			type="button"
@@ -76,4 +85,15 @@
 			{/if}
 		</button>
 	{/each}
+	{#each fallbackActions as action (action)}
+		<button
+			type="button"
+			disabled={disabled}
+			class="flex min-h-12 items-center justify-center rounded-pill border-[1.5px] border-dashed border-card-border bg-white px-4 text-15 text-ink-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50 active:bg-surface-fill"
+			onclick={() => onfallback?.(action)}
+		>
+			{fallbackLabels[action]}
+		</button>
+	{/each}
 </div>
+

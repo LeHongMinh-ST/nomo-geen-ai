@@ -116,6 +116,47 @@ describe('DraftConfirmationCard', () => {
 		expect(getByText('Chưa thể lưu')).toBeTruthy();
 		expect(getByText('Mất kết nối khi lưu')).toBeTruthy();
 		expect(getByText('Còn thiếu thông tin bắt buộc')).toBeTruthy();
+		expect(getByText('? Loài')).toBeTruthy();
 		expect(getByText('Chưa có quy trình phù hợp cho loài/vùng này')).toBeTruthy();
+	});
+
+	it('hiển thị lỗi validation theo slot trên đúng dòng entity', () => {
+		const { getByText } = render(DraftConfirmationCard, {
+			props: {
+				draft,
+				contextLabel: 'Vườn nhà cô Lan',
+				slotErrors: [
+					{
+						slot_code: 'species_id',
+						path: 'bundle[1].payload.species_id',
+						message: 'Loài không nằm trong danh mục đã duyệt',
+					},
+				],
+			},
+		});
+
+		expect(getByText('Loài: Loài không nằm trong danh mục đã duyệt')).toBeTruthy();
+	});
+
+	it('khóa lưu và cho tải lại khi bản nháp stale', async () => {
+		const onReload = vi.fn();
+		const onConfirm = vi.fn();
+		const { getByText, getByRole } = render(DraftConfirmationCard, {
+			props: {
+				draft,
+				contextLabel: 'Vườn nhà cô Lan',
+				stale: true,
+				onReload,
+				onConfirm,
+			},
+		});
+
+		expect(getByText('Bản nháp đã thay đổi ở nơi khác')).toBeTruthy();
+		const confirm = getByRole('button', { name: 'Đúng, lưu' });
+		expect(confirm.hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(confirm);
+		expect(onConfirm).not.toHaveBeenCalled();
+		await fireEvent.click(getByRole('button', { name: 'Xem bản mới nhất' }));
+		expect(onReload).toHaveBeenCalledOnce();
 	});
 });

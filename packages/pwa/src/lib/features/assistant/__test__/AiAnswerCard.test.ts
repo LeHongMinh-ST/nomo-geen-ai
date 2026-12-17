@@ -40,4 +40,42 @@ describe('AiAnswerCard', () => {
 		await fireEvent.click(getByRole('button', { name: 'Kiểm tra trước khi phun' }));
 		expect(onAction).toHaveBeenCalledOnce();
 	});
+
+	it('chỉ hiển thị tối đa 3 bước/lý do và không bịa nguồn khi không có', () => {
+		const { queryByText } = render(AiAnswerCard, {
+			props: {
+				data: {
+					conclusion: 'Kết luận ngắn.',
+					details: ['Bước 1', 'Bước 2', 'Bước 3', 'Bước 4'],
+				},
+			},
+		});
+
+		expect(queryByText('Bước 3')).toBeTruthy();
+		expect(queryByText('Bước 4')).toBeNull();
+		expect(queryByText('Nguồn tham khảo')).toBeNull();
+	});
+
+	it('hiển thị lỗi/fallback Q&A và cho thử lại hoặc chọn câu gợi ý', async () => {
+		const onRetry = vi.fn();
+		const onFallbackSelect = vi.fn();
+		const { getByText, getByRole } = render(AiAnswerCard, {
+			props: {
+				error: 'Mất kết nối tới kho tri thức',
+				fallbackQuestions: [{ value: 'care', label: 'Cách chăm sóc cải ngọt?' }],
+				onRetry,
+				onFallbackSelect,
+			},
+		});
+
+		expect(getByText('Em chưa trả lời được câu này')).toBeTruthy();
+		expect(getByText('Mất kết nối tới kho tri thức')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Thử lại' }));
+		expect(onRetry).toHaveBeenCalledOnce();
+		await fireEvent.click(getByRole('button', { name: 'Cách chăm sóc cải ngọt?' }));
+		expect(onFallbackSelect).toHaveBeenCalledWith({
+			value: 'care',
+			label: 'Cách chăm sóc cải ngọt?',
+		});
+	});
 });

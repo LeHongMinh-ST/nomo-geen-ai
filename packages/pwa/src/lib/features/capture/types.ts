@@ -22,6 +22,17 @@ export interface FieldProvenance {
 	status?: ProvenanceStatus;
 }
 
+export interface DraftSlotError {
+	slot_code?: string;
+	path?: string;
+	message: string;
+}
+
+export type CaptureFallbackAction = 'other' | 'later' | 'unknown';
+
+export type CaptureStatus =
+	'processing' | 'unclear' | 'offline' | 'transcribed' | 'saved' | 'failed';
+
 export type DraftOperation = 'create' | 'update' | 'delete';
 
 export interface EntityDraftBundleItem {
@@ -46,6 +57,7 @@ export interface EntityDraft {
 	field_provenance: FieldProvenance[];
 	missing_required?: string[];
 	missing_recommended?: string[];
+	validation_errors?: DraftSlotError[];
 	warnings?: string[];
 	requires_confirmation?: boolean;
 	species_status?: 'VERIFIED' | 'UNVERIFIED' | string;
@@ -72,6 +84,6 @@ export interface OfflineQueueItem {
 	id: string;
 	label: string;
 	kind?: 'voice' | 'log' | 'photo' | 'harvest' | string;
-	status: 'pending' | 'syncing' | 'failed';
+	status: 'pending' | 'transcribing' | 'syncing' | 'transcribed' | 'saved' | 'failed';
 	detail?: string;
 }

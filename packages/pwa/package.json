@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "vite build && node ../../tools/check-pwa-bundle-budget.mjs",
 		"preview": "node scripts/preview.mjs",
 		"prepare": "svelte-kit sync || echo ''",
 		"lint": "biome check --error-on-warnings .",
