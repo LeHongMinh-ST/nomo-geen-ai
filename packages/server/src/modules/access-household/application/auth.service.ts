@@ -141,8 +141,8 @@ export class AuthService {
     return this.tokens.refresh(refreshToken);
   }
 
-  logout(sessionId: string) {
-    return this.tokens.revoke(sessionId);
+  logoutByRefreshToken(refreshToken: string) {
+    return this.tokens.revokeByRefreshToken(refreshToken);
   }
 
   async me(accountId: string) {

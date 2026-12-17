@@ -113,7 +113,11 @@ export interface AccessRepository {
   }): Promise<AuthSessionRecord>;
   findSessionByTokenHash(tokenHash: string): Promise<AuthSessionRecord | null>;
   revokeSession(sessionId: string): Promise<void>;
-  touchSession(sessionId: string): Promise<void>;
+  rotateSession(
+    sessionId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void>;
 }
 
 export function requireHousehold(

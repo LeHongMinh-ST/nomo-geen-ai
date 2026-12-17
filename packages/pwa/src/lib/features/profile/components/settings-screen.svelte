@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import {
 		ActionSheet,
 		type ActionSheetItem,
@@ -14,16 +13,33 @@
 	import {
 		type AppSettings,
 		applyTextScale,
-		hasSavedAppSettings,
 		loadAppSettings,
 		saveAppSettings,
 		voiceRegionLabels,
 	} from '#lib/kernel/settings/app-settings';
 	import { profileRoutes, settingsCopy } from '../constants';
 
-	let settings = $state<AppSettings>(loadAppSettings());
+	const household = authState.session?.household;
+	const settingsScope = household?.householdId;
+
+	function initialSettings(): AppSettings {
+		const local = loadAppSettings(settingsScope);
+		if (!household) return local;
+		return {
+			...local,
+			largeText: household.textScale === 'large',
+			readAnswers: household.voiceEnabled,
+			notifications: household.notifyWeather,
+		};
+	}
+
+	const initial = initialSettings();
+	let settings = $state<AppSettings>({ ...initial });
+	let persisted = $state<AppSettings>({ ...initial });
 	let regionSheetOpen = $state(false);
 	let errorMessage = $state('');
+	let syncInFlight = false;
+	let pendingSync = false;
 
 	const regionItems: ActionSheetItem[] = [
 		{ value: 'bac', label: voiceRegionLabels.bac, icon: 'giong-noi' },
@@ -31,36 +47,61 @@
 		{ value: 'nam', label: voiceRegionLabels.nam, icon: 'giong-noi' },
 	];
 
-	onMount(() => {
-		const household = authState.session?.household;
-		if (!household || hasSavedAppSettings()) return;
-		settings = {
-			...settings,
-			largeText: household.textScale === 'large',
-			readAnswers: household.voiceEnabled,
-			notifications: household.notifyWeather,
-		};
-	});
-
 	$effect(() => {
 		const snapshot: AppSettings = { ...settings };
 		applyTextScale(snapshot.largeText);
-		saveAppSettings(snapshot);
+		if (settingsScope) saveAppSettings(snapshot, settingsScope);
 	});
+
+	function rollback(): void {
+		settings = { ...persisted, voiceRegion: settings.voiceRegion };
+	}
+
+	async function syncPreferences(): Promise<void> {
+		if (!authState.session) return;
+		if (syncInFlight) {
+			pendingSync = true;
+			return;
+		}
+		syncInFlight = true;
+		try {
+			do {
+				pendingSync = false;
+				const snapshot: AppSettings = { ...settings };
+				try {
+					const result = await updatePreferences({
+						textScale: snapshot.largeText ? 'large' : 'normal',
+						voiceEnabled: snapshot.readAnswers,
+						notifyWeather: snapshot.notifications,
+						notifyDiagnosis: snapshot.notifications,
+						notifyCapture: snapshot.notifications,
+					});
+					persisted = {
+						...persisted,
+						largeText: result.textScale === 'large',
+						readAnswers: result.voiceEnabled,
+						notifications: result.notifyWeather,
+					};
+					if (!pendingSync) {
+						settings = { ...persisted, voiceRegion: settings.voiceRegion };
+						errorMessage = '';
+					}
+				} catch (error) {
+					rollback();
+					pendingSync = false;
+					errorMessage = apiErrorMessage(error);
+					break;
+				}
+			} while (pendingSync);
+		} finally {
+			syncInFlight = false;
+		}
+	}
 
 	function updateSetting(key: 'largeText' | 'readAnswers' | 'notifications', checked: boolean): void {
 		settings = { ...settings, [key]: checked };
 		errorMessage = '';
-		if (!authState.session) return;
-		void updatePreferences({
-			textScale: settings.largeText ? 'large' : 'normal',
-			voiceEnabled: settings.readAnswers,
-			notifyWeather: settings.notifications,
-			notifyDiagnosis: settings.notifications,
-			notifyCapture: settings.notifications,
-		}).catch((error) => {
-			errorMessage = apiErrorMessage(error);
-		});
+		void syncPreferences();
 	}
 
 	function selectRegion(item: ActionSheetItem): void {

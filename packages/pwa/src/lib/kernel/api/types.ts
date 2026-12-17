@@ -1,6 +1,7 @@
 /**
  * OpenAPI contract types for the PWA endpoints it consumes.
  * Mirrors packages/server controllers + DTOs (prefix /api/v1).
+ * Auth contract: access token in JSON; refresh token in HttpOnly cookie + X-CSRF-Token header.
  */
 
 export interface ApiErrorBody {
@@ -21,7 +22,6 @@ export interface ApiErrorContent {
 
 export interface AuthTokens {
 	accessToken: string;
-	refreshToken: string;
 	tokenType: 'Bearer';
 	expiresIn: number;
 }
@@ -70,6 +70,12 @@ export interface AuthResponse extends AuthTokens {
 	household: HouseholdProfile;
 }
 
+/** In-memory app session; access token lives in token-store, refresh token in HttpOnly cookie. */
+export interface AuthSession {
+	account: SafeAccount;
+	household: HouseholdProfile;
+}
+
 export interface MeResponse {
 	account: SafeAccount;
 	household: HouseholdProfile | null;
@@ -93,10 +99,6 @@ export interface LoginRequest {
 	loginIdentifier: string;
 	password: string;
 	deviceLabel?: string;
-}
-
-export interface RefreshRequest {
-	refreshToken: string;
 }
 
 export interface UpdatePreferencesRequest {
@@ -142,10 +144,10 @@ export interface paths {
 	};
 	'/auth/refresh': {
 		post: {
-			requestBody: JsonResponse<RefreshRequest>;
 			responses: {
 				200: JsonResponse<AuthTokens>;
 				401: JsonResponse<ApiErrorBody>;
+				403: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};
@@ -153,7 +155,7 @@ export interface paths {
 		post: {
 			responses: {
 				204: CreatedResponse<never>;
-				401: JsonResponse<ApiErrorBody>;
+				403: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

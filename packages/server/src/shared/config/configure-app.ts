@@ -22,6 +22,11 @@ export function configureApp(app: INestApplication): void {
     .setDescription('REST API modular monolith cho MVP-1 NomoGreen AI')
     .setVersion('1.0')
     .addBearerAuth()
+    .addCookieAuth(
+      'ng_refresh_token',
+      { type: 'apiKey', in: 'cookie', name: 'ng_refresh_token' },
+      'refreshCookie',
+    )
     .build();
   SwaggerModule.setup(
     'api/docs',

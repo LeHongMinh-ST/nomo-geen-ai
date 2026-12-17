@@ -1,40 +1,162 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount, Public } from '../../../shared/auth/decorators.js';
 import { AuthService } from '../application/auth.service.js';
-import { LoginDto, RefreshTokenDto, RegisterDto } from './auth.dto.js';
+import type { AuthTokens } from '../application/token.service.js';
+import { LoginDto, RegisterDto } from './auth.dto.js';
+import {
+  assertCsrf,
+  buildAuthCookies,
+  buildClearAuthCookies,
+  type CookieReplyLike,
+  type CookieRequestLike,
+  CSRF_COOKIE_NAME,
+  generateCsrfToken,
+  REFRESH_COOKIE_NAME,
+  readRefreshToken,
+  requireRefreshToken,
+} from './auth-cookies.js';
+
+const CSRF_HEADER_DESCRIPTION = `Double-submit token; must match the readable ${CSRF_COOKIE_NAME} cookie.`;
+
+function publicTokens(tokens: AuthTokens) {
+  return {
+    accessToken: tokens.accessToken,
+    tokenType: tokens.tokenType,
+    expiresIn: tokens.expiresIn,
+  };
+}
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Public()
   @Post('register')
-  register(@Body() body: RegisterDto) {
-    return this.auth.register(body);
+  @ApiOperation({
+    summary: 'Register household account; sets HttpOnly refresh + CSRF cookies',
+  })
+  async register(
+    @Body() body: RegisterDto,
+    @Res({ passthrough: true }) reply: CookieReplyLike,
+  ) {
+    const result = await this.auth.register(body);
+    this.setSessionCookies(reply, result.refreshToken);
+    return {
+      ...publicTokens(result),
+      account: result.account,
+      household: result.household,
+    };
   }
 
   @Public()
   @HttpCode(200)
   @Post('login')
-  login(@Body() body: LoginDto) {
-    return this.auth.login(body);
+  @ApiOperation({
+    summary:
+      'Login with phone/email + password; sets HttpOnly refresh + CSRF cookies',
+  })
+  async login(
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) reply: CookieReplyLike,
+  ) {
+    const result = await this.auth.login(body);
+    this.setSessionCookies(reply, result.refreshToken);
+    return {
+      ...publicTokens(result),
+      account: result.account,
+      household: result.household,
+    };
   }
 
   @Public()
   @HttpCode(200)
   @Post('refresh')
-  refresh(@Body() body: RefreshTokenDto) {
-    return this.auth.refresh(body.refreshToken);
+  @ApiOperation({
+    summary: 'Rotate refresh cookie and issue a new access token',
+  })
+  @ApiHeader({
+    name: 'X-CSRF-Token',
+    required: true,
+    description: CSRF_HEADER_DESCRIPTION,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'New access token; rotated refresh + CSRF cookies',
+  })
+  @ApiResponse({ status: 401, description: 'INVALID_REFRESH_TOKEN' })
+  @ApiResponse({
+    status: 403,
+    description: 'CSRF_TOKEN_MISSING | CSRF_TOKEN_INVALID',
+  })
+  async refresh(
+    @Req() request: CookieRequestLike,
+    @Res({ passthrough: true }) reply: CookieReplyLike,
+  ) {
+    assertCsrf(request);
+    const rawRefreshToken = requireRefreshToken(request);
+    try {
+      const tokens = await this.auth.refresh(rawRefreshToken);
+      this.setSessionCookies(reply, tokens.refreshToken);
+      return publicTokens(tokens);
+    } catch (error) {
+      reply.header('Set-Cookie', buildClearAuthCookies(this.cookieSecure()));
+      throw error;
+    }
   }
 
-  @ApiBearerAuth()
+  @Public()
   @HttpCode(204)
   @Post('logout')
-  async logout(@CurrentAccount() actor: AuthenticatedActor): Promise<void> {
-    await this.auth.logout(actor.sessionId);
+  @ApiOperation({
+    summary: 'Revoke refresh session and clear auth cookies',
+  })
+  @ApiHeader({
+    name: 'X-CSRF-Token',
+    required: true,
+    description: CSRF_HEADER_DESCRIPTION,
+  })
+  @ApiResponse({
+    status: 204,
+    description: 'Session revoked and auth cookies cleared',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'CSRF_TOKEN_MISSING | CSRF_TOKEN_INVALID',
+  })
+  async logout(
+    @Req() request: CookieRequestLike,
+    @Res({ passthrough: true }) reply: CookieReplyLike,
+  ): Promise<void> {
+    assertCsrf(request);
+    const rawRefreshToken = readRefreshToken(request);
+    try {
+      if (rawRefreshToken) {
+        await this.auth.logoutByRefreshToken(rawRefreshToken);
+      }
+    } finally {
+      reply.header('Set-Cookie', buildClearAuthCookies(this.cookieSecure()));
+    }
   }
 
   @ApiBearerAuth()
@@ -42,4 +164,24 @@ export class AuthController {
   me(@CurrentAccount() actor: AuthenticatedActor) {
     return this.auth.me(actor.accountId);
   }
+
+  private setSessionCookies(
+    reply: CookieReplyLike,
+    refreshToken: string,
+  ): void {
+    const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
+    reply.header(
+      'Set-Cookie',
+      buildAuthCookies(refreshToken, generateCsrfToken(), {
+        maxAgeSeconds: days * 24 * 60 * 60,
+        secure: this.cookieSecure(),
+      }),
+    );
+  }
+
+  private cookieSecure(): boolean {
+    return this.config.get<boolean>('COOKIE_SECURE') ?? true;
+  }
 }
+
+export { REFRESH_COOKIE_NAME };

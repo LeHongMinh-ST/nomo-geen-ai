@@ -2,11 +2,13 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Response } from '@playwright/test';
 
 export const API_BASE_URL = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:3000/api/v1';
-export const SESSION_STORAGE_KEY = 'nomogreen-auth-session-v1';
+export const REFRESH_COOKIE_NAME = 'ng_refresh_token';
+export const CSRF_COOKIE_NAME = 'ng_csrf_token';
 
-export interface StoredSession {
+export interface RegisterResult {
 	accessToken: string;
-	refreshToken: string;
+	tokenType: string;
+	expiresIn: number;
 	account: {
 		accountId: string;
 		loginIdentifier: string;
@@ -50,7 +52,7 @@ export async function registerAccount(
 		provinceCode: string;
 		communeCode: string;
 	}> = {},
-): Promise<StoredSession> {
+): Promise<RegisterResult> {
 	const payload = {
 		loginIdentifier: uniqueEmail(),
 		password: 'MatKhau123',
@@ -63,11 +65,19 @@ export async function registerAccount(
 	if (!response.ok()) {
 		throw new Error(`register failed (${response.status()}): ${await response.text()}`);
 	}
-	const body = await response.json();
-	return {
-		accessToken: body.accessToken,
-		refreshToken: body.refreshToken,
-		account: body.account,
-		household: body.household,
-	};
+	return (await response.json()) as RegisterResult;
+}
+
+export async function loginAccount(
+	request: APIRequestContext,
+	loginIdentifier: string,
+	password = 'MatKhau123',
+): Promise<RegisterResult> {
+	const response = await request.post(`${API_BASE_URL}/auth/login`, {
+		data: { loginIdentifier, password },
+	});
+	if (!response.ok()) {
+		throw new Error(`login failed (${response.status()}): ${await response.text()}`);
+	}
+	return (await response.json()) as RegisterResult;
 }

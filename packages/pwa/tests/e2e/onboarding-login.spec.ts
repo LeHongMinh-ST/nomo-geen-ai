@@ -1,13 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import {
 	API_BASE_URL,
+	CSRF_COOKIE_NAME,
 	isApiResponse,
+	REFRESH_COOKIE_NAME,
 	registerAccount,
-	SESSION_STORAGE_KEY,
-	type StoredSession,
 	uniqueEmail,
 	uniquePhone,
 } from './helpers';
+
+const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
+
+async function storageSnapshot(page: Page) {
+	return page.evaluate(() => ({
+		local: { ...window.localStorage },
+		session: { ...window.sessionStorage },
+	}));
+}
+
+async function fillLogin(page: Page, identifier: string, password = 'MatKhau123') {
+	await page.goto('/login');
+	await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(identifier);
+	await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+}
 
 test.describe('Start flow', () => {
 	test('splash qua 3 màn giới thiệu đến đăng nhập', async ({ page }) => {
@@ -113,59 +129,84 @@ test.describe('Login screen', () => {
 		await expect(page.getByText('Nhập mật khẩu.')).toBeVisible();
 	});
 
-	test('đăng nhập bằng SĐT gọi API thật, lưu token, gọi /households/me và khôi phục khi reload', async ({
+	test('đăng nhập bằng SĐT: cookie HttpOnly + CSRF, không lưu token localStorage, gọi /households/me và khôi phục khi reload', async ({
 		page,
+		context,
 		request,
 	}) => {
 		const phone = uniquePhone();
 		await registerAccount(request, { loginIdentifier: phone });
 
-		await page.goto('/login');
-		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(phone);
-		await page.getByLabel('Mật khẩu', { exact: true }).fill('MatKhau123');
-
-		const loginResponse = page.waitForResponse((response) =>
+		const loginResponsePromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/auth/login', 'POST'),
 		);
-		const householdResponse = page.waitForResponse((response) =>
+		const householdResponsePromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/households/me', 'GET'),
 		);
-		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+		await fillLogin(page, phone);
 
-		expect((await loginResponse).status()).toBe(200);
-		expect((await householdResponse).ok()).toBe(true);
+		const loginResponse = await loginResponsePromise;
+		expect(loginResponse.status()).toBe(200);
+		const loginBody = await loginResponse.json();
+		expect(loginBody.accessToken).toBeTruthy();
+		expect(loginBody.refreshToken).toBeUndefined();
+		expect((await householdResponsePromise).ok()).toBe(true);
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(
 			page.getByRole('heading', { level: 1, name: /Chào buổi sáng.*Nguyễn Thị Lan/ }),
 		).toBeVisible();
 
-		const stored = await page.evaluate(
-			(key) => JSON.parse(window.localStorage.getItem(key) ?? 'null'),
-			SESSION_STORAGE_KEY,
-		);
-		expect(stored.accessToken).toBeTruthy();
-		expect(stored.refreshToken).toBeTruthy();
-		expect(stored.household.displayName).toBe('Nguyễn Thị Lan');
+		const cookies = await context.cookies(API_COOKIE_URL);
+		const refreshCookie = cookies.find((cookie) => cookie.name === REFRESH_COOKIE_NAME);
+		expect(refreshCookie).toBeTruthy();
+		expect(refreshCookie?.httpOnly).toBe(true);
+		expect(refreshCookie?.sameSite).toBe('Lax');
+		expect(refreshCookie?.path).toBe('/api/v1/auth');
+		expect(refreshCookie?.value.length).toBeGreaterThan(20);
+		const csrfCookie = cookies.find((cookie) => cookie.name === CSRF_COOKIE_NAME);
+		expect(csrfCookie).toBeTruthy();
+		expect(csrfCookie?.httpOnly).toBe(false);
+		expect(csrfCookie?.sameSite).toBe('Lax');
+		expect(csrfCookie?.path).toBe('/');
 
-		const restoreResponse = page.waitForResponse((response) =>
-			isApiResponse(response, '/auth/me', 'GET'),
+		const documentCookies = await page.evaluate(() => document.cookie);
+		expect(documentCookies).toContain(`${CSRF_COOKIE_NAME}=`);
+		expect(documentCookies).not.toContain(REFRESH_COOKIE_NAME);
+		const storage = await storageSnapshot(page);
+		expect(JSON.stringify(storage)).not.toContain('refreshToken');
+		expect(JSON.stringify(storage)).not.toContain(refreshCookie?.value ?? 'unlikely-token');
+		expect(Object.keys(storage.local).some((key) => key.startsWith('nomogreen-auth'))).toBe(false);
+
+		const restoreRefresh = page.waitForResponse(
+			(response) => isApiResponse(response, '/auth/refresh', 'POST') && response.status() === 200,
+		);
+		const restoreMe = page.waitForResponse(
+			(response) => isApiResponse(response, '/auth/me', 'GET') && response.status() === 200,
+		);
+		const restoreHousehold = page.waitForResponse(
+			(response) => isApiResponse(response, '/households/me', 'GET') && response.status() === 200,
 		);
 		await page.reload();
-		expect((await restoreResponse).status()).toBe(200);
+		expect((await restoreRefresh).status()).toBe(200);
+		expect((await restoreMe).status()).toBe(200);
+		expect((await restoreHousehold).status()).toBe(200);
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(
 			page.getByRole('heading', { level: 1, name: /Chào buổi sáng.*Nguyễn Thị Lan/ }),
 		).toBeVisible();
+
+		const rotated = (await context.cookies(API_COOKIE_URL)).find(
+			(cookie) => cookie.name === REFRESH_COOKIE_NAME,
+		);
+		expect(rotated?.value).toBeTruthy();
+		expect(rotated?.value).not.toBe(refreshCookie?.value);
 	});
 
 	test('đăng nhập bằng email gọi API thật và vào trang chủ', async ({ page, request }) => {
 		const email = uniqueEmail('login-email');
 		await registerAccount(request, { loginIdentifier: email });
 
-		await page.goto('/login');
-		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(email);
-		await page.getByLabel('Mật khẩu', { exact: true }).fill('MatKhau123');
-		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+		await fillLogin(page, email);
 
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(
@@ -173,91 +214,114 @@ test.describe('Login screen', () => {
 		).toBeVisible();
 	});
 
-	test('sai mật khẩu hiển thị lỗi backend và không lưu phiên', async ({ page, request }) => {
+	test('sai mật khẩu hiển thị lỗi backend và không tạo phiên', async ({
+		page,
+		context,
+		request,
+	}) => {
 		const phone = uniquePhone();
 		await registerAccount(request, { loginIdentifier: phone });
 
-		await page.goto('/login');
-		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(phone);
-		await page.getByLabel('Mật khẩu', { exact: true }).fill('SaiMatKhau123');
-		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+		await fillLogin(page, phone, 'SaiMatKhau123');
 
 		await expect(page.getByRole('alert')).toContainText(
 			'Số điện thoại/email hoặc mật khẩu không đúng.',
 		);
 		await expect(page).toHaveURL(/\/login$/);
-		expect(
-			await page.evaluate((key) => window.localStorage.getItem(key), SESSION_STORAGE_KEY),
-		).toBeNull();
+		const cookies = await context.cookies(API_COOKIE_URL);
+		expect(cookies.some((cookie) => cookie.name === REFRESH_COOKIE_NAME)).toBe(false);
+		const storage = await storageSnapshot(page);
+		expect(Object.keys(storage.local).some((key) => key.startsWith('nomogreen-auth'))).toBe(false);
 	});
 
 	test('tự refresh access token khi gặp 401 rồi tiếp tục vào trang chủ', async ({
 		page,
 		request,
 	}) => {
-		const session = await registerAccount(request);
-		expect(session.accessToken).toBeTruthy();
+		const phone = uniquePhone();
+		await registerAccount(request, { loginIdentifier: phone });
 
-		await page.addInitScript(
-			({ key, value }) => {
-				window.localStorage.setItem(key, JSON.stringify(value));
-			},
-			{
-				key: SESSION_STORAGE_KEY,
-				value: { ...session, accessToken: 'expired-access-token' },
-			},
-		);
+		let forced401 = false;
+		await page.route('**/api/v1/households/me', async (route) => {
+			if (!forced401 && route.request().method() === 'GET') {
+				forced401 = true;
+				await route.fulfill({
+					status: 401,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						statusCode: 401,
+						error: 'Unauthorized',
+						code: 'UNAUTHENTICATED',
+						message: 'expired',
+					}),
+				});
+				return;
+			}
+			await route.continue();
+		});
 
 		const refreshResponse = page.waitForResponse(
 			(response) => isApiResponse(response, '/auth/refresh', 'POST') && response.status() === 200,
 		);
-		const meResponse = page.waitForResponse(
-			(response) => isApiResponse(response, '/auth/me', 'GET') && response.status() === 200,
+		const householdResponse = page.waitForResponse(
+			(response) => isApiResponse(response, '/households/me', 'GET') && response.status() === 200,
 		);
-		await page.goto('/home');
+		await fillLogin(page, phone);
 
 		expect((await refreshResponse).status()).toBe(200);
-		const me = await meResponse;
-		expect(me.status()).toBe(200);
+		expect((await householdResponse).status()).toBe(200);
+		expect(forced401).toBe(true);
+		await expect(page).toHaveURL(/\/home$/);
 		await expect(
 			page.getByRole('heading', { level: 1, name: /Chào buổi sáng.*Nguyễn Thị Lan/ }),
 		).toBeVisible();
-
-		const stored = (await page.evaluate(
-			(key) => JSON.parse(window.localStorage.getItem(key) ?? 'null'),
-			SESSION_STORAGE_KEY,
-		)) as StoredSession;
-		expect(stored.accessToken).not.toBe('expired-access-token');
-		expect(stored.accessToken.length).toBeGreaterThan(20);
 	});
 
-	test('401 không refresh được thì xoá phiên và điều về /login', async ({ page, request }) => {
-		const session = await registerAccount(request);
-		await page.addInitScript(
-			({ key, value }) => {
-				window.localStorage.setItem(key, JSON.stringify(value));
-			},
-			{
-				key: SESSION_STORAGE_KEY,
-				value: {
-					...session,
-					accessToken: 'expired-access-token',
-					refreshToken: 'invalid-refresh-token',
-				},
-			},
+	test('401 và refresh thất bại thì xoá phiên và điều về /login', async ({
+		page,
+		context,
+		request,
+	}) => {
+		const phone = uniquePhone();
+		await registerAccount(request, { loginIdentifier: phone });
+		await fillLogin(page, phone);
+		await expect(page).toHaveURL(/\/home$/);
+
+		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+		await nav.getByRole('button', { name: 'Cá nhân' }).click();
+		await page.getByRole('link', { name: 'Cài đặt', exact: true }).click();
+		await expect(page).toHaveURL(/\/profile\/settings$/);
+
+		await context.clearCookies({ name: REFRESH_COOKIE_NAME });
+		await page.route('**/api/v1/households/me/preferences', (route) =>
+			route.fulfill({
+				status: 401,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					statusCode: 401,
+					error: 'Unauthorized',
+					code: 'UNAUTHENTICATED',
+					message: 'expired',
+				}),
+			}),
 		);
+		const refreshFailed = page.waitForResponse(
+			(response) => isApiResponse(response, '/auth/refresh', 'POST') && response.status() === 401,
+		);
+		await page.getByRole('switch', { name: /Chữ to/ }).click();
 
-		await page.goto('/home');
-
+		expect((await refreshFailed).status()).toBe(401);
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible();
-		expect(
-			await page.evaluate((key) => window.localStorage.getItem(key), SESSION_STORAGE_KEY),
-		).toBeNull();
+		const cookies = await context.cookies(API_COOKIE_URL);
+		expect(cookies.some((cookie) => cookie.name === REFRESH_COOKIE_NAME)).toBe(false);
+		const storage = await storageSnapshot(page);
+		expect(Object.keys(storage.local).some((key) => key.startsWith('nomogreen-auth'))).toBe(false);
 	});
 
-	test('đăng ký tài khoản mới gọi API thật, lưu phiên và vào trang chủ', async ({
+	test('đăng ký tài khoản mới gọi API thật, đặt cookie HttpOnly và vào trang chủ', async ({
 		page,
+		context,
 		request,
 	}) => {
 		const email = uniqueEmail('register');
@@ -279,21 +343,25 @@ test.describe('Login screen', () => {
 		);
 		await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
 
-		expect((await registerResponse).status()).toBe(201);
+		const register = await registerResponse;
+		expect(register.status()).toBe(201);
+		const registerBody = await register.json();
+		expect(registerBody.accessToken).toBeTruthy();
+		expect(registerBody.refreshToken).toBeUndefined();
 		expect((await householdResponse).ok()).toBe(true);
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(
 			page.getByRole('heading', { level: 1, name: /Chào buổi sáng.*Trần Văn Nông/ }),
 		).toBeVisible();
 
-		const stored = await page.evaluate(
-			(key) => JSON.parse(window.localStorage.getItem(key) ?? 'null'),
-			SESSION_STORAGE_KEY,
-		);
-		expect(stored.household.displayName).toBe('Trần Văn Nông');
-		expect(stored.account.loginIdentifier).toBe(email);
-		expect(stored.accessToken).toBeTruthy();
-		expect(stored.refreshToken).toBeTruthy();
+		const cookies = await context.cookies(API_COOKIE_URL);
+		const refreshCookie = cookies.find((cookie) => cookie.name === REFRESH_COOKIE_NAME);
+		expect(refreshCookie?.httpOnly).toBe(true);
+		expect(refreshCookie?.sameSite).toBe('Lax');
+		const csrfCookie = cookies.find((cookie) => cookie.name === CSRF_COOKIE_NAME);
+		expect(csrfCookie?.httpOnly).toBe(false);
+		const storage = await storageSnapshot(page);
+		expect(JSON.stringify(storage)).not.toContain('refreshToken');
 
 		const loginCheck = await request.post(`${API_BASE_URL}/auth/login`, {
 			data: { loginIdentifier: email, password: 'MatKhau123' },

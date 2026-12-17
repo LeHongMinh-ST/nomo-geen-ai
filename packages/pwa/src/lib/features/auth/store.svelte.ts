@@ -1,11 +1,9 @@
 import {
 	type AuthSession,
 	api,
-	clearSession,
+	clearAccessToken,
 	type HouseholdProfile,
-	loadSession,
 	type RegisterRequest,
-	saveSession,
 	toHouseholdProfile,
 	type UpdatePreferencesRequest,
 } from '#lib/kernel/api';
@@ -14,24 +12,18 @@ import { authRoutes } from './constants';
 export const authState = $state<{ session: AuthSession | null }>({ session: null });
 
 let initialized = false;
+let restoreAttempted = false;
 let restoreInFlight: Promise<void> | null = null;
 
 function persist(session: AuthSession | null): void {
 	authState.session = session;
-	if (session) saveSession(session);
-	else clearSession();
+	if (!session) clearAccessToken();
 }
 
-/** Update cached account/household while keeping any tokens refreshed by the API client. */
 function applyServerProfile(patch: Partial<AuthSession>): void {
 	const current = authState.session;
 	if (!current) return;
-	const stored = loadSession();
-	const tokens =
-		stored && stored.account.accountId === current.account.accountId
-			? { accessToken: stored.accessToken, refreshToken: stored.refreshToken }
-			: { accessToken: current.accessToken, refreshToken: current.refreshToken };
-	persist({ ...current, ...tokens, ...patch });
+	authState.session = { ...current, ...patch };
 }
 
 function deviceLabel(): string | undefined {
@@ -49,11 +41,10 @@ async function redirectToLogin(): Promise<void> {
 	await navigation.goto(paths.resolve(authRoutes.login), { replaceState: true });
 }
 
-/** Load the persisted session once and wire the unrefreshable-401 redirect. */
+/** Wire the unrefreshable-401 redirect; session data lives only in memory. */
 export function initAuth(): void {
 	if (initialized) return;
 	initialized = true;
-	authState.session = loadSession();
 	api.setUnauthorizedHandler(() => {
 		persist(null);
 		void redirectToLogin();
@@ -65,28 +56,34 @@ export function hasSession(): boolean {
 	return authState.session !== null;
 }
 
-async function syncHousehold(): Promise<HouseholdProfile> {
+async function fetchHouseholdProfile(): Promise<HouseholdProfile> {
 	const { household } = await api.getHousehold();
-	const profile = toHouseholdProfile(household);
+	return toHouseholdProfile(household);
+}
+
+async function syncHousehold(): Promise<HouseholdProfile> {
+	const profile = await fetchHouseholdProfile();
 	applyServerProfile({ household: profile });
 	return profile;
 }
 
-/** Validate a stored session with the backend; keeps cached data on network errors. */
+/**
+ * Restore session from the HttpOnly refresh cookie on app open.
+ * Access token stays in memory; no token is read from localStorage/sessionStorage.
+ */
 export async function restoreSession(): Promise<void> {
 	initAuth();
-	if (!authState.session) return;
 	if (restoreInFlight) return restoreInFlight;
+	if (restoreAttempted) return;
+	restoreAttempted = true;
 	restoreInFlight = (async () => {
 		try {
+			await api.refresh();
 			const me = await api.me();
-			applyServerProfile(
-				me.household ? { account: me.account, household: me.household } : { account: me.account },
-			);
-			await syncHousehold();
+			const household = await fetchHouseholdProfile();
+			persist({ account: me.account, household });
 		} catch {
-			// 401 refresh failures already clear the session and redirect from the client handler.
-			// Transient network errors leave the cached session usable.
+			persist(null);
 		} finally {
 			restoreInFlight = null;
 		}
@@ -97,12 +94,7 @@ export async function restoreSession(): Promise<void> {
 export async function login(loginIdentifier: string, password: string): Promise<void> {
 	initAuth();
 	const result = await api.login({ loginIdentifier, password, deviceLabel: deviceLabel() });
-	persist({
-		accessToken: result.accessToken,
-		refreshToken: result.refreshToken,
-		account: result.account,
-		household: result.household,
-	});
+	persist({ account: result.account, household: result.household });
 	try {
 		await syncHousehold();
 	} catch (error) {
@@ -114,12 +106,7 @@ export async function login(loginIdentifier: string, password: string): Promise<
 export async function register(input: RegisterRequest): Promise<void> {
 	initAuth();
 	const result = await api.register({ ...input, deviceLabel: deviceLabel() });
-	persist({
-		accessToken: result.accessToken,
-		refreshToken: result.refreshToken,
-		account: result.account,
-		household: result.household,
-	});
+	persist({ account: result.account, household: result.household });
 	try {
 		await syncHousehold();
 	} catch (error) {
@@ -131,7 +118,7 @@ export async function register(input: RegisterRequest): Promise<void> {
 export async function logout(): Promise<void> {
 	initAuth();
 	try {
-		if (authState.session) await api.logout();
+		await api.logout();
 	} catch {
 		// Local logout must succeed even when the network/session is already gone.
 	} finally {

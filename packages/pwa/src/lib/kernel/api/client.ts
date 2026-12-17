@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch';
+import { getCsrfToken } from './csrf';
 import { ApiError, apiErrorFromBody, toApiError } from './errors';
-import { clearSession, getAccessToken, getRefreshToken, updateTokens } from './token-store';
+import { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
 import type {
 	AuthResponse,
 	AuthTokens,
@@ -14,6 +15,7 @@ import type {
 } from './types';
 
 const NON_REFRESHABLE_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
+const CSRF_PATHS = ['/auth/refresh', '/auth/logout'];
 
 export interface ApiClientOptions {
 	baseUrl: string;
@@ -24,7 +26,7 @@ export interface ApiClientOptions {
 
 export interface ApiClient {
 	setUnauthorizedHandler(handler?: () => void): void;
-	refresh(refreshToken: string): Promise<AuthTokens>;
+	refresh(): Promise<AuthTokens>;
 	login(body: LoginRequest): Promise<AuthResponse>;
 	register(body: RegisterRequest): Promise<AuthResponse>;
 	logout(): Promise<void>;
@@ -84,25 +86,26 @@ export function createApiClient({
 	let unauthorizedHandler = onUnauthorized;
 	let refreshInFlight: Promise<boolean> | null = null;
 
-	async function refreshTokens(): Promise<boolean> {
+	function csrfHeaders(): Record<string, string> {
+		const csrfToken = getCsrfToken();
+		return csrfToken ? { 'x-csrf-token': csrfToken } : {};
+	}
+
+	async function refreshAccessToken(): Promise<boolean> {
 		if (refreshInFlight) return refreshInFlight;
-		const refreshToken = getRefreshToken();
-		if (!refreshToken) return false;
 		refreshInFlight = (async () => {
 			try {
 				const response = await fetchImpl(
 					new Request(`${baseUrl}/auth/refresh`, {
 						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ refreshToken }),
+						credentials: 'include',
+						headers: csrfHeaders(),
 					}),
 				);
 				if (!response.ok) return false;
 				const data = (await response.json()) as Partial<AuthTokens>;
-				if (typeof data.accessToken !== 'string' || typeof data.refreshToken !== 'string') {
-					return false;
-				}
-				updateTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+				if (typeof data.accessToken !== 'string' || !data.accessToken) return false;
+				setAccessToken(data.accessToken);
 				return true;
 			} catch {
 				return false;
@@ -118,11 +121,21 @@ export function createApiClient({
 		return request;
 	}
 
+	function withCsrf(request: Request): Request {
+		if (request.method !== 'POST') return request;
+		const pathname = new URL(request.url).pathname;
+		if (!CSRF_PATHS.some((path) => pathname.endsWith(path))) return request;
+		const token = getCsrfToken();
+		if (token) request.headers.set('x-csrf-token', token);
+		return request;
+	}
+
 	async function apiFetch(request: Request): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		const skipRefresh = NON_REFRESHABLE_PATHS.some((path) => pathname.endsWith(path));
 		const retryTemplate = request.clone();
 		withAuth(request, getAccessToken());
+		withCsrf(request);
 
 		let response: Response;
 		try {
@@ -133,38 +146,62 @@ export function createApiClient({
 
 		if (response.status !== 401 || skipRefresh) return response;
 
-		if (await refreshTokens()) {
-			const retry = retryTemplate;
-			withAuth(retry, getAccessToken());
+		if (await refreshAccessToken()) {
+			const retry = withCsrf(withAuth(retryTemplate, getAccessToken()));
+			let retryResponse: Response;
 			try {
-				return await fetchImpl(retry);
+				retryResponse = await fetchImpl(retry);
 			} catch (error) {
 				throw toApiError(error);
 			}
+			if (retryResponse.status === 401) {
+				clearAccessToken();
+				unauthorizedHandler?.();
+			}
+			return retryResponse;
 		}
 
-		clearSession();
+		clearAccessToken();
 		unauthorizedHandler?.();
 		return response;
 	}
 
-	const client = createClient<paths>({ baseUrl, fetch: apiFetch });
+	const client = createClient<paths>({
+		baseUrl,
+		fetch: apiFetch,
+		credentials: 'include',
+	});
 
 	return {
 		setUnauthorizedHandler(handler?: () => void) {
 			unauthorizedHandler = handler;
 		},
-		refresh(refreshToken: string): Promise<AuthTokens> {
-			return unwrap(client.POST('/auth/refresh', { body: { refreshToken } }));
+		async refresh(): Promise<AuthTokens> {
+			try {
+				const tokens = await unwrap(client.POST('/auth/refresh'));
+				setAccessToken(tokens.accessToken);
+				return tokens;
+			} catch (error) {
+				clearAccessToken();
+				throw error;
+			}
 		},
-		login(body: LoginRequest): Promise<AuthResponse> {
-			return unwrap(client.POST('/auth/login', { body }));
+		async login(body: LoginRequest): Promise<AuthResponse> {
+			const result = await unwrap(client.POST('/auth/login', { body }));
+			setAccessToken(result.accessToken);
+			return result;
 		},
-		register(body: RegisterRequest): Promise<AuthResponse> {
-			return unwrap(client.POST('/auth/register', { body }));
+		async register(body: RegisterRequest): Promise<AuthResponse> {
+			const result = await unwrap(client.POST('/auth/register', { body }));
+			setAccessToken(result.accessToken);
+			return result;
 		},
 		async logout(): Promise<void> {
-			await unwrap(client.POST('/auth/logout'));
+			try {
+				await unwrap(client.POST('/auth/logout'));
+			} finally {
+				clearAccessToken();
+			}
 		},
 		me(): Promise<MeResponse> {
 			return unwrap(client.GET('/auth/me'));

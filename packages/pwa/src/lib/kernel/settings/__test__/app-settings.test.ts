@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	applyTextScale,
+	clearAppSettings,
 	defaultAppSettings,
+	hasSavedAppSettings,
 	loadAppSettings,
 	saveAppSettings,
 } from '../app-settings';
@@ -41,5 +43,17 @@ describe('app settings', () => {
 		expect(document.documentElement.dataset.textScale).toBe('large');
 		applyTextScale(false);
 		expect(document.documentElement.dataset.textScale).toBeUndefined();
+	});
+
+	it('scopes saved settings by household so accounts do not share them', () => {
+		expect(hasSavedAppSettings('hh-1')).toBe(false);
+		saveAppSettings({ ...defaultAppSettings, largeText: true, voiceRegion: 'nam' }, 'hh-1');
+		expect(hasSavedAppSettings('hh-1')).toBe(true);
+		expect(loadAppSettings('hh-1')).toMatchObject({ largeText: true, voiceRegion: 'nam' });
+		expect(loadAppSettings('hh-2')).toEqual(defaultAppSettings);
+
+		clearAppSettings('hh-1');
+		expect(hasSavedAppSettings('hh-1')).toBe(false);
+		expect(loadAppSettings('hh-1')).toEqual(defaultAppSettings);
 	});
 });

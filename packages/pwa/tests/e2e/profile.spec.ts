@@ -1,6 +1,8 @@
 import type { Response } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { isApiResponse, SESSION_STORAGE_KEY } from './helpers';
+import { API_BASE_URL, CSRF_COOKIE_NAME, isApiResponse, REFRESH_COOKIE_NAME } from './helpers';
+
+const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 	test('bottom nav Cá nhân mở hub và các lối vào khớp mock', async ({ page }) => {
@@ -121,7 +123,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByText('Góp ý cho NomoGreen đang được hoàn thiện.')).toBeVisible();
 	});
 
-	test('Đăng xuất hỏi xác nhận rồi quay về đăng nhập', async ({ page }) => {
+	test('Đăng xuất hỏi xác nhận, xoá cookie và quay về đăng nhập', async ({ page, context }) => {
 		await page.goto('/profile');
 		const trigger = page.getByRole('button', { name: 'Đăng xuất' });
 		await trigger.click();
@@ -142,8 +144,78 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		expect((await logoutResponse).status()).toBe(204);
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible();
-		expect(
-			await page.evaluate((key) => window.localStorage.getItem(key), SESSION_STORAGE_KEY),
-		).toBeNull();
+		const cookies = await context.cookies(API_COOKIE_URL);
+		expect(cookies.some((cookie) => cookie.name === REFRESH_COOKIE_NAME)).toBe(false);
+		expect(cookies.some((cookie) => cookie.name === CSRF_COOKIE_NAME)).toBe(false);
+		const storage = await page.evaluate(() => ({
+			local: { ...window.localStorage },
+			session: { ...window.sessionStorage },
+		}));
+		expect(Object.keys(storage.local).some((key) => key.startsWith('nomogreen-auth'))).toBe(false);
+		expect(JSON.stringify(storage)).not.toContain('refreshToken');
+	});
+
+	test('PATCH lỗi thì rollback công tắc và hiển thị lỗi, bật lại được', async ({ page }) => {
+		await page.goto('/profile/settings');
+		const largeText = page.getByRole('switch', { name: /Chữ to/ });
+		await expect(largeText).toHaveAttribute('aria-checked', 'false');
+
+		let failOnce = true;
+		await page.route('**/api/v1/households/me/preferences', async (route) => {
+			if (failOnce) {
+				failOnce = false;
+				await route.fulfill({
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						statusCode: 500,
+						error: 'Internal Server Error',
+						code: 'INTERNAL_ERROR',
+						message: 'Máy chủ bận, thử lại sau.',
+					}),
+				});
+				return;
+			}
+			await route.continue();
+		});
+
+		await largeText.click();
+		await expect(page.getByRole('alert')).toContainText('Máy chủ bận, thử lại sau.');
+		await expect(largeText).toHaveAttribute('aria-checked', 'false');
+		await expect(page.locator('html')).not.toHaveAttribute('data-text-scale', 'large');
+
+		const retry = page.waitForResponse(
+			(response) =>
+				isApiResponse(response, '/households/me/preferences', 'PATCH') && response.status() === 200,
+		);
+		await largeText.click();
+		expect((await retry).status()).toBe(200);
+		await expect(largeText).toHaveAttribute('aria-checked', 'true');
+		await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
+	});
+
+	test('toggle nhanh được tuần tự hoá và lần cuối thắng', async ({ page }) => {
+		await page.goto('/profile/settings');
+		const largeText = page.getByRole('switch', { name: /Chữ to/ });
+		const sent: string[] = [];
+		let patchCount = 0;
+		await page.route('**/api/v1/households/me/preferences', async (route) => {
+			patchCount += 1;
+			const body = route.request().postDataJSON() as { textScale?: string };
+			sent.push(body.textScale ?? '');
+			if (patchCount === 1) {
+				const { promise, resolve } = Promise.withResolvers<void>();
+				setTimeout(resolve, 150);
+				await promise;
+			}
+			await route.continue();
+		});
+
+		await largeText.click();
+		await largeText.click();
+
+		await expect.poll(() => sent).toEqual(['large', 'normal']);
+		await expect(largeText).toHaveAttribute('aria-checked', 'false');
+		await expect(page.locator('html')).not.toHaveAttribute('data-text-scale', 'large');
 	});
 });

@@ -1,31 +1,23 @@
 import { test as base, expect, type Page } from '@playwright/test';
-import { registerAccount, SESSION_STORAGE_KEY, type StoredSession, uniqueEmail } from './helpers';
+import { type RegisterResult, registerAccount, uniqueEmail } from './helpers';
 
 export { expect };
 
 /**
- * Authenticated E2E fixture: registers a real account against the running backend,
- * then seeds the persisted session into localStorage before the app boots.
+ * Authenticated E2E fixture: registers a real account through the browser context's
+ * API request (so the context receives the HttpOnly refresh + CSRF cookies), then
+ * lets the app restore the session from the refresh cookie on boot.
  * Tests that exercise the logged-out login screen must use @playwright/test directly.
  */
-export const test = base.extend<{ page: Page; authSession: StoredSession }>({
-	authSession: async ({ request }, use) => {
-		const session = await registerAccount(request, {
+export const test = base.extend<{ page: Page; authSession: RegisterResult }>({
+	authSession: async ({ context }, use) => {
+		const session = await registerAccount(context.request, {
 			loginIdentifier: uniqueEmail('e2e'),
 		});
 		await use(session);
 	},
 	page: async ({ page, authSession }, use) => {
-		await page.addInitScript(
-			({ key, session }) => {
-				if (window.sessionStorage.getItem('__nomo_e2e_auth_seeded')) return;
-				window.sessionStorage.setItem('__nomo_e2e_auth_seeded', '1');
-				if (!window.localStorage.getItem(key)) {
-					window.localStorage.setItem(key, JSON.stringify(session));
-				}
-			},
-			{ key: SESSION_STORAGE_KEY, session: authSession },
-		);
+		void authSession;
 		await use(page);
 	},
 });

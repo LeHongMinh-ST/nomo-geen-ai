@@ -1,8 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
-	import { onMount } from 'svelte';
-	import { restoreSession } from '#lib/features/auth';
+	import { authState } from '#lib/features/auth';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
 	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
@@ -13,9 +12,11 @@
 
 	let { children }: LayoutProps = $props();
 	onNavigate(createRouteTransitionHandler());
-	applyTextScale(loadAppSettings().largeText);
-	onMount(() => {
-		void restoreSession();
+	$effect(() => {
+		const household = authState.session?.household;
+		applyTextScale(
+			household ? household.textScale === 'large' : loadAppSettings().largeText
+		);
 	});
 
 	// SvelteKit chỉ tự kiểm tra SW khi full navigation/error recovery.
