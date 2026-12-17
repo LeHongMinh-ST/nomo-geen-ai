@@ -3,6 +3,11 @@ import { getCsrfToken } from './csrf';
 import { ApiError, apiErrorFromBody, toApiError } from './errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
 import type {
+	AdvisoryConversation,
+	AdvisoryConversationDetail,
+	AdvisoryFeedback,
+	AskAdvisoryQuestionRequest,
+	AskAdvisoryQuestionResponse,
 	AuthResponse,
 	AuthTokens,
 	CaptureCommitResponse,
@@ -20,7 +25,10 @@ import type {
 	NotificationsResponse,
 	paths,
 	RegisterRequest,
+	SpeechSynthesisRequest,
+	SpeechSynthesisResponse,
 	SpeechTranscriptionResponse,
+	SubmitAdvisoryFeedbackRequest,
 	SubmitCaptureTurnRequest,
 	UpdatePreferencesRequest,
 	WeatherCurrentResponse,
@@ -58,6 +66,15 @@ export interface ApiClient {
 	confirmCapture(sessionId: string, body: ConfirmCaptureRequest): Promise<CaptureCommitResponse>;
 	cancelCapture(sessionId: string): Promise<CaptureSessionResponse>;
 	transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse>;
+	synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse>;
+	askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse>;
+	submitAdvisoryFeedback(
+		answerId: string,
+		body: SubmitAdvisoryFeedbackRequest,
+	): Promise<AdvisoryFeedback>;
+	listAdvisoryConversations(): Promise<AdvisoryConversation[]>;
+	getAdvisoryConversation(id: string): Promise<AdvisoryConversationDetail>;
+	closeAdvisoryConversation(id: string): Promise<AdvisoryConversation>;
 	currentWeather(query?: {
 		provinceCode?: string;
 		communeCode?: string;
@@ -347,6 +364,40 @@ export function createApiClient({
 		},
 		markAllNotificationsRead(): Promise<{ updated: number }> {
 			return unwrap(client.POST('/notifications/read-all'));
+		},
+		async synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse> {
+			return unwrap(client.POST('/speech/tts', { body }));
+		},
+		askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse> {
+			return unwrap(client.POST('/advisory/questions', { body }));
+		},
+		submitAdvisoryFeedback(
+			answerId: string,
+			body: SubmitAdvisoryFeedbackRequest,
+		): Promise<AdvisoryFeedback> {
+			return unwrap(
+				client.POST('/advisory/answers/{answerId}/feedback', {
+					params: { path: { answerId } },
+					body,
+				}),
+			);
+		},
+		listAdvisoryConversations(): Promise<AdvisoryConversation[]> {
+			return unwrap(client.GET('/advisory/conversations'));
+		},
+		getAdvisoryConversation(id: string): Promise<AdvisoryConversationDetail> {
+			return unwrap(
+				client.GET('/advisory/conversations/{id}', {
+					params: { path: { id } },
+				}),
+			);
+		},
+		closeAdvisoryConversation(id: string): Promise<AdvisoryConversation> {
+			return unwrap(
+				client.POST('/advisory/conversations/{id}/close', {
+					params: { path: { id } },
+				}),
+			);
 		},
 	};
 }

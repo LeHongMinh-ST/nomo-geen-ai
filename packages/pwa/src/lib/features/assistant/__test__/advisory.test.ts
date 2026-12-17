@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import type {
+	AdvisoryConversationDetail,
+	AdvisoryConversationMessage,
+	AskAdvisoryQuestionResponse,
+} from '#lib/kernel/api';
+import {
+	answerSpeechText,
+	conversationTitle,
+	mapAdvisoryCitations,
+	toAiAnswerData,
+	toConversationAnswerData,
+} from '../advisory';
+
+const groundedResponse: AskAdvisoryQuestionResponse = {
+	conversationId: 'conv-1',
+	answerId: 'ans-1',
+	answer: {
+		text: 'Theo tri thức đã duyệt “Phòng trừ sâu tơ trên cải ngọt”: Tóm tắt.\n• Bắt sâu thủ công\n• Luân canh cây khác họ',
+		answerKind: 'GROUNDED',
+		citations: [
+			{
+				knowledgeItemId: 'kb-1',
+				version: 1,
+				title: 'Phòng trừ sâu tơ trên cải ngọt',
+				chunkId: 'legacy:kb-1@1',
+			},
+		],
+		modelVersion: 'local-extractive-v1',
+		promptVersion: 'local.v1',
+		kbVersion: 'kb-1@1',
+	},
+};
+
+describe('advisory mapping', () => {
+	it('maps a grounded answer with steps, disclaimer and citation by chunkId', () => {
+		const data = toAiAnswerData(groundedResponse, 'Sâu tơ trên cải ngọt xử lý thế nào?');
+
+		expect(data.answerKind).toBe('GROUNDED');
+		expect(data.question).toBe('Sâu tơ trên cải ngọt xử lý thế nào?');
+		expect(data.conclusion).toContain('Phòng trừ sâu tơ trên cải ngọt');
+		expect(data.details).toEqual(['Bắt sâu thủ công', 'Luân canh cây khác họ']);
+		expect(data.sources).toEqual([
+			{
+				title: 'Phòng trừ sâu tơ trên cải ngọt',
+				subtitle: 'Phiên bản 1',
+				chunkId: 'legacy:kb-1@1',
+				version: 1,
+				knowledgeItemId: 'kb-1',
+			},
+		]);
+		expect(data.disclaimer).toMatch(/tri thức đã được duyệt/);
+		expect(answerSpeechText(data)).toContain('Bắt sâu thủ công');
+	});
+
+	it('keeps FALLBACK answers ungrounded with no fabricated sources', () => {
+		const data = toAiAnswerData(
+			{
+				conversationId: 'conv-2',
+				answerId: 'ans-2',
+				answer: {
+					text: 'Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này.',
+					answerKind: 'FALLBACK',
+					citations: [],
+					modelVersion: 'policy.v1',
+					promptVersion: 'advisory-fallback.v1',
+					kbVersion: 'none',
+				},
+			},
+			'Giá tiêu hôm nay?',
+		);
+
+		expect(data.answerKind).toBe('FALLBACK');
+		expect(data.details).toBeUndefined();
+		expect(data.sources).toBeUndefined();
+		expect(data.disclaimer).toMatch(/không kết luận/);
+	});
+
+	it('ignores malformed citations and keeps only valid chunk ids', () => {
+		expect(
+			mapAdvisoryCitations([
+				{ title: 'Nguồn A', version: 2, chunkId: 'chunk-a' },
+				{ chunkId: 'missing-title' },
+				null,
+				'bad',
+			]),
+		).toEqual([
+			{
+				title: 'Nguồn A',
+				subtitle: 'Phiên bản 2',
+				chunkId: 'chunk-a',
+				version: 2,
+			},
+		]);
+		expect(mapAdvisoryCitations('not-an-array')).toEqual([]);
+	});
+
+	it('maps stored assistant messages and conversation summaries', () => {
+		const message: AdvisoryConversationMessage = {
+			id: 'msg-2',
+			conversationId: 'conv-1',
+			role: 'ASSISTANT',
+			content: 'Kết luận ngắn\n• Bước 1',
+			modality: 'TEXT',
+			citations: [
+				{
+					knowledgeItemId: 'kb-1',
+					version: 1,
+					title: 'Nguồn A',
+					chunkId: 'chunk-a',
+				},
+			],
+			metadata: { answerKind: 'GROUNDED' },
+			answerLogId: 'ans-1',
+			createdAt: '2026-12-17T10:00:00.000Z',
+		};
+		const detail: AdvisoryConversationDetail = {
+			conversation: {
+				id: 'conv-1',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE',
+				createdAt: '2026-12-17T10:00:00.000Z',
+				updatedAt: '2026-12-17T10:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'msg-1',
+					conversationId: 'conv-1',
+					role: 'USER',
+					content: 'Sâu tơ trên cải ngọt?',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-17T09:59:59.000Z',
+				},
+				message,
+			],
+		};
+
+		expect(conversationTitle(detail)).toBe('Sâu tơ trên cải ngọt?');
+		const data = toConversationAnswerData(message, 'Sâu tơ trên cải ngọt?');
+		expect(data.answerKind).toBe('GROUNDED');
+		expect(data.details).toEqual(['Bước 1']);
+		expect(data.sources?.[0]?.chunkId).toBe('chunk-a');
+	});
+});

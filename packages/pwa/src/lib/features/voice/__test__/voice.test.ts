@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	answerQuestion,
 	applySetupAnswer,
 	buildVoiceLogDraft,
 	extractProduction,
@@ -105,15 +104,5 @@ describe('voice log draft', () => {
 			entity_type: 'EVENT_LOG',
 			payload: { note: 'Chiều nay nghỉ, không làm gì' },
 		});
-	});
-});
-
-describe('mock answers', () => {
-	it('trả lời câu hỏi gợi ý trên trang chủ', () => {
-		expect(answerQuestion('Lá cà chua bị vàng là sao?').conclusion).toMatch(/vàng/i);
-		expect(answerQuestion('Gà ủ rũ, đi phân trắng?').conclusion).toMatch(/cầu trùng|bạch lỵ/i);
-		expect(answerQuestion('Phun thuốc hôm nay được không?').conclusion).toMatch(/Không nên phun/i);
-		expect(answerQuestion('Thời tiết hôm nay thế nào?').conclusion).toMatch(/28°C/);
-		expect(answerQuestion('Câu hỏi lạ').conclusion).toMatch(/chưa có đủ thông tin/i);
 	});
 });

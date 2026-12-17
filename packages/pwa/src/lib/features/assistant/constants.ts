@@ -46,3 +46,47 @@ export const assistantCopy = {
 		},
 	],
 } as const;
+
+export const advisoryCopy = {
+	answerKindLabels: {
+		GROUNDED: 'GROUNDED · Có nguồn đã duyệt',
+		FALLBACK: 'FALLBACK · Chưa có dữ liệu đã duyệt',
+		ESCALATE: 'ESCALATE · Cần chuyên gia',
+		REFUSED: 'REFUSED · Không hỗ trợ',
+	},
+	disclaimers: {
+		GROUNDED:
+			'Câu trả lời dựa trên tri thức đã được duyệt. Thông tin mang tính tham khảo, không thay thế tư vấn chuyên gia.',
+		FALLBACK:
+			'Chưa có tri thức đã duyệt cho câu hỏi này nên trợ lý không kết luận. Bạn có thể hỏi chuyên gia hoặc khuyến nông địa phương.',
+		ESCALATE:
+			'Trợ lý không tự thực hiện thao tác ghi dữ liệu. Hãy dùng luồng nhập liệu có xác nhận hoặc hỏi chuyên gia.',
+		REFUSED:
+			'Câu hỏi về liều thuốc, phun thuốc, bón phân hoặc vắc-xin cần được kiểm tra an toàn bởi chuyên gia; trợ lý không đưa liều dùng.',
+	},
+	feedback: {
+		useful: 'Hữu ích',
+		notUseful: 'Không đúng',
+		sentUseful: 'Đã ghi nhận phản hồi: Hữu ích',
+		sentNotUseful: 'Đã ghi nhận phản hồi: Không đúng',
+		error: 'Chưa gửi được phản hồi. Vui lòng thử lại.',
+	},
+	history: {
+		title: 'Lịch sử hỏi đáp',
+		subtitle: 'Các câu cô đã hỏi NomoGreen',
+		backLabel: 'Quay lại trợ lý',
+		backToHistory: 'Quay lại lịch sử',
+		loadError: 'Không tải được lịch sử hỏi đáp.',
+		retry: 'Thử lại',
+		detailError: 'Không tải được hội thoại.',
+		conversationFallbackTitle: 'Hội thoại',
+		activeLabel: 'Đang mở',
+		closedLabel: 'Đã đóng',
+		closeConversation: 'Đóng hội thoại',
+		closingConversation: 'Đang đóng…',
+		closeError: 'Chưa đóng được hội thoại.',
+		emptyTitle: 'Chưa có lịch sử hỏi đáp',
+		emptyDescription: 'Những câu cô hỏi Trợ lý AI sẽ được lưu tại đây.',
+		chunkLabel: 'Mã đoạn',
+	},
+} as const;

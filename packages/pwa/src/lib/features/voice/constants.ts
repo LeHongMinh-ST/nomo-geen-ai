@@ -8,6 +8,7 @@ export const voiceRoutes = {
 	voice: '/voice',
 	setup: '/setup',
 	setupDone: '/setup/done',
+	expert: '/expert',
 } as const;
 
 export const voiceLogCopy = {
@@ -27,7 +28,13 @@ export const voiceLogCopy = {
 	confirmContext: 'Ghi nhật ký bằng giọng nói',
 	clarifyContext: 'Ghi nhật ký bằng giọng nói',
 	askAnother: 'Hỏi câu khác',
+	askExpert: 'Hỏi chuyên gia',
 	goHome: 'Về trang chủ',
+	readAloudErrorTitle: 'Chưa đọc được câu trả lời',
+	answerUnavailable: 'Chưa có câu trả lời để gửi phản hồi.',
+	lazyLoadErrorTitle: 'Chưa mở được màn nói chuyện',
+	lazyLoadErrorDescription: 'Không tải được giao diện. Vui lòng kiểm tra mạng và thử lại.',
+	lazyLoadRetry: 'Thử lại',
 	recordAgain: 'Ghi tiếp',
 	retry: 'Nói lại',
 	captureErrorTitle: 'Chưa gửi được',

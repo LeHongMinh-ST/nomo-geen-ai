@@ -323,6 +323,99 @@ export interface NotificationRecord {
 	createdAt: string;
 }
 
+export type AdvisoryAnswerKind = 'GROUNDED' | 'FALLBACK' | 'ESCALATE' | 'REFUSED';
+export type AdvisoryFeedbackRating = 'USEFUL' | 'NOT_USEFUL';
+
+export interface AdvisoryCitation {
+	knowledgeItemId: string;
+	version: number;
+	title: string;
+	chunkId?: string;
+}
+
+export interface AskAdvisoryQuestionRequest {
+	question: string;
+	conversationId?: string;
+	speciesId?: string;
+	modality?: 'TEXT' | 'VOICE' | 'CHIP' | 'SYSTEM';
+	screen?: string;
+}
+
+export interface AskAdvisoryQuestionResponse {
+	conversationId: string;
+	answerId: string;
+	answer: {
+		text: string;
+		answerKind: AdvisoryAnswerKind;
+		citations: AdvisoryCitation[];
+		modelVersion: string;
+		promptVersion: string;
+		kbVersion: string;
+	};
+}
+
+export interface SubmitAdvisoryFeedbackRequest {
+	rating: AdvisoryFeedbackRating;
+	reasonCode?: string;
+	note?: string;
+}
+
+export interface AdvisoryFeedback {
+	id: string;
+	answerId: string;
+	householdId: string;
+	rating: AdvisoryFeedbackRating;
+	reasonCode?: string | null;
+	note?: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface AdvisoryConversation {
+	id: string;
+	householdId: string;
+	context: Record<string, unknown>;
+	status: 'ACTIVE' | 'CLOSED';
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface AdvisoryConversationMessage {
+	id: string;
+	conversationId: string;
+	role: 'USER' | 'ASSISTANT' | 'SYSTEM';
+	content: string;
+	modality: string;
+	citations: AdvisoryCitation[];
+	metadata?: Record<string, unknown> | null;
+	answerLogId?: string | null;
+	createdAt: string;
+}
+
+export interface AdvisoryConversationDetail {
+	conversation: AdvisoryConversation;
+	messages: AdvisoryConversationMessage[];
+}
+
+export interface SpeechSynthesisRequest {
+	text: string;
+	voice?: string;
+	speed?: number;
+}
+
+export interface SpeechSynthesisResponse {
+	audio: {
+		mediaId: string;
+		mime: string;
+		sizeBytes: number;
+		ttlAt: string | null;
+		url: string;
+		urlExpiresAt: string;
+	};
+	cached: boolean;
+	meta: Record<string, unknown>;
+}
+
 type JsonResponse<T> = {
 	content: {
 		'application/json': T;
@@ -535,6 +628,74 @@ export interface paths {
 			responses: {
 				200: JsonResponse<{ updated: number }>;
 				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/advisory/questions': {
+		post: {
+			requestBody: JsonResponse<AskAdvisoryQuestionRequest>;
+			responses: {
+				201: JsonResponse<AskAdvisoryQuestionResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/advisory/answers/{answerId}/feedback': {
+		post: {
+			parameters: {
+				path: { answerId: string };
+			};
+			requestBody: JsonResponse<SubmitAdvisoryFeedbackRequest>;
+			responses: {
+				201: JsonResponse<AdvisoryFeedback>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/advisory/conversations': {
+		get: {
+			responses: {
+				200: JsonResponse<AdvisoryConversation[]>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/advisory/conversations/{id}': {
+		get: {
+			parameters: {
+				path: { id: string };
+			};
+			responses: {
+				200: JsonResponse<AdvisoryConversationDetail>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/advisory/conversations/{id}/close': {
+		post: {
+			parameters: {
+				path: { id: string };
+			};
+			responses: {
+				200: JsonResponse<AdvisoryConversation>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/speech/tts': {
+		post: {
+			requestBody: JsonResponse<SpeechSynthesisRequest>;
+			responses: {
+				200: JsonResponse<SpeechSynthesisResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				503: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

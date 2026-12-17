@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { Button, Icon, InlineBanner, TextField } from '#lib/components';
-	import { AiAnswerCard } from '#lib/features/assistant';
+	import {
+		type AiAction,
+		AiAnswerCard,
+		type AiAnswerData,
+		answerSpeechText,
+		toAiAnswerData,
+	} from '#lib/features/assistant';
 	import {
 		AssistantQuestionBubble,
 		type CaptureChoice,
@@ -20,11 +26,11 @@
 		SubmitCaptureTurnRequest,
 	} from '#lib/kernel/api/types';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
+	import { API_BASE_URL } from '$app/env/public';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { voiceLogCopy, voiceRoutes } from '../constants';
-	import { answerQuestion } from '../mock-ai';
-	import type { AiAnswer } from '../types';
 	import VoiceWaveform from './voice-waveform.svelte';
 
 	type Phase = 'listening' | 'processing' | 'clarify' | 'confirm' | 'answer' | 'saved' | 'blocked';
@@ -46,8 +52,12 @@
 	let transcript = $state(initialQuery);
 	let textOpen = $state(false);
 	let typed = $state('');
-	let answer = $state<AiAnswer | null>(null);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let answer = $state<AiAnswerData | null>(null);
+	let answerId = $state<string | null>(null);
+	let answerError = $state('');
+	let speaking = $state(false);
+	let readAloudError = $state('');
+	let audio: HTMLAudioElement | null = null;
 
 	let micError = $state('');
 	let turnError = $state('');
@@ -68,12 +78,38 @@
 
 	const draft = $derived(capture.draft);
 	const canSubmitTyped = $derived(typed.trim().length > 0);
-
-	function clearTimer(): void {
-		if (timer) {
-			clearTimeout(timer);
-			timer = undefined;
+	const answerActions = $derived.by((): AiAction[] => {
+		const actions: AiAction[] = [];
+		if (
+			answer &&
+			(answer.answerKind === 'FALLBACK' ||
+				answer.answerKind === 'ESCALATE' ||
+				answer.answerKind === 'REFUSED')
+		) {
+			actions.push({
+				label: voiceLogCopy.askExpert,
+				icon: 'chuyen-gia',
+				variant: 'tonal-green',
+				onclick: () => void goto(resolve(voiceRoutes.expert)),
+			});
 		}
+		actions.push({
+			label: voiceLogCopy.askAnother,
+			icon: 'giong-noi',
+			variant: 'tonal-green',
+			onclick: () => resetQuestion(),
+		});
+		return actions;
+	});
+
+	function stopAudio(): void {
+		if (audio) {
+			audio.onended = null;
+			audio.onerror = null;
+			audio.pause();
+			audio = null;
+		}
+		speaking = false;
 	}
 
 	function stopStream(): void {
@@ -160,7 +196,7 @@
 
 	function stopListening(): void {
 		if (isQuestion) {
-			processQuestion(transcript || voiceLogCopy.sampleQuestion);
+			void processQuestion(transcript || voiceLogCopy.sampleQuestion);
 			return;
 		}
 		if (textOpen) return;
@@ -194,17 +230,67 @@
 		}
 	}
 
-	function processQuestion(text: string): void {
+	async function processQuestion(text: string): Promise<void> {
 		const value = text.trim();
 		if (!value) return;
 		transcript = value;
 		textOpen = false;
 		phase = 'processing';
-		clearTimer();
-		timer = setTimeout(() => {
-			answer = answerQuestion(value);
+		answer = null;
+		answerId = null;
+		answerError = '';
+		readAloudError = '';
+		stopAudio();
+		try {
+			const response = await api.askAdvisoryQuestion({
+				question: value,
+				modality: 'TEXT',
+				screen: 'voice',
+			});
+			answerId = response.answerId;
+			answer = toAiAnswerData(response, value);
 			phase = 'answer';
-		}, 350);
+		} catch (cause) {
+			answerError = apiErrorMessage(cause);
+			phase = 'answer';
+		}
+	}
+
+	async function submitFeedback(value: 'useful' | 'not-useful'): Promise<void> {
+		if (!answerId) throw new Error(voiceLogCopy.answerUnavailable);
+		await api.submitAdvisoryFeedback(answerId, {
+			rating: value === 'useful' ? 'USEFUL' : 'NOT_USEFUL',
+		});
+	}
+
+	async function readAloud(): Promise<void> {
+		if (speaking) {
+			stopAudio();
+			return;
+		}
+		if (!answer) return;
+		readAloudError = '';
+		speaking = true;
+		try {
+			const result = await api.synthesizeSpeech({ text: answerSpeechText(answer) });
+			if (!speaking) return;
+			const origin = new URL(API_BASE_URL, window.location.origin).origin;
+			const audioUrl = new URL(result.audio.url, origin).toString();
+			stopAudio();
+			const player = new Audio(audioUrl);
+			audio = player;
+			player.onended = () => {
+				if (audio === player) stopAudio();
+			};
+			player.onerror = () => {
+				if (audio === player) stopAudio();
+			};
+			speaking = true;
+			await player.play();
+		} catch (cause) {
+			stopAudio();
+			readAloudError = apiErrorMessage(cause);
+		}
 	}
 
 	function applySession(next: CaptureSessionResponse | null): void {
@@ -266,7 +352,7 @@
 		typed = '';
 		textOpen = false;
 		if (isQuestion) {
-			processQuestion(value);
+			await processQuestion(value);
 			return;
 		}
 		transcript = value;
@@ -387,7 +473,7 @@
 	}
 
 	function resetCapture(): void {
-		clearTimer();
+		stopAudio();
 		detachRecorder();
 		capture.reset();
 		isQuestion = false;
@@ -408,13 +494,16 @@
 	}
 
 	function resetQuestion(): void {
-		clearTimer();
+		stopAudio();
 		detachRecorder();
 		isQuestion = true;
 		transcript = voiceLogCopy.sampleQuestion;
 		typed = '';
 		textOpen = false;
 		answer = null;
+		answerId = null;
+		answerError = '';
+		readAloudError = '';
 		phase = 'listening';
 	}
 
@@ -435,7 +524,7 @@
 
 	onDestroy(() => {
 		disposed = true;
-		clearTimer();
+		stopAudio();
 		detachRecorder();
 	});
 </script>
@@ -621,20 +710,25 @@
 					</Button>
 				</div>
 			</div>
-		{:else if phase === 'answer' && answer}
+		{:else if phase === 'answer'}
 			<div class="mt-3 flex w-full max-w-[358px] flex-col gap-3 text-left">
 				<p class="m-0 text-center text-15 leading-[22px] text-ink-2">“{transcript}”</p>
 				<AiAnswerCard
-					data={answer}
-					actions={[
-						{
-							label: voiceLogCopy.askAnother,
-							icon: 'giong-noi',
-							variant: 'tonal-green',
-							onclick: () => resetQuestion(),
-						},
-					]}
+					data={answer ?? undefined}
+					error={answerError || undefined}
+					speaking={speaking}
+					onRetry={() => void processQuestion(transcript)}
+					onReadAloud={answer ? () => void readAloud() : undefined}
+					onFeedback={answerId ? submitFeedback : undefined}
+					actions={answer ? answerActions : []}
 				/>
+				{#if readAloudError}
+					<InlineBanner
+						tone="danger"
+						title={voiceLogCopy.readAloudErrorTitle}
+						description={readAloudError}
+					/>
+				{/if}
 				<Button
 					variant="primary"
 					size="l"
