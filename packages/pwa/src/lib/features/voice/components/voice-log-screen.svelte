@@ -227,9 +227,10 @@
 		}
 		if (next.assistantQuestion) {
 			clarifyingQuestion = next.assistantQuestion;
-			clarifyOptions = (next.options ?? [])
-				.slice(0, 4)
-				.map((option) => ({ value: option.value, label: option.label }));
+			clarifyOptions = (next.options ?? []).map((option) => ({
+				value: option.value,
+				label: option.label,
+			}));
 			clarifySlot = missingSlotForSession(next);
 			clarifySelected = '';
 			turnError = '';
@@ -368,7 +369,7 @@
 		editOpen = true;
 	}
 
-	async function applyEdit(value: string): Promise<void> {
+	async function applyEdit(value: string, source: 'user_chip' | 'user_text'): Promise<void> {
 		const target = editTarget;
 		if (!target) return;
 		editOpen = false;
@@ -377,7 +378,7 @@
 				draftId: target.draftId,
 				path: target.path,
 				value,
-				source: 'user_text',
+				source,
 			});
 			if (next) applySession(next);
 		} catch {
@@ -552,6 +553,7 @@
 					question={clarifyingQuestion}
 					chips={clarifyOptions}
 					value={clarifySelected}
+					maxCandidates={clarifyOptions.length}
 					allowSkip={false}
 					onChoose={chooseClarify}
 					onFallback={() => (textOpen = true)}

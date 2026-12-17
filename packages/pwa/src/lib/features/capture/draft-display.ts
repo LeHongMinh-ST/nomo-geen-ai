@@ -164,14 +164,21 @@ function provenanceForField(
 	bundleIndex: number,
 	key: string,
 ): FieldProvenance | undefined {
-	return provenance.find((entry) => {
-		const prefix = `bundle[${bundleIndex}]`;
-		return (
+	// Backend correct-field appends a new provenance entry for the same path.
+	// The latest entry wins so the badge reflects the most recent edit.
+	const prefix = `bundle[${bundleIndex}]`;
+	for (let index = provenance.length - 1; index >= 0; index -= 1) {
+		const entry = provenance[index];
+		if (!entry) continue;
+		if (
 			entry.path === `${prefix}.payload.${key}` ||
 			entry.path === `${prefix}.${key}` ||
 			entry.path === key
-		);
-	});
+		) {
+			return entry;
+		}
+	}
+	return undefined;
 }
 
 export function formatDraftRows(draft: EntityDraft): DraftDisplayRow[] {

@@ -119,6 +119,51 @@ describe('capture session adapter', () => {
 		});
 	});
 
+	it('uses the latest provenance entry when correct-field appends the same field', () => {
+		const unitIndex = 1;
+		const editedSession: CaptureSessionResponse = {
+			...session,
+			drafts: session.drafts.map((draft, index) =>
+				index === unitIndex
+					? {
+							...draft,
+							payload: {
+								...draft.payload,
+								speciesId: 'CROP_TOMATO',
+								speciesLabel: 'Cà chua',
+							},
+							fieldProvenance: [
+								...draft.fieldProvenance,
+								{
+									path: 'speciesId',
+									value: 'CROP_TOMATO',
+									source: 'user_text',
+									status: 'confirmed',
+								},
+								{
+									path: 'speciesLabel',
+									value: 'Cà chua',
+									source: 'user_text',
+									status: 'confirmed',
+								},
+							],
+						}
+					: draft,
+			),
+		};
+		const draft = mapCaptureSessionToDraft(editedSession);
+		if (!draft) throw new Error('Expected draft');
+		const rows = formatDraftRows(draft);
+		const speciesLine = rows[unitIndex]?.fieldLines.find((line) => line.key === 'speciesLabel');
+		expect(speciesLine?.text).toBe('Loài: Cà chua');
+		expect(speciesLine?.provenance).toMatchObject({
+			path: 'bundle[1].payload.speciesLabel',
+			value: 'Cà chua',
+			source: 'user_text',
+			status: 'confirmed',
+		});
+	});
+
 	it('derives missing chip slot and safety-blocked sessions from backend responses', () => {
 		const unitDraft = session.drafts[1];
 		if (!unitDraft) throw new Error('Expected unit draft');

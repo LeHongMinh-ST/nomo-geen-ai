@@ -24,7 +24,7 @@
 		submitLabel?: string;
 		voiceLabel?: string;
 		onVoice?: () => void;
-		onchoose?: (value: string) => void;
+		onchoose?: (value: string, source: 'user_chip' | 'user_text') => void;
 		onskip?: () => void;
 		oncancel?: () => void;
 	}
@@ -67,9 +67,12 @@
 	});
 
 	function submit() {
-		const next = manual.trim() || selected;
+		const typed = manual.trim();
+		const next = typed || selected;
 		if (!next) return;
-		onchoose?.(next);
+		const source: 'user_chip' | 'user_text' =
+			!typed && options.length > 0 ? 'user_chip' : 'user_text';
+		onchoose?.(next, source);
 		open = false;
 	}
 

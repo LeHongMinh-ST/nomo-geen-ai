@@ -10,6 +10,7 @@
 		value?: string | string[];
 		multiple?: boolean;
 		maxWords?: number;
+		maxCandidates?: number;
 		allowSkip?: boolean;
 		skipLabel?: string;
 		fallbackActions?: CaptureFallbackAction[];
@@ -29,6 +30,7 @@
 		value = '',
 		multiple = false,
 		maxWords = 15,
+		maxCandidates,
 		allowSkip = true,
 		skipLabel = 'Để sau',
 		fallbackActions = ['other', 'unknown'],
@@ -69,6 +71,7 @@
 				options={chips}
 				{value}
 				{multiple}
+				{maxCandidates}
 				{fallbackActions}
 				onchange={onChoose}
 				onfallback={handleFallback}

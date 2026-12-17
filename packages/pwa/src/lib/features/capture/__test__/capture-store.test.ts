@@ -108,6 +108,17 @@ describe('capture store', () => {
 		expect(store.error).toBe('');
 	});
 
+	it('calls cancel and maps the discarded session', async () => {
+		const client = fakeClient();
+		const store = createCaptureStore(client);
+		await store.start();
+
+		const cancelled = await store.cancel();
+		expect(client.cancelCapture).toHaveBeenCalledWith('sess-1');
+		expect(cancelled?.state).toBe('DISCARDED');
+		expect(store.session?.state).toBe('DISCARDED');
+	});
+
 	it('marks stale on 409 DRAFT_VERSION_CONFLICT and reloads the latest version', async () => {
 		const confirmCapture = vi
 			.fn<ApiClient['confirmCapture']>()

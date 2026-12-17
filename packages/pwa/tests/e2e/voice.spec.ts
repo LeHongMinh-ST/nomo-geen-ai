@@ -175,7 +175,13 @@ test.describe('Voice log thật qua Capture API', () => {
 		expect(fieldSources).toContain('user_text');
 
 		await expect(page.getByText('Bạn muốn trồng loại cây nào?')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Cải ngọt' })).toBeVisible();
+		const optionLabels = (turnBody.options as Array<{ label: string }>).map(
+			(option) => option.label,
+		);
+		expect(optionLabels).toHaveLength(5);
+		for (const label of optionLabels) {
+			await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
+		}
 		await page.getByRole('button', { name: 'Cải ngọt' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
@@ -270,7 +276,10 @@ test.describe('Voice log thật qua Capture API', () => {
 
 		await page.getByRole('button', { name: 'Xem bản mới nhất' }).click();
 		await expect(page.getByText('Bản nháp v3')).toBeVisible();
-		await expect(page.getByText('Loài: Cà chua').first()).toBeVisible();
+		const speciesLine = page.getByText('Loài: Cà chua').first();
+		await expect(speciesLine).toBeVisible();
+		await expect(speciesLine.locator('..')).toContainText('Gõ tay');
+		await expect(speciesLine.locator('..')).not.toContainText('Đã chọn');
 		await expect(page.getByText('Bản nháp đã thay đổi ở nơi khác')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
@@ -283,6 +292,109 @@ test.describe('Voice log thật qua Capture API', () => {
 		);
 		expect(events).toHaveLength(1);
 		expect(events[0]).toMatchObject({ eventType: 'PLANTING', source: 'VOICE_CAPTURE' });
+	});
+
+	test('sửa hoạt động chăm sóc bằng chip ghi nguồn user_chip', async ({ page, authSession }) => {
+		const token = authSession.accessToken;
+		const seeded = await apiPost<{ sessionId: string }>(page.request, token, '/capture/sessions', {
+			screen: 'voice',
+		});
+		expect(seeded.status).toBe(201);
+		const seedText = await apiPost<{
+			state: string;
+			options?: Array<{ value: string; label: string }>;
+		}>(page.request, token, `/capture/sessions/${seeded.body.sessionId}/turns`, {
+			clientTurnId: 'care-seed-text',
+			modality: 'TEXT',
+			text: 'Hôm nay trồng 1 luống rau cải',
+		});
+		expect(seedText.status).toBe(201);
+		const cabbage = seedText.body.options?.find((option) => option.label === 'Cải ngọt');
+		if (!cabbage) throw new Error('Missing Cải ngọt option');
+		const seedChip = await apiPost<{ state: string; draftVersion: number }>(
+			page.request,
+			token,
+			`/capture/sessions/${seeded.body.sessionId}/turns`,
+			{
+				clientTurnId: 'care-seed-chip',
+				modality: 'CHIP',
+				chip: { slot: 'species', value: cabbage.value, label: cabbage.label },
+			},
+		);
+		expect(seedChip.status).toBe(201);
+		expect(seedChip.body.state).toBe('CONFIRMING');
+		const seedConfirm = await apiPost<{ commitId: string }>(
+			page.request,
+			token,
+			`/capture/sessions/${seeded.body.sessionId}/confirm`,
+			{
+				draftVersion: seedChip.body.draftVersion,
+				idempotencyKey: `care-seed-${Date.now()}`,
+			},
+		);
+		expect(seedConfirm.status).toBe(201);
+
+		await page.goto('/voice');
+		const input = await openTyping(page);
+		await input.fill('Hôm nay tưới nước cho luống cải ngọt');
+		await page.getByRole('button', { name: 'Gửi nội dung' }).click();
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		const wateringLine = page.getByText('Sự kiện: Tưới').first();
+		await expect(wateringLine).toBeVisible();
+		await expect(wateringLine.locator('..')).toContainText('Gõ tay');
+
+		await page.getByRole('button', { name: 'Sửa Nhật ký' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.getByRole('button', { name: 'Làm cỏ', exact: true }).click();
+		const correctPromise = page.waitForResponse(
+			(response) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/correct-field$/.test(
+					new URL(response.url()).pathname,
+				) && response.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Xong' }).click();
+		const correctResponse = await correctPromise;
+		expect(correctResponse.status()).toBe(201);
+		const correctBody = await correctResponse.json();
+		const eventProvenance = correctBody.drafts[0].fieldProvenance.find(
+			(entry: { path: string }) => entry.path === 'eventType',
+		);
+		expect(eventProvenance).toMatchObject({
+			path: 'eventType',
+			value: 'weeding',
+			source: 'user_chip',
+		});
+		const weedingLine = page.getByText('Sự kiện: Làm cỏ').first();
+		await expect(weedingLine).toBeVisible();
+		await expect(weedingLine.locator('..')).toContainText('Đã chọn');
+		await expect(weedingLine.locator('..')).not.toContainText('Gõ tay');
+	});
+
+	test('Hủy gọi POST /capture/sessions/:id/cancel và reset màn hình', async ({
+		page,
+		authSession,
+	}) => {
+		await page.goto('/voice');
+		const input = await openTyping(page);
+		await input.fill('Hôm nay tôi vừa trồng 1 luống rau cải');
+		await page.getByRole('button', { name: 'Gửi nội dung' }).click();
+		await expect(page.getByText('Bạn muốn trồng loại cây nào?')).toBeVisible();
+		await page.getByRole('button', { name: 'Cải ngọt' }).click();
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+
+		const cancelPromise = page.waitForResponse(
+			(response) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/cancel$/.test(new URL(response.url()).pathname) &&
+				response.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Hủy', exact: true }).click();
+		const cancelResponse = await cancelPromise;
+		expect(cancelResponse.status()).toBe(200);
+		expect((await cancelResponse.json()).state).toBe('DISCARDED');
+		await expect(page.getByText('Đang nghe cô nói…')).toBeVisible();
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
+		).toHaveLength(0);
 	});
 
 	test('retry cùng idempotencyKey không nhân bản bản ghi', async ({ page, authSession }) => {
