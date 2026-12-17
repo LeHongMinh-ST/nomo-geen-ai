@@ -411,6 +411,15 @@
 	</div>
 </section>
 
+{#await import('./component-gallery-camera.svelte')}
+	<section aria-label="Camera, chẩn đoán &amp; đọc nhãn">
+		<p class="m-0 type-caption text-ink-2" role="status">Đang tải mẫu camera, chẩn đoán &amp; đọc nhãn…</p>
+	</section>
+{:then module}
+	{@const GalleryCamera = module.default}
+	<GalleryCamera />
+{/await}
+
 <ActionSheet bind:open={actionOpen} title="Chọn hành động mẫu" items={actionItems} onselect={() => {}} />
 <ShareSheet
 	bind:open={shareOpen}
