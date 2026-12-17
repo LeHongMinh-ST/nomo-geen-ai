@@ -15,8 +15,8 @@ test.describe('PWA native behaviors', () => {
 			const get = (selector: string) =>
 				document.querySelector(selector)?.getAttribute('content') ?? '';
 			const style = getComputedStyle(document.body);
-			const askLink = [...document.querySelectorAll('a')].find((link) =>
-				link.textContent?.includes('Hỏi đáp'),
+			const askLink = [...document.querySelectorAll('a')].find(
+				(link) => link.textContent?.trim() === 'Nói',
 			);
 			if (!askLink) throw new Error('Missing ask link');
 			const linkStyle = getComputedStyle(askLink);
@@ -97,7 +97,7 @@ test.describe('PWA native behaviors', () => {
 		});
 		await page.goto('/home');
 		await page.evaluate(() => navigator.serviceWorker.ready);
-		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 		await expect
@@ -178,7 +178,7 @@ test.describe('Design System interactions', () => {
 				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt'),
 			);
 			if (!selectedCrop) throw new Error('Missing selected crop chip');
-			const aiNav = document.querySelector('button[aria-label="Bấm và nói"]');
+			const aiNav = document.querySelector('button[aria-label="Trợ lý AI"]');
 			if (!aiNav) throw new Error('Missing voice nav button');
 			const input = document.querySelector('input');
 			if (!input) throw new Error('Missing input');

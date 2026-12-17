@@ -4,6 +4,7 @@ import {
 	createRouteTransitionHandler,
 	resolveRouteDirection,
 	setNextRouteDirection,
+	skipNextRouteTransition,
 } from '../route-transitions';
 
 function createDocument({
@@ -150,6 +151,22 @@ describe('route transitions', () => {
 		await Promise.resolve();
 
 		handler(createNavigation({ type: 'link', fromPath: '/home', toPath: '/voice' }));
+		expect(documentElement.dataset.navDirection).toBe('forward');
+	});
+
+	it('skips an explicitly hinted transition once for top-level menu switches', () => {
+		const { targetDocument, documentElement, startViewTransition } = createDocument();
+		const handler = createRouteTransitionHandler(targetDocument);
+
+		skipNextRouteTransition();
+		expect(
+			handler(createNavigation({ type: 'goto', fromPath: '/home', toPath: '/expert' })),
+		).toBeUndefined();
+		expect(startViewTransition).not.toHaveBeenCalled();
+		expect(documentElement.dataset.navDirection).toBeUndefined();
+
+		handler(createNavigation({ type: 'link', fromPath: '/expert', toPath: '/voice' }));
+		expect(startViewTransition).toHaveBeenCalledOnce();
 		expect(documentElement.dataset.navDirection).toBe('forward');
 	});
 

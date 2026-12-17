@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
+	test('bottom nav Cá nhân mở hub và các lối vào khớp mock', async ({ page }) => {
+		await page.goto('/home');
+		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+		await nav.getByRole('button', { name: 'Cá nhân' }).click();
+		await expect(page).toHaveURL(/\/profile$/);
+
+		await expect(page.getByRole('heading', { level: 1, name: 'Nguyễn Thị Lan' })).toBeVisible();
+		await expect(page.getByText('Xem thông tin cá nhân')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'Quản lý cá nhân' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'Cài đặt & hỗ trợ' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Vườn nhà tôi' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Tiện ích' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Lịch sử hỏi đáp' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Nhật ký' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Cài đặt', exact: true })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Hỗ trợ', exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+		await expect(nav.getByRole('button', { name: 'Cá nhân' })).toHaveAttribute(
+			'aria-current',
+			'page',
+		);
+
+		await page.getByRole('button', { name: 'Vườn nhà tôi' }).click();
+		await expect(page.getByText('Vườn nhà tôi đang được hoàn thiện.')).toBeVisible();
+	});
+
+	test('Xem thông tin cá nhân, đổi ảnh và nói để sửa thông tin', async ({ page }) => {
+		await page.goto('/profile');
+		await page.getByRole('link', { name: /Xem thông tin cá nhân/ }).click();
+		await expect(page).toHaveURL(/\/profile\/info$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Thông tin cá nhân' })).toBeVisible();
+
+		await expect(page.getByText('Họ và tên')).toBeVisible();
+		await expect(page.getByText('Nguyễn Thị Lan')).toBeVisible();
+		await expect(page.getByText('Số điện thoại')).toBeVisible();
+		await expect(page.getByText('0912 345 678')).toBeVisible();
+		await expect(page.getByText('Năm sinh', { exact: true })).toBeVisible();
+		await expect(page.getByText('1968', { exact: true })).toBeVisible();
+		await expect(page.getByText('Xã Uy Nỗ, Đông Anh, Hà Nội')).toBeVisible();
+		await expect(page.getByText('Ví dụ: “Sửa năm sinh thành 1969”')).toBeVisible();
+
+		await page.getByRole('button', { name: 'Đổi ảnh đại diện' }).click();
+		await expect(page.getByText('Đổi ảnh đại diện sẽ sớm hoạt động.')).toBeVisible();
+
+		await page.getByRole('button', { name: 'Nói để sửa thông tin' }).click();
+		await expect(page).toHaveURL(/\/voice\?q=/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
+	});
+
+	test('Cài đặt lưu chữ to, toggles và vùng giọng nói qua reload', async ({ page }) => {
+		await page.goto('/profile/settings');
+		await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
+
+		const largeText = page.getByRole('switch', { name: /Chữ to/ });
+		const readAnswers = page.getByRole('switch', { name: /Đọc to câu trả lời/ });
+		const notifications = page.getByRole('switch', { name: /Thông báo/ });
+		await expect(largeText).toHaveAttribute('aria-checked', 'false');
+		await expect(readAnswers).toHaveAttribute('aria-checked', 'true');
+		await expect(notifications).toHaveAttribute('aria-checked', 'true');
+
+		await largeText.click();
+		await readAnswers.click();
+		await expect(largeText).toHaveAttribute('aria-checked', 'true');
+		await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
+		await expect(readAnswers).toHaveAttribute('aria-checked', 'false');
+
+		const voiceRow = page.getByRole('button', { name: /Giọng nói/ });
+		await expect(voiceRow).toContainText('Miền Bắc');
+		await voiceRow.click();
+		await expect(page.getByRole('heading', { name: 'Chọn vùng giọng' })).toBeVisible();
+		await page.getByRole('button', { name: 'Miền Nam' }).click();
+		await expect(voiceRow).toContainText('Miền Nam');
+
+		await page.reload();
+		await expect(page.getByRole('switch', { name: /Chữ to/ })).toHaveAttribute(
+			'aria-checked',
+			'true',
+		);
+		await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
+		await expect(page.getByRole('switch', { name: /Đọc to câu trả lời/ })).toHaveAttribute(
+			'aria-checked',
+			'false',
+		);
+		await expect(page.getByRole('button', { name: /Giọng nói/ })).toContainText('Miền Nam');
+	});
+
+	test('Hỗ trợ gọi tổng đài, các mục trợ giúp và phiên bản', async ({ page }) => {
+		await page.goto('/profile');
+		await page.getByRole('link', { name: 'Hỗ trợ', exact: true }).click();
+		await expect(page).toHaveURL(/\/profile\/support$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hỗ trợ' })).toBeVisible();
+
+		const hotline = page.getByRole('link', { name: /Gọi tổng đài 1800 6868/ });
+		await expect(hotline).toHaveAttribute('href', 'tel:18006868');
+		await expect(hotline).toContainText('Miễn phí · 7:00 – 21:00 hằng ngày');
+		await expect(page.getByRole('button', { name: 'Hướng dẫn sử dụng' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Điều khoản & quyền riêng tư' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Góp ý cho NomoGreen' })).toBeVisible();
+		await expect(page.getByText('NomoGreen phiên bản 1.0.0 (MVP)')).toBeVisible();
+
+		await page.getByRole('button', { name: 'Góp ý cho NomoGreen' }).click();
+		await expect(page.getByText('Góp ý cho NomoGreen đang được hoàn thiện.')).toBeVisible();
+	});
+
+	test('Đăng xuất hỏi xác nhận rồi quay về đăng nhập', async ({ page }) => {
+		await page.goto('/profile');
+		const trigger = page.getByRole('button', { name: 'Đăng xuất' });
+		await trigger.click();
+		const confirm = page.getByRole('alertdialog');
+		await expect(confirm.getByText('Đăng xuất?')).toBeVisible();
+		await expect(
+			confirm.getByText('Cô sẽ cần đăng nhập lại để tiếp tục dùng NomoGreen.'),
+		).toBeVisible();
+		await confirm.getByRole('button', { name: 'Ở lại' }).click();
+		await expect(confirm).toBeHidden();
+		await expect(page).toHaveURL(/\/profile$/);
+
+		await trigger.click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Đăng xuất' }).click();
+		await expect(page).toHaveURL(/\/login$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeVisible();
+	});
+});

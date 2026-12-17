@@ -3,6 +3,7 @@
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
+	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
 	import { queryClient } from '#lib/query/client';
 	import { dev } from '$app/env';
 	import { afterNavigate, onNavigate } from '$app/navigation';
@@ -10,6 +11,7 @@
 
 	let { children }: LayoutProps = $props();
 	onNavigate(createRouteTransitionHandler());
+	applyTextScale(loadAppSettings().largeText);
 
 	// SvelteKit chỉ tự kiểm tra SW khi full navigation/error recovery.
 	// Chủ động gọi registration.update() sau mỗi điều hướng client để nhận bản deploy mới.

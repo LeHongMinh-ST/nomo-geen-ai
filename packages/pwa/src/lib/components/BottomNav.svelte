@@ -20,9 +20,9 @@
 
 	const items: { value: NavValue; label: string }[] = [
 		{ value: 'trang-chu', label: 'Trang chủ' },
-		{ value: 'hoi-dap', label: 'Hỏi đáp' },
-		{ value: 'ai', label: 'Bấm và nói' },
-		{ value: 'tin-tuc', label: 'Tin tức' },
+		{ value: 'chuyen-gia', label: 'Chuyên gia' },
+		{ value: 'ai', label: 'Trợ lý AI' },
+		{ value: 'cong-dong', label: 'Cộng đồng' },
 		{ value: 'ca-nhan', label: 'Cá nhân' }
 	];
 </script>
@@ -45,10 +45,7 @@
 				<button
 					type="button"
 					aria-current={active === 'ai' ? 'page' : undefined}
-					class={cn(
-						'flex flex-col items-center gap-[3px] pt-[38px] text-13 leading-[18px] transition-transform duration-100 active:scale-95',
-						active === 'ai' ? 'font-medium text-green-700' : 'font-normal text-ink-2'
-					)}
+					class="flex flex-col items-center gap-[3px] pt-[38px] text-13 leading-[18px] font-medium text-green-700 transition-transform duration-100 active:scale-95"
 					onclick={() => onNavigate?.('ai')}
 				>
 					{item.label}
@@ -74,10 +71,10 @@
 
 	<button
 		type="button"
-		aria-label="Bấm và nói"
+		aria-label="Trợ lý AI"
 		class="pointer-events-auto absolute top-0 left-1/2 flex size-16 -translate-x-1/2 items-center justify-center rounded-pill bg-green-action text-white shadow-cta-ai transition-transform duration-100 active:scale-95 active:brightness-95"
 		onclick={() => onNavigate?.('ai')}
 	>
-		<Icon name="mic" size={30} strokeWidth={2} />
+		<Icon name="nhan-dien" size={32} strokeWidth={2} />
 	</button>
 </div>

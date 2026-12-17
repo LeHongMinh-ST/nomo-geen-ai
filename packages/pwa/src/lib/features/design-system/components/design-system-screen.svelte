@@ -227,12 +227,12 @@
 						<span class="type-caption">Trang chủ</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="hoi-dap" size={30} />
-						<span class="type-caption">Hỏi đáp</span>
+						<NavIcon name="chuyen-gia" size={30} />
+						<span class="type-caption">Chuyên gia</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="tin-tuc" size={30} />
-						<span class="type-caption">Tin tức</span>
+						<NavIcon name="cong-dong" size={30} />
+						<span class="type-caption">Cộng đồng</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
 						<NavIcon name="ca-nhan" size={30} />

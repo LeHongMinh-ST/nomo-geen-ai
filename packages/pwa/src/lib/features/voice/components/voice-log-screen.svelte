@@ -98,7 +98,7 @@
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-white">
-	<header class="safe-top-header flex items-center gap-2 px-4 pb-2">
+	<header class="safe-top-header sticky top-0 z-20 flex items-center gap-2 bg-white px-4 pb-2 shadow-lift-1">
 		<button
 			type="button"
 			aria-label={voiceLogCopy.backLabel}

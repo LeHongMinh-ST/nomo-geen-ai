@@ -8,13 +8,15 @@ test.describe('Home dashboard', () => {
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Thời tiết hôm nay' })).toBeVisible();
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Chụp ảnh', exact: true })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Hỏi bằng giọng nói' })).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
 		await expect(page.getByText('Phòng sâu tơ trên rau cải mùa đông')).toBeVisible();
 		await expect(page.getByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Mới nhất', exact: true }).click();
-		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 	});

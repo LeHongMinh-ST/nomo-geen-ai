@@ -4,11 +4,16 @@ export type RouteDirection = 'forward' | 'back';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-let nextDirection: RouteDirection | null = null;
+let nextDirection: RouteDirection | 'none' | null = null;
 
 /** Forces the direction for the next client-side navigation (e.g. a fallback goto for "back"). */
 export function setNextRouteDirection(direction: RouteDirection): void {
 	nextDirection = direction;
+}
+
+/** Skips the next route transition (used when switching top-level menu pages). */
+export function skipNextRouteTransition(): void {
+	nextDirection = 'none';
 }
 
 /**
@@ -34,6 +39,7 @@ export function createRouteTransitionHandler(targetDocument?: Document) {
 	return (navigation: OnNavigate): Promise<void> | undefined => {
 		const hintedDirection = nextDirection;
 		nextDirection = null;
+		if (hintedDirection === 'none') return;
 
 		const doc = targetDocument ?? (typeof document === 'undefined' ? undefined : document);
 		if (!doc || typeof doc.startViewTransition !== 'function') return;

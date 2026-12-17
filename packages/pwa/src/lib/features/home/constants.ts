@@ -4,7 +4,10 @@
  */
 export const homeRoutes = {
 	voice: '/voice',
-	setup: '/setup',
+	profile: '/profile',
+	expert: '/expert',
+	community: '/community',
+	notifications: '/notifications',
 	designSystem: '/design-system',
 } as const;
 
@@ -18,9 +21,9 @@ export const homeCopy = {
 	location: 'Đông Anh, Hà Nội',
 	notificationsLabel: 'Thông báo, 1 tin mới',
 	notificationsBadge: '1',
-	askPrompt: 'Hỏi đáp: cây, con bị gì…',
-	cameraLabel: 'Chụp ảnh để hỏi',
-	voiceLabel: 'Hỏi bằng giọng nói',
+	askCardTitle: 'Hỏi NomoGreen',
+	askCardSubtitle: 'Hỏi về cây trồng, vật nuôi',
+	voiceCta: 'Nói',
 	voicePrompt: '',
 	weatherTitle: 'Thời tiết hôm nay',
 	weatherDetail: 'Chi tiết',
@@ -40,7 +43,6 @@ export const homeCopy = {
 	scanHistory: 'Lịch sử',
 	scanDescription: 'Chụp ảnh cây trồng, vật nuôi bị bệnh. NomoGreen cho biết bị gì và cách xử lý.',
 	scanCamera: 'Chụp ảnh',
-	scanVoice: 'Hỏi bằng giọng nói',
 	askTitle: 'Hỏi đáp',
 	askOther: 'Hỏi câu khác',
 	askSubtitle: 'Bà con hay hỏi:',
@@ -92,7 +94,6 @@ export const homeCopy = {
 	installApp: 'Cài ứng dụng',
 	iosInstallHint: 'Trên iPhone: chọn Chia sẻ → “Thêm vào MH chính”.',
 	toasts: {
-		notification: '1 tin mới: Mưa lớn chiều mai (80%). Hoãn phun thuốc nhé cô.',
 		cameraPending: 'Chụp ảnh sẽ sớm hoạt động. Cô hỏi bằng giọng nói ngay được nhé.',
 		historyEmpty: 'Chưa có lịch sử hỏi đáp.',
 		newsPending: 'Bài viết đang được cập nhật.',

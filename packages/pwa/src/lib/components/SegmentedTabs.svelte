@@ -37,7 +37,7 @@
 			class={cn(
 				'inline-flex h-10 min-w-0 flex-1 items-center justify-center rounded-pill px-2 text-15 transition-[color,background-color,transform] duration-150 active:scale-[0.98]',
 				value === item.value
-					? 'bg-white font-semibold text-ink shadow-segment'
+					? 'bg-white font-semibold text-green-700 shadow-segment'
 					: 'bg-transparent font-normal text-ink-4'
 			)}
 			onclick={() => select(item.value)}

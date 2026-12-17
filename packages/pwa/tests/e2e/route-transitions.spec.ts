@@ -34,7 +34,7 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 
-		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
@@ -52,7 +52,7 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 
-		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
 
@@ -76,12 +76,28 @@ test.describe('Native-like route transitions', () => {
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:back', 'finished']);
 	});
 
+	test('top-level bottom navigation switches without a screen transition', async ({ page }) => {
+		await installTransitionRecorder(page);
+		await page.goto('/home');
+		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+
+		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+		await nav.getByRole('button', { name: 'Chuyên gia' }).click();
+		await expect(page).toHaveURL(/\/expert$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hỏi đáp chuyên gia' })).toBeVisible();
+
+		await nav.getByRole('button', { name: 'Trang chủ' }).click();
+		await expect(page).toHaveURL(/\/home$/);
+		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		expect(await recordedEvents(page)).toEqual([]);
+	});
+
 	test('reduced motion skips View Transitions but still navigates', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await installTransitionRecorder(page);
 		await page.goto('/home');
 
-		await page.getByRole('link', { name: 'Hỏi đáp: cây, con bị gì…' }).click();
+		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 		expect(await recordedEvents(page)).toEqual([]);

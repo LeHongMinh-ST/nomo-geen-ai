@@ -1,10 +1,16 @@
 import { goto } from '$app/navigation';
 import { backDeltaTo, canGoBack } from './history-stack';
-import { setNextRouteDirection } from './route-transitions';
+import { setNextRouteDirection, skipNextRouteTransition } from './route-transitions';
 
 function navigateBackTo(href: string): void {
 	setNextRouteDirection('back');
 	void goto(href, { replaceState: true });
+}
+
+/** Switch between top-level pages from the bottom navigation without a screen transition. */
+export function navigatePrimaryPage(href: string): void {
+	skipNextRouteTransition();
+	void goto(href);
 }
 
 /** Back to the previous in-app screen, or to `fallbackHref` when opened directly. */

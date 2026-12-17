@@ -11,6 +11,8 @@
 		SectionHeader,
 		Toast,
 	} from '#lib/components';
+	import { AssistantSheet } from '#lib/features/assistant';
+	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { installManager } from '#lib/pwa/install.svelte';
 	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
@@ -18,6 +20,7 @@
 	import { homeCopy, homeRoutes, type NewsCategory } from '../constants';
 
 	let newsFilter = $state<'all' | NewsCategory>('all');
+	let assistantOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
 
@@ -42,15 +45,19 @@
 			window.scrollTo({ top: 0 });
 			return;
 		}
-		if (value === 'tin-tuc') {
-			document.getElementById('tin-tuc')?.scrollIntoView({ block: 'start' });
+		if (value === 'chuyen-gia') {
+			navigatePrimaryPage(resolve(homeRoutes.expert));
 			return;
 		}
-		if (value === 'hoi-dap' || value === 'ai') {
-			void goto(resolve(homeRoutes.voice));
+		if (value === 'ai') {
+			assistantOpen = true;
 			return;
 		}
-		void goto(resolve(homeRoutes.setup));
+		if (value === 'cong-dong') {
+			navigatePrimaryPage(resolve(homeRoutes.community));
+			return;
+		}
+		navigatePrimaryPage(resolve(homeRoutes.profile));
 	}
 </script>
 
@@ -83,7 +90,7 @@
 					type="button"
 					aria-label={homeCopy.notificationsLabel}
 					class="relative flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-ink shadow-lift-sm active:scale-95"
-					onclick={() => notify(homeCopy.toasts.notification)}
+					onclick={() => void goto(resolve(homeRoutes.notifications))}
 				>
 					<Icon name="thong-bao" size={22} strokeWidth={1.75} />
 					<span
@@ -94,30 +101,29 @@
 			</div>
 
 			<div
-				class="absolute top-[176px] right-5 left-5 flex h-[54px] items-center gap-0.5 rounded-[18px] border-[1.5px] border-[#9ED3AA] bg-white pr-1 pl-3.5 shadow-lift-1"
+				class="absolute top-[152px] right-5 left-5 flex h-[76px] items-center gap-2 rounded-[24px] border-[1.5px] border-mint-300 bg-white py-2.5 pr-3 pl-4 shadow-lift-1"
 			>
-				<Icon name="search" size={22} strokeWidth={1.75} class="shrink-0 text-ink-2" />
-				<a
-					href={voiceHref()}
-					class="min-w-0 flex-1 truncate pl-2 text-15 text-ink-placeholder no-underline"
-				>
-					{homeCopy.askPrompt}
-				</a>
 				<button
 					type="button"
-					aria-label={homeCopy.cameraLabel}
-					class="flex size-11 shrink-0 items-center justify-center rounded-pill text-green-700 active:bg-mint-50"
-					onclick={() => notify(homeCopy.toasts.cameraPending)}
+					class="flex min-w-0 flex-1 items-center gap-3 bg-transparent pr-1 text-left"
+					aria-label={`Mở ${homeCopy.askCardTitle}`}
+					onclick={() => (assistantOpen = true)}
 				>
-					<Icon name="camera" size={22} strokeWidth={1.75} />
+					<Icon name="sparkle" size={26} strokeWidth={1.75} class="shrink-0 text-green-700" />
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="text-17 leading-[22px] font-semibold text-ink">{homeCopy.askCardTitle}</span>
+						<span class="truncate text-14 leading-5 text-ink-2">{homeCopy.askCardSubtitle}</span>
+					</span>
 				</button>
-				<a
+				<ButtonLink
 					href={voiceHref()}
-					aria-label={homeCopy.voiceLabel}
-					class="flex size-11 shrink-0 items-center justify-center rounded-pill text-blue-600 active:bg-blue-50"
+					variant="primary"
+					size="m"
+					class="gap-1.5 px-4"
 				>
-					<Icon name="mic" size={22} strokeWidth={1.75} />
-				</a>
+					<Icon name="mic" size={20} strokeWidth={1.9} />
+					{homeCopy.voiceCta}
+				</ButtonLink>
 			</div>
 		</header>
 
@@ -218,7 +224,7 @@
 					>
 						<Icon name="alert-dot" size={18} strokeWidth={2.2} />
 					</span>
-					<span class="max-w-[48px] text-center leading-[17px]">{homeCopy.weatherAlertAction}</span>
+					<span class="w-[60px] text-center leading-[17px] whitespace-pre-line">{homeCopy.weatherAlertAction.replace(' ', '\n')}</span>
 				</a>
 			</div>
 		</section>
@@ -266,10 +272,6 @@
 				<Icon name="camera" size={24} strokeWidth={1.75} />
 				{homeCopy.scanCamera}
 			</Button>
-			<ButtonLink variant="tonal-green" size="m" href={voiceHref()} class="h-11 px-[18px] text-15">
-				<Icon name="mic" size={20} strokeWidth={1.75} />
-				{homeCopy.scanVoice}
-			</ButtonLink>
 		</section>
 
 		<section id="hoi-dap" class="scroll-mt-4 px-5 pt-[22px] pb-1">
@@ -343,6 +345,13 @@
 	</main>
 
 	<BottomNav fixed active="trang-chu" onNavigate={handleNavigate} />
+	<AssistantSheet
+		bind:open={assistantOpen}
+		onAsk={() => void goto(voiceHref())}
+		onDiagnose={() => notify(homeCopy.toasts.cameraPending)}
+		onRecent={(question) => void goto(voiceHref(question))}
+		onHistory={() => notify(homeCopy.toasts.historyEmpty)}
+	/>
 	<Toast
 		bind:open={toastOpen}
 		message={toastMessage}

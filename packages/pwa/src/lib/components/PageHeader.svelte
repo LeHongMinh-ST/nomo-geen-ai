@@ -41,7 +41,7 @@
 	const hasAction = $derived(Boolean(actionIcon || actionLabel));
 </script>
 
-<header class={cn('safe-top-header bg-header-bg px-3.5 pb-3', className)}>
+<header class={cn('safe-top-header sticky top-0 z-30 bg-header-bg px-3.5 pb-3 shadow-lift-1', className)}>
 	<div class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
 		{#if back}
 			<button
