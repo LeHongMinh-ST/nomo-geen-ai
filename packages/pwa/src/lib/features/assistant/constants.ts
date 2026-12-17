@@ -71,6 +71,9 @@ export const advisoryCopy = {
 		sentNotUseful: 'Đã ghi nhận phản hồi: Không đúng',
 		error: 'Chưa gửi được phản hồi. Vui lòng thử lại.',
 	},
+	readAloud: {
+		errorTitle: 'Chưa đọc được câu trả lời',
+	},
 	history: {
 		title: 'Lịch sử hỏi đáp',
 		subtitle: 'Các câu cô đã hỏi NomoGreen',

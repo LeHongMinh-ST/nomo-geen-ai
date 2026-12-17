@@ -6,6 +6,7 @@
 		AiAnswerCard,
 		type AiAnswerData,
 		answerSpeechText,
+		createReadAloud,
 		toAiAnswerData,
 	} from '#lib/features/assistant';
 	import {
@@ -26,7 +27,6 @@
 		SubmitCaptureTurnRequest,
 	} from '#lib/kernel/api/types';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
-	import { API_BASE_URL } from '$app/env/public';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -46,6 +46,7 @@
 
 	const initialQuery = page.url.searchParams.get('q')?.trim() ?? '';
 	const capture = createCaptureStore(api);
+	const readAloud = createReadAloud(() => api);
 
 	let isQuestion = $state(Boolean(initialQuery));
 	let phase = $state<Phase>('listening');
@@ -55,9 +56,6 @@
 	let answer = $state<AiAnswerData | null>(null);
 	let answerId = $state<string | null>(null);
 	let answerError = $state('');
-	let speaking = $state(false);
-	let readAloudError = $state('');
-	let audio: HTMLAudioElement | null = null;
 
 	let micError = $state('');
 	let turnError = $state('');
@@ -101,16 +99,6 @@
 		});
 		return actions;
 	});
-
-	function stopAudio(): void {
-		if (audio) {
-			audio.onended = null;
-			audio.onerror = null;
-			audio.pause();
-			audio = null;
-		}
-		speaking = false;
-	}
 
 	function stopStream(): void {
 		if (stream) {
@@ -239,8 +227,7 @@
 		answer = null;
 		answerId = null;
 		answerError = '';
-		readAloudError = '';
-		stopAudio();
+		readAloud.stop();
 		try {
 			const response = await api.askAdvisoryQuestion({
 				question: value,
@@ -263,34 +250,9 @@
 		});
 	}
 
-	async function readAloud(): Promise<void> {
-		if (speaking) {
-			stopAudio();
-			return;
-		}
+	function readAnswerAloud(): void {
 		if (!answer) return;
-		readAloudError = '';
-		speaking = true;
-		try {
-			const result = await api.synthesizeSpeech({ text: answerSpeechText(answer) });
-			if (!speaking) return;
-			const origin = new URL(API_BASE_URL, window.location.origin).origin;
-			const audioUrl = new URL(result.audio.url, origin).toString();
-			stopAudio();
-			const player = new Audio(audioUrl);
-			audio = player;
-			player.onended = () => {
-				if (audio === player) stopAudio();
-			};
-			player.onerror = () => {
-				if (audio === player) stopAudio();
-			};
-			speaking = true;
-			await player.play();
-		} catch (cause) {
-			stopAudio();
-			readAloudError = apiErrorMessage(cause);
-		}
+		void readAloud.toggle('answer', answerSpeechText(answer));
 	}
 
 	function applySession(next: CaptureSessionResponse | null): void {
@@ -473,7 +435,7 @@
 	}
 
 	function resetCapture(): void {
-		stopAudio();
+		readAloud.stop();
 		detachRecorder();
 		capture.reset();
 		isQuestion = false;
@@ -494,7 +456,7 @@
 	}
 
 	function resetQuestion(): void {
-		stopAudio();
+		readAloud.stop();
 		detachRecorder();
 		isQuestion = true;
 		transcript = voiceLogCopy.sampleQuestion;
@@ -503,7 +465,6 @@
 		answer = null;
 		answerId = null;
 		answerError = '';
-		readAloudError = '';
 		phase = 'listening';
 	}
 
@@ -524,7 +485,7 @@
 
 	onDestroy(() => {
 		disposed = true;
-		stopAudio();
+		readAloud.stop();
 		detachRecorder();
 	});
 </script>
@@ -716,17 +677,17 @@
 				<AiAnswerCard
 					data={answer ?? undefined}
 					error={answerError || undefined}
-					speaking={speaking}
+					speaking={readAloud.speaking('answer')}
 					onRetry={() => void processQuestion(transcript)}
-					onReadAloud={answer ? () => void readAloud() : undefined}
+					onReadAloud={answer ? readAnswerAloud : undefined}
 					onFeedback={answerId ? submitFeedback : undefined}
 					actions={answer ? answerActions : []}
 				/>
-				{#if readAloudError}
+				{#if readAloud.error}
 					<InlineBanner
 						tone="danger"
 						title={voiceLogCopy.readAloudErrorTitle}
-						description={readAloudError}
+						description={readAloud.error}
 					/>
 				{/if}
 				<Button

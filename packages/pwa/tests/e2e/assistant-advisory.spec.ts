@@ -20,6 +20,14 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		page,
 		authSession,
 	}) => {
+		await page.addInitScript(() => {
+			const played: string[] = [];
+			Object.defineProperty(window, '__ngPlayedAudio', { value: played, configurable: true });
+			HTMLMediaElement.prototype.play = function play() {
+				played.push(this.src);
+				return Promise.resolve();
+			};
+		});
 		const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
 		const { response, body } = await askOnVoice(page, question);
 
@@ -66,6 +74,17 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		expect(ttsResponse.status()).toBe(200);
 		const ttsBody = await ttsResponse.json();
 		expect(ttsBody.audio.url).toContain('/api/v1/media-assets/');
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const played = Reflect.get(window, '__ngPlayedAudio');
+					return (
+						Array.isArray(played) &&
+						played.some((src) => typeof src === 'string' && src.includes('/api/v1/media-assets/'))
+					);
+				}),
+			)
+			.toBe(true);
 
 		const listResponse = await page.request.get(`${API_BASE_URL}/advisory/conversations`, {
 			headers: { authorization: `Bearer ${authSession.accessToken}` },
@@ -85,6 +104,29 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		await expect(sheet.getByText(question).first()).toBeVisible();
 		await expect(sheet.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
 		await expect(sheet.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
+
+		const historyTtsPromise = page.waitForResponse(
+			(offer) =>
+				new URL(offer.url()).pathname === '/api/v1/speech/tts' &&
+				offer.request().method() === 'POST',
+		);
+		await sheet.getByRole('button', { name: 'Nghe đọc' }).click();
+		const historyTtsResponse = await historyTtsPromise;
+		expect(historyTtsResponse.status()).toBe(200);
+		const historyTtsBody = await historyTtsResponse.json();
+		expect(historyTtsBody.audio.url).toContain('/api/v1/media-assets/');
+		await expect(sheet.getByRole('button', { name: 'Đang đọc…' })).toBeVisible();
+		await expect
+			.poll(() =>
+				page.evaluate((mediaId: string) => {
+					const played = Reflect.get(window, '__ngPlayedAudio');
+					return (
+						Array.isArray(played) &&
+						played.some((src) => typeof src === 'string' && src.includes(mediaId))
+					);
+				}, historyTtsBody.audio.mediaId),
+			)
+			.toBe(true);
 
 		const closePromise = page.waitForResponse(
 			(offer) =>
