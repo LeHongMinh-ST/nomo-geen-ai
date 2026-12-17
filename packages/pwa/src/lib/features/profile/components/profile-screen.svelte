@@ -8,6 +8,7 @@
 		Toast,
 	} from '#lib/components';
 	import { AssistantSheet } from '#lib/features/assistant';
+	import { authState, logout as logoutSession } from '#lib/features/auth';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
@@ -18,6 +19,9 @@
 	let logoutOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
+
+	const userName = $derived(authState.session?.household.displayName ?? '');
+	const avatarInitial = $derived(userName.trim().charAt(0).toUpperCase() || '');
 
 	function notify(message: string): void {
 		toastMessage = message;
@@ -44,9 +48,10 @@
 		window.scrollTo({ top: 0 });
 	}
 
-	function logout(): void {
+	async function logout(): Promise<void> {
 		logoutOpen = false;
-		void goto(resolve(profileRoutes.login), { replaceState: true });
+		await logoutSession();
+		await goto(resolve(profileRoutes.login), { replaceState: true });
 	}
 
 	function voiceHref(question = ''): string {
@@ -83,11 +88,11 @@
 				>
 					<span
 						class="flex size-12 shrink-0 items-center justify-center rounded-pill bg-mint-50 text-22 font-semibold text-green-700"
-						aria-hidden="true">{profileCopy.avatarInitial}</span
+						aria-hidden="true">{avatarInitial}</span
 					>
 					<span class="flex min-w-0 flex-1 flex-col">
 						<h1 class="m-0 truncate text-18 leading-6 font-semibold text-ink">
-							{profileCopy.userName}
+							{userName}
 						</h1>
 						<span class="mt-0.5 text-13 leading-[18px] text-ink-2">
 							{profileCopy.summaryHint}
@@ -171,7 +176,7 @@
 		confirmLabel={profileCopy.logout.confirmLabel}
 		cancelLabel={profileCopy.logout.cancelLabel}
 		icon="dang-xuat"
-		onConfirm={logout}
+		onConfirm={() => void logout()}
 	/>
 
 	<AssistantSheet

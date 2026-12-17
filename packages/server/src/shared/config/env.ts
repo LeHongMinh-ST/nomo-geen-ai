@@ -24,6 +24,7 @@ export const envSchema = z.object({
     .default('nomo-green-local-access-secret-change-me'),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  COOKIE_SECURE: booleanFromString.default(true),
   MEDIA_DIR: z.string().default('./storage/media'),
   MEDIA_SIGNING_SECRET: z
     .string()

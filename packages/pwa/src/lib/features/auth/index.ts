@@ -3,4 +3,15 @@
  * External code imports only from this file, never from internal paths.
  */
 export { default as LoginScreen } from './components/login-screen.svelte';
+export { default as RegisterScreen } from './components/register-screen.svelte';
 export * from './constants';
+export {
+	authState,
+	hasSession,
+	initAuth,
+	login,
+	logout,
+	register,
+	restoreSession,
+	updatePreferences,
+} from './store.svelte';

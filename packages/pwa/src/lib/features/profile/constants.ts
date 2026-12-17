@@ -20,8 +20,6 @@ export const profileCopy = {
 	metaDescription: 'Quản lý thông tin cá nhân, cài đặt giọng nói và nhận hỗ trợ từ NomoGreen.',
 	logoAlt: 'NomoGreen',
 	tagline: 'Sổ tay trồng trọt, chăn nuôi',
-	avatarInitial: 'L',
-	userName: 'Nguyễn Thị Lan',
 	summaryHint: 'Xem thông tin cá nhân',
 	managementSection: 'Quản lý cá nhân',
 	supportSection: 'Cài đặt & hỗ trợ',

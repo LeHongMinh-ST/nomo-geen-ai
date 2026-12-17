@@ -26,6 +26,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'app.html',
   'app.d.ts',
   'ambient.d.ts',
+  'env.ts',
   'error.html',
   'hooks.client.ts',
   'hooks.server.ts',

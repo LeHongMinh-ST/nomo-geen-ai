@@ -49,9 +49,3 @@ export class LoginDto {
   @IsString()
   deviceLabel?: string;
 }
-
-export class RefreshTokenDto {
-  @ApiProperty()
-  @IsString()
-  refreshToken!: string;
-}

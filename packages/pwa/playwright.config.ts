@@ -19,5 +19,8 @@ export default defineConfig({
 		url: 'http://127.0.0.1:4173/design-system',
 		reuseExistingServer: !process.env.CI,
 		timeout: 180_000,
+		env: {
+			API_BASE_URL: process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:3000/api/v1',
+		},
 	},
 });

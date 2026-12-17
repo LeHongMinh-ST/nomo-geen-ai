@@ -1,0 +1,76 @@
+import type { ApiErrorBody } from './types';
+
+/** Error codes raised by the backend (`{ code, message }` envelope). */
+const CODE_MESSAGES: Record<string, string> = {
+	NETWORK_ERROR: 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.',
+	INVALID_CREDENTIALS: 'Số điện thoại/email hoặc mật khẩu không đúng.',
+	INVALID_LOGIN_IDENTIFIER: 'Số điện thoại hoặc email không hợp lệ.',
+	WEAK_PASSWORD: 'Mật khẩu cần ít nhất 8 ký tự.',
+	LOGIN_IDENTIFIER_TAKEN: 'Số điện thoại hoặc email này đã được đăng ký.',
+	INVALID_DISPLAY_NAME: 'Tên hiển thị không được rỗng.',
+	INVALID_LOCATION: 'Mã tỉnh/xã không hợp lệ.',
+	VALIDATION_FAILED: 'Dữ liệu gửi lên không hợp lệ.',
+	INVALID_REFRESH_TOKEN: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+	ACCOUNT_UNAVAILABLE: 'Tài khoản không còn hoạt động.',
+	UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+	INVALID_TEXT_SCALE: 'Mức chữ chỉ hỗ trợ thường hoặc lớn.',
+	HOUSEHOLD_NOT_FOUND: 'Không tìm thấy hộ gia đình.',
+};
+
+export class ApiError extends Error {
+	readonly code: string;
+	readonly status: number;
+	readonly details?: unknown;
+
+	constructor(code: string, message: string, status: number, details?: unknown) {
+		super(message);
+		this.name = 'ApiError';
+		this.code = code;
+		this.status = status;
+		this.details = details;
+	}
+}
+
+function uiMessageFor(code: string | undefined, backendMessage: unknown): string {
+	if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
+	if (Array.isArray(backendMessage)) {
+		const joined = backendMessage
+			.filter((item): item is string => typeof item === 'string')
+			.join(' ');
+		if (joined) return joined;
+	}
+	if (typeof backendMessage === 'string' && backendMessage.trim()) return backendMessage;
+	return CODE_MESSAGES.VALIDATION_FAILED;
+}
+
+/** Build an ApiError from the parsed backend envelope `{ code, message }`. */
+export function apiErrorFromBody(body: unknown, status: number): ApiError {
+	if (body && typeof body === 'object') {
+		const envelope = body as Partial<ApiErrorBody>;
+		const code = typeof envelope.code === 'string' ? envelope.code : `HTTP_${status}`;
+		return new ApiError(
+			code,
+			uiMessageFor(envelope.code, envelope.message),
+			typeof envelope.statusCode === 'number' ? envelope.statusCode : status,
+			envelope.details,
+		);
+	}
+	return new ApiError(`HTTP_${status}`, uiMessageFor(undefined, undefined), status);
+}
+
+/** Normalize any thrown value into an ApiError ready for UI display. */
+export function toApiError(error: unknown): ApiError {
+	if (error instanceof ApiError) return error;
+	if (error instanceof TypeError) {
+		return new ApiError('NETWORK_ERROR', uiMessageFor('NETWORK_ERROR', undefined), 0);
+	}
+	if (error instanceof Error) {
+		return new ApiError('UNKNOWN_ERROR', error.message || uiMessageFor(undefined, undefined), 0);
+	}
+	return new ApiError('UNKNOWN_ERROR', uiMessageFor(undefined, undefined), 0);
+}
+
+/** Message to render in UI for an unknown thrown value. */
+export function apiErrorMessage(error: unknown): string {
+	return toApiError(error).message;
+}

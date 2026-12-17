@@ -21,17 +21,30 @@ export const voiceRegionLabels: Record<VoiceRegion, string> = {
 	nam: 'Miền Nam',
 };
 
-const STORAGE_KEY = 'nomogreen-settings-v1';
+const STORAGE_KEY_PREFIX = 'nomogreen-settings-v1';
+
+function storageKey(scope?: string): string {
+	return scope ? `${STORAGE_KEY_PREFIX}:${scope}` : STORAGE_KEY_PREFIX;
+}
+
+/** True when this account/household already has explicit settings on this device. */
+export function hasSavedAppSettings(scope?: string): boolean {
+	try {
+		return typeof window !== 'undefined' && window.localStorage.getItem(storageKey(scope)) !== null;
+	} catch {
+		return false;
+	}
+}
 
 function isVoiceRegion(value: unknown): value is VoiceRegion {
 	return value === 'bac' || value === 'trung' || value === 'nam';
 }
 
 /** Đọc cài đặt đã lưu; dữ liệu hỏng hoặc thiếu trường quay về mặc định. */
-export function loadAppSettings(): AppSettings {
+export function loadAppSettings(scope?: string): AppSettings {
 	if (typeof window === 'undefined') return { ...defaultAppSettings };
 	try {
-		const raw = window.localStorage.getItem(STORAGE_KEY);
+		const raw = window.localStorage.getItem(storageKey(scope));
 		if (!raw) return { ...defaultAppSettings };
 		const parsed: unknown = JSON.parse(raw);
 		if (!parsed || typeof parsed !== 'object') return { ...defaultAppSettings };
@@ -54,12 +67,21 @@ export function loadAppSettings(): AppSettings {
 	}
 }
 
-export function saveAppSettings(settings: AppSettings): void {
+export function saveAppSettings(settings: AppSettings, scope?: string): void {
 	if (typeof window === 'undefined') return;
 	try {
-		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+		window.localStorage.setItem(storageKey(scope), JSON.stringify(settings));
 	} catch {
 		// Khi bộ nhớ trình duyệt đầy hoặc bị chặn, cài đặt vẫn dùng trong phiên hiện tại.
+	}
+}
+
+export function clearAppSettings(scope?: string): void {
+	if (typeof window === 'undefined') return;
+	try {
+		window.localStorage.removeItem(storageKey(scope));
+	} catch {
+		// Ignore storage cleanup failures.
 	}
 }
 

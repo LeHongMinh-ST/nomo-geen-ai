@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('Home dashboard', () => {
 	test('hiển thị thời tiết, câu hỏi gợi ý, lọc tin tức và điều hướng giọng nói', async ({

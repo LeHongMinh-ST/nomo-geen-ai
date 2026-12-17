@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('Home assistant, bottom navigation and expert contact', () => {
 	test('bottom nav dùng nhãn mới và mở Trợ lý AI bottom sheet', async ({ page }) => {

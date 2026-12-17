@@ -24,8 +24,13 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const origin = config.get<string>('CORS_ORIGIN') ?? 'http://localhost:5173';
   app.enableCors({
-    origin: origin.split(',').map((item) => item.trim()),
+    origin: origin
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
     credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
   });
   app.enableShutdownHooks();
 

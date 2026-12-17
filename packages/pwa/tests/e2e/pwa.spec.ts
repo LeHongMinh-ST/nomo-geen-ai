@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.describe('PWA native behaviors', () => {
 	test('trang chủ có meta app, font self-host, manifest và service worker', async ({ page }) => {

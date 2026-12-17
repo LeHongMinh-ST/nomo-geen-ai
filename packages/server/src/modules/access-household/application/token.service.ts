@@ -54,9 +54,8 @@ export class TokenService {
   }
 
   async refresh(rawRefreshToken: string): Promise<AuthTokens> {
-    const session = await this.repo.findSessionByTokenHash(
-      sha256Hex(rawRefreshToken),
-    );
+    const currentTokenHash = sha256Hex(rawRefreshToken);
+    const session = await this.repo.findSessionByTokenHash(currentTokenHash);
     if (
       !session ||
       session.revokedAt ||
@@ -78,7 +77,21 @@ export class TokenService {
     if (!household) {
       throw unauthorized('HOUSEHOLD_NOT_FOUND', 'Không tìm thấy hộ.');
     }
-    await this.repo.touchSession(session.id);
+    const rotatedRefreshToken = randomBytes(32).toString('hex');
+    const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const rotated = await this.repo.rotateSession(
+      session.id,
+      currentTokenHash,
+      sha256Hex(rotatedRefreshToken),
+      expiresAt,
+    );
+    if (!rotated) {
+      throw unauthorized(
+        'INVALID_REFRESH_TOKEN',
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
     return {
       accessToken: await this.sign(
         account.id,
@@ -86,14 +99,19 @@ export class TokenService {
         account.role,
         session.id,
       ),
-      refreshToken: rawRefreshToken,
+      refreshToken: rotatedRefreshToken,
       tokenType: 'Bearer',
       expiresIn: this.config.get<number>('JWT_ACCESS_TTL_SECONDS') ?? 900,
     };
   }
 
-  async revoke(sessionId: string): Promise<void> {
-    await this.repo.revokeSession(sessionId);
+  async revokeByRefreshToken(rawRefreshToken: string): Promise<void> {
+    const session = await this.repo.findSessionByTokenHash(
+      sha256Hex(rawRefreshToken),
+    );
+    if (session && !session.revokedAt) {
+      await this.repo.revokeSession(session.id);
+    }
   }
 
   private sign(
