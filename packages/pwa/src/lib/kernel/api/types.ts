@@ -217,6 +217,112 @@ export interface SpeechTranscriptionResponse {
 	media?: Record<string, unknown>;
 }
 
+export interface WeatherLocation {
+	provinceCode: string;
+	communeCode: string;
+}
+
+export interface WeatherAlert {
+	alertId: string;
+	type: string;
+	severity: string;
+	title: string;
+	message: string;
+	validFrom: string;
+	validTo: string;
+	source: string;
+	status: string;
+}
+
+export interface WeatherSnapshot {
+	snapshotId: string;
+	location: WeatherLocation;
+	observedAt: string;
+	validFrom: string;
+	validUntil: string;
+	current: Record<string, unknown>;
+	hourly: unknown[];
+	daily: unknown[];
+	source: string;
+	fetchedAt: string;
+}
+
+export interface WeatherCurrentResponse {
+	available: boolean;
+	reason?: string;
+	location: WeatherLocation;
+	snapshot?: WeatherSnapshot;
+	alerts: WeatherAlert[];
+	stale?: boolean;
+}
+
+export interface NewsArticleSummary {
+	articleId: string;
+	slug: string;
+	title: string;
+	summary: string;
+	coverMediaId: string | null;
+	category: string;
+	tags: string[];
+	regionCodes: string[];
+	author: string | null;
+	status: string;
+	publishedAt: string | null;
+	revision: number;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface NewsBodyBlock {
+	type?: string;
+	text?: string;
+	[key: string]: unknown;
+}
+
+export interface NewsSource {
+	title?: string;
+	url?: string;
+	publisher?: string;
+	[key: string]: unknown;
+}
+
+export interface NewsArticleDetail extends NewsArticleSummary {
+	bodyBlocks: NewsBodyBlock[];
+	sources: NewsSource[];
+}
+
+export type NotificationCategory =
+	'WEATHER_ALERT' | 'DIAGNOSIS_RESULT' | 'CAPTURE_SAVED' | 'SYSTEM' | string;
+
+export interface NotificationApiItem {
+	notificationId: string;
+	category: NotificationCategory;
+	priority: string;
+	title: string;
+	body: string;
+	payloadRefs: Record<string, unknown>;
+	readAt: string | null;
+	createdAt: string;
+}
+
+export interface NotificationsResponse {
+	items: NotificationApiItem[];
+	unreadCount: number;
+}
+
+export interface NotificationRecord {
+	id: string;
+	householdId: string;
+	category: string;
+	priority: string;
+	title: string;
+	body: string;
+	payloadRefs: Record<string, unknown>;
+	sourceEventId: string;
+	readAt: string | null;
+	createdAt: string;
+}
+
 type JsonResponse<T> = {
 	content: {
 		'application/json': T;
@@ -371,6 +477,64 @@ export interface paths {
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
 				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/weather/current': {
+		get: {
+			parameters?: {
+				query?: { provinceCode?: string; communeCode?: string };
+			};
+			responses: {
+				200: JsonResponse<WeatherCurrentResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/news': {
+		get: {
+			parameters?: {
+				query?: { category?: string; regionCode?: string; limit?: number };
+			};
+			responses: {
+				200: JsonResponse<NewsArticleSummary[]>;
+				400: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/news/{slug}': {
+		get: {
+			parameters: { path: { slug: string } };
+			responses: {
+				200: JsonResponse<NewsArticleDetail>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications': {
+		get: {
+			responses: {
+				200: JsonResponse<NotificationsResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications/{id}/read': {
+		patch: {
+			parameters: { path: { id: string } };
+			responses: {
+				200: JsonResponse<NotificationRecord>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications/read-all': {
+		post: {
+			responses: {
+				200: JsonResponse<{ updated: number }>;
+				401: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

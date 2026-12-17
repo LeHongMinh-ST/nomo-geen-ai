@@ -1,34 +1,57 @@
 <script lang="ts">
-	import { EmptyState, Icon } from '#lib/components';
+	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { EmptyState, ErrorState, Icon, InlineBanner, SkeletonRow } from '#lib/components';
+	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import { resolve } from '$app/paths';
-	import { initialNotifications, notificationRoutes, notificationsCopy, notificationTabs } from '../constants';
+	import { notificationRoutes, notificationsCopy, notificationTabs } from '../constants';
 	import {
-		markAllAsRead,
-		markAsRead,
 		type NotificationItem,
 		type NotificationTab,
 		notificationsForTab,
+		notificationsFromApi,
 		unreadCountForTab,
 	} from '../model';
+	import {
+		markAllNotificationsReadMutationOptions,
+		markNotificationReadMutationOptions,
+		notificationsQueryOptions,
+	} from '../queries';
 
 	let activeTab = $state<NotificationTab>('all');
 	let tabDirection = $state<'next' | 'prev'>('next');
 	let hasSwitchedTabs = $state(false);
-	let notifications = $state<NotificationItem[]>(
-		initialNotifications.map((item) => ({ ...item }))
+	let cleared = $state(false);
+
+	const queryClient = useQueryClient();
+	const notificationsQuery = createQuery(() => notificationsQueryOptions());
+	const markReadMutation = createMutation(() =>
+		markNotificationReadMutationOptions(queryClient),
+	);
+	const markAllMutation = createMutation(() =>
+		markAllNotificationsReadMutationOptions(queryClient),
 	);
 
+	const notifications = $derived<NotificationItem[]>(
+		cleared || !notificationsQuery.data ? [] : notificationsFromApi(notificationsQuery.data),
+	);
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
 	const hasUnread = $derived(notifications.some((item) => item.unread));
 	const activeTabIndex = $derived(
 		Math.max(
 			0,
-			notificationTabs.findIndex((tab) => tab.value === activeTab)
-		)
+			notificationTabs.findIndex((tab) => tab.value === activeTab),
+		),
 	);
 	const tabIndicatorWidth = $derived(`${100 / Math.max(1, notificationTabs.length)}%`);
+	const mutationError = $derived(
+		markReadMutation.isError
+			? apiErrorMessage(markReadMutation.error)
+			: markAllMutation.isError
+				? apiErrorMessage(markAllMutation.error)
+				: '',
+	);
 
 	function selectTab(next: NotificationTab): void {
 		if (next === activeTab) return;
@@ -44,15 +67,17 @@
 	}
 
 	function markNotificationsRead(): void {
-		notifications = markAllAsRead(notifications);
+		if (!hasUnread || markAllMutation.isPending) return;
+		markAllMutation.mutate();
 	}
 
 	function clearNotifications(): void {
-		notifications = [];
+		cleared = true;
 	}
 
 	function openNotification(item: NotificationItem): void {
-		notifications = markAsRead(notifications, item.id);
+		if (!item.unread || markReadMutation.isPending) return;
+		markReadMutation.mutate(item.id);
 	}
 </script>
 
@@ -95,7 +120,7 @@
 						'relative flex min-h-11 flex-1 items-center justify-center gap-1.5 px-1 pb-2.5 text-15 transition-colors duration-200',
 						activeTab === tab.value
 							? 'font-semibold text-green-700'
-							: 'font-normal text-ink-2 active:text-ink'
+							: 'font-normal text-ink-2 active:text-ink',
 					)}
 					onclick={() => selectTab(tab.value)}
 				>
@@ -128,7 +153,7 @@
 		<div class="flex items-center justify-between px-4 pt-3.5">
 			<button
 				type="button"
-				disabled={!hasUnread}
+				disabled={!hasUnread || markAllMutation.isPending}
 				class="inline-flex min-h-11 items-center gap-2 bg-transparent text-15 font-medium text-green-700 transition-opacity disabled:opacity-45"
 				onclick={markNotificationsRead}
 			>
@@ -140,7 +165,7 @@
 			</button>
 			<button
 				type="button"
-				disabled={notifications.length === 0}
+				disabled={visibleNotifications.length === 0}
 				class="inline-flex min-h-11 items-center gap-1.5 bg-transparent text-15 font-medium text-red-500 transition-opacity disabled:opacity-45"
 				onclick={clearNotifications}
 			>
@@ -148,6 +173,16 @@
 				{notificationsCopy.clearAll}
 			</button>
 		</div>
+
+		{#if mutationError}
+			<div class="px-4 pt-2">
+				<InlineBanner
+					tone="danger"
+					title={notificationsCopy.updateErrorTitle}
+					description={mutationError}
+				/>
+			</div>
+		{/if}
 
 		<div
 			role="tabpanel"
@@ -159,49 +194,64 @@
 					class={cn(
 						'flex flex-col gap-3',
 						hasSwitchedTabs &&
-							(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev')
+							(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev'),
 					)}
 				>
-					{#each visibleNotifications as item (item.id)}
-				<button
-					type="button"
-					class={cn(
-						'relative flex w-full items-start gap-3 rounded-[20px] border-[1.5px] p-3.5 text-left transition-transform active:scale-[0.995]',
-						item.unread
-							? 'border-mint-200 bg-mint-50'
-							: 'border-card-border-soft bg-white'
-					)}
-					onclick={() => openNotification(item)}
-				>
-					<span
-						class="flex size-[52px] shrink-0 items-center justify-center rounded-icon-tile border border-mint-200 bg-white text-green-700 shadow-lift-sm"
-						aria-hidden="true"
-					>
-						<Icon name={item.icon} size={24} strokeWidth={1.8} />
-					</span>
-					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="block pr-4 text-17 leading-[24px] font-semibold text-ink">
-							{item.title}
-						</span>
-						<span class="mt-1 block text-15 leading-[22px] text-ink-2">{item.body}</span>
-						<span class="mt-1.5 block text-13 leading-[18px] text-ink-2">
-							{item.timeLabel}
-						</span>
-					</span>
-					{#if item.unread}
-						<span
-							class="absolute top-4 right-4 size-2.5 rounded-pill bg-green-leaf"
-							aria-hidden="true"
-						></span>
+					{#if notificationsQuery.isPending && !cleared}
+						<div role="status" aria-label={notificationsCopy.loading} class="flex flex-col gap-3">
+							<p class="m-0 text-14 text-ink-2">{notificationsCopy.loading}</p>
+							<SkeletonRow />
+							<SkeletonRow />
+						</div>
+					{:else if notificationsQuery.isError && !cleared}
+						<ErrorState
+							title={notificationsCopy.errorTitle}
+							description={apiErrorMessage(notificationsQuery.error)}
+							actionLabel={notificationsCopy.retry}
+							onAction={() => void notificationsQuery.refetch()}
+						/>
+					{:else}
+						{#each visibleNotifications as item (item.id)}
+							<button
+								type="button"
+								class={cn(
+									'relative flex w-full items-start gap-3 rounded-[20px] border-[1.5px] p-3.5 text-left transition-transform active:scale-[0.995]',
+									item.unread
+										? 'border-mint-200 bg-mint-50'
+										: 'border-card-border-soft bg-white',
+								)}
+								onclick={() => openNotification(item)}
+							>
+								<span
+									class="flex size-[52px] shrink-0 items-center justify-center rounded-icon-tile border border-mint-200 bg-white text-green-700 shadow-lift-sm"
+									aria-hidden="true"
+								>
+									<Icon name={item.icon} size={24} strokeWidth={1.8} />
+								</span>
+								<span class="flex min-w-0 flex-1 flex-col">
+									<span class="block pr-4 text-17 leading-[24px] font-semibold text-ink">
+										{item.title}
+									</span>
+									<span class="mt-1 block text-15 leading-[22px] text-ink-2">{item.body}</span>
+									<span class="mt-1.5 block text-13 leading-[18px] text-ink-2">
+										{item.timeLabel}
+									</span>
+								</span>
+								{#if item.unread}
+									<span
+										class="absolute top-4 right-4 size-2.5 rounded-pill bg-green-leaf"
+										aria-hidden="true"
+									></span>
+								{/if}
+							</button>
+						{:else}
+							<EmptyState
+								title={notificationsCopy.emptyTitle}
+								description={notificationsCopy.emptyDescription}
+								class="mt-2"
+							/>
+						{/each}
 					{/if}
-				</button>
-			{:else}
-				<EmptyState
-					title={notificationsCopy.emptyTitle}
-					description={notificationsCopy.emptyDescription}
-					class="mt-2"
-				/>
-			{/each}
 				</div>
 			{/key}
 		</div>

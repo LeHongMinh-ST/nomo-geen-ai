@@ -14,11 +14,16 @@ import type {
 	HouseholdResponse,
 	LoginRequest,
 	MeResponse,
+	NewsArticleDetail,
+	NewsArticleSummary,
+	NotificationRecord,
+	NotificationsResponse,
 	paths,
 	RegisterRequest,
 	SpeechTranscriptionResponse,
 	SubmitCaptureTurnRequest,
 	UpdatePreferencesRequest,
+	WeatherCurrentResponse,
 } from './types';
 
 const NON_REFRESHABLE_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
@@ -53,6 +58,19 @@ export interface ApiClient {
 	confirmCapture(sessionId: string, body: ConfirmCaptureRequest): Promise<CaptureCommitResponse>;
 	cancelCapture(sessionId: string): Promise<CaptureSessionResponse>;
 	transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse>;
+	currentWeather(query?: {
+		provinceCode?: string;
+		communeCode?: string;
+	}): Promise<WeatherCurrentResponse>;
+	listNews(query?: {
+		category?: string;
+		regionCode?: string;
+		limit?: number;
+	}): Promise<NewsArticleSummary[]>;
+	getNews(slug: string): Promise<NewsArticleDetail>;
+	listNotifications(): Promise<NotificationsResponse>;
+	markNotificationRead(id: string): Promise<NotificationRecord>;
+	markAllNotificationsRead(): Promise<{ updated: number }>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -304,6 +322,31 @@ export function createApiClient({
 			});
 			const response = await apiFetch(request);
 			return readResponse<SpeechTranscriptionResponse>(response);
+		},
+		currentWeather(query?: {
+			provinceCode?: string;
+			communeCode?: string;
+		}): Promise<WeatherCurrentResponse> {
+			return unwrap(client.GET('/weather/current', query ? { params: { query } } : undefined));
+		},
+		listNews(query?: {
+			category?: string;
+			regionCode?: string;
+			limit?: number;
+		}): Promise<NewsArticleSummary[]> {
+			return unwrap(client.GET('/news', query ? { params: { query } } : undefined));
+		},
+		getNews(slug: string): Promise<NewsArticleDetail> {
+			return unwrap(client.GET('/news/{slug}', { params: { path: { slug } } }));
+		},
+		listNotifications(): Promise<NotificationsResponse> {
+			return unwrap(client.GET('/notifications'));
+		},
+		markNotificationRead(id: string): Promise<NotificationRecord> {
+			return unwrap(client.PATCH('/notifications/{id}/read', { params: { path: { id } } }));
+		},
+		markAllNotificationsRead(): Promise<{ updated: number }> {
+			return unwrap(client.POST('/notifications/read-all'));
 		},
 	};
 }

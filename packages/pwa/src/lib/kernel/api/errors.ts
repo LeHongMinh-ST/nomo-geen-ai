@@ -20,6 +20,11 @@ const CODE_MESSAGES: Record<string, string> = {
 	SESSION_CLOSED: 'Phiên nhập liệu đã kết thúc.',
 	SESSION_COMMITTING: 'Phiên đang được lưu.',
 	IDEMPOTENCY_KEY_REUSED: 'Idempotency key đã được dùng cho phiên khác.',
+	WEATHER_UNAVAILABLE: 'Chưa cập nhật được thời tiết cho địa bàn này.',
+	WEATHER_PROVIDER_UNAVAILABLE: 'Dịch vụ thời tiết tạm thời không khả dụng.',
+	LOCATION_COORDINATES_UNAVAILABLE: 'Chưa có tọa độ cho địa bàn này.',
+	NEWS_NOT_FOUND: 'Không tìm thấy bài viết.',
+	NOTIFICATION_NOT_FOUND: 'Không tìm thấy thông báo.',
 };
 
 export class ApiError extends Error {

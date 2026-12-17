@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { API_BASE_URL } from './helpers';
+import { API_BASE_URL, isApiResponse } from './helpers';
 
 async function apiList<T>(request: APIRequestContext, token: string, path: string): Promise<T> {
 	const response = await request.get(`${API_BASE_URL}${path}`, {
@@ -51,18 +51,38 @@ test.describe('Home dashboard', () => {
 	test('hiển thị thời tiết, câu hỏi gợi ý, lọc tin tức và điều hướng giọng nói', async ({
 		page,
 	}) => {
+		const weatherResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/weather/current', 'GET'),
+		);
+		const newsResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/news', 'GET'),
+		);
 		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Thời tiết hôm nay' })).toBeVisible();
-		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toBeVisible();
+		const weather = await (await weatherResponse).json();
+		const news = await (await newsResponse).json();
+		if (weather.available && weather.snapshot) {
+			const temp = weather.snapshot.current?.temperature_2m;
+			const humidity = weather.snapshot.current?.relative_humidity_2m;
+			const tempLabel = Number.isInteger(temp) ? String(temp) : temp.toFixed(1);
+			await expect(page.getByText(`${tempLabel}°C`)).toBeVisible();
+			await expect(page.getByText(`Độ ẩm ${humidity}%`).first()).toBeVisible();
+		} else {
+			await expect(page.getByText('Chưa cập nhật được thời tiết cho địa bàn này.')).toBeVisible();
+		}
+		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Chụp ảnh', exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Hỏi bằng giọng nói' })).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
-		await expect(page.getByText('Phòng sâu tơ trên rau cải mùa đông')).toBeVisible();
+		await expect(page.getByText('Chưa có tin tức')).toBeVisible();
 		await expect(page.getByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Mới nhất', exact: true }).click();
+		if (news.length > 0) {
+			await expect(page.getByText(news[0].title)).toBeVisible();
+		}
 		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();

@@ -1,8 +1,14 @@
 import { expect, test } from './fixtures';
+import { isApiResponse } from './helpers';
 
 test.describe('Home assistant, bottom navigation and expert contact', () => {
 	test('bottom nav dùng nhãn mới và mở Trợ lý AI bottom sheet', async ({ page }) => {
+		const weatherResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/weather/current', 'GET'),
+		);
 		await page.goto('/home');
+		expect((await weatherResponse).ok()).toBe(true);
+		await expect(page.getByText(/°C/).first()).toBeVisible();
 
 		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
 		await expect(nav.getByRole('button')).toHaveText([
@@ -21,7 +27,7 @@ test.describe('Home assistant, bottom navigation and expert contact', () => {
 
 		const alignedBoxes = await page.evaluate(() => {
 			const weather = [...document.querySelectorAll('section a')].find((el) =>
-				el.textContent?.includes('28°C'),
+				el.textContent?.includes('°C'),
 			);
 			const scan = [...document.querySelectorAll('section')].find(
 				(el) => el.className.includes('mt-4') && el.textContent?.includes('Quét sâu bệnh'),
