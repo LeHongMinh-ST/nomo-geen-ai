@@ -31,6 +31,7 @@ import { AiRoutingConfigService } from './infrastructure/config/ai-routing.confi
   ],
   exports: [
     AiGatewayService,
+    AiRoutingConfigService,
     LLM_PORT,
     INTENT_EXTRACTION_PORT,
     VISION_ANALYZER_PORT,

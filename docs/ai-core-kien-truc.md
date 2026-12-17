@@ -544,6 +544,15 @@ Quy tắc:
 - Audio thô có TTL ngắn; không ghi raw audio vào log; transcript hiển thị để người dùng sửa trước khi lưu.
 - Retry/offline queue idempotent theo `clientTurnId`; không auto-commit khi mất mạng.
 
+**Triển khai backend (module `speech`):**
+
+- `POST /api/v1/speech/asr` — body `{ mediaAssetId }`: transcribe audio `CAPTURE_AUDIO` đã có của hộ (kiểm tra ownership + TTL); trả `transcript`, `confidence`, `meta` (provider/model/promptVersion) và tham chiếu media hết hạn theo `MEDIA_AUDIO_TTL_HOURS`.
+- `POST /api/v1/speech/asr/upload` — multipart `file`: lưu audio tạm qua `media-assets` (`CAPTURE_AUDIO`, TTL per env) rồi transcribe như trên.
+- `POST /api/v1/speech/tts` — body `{ text, voice?, speed?, lang? }`: gọi `TTS_PORT.synthesize` qua route `speech.tts`, lưu audio kết quả vào `media-assets` TTL, trả `{ audio: { mediaId, mime, sizeBytes, ttlAt, url, urlExpiresAt }, cached, meta }`. Giới hạn `SPEECH_TTS_MAX_CHARS` (4xx domain error); cache theo hash nội dung + household + provider route + voice/speed/lang với TTL `SPEECH_TTS_CACHE_TTL_HOURS`, không dùng chung giữa các hộ.
+- `LocalAiProvider` triển khai ASR/TTS tất định (`local-asr-v1` trả câu tiếng Việt cố định; `local-tts-v1` trả WAV hợp lệ) để dev/test chạy không cần key; provider thật chọn qua `AI_ROUTING_JSON` với fallback `local`.
+- Log chỉ gồm metadata đã lược PII (`mediaId`, mime, byte, `textChars`/`transcriptChars`, provider/model, latency, cacheHit) — không log raw audio, transcript hay nội dung văn bản.
+- PWA Capture/Advisory vẫn chờ nối UI thật (phụ thuộc #2 API client, #7 voice capture).
+
 ---
 
 ## 8. Vận hành, bảo mật và chi phí
@@ -603,7 +612,8 @@ Quy tắc:
 - **Adapters:** `openai-compatible.provider.ts` hỗ trợ structured JSON + repair 1 lần, usage, vision catalog/`needsRetake`, embedding; `voyage-embedding.provider.ts` hỗ trợ batch, descriptor, `input_type`, L2 normalize; `local-ai.provider.ts` cho test; `local-reranker.provider.ts` cho rerank lexical fallback.
 - **RAG:** migration `20261217160000_ai_core_rag` thêm `KnowledgeChunk`/`AiCallLog`; `KnowledgeChunkService` + endpoint ingest embedding; `PrismaKnowledgeChunkIndex` pgvector/lexical; `KnowledgeSearchService` hybrid RRF + rerank + fallback lexical legacy qua `KnowledgeSearchPort`.
 - **Nghiệp vụ:** `AdvisoryService` dùng `LLM_PORT` + `KnowledgeSearchPort`, citation theo `chunkId`; `DiagnosisAnalysisHandler` dùng `VISION_ANALYZER_PORT`, truyền catalog profile đã duyệt và xử lý `needsRetake`; `DiagnosisService` dùng `ImageQualityPort`; `CaptureService` dùng `INTENT_EXTRACTION_PORT`.
-- **Còn mở:** pricing/cost trong `AiCallLog` (hiện null), hot reload config runtime (hiện đổi bằng deploy/config), ASR/TTS consumers HTTP, golden eval dataset thật, adapter Gemini/self-host bổ sung bằng cách thêm file adapter + profile/route.
+- **Speech:** module `speech` có endpoint ASR (media có sẵn hoặc multipart upload) và TTS (lưu media TTL, cache theo hộ/provider/nội dung, giới hạn ký tự); route `speech.asr`/`speech.tts` qua `AI_ROUTING_JSON`; `LocalAiProvider` trả ASR/TTS tất định cho dev fallback; log chỉ metadata lược PII. PWA Capture/Advisory chưa nối UI (chờ #2/#7).
+- **Còn mở:** pricing/cost trong `AiCallLog` (hiện null), hot reload config runtime (hiện đổi bằng deploy/config), nối PWA Capture/Advisory với endpoint speech (#2/#7), golden eval dataset ASR thật, adapter Gemini/self-host bổ sung bằng cách thêm file adapter + profile/route.
 
 ### 10.2. Thứ tự triển khai
 

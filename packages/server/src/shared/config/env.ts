@@ -48,6 +48,8 @@ export const envSchema = z.object({
   WEATHER_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
   WEATHER_REFRESH_MINUTES: z.coerce.number().int().positive().default(60),
   CAPTURE_SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(60),
+  SPEECH_TTS_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
+  SPEECH_TTS_CACHE_TTL_HOURS: z.coerce.number().int().positive().default(24),
   OUTBOX_WORKER_ENABLED: booleanFromString.default(true),
   OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(8),

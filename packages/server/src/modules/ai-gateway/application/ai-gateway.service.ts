@@ -14,6 +14,7 @@ import type {
   RerankerPort,
   RerankInput,
   RerankResult,
+  TtsOptions,
   TtsPort,
   TtsResult,
   VisionAnalysisInput,
@@ -181,7 +182,11 @@ export class AiGatewayService
     });
   }
 
-  synthesize(text: string, context?: AiCallContext): Promise<TtsResult> {
+  synthesize(
+    text: string,
+    options?: TtsOptions,
+    context?: AiCallContext,
+  ): Promise<TtsResult> {
     if (!text.trim()) {
       throw serviceUnavailable('AI_TTS_EMPTY', 'Không có nội dung để đọc.');
     }
@@ -195,7 +200,7 @@ export class AiGatewayService
             'Provider không hỗ trợ tts.synthesize.',
           );
         }
-        return adapter.synthesize(text, context);
+        return adapter.synthesize(text, options, context);
       },
       metaOf: (result) => ({
         modelVersion: result.modelVersion,

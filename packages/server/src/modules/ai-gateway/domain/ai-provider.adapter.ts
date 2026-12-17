@@ -7,6 +7,7 @@ import type {
   LlmAnswerInput,
   RerankInput,
   RerankResult,
+  TtsOptions,
   TtsResult,
   VisionAnalysisInput,
   VisionAnalysisResult,
@@ -35,7 +36,11 @@ export interface ProviderAdapter {
     mime: string,
     context?: AiCallContext,
   ): Promise<AsrResult>;
-  synthesize?(text: string, context?: AiCallContext): Promise<TtsResult>;
+  synthesize?(
+    text: string,
+    options?: TtsOptions,
+    context?: AiCallContext,
+  ): Promise<TtsResult>;
   embed?(
     input: EmbeddingInput,
     context?: AiCallContext,
