@@ -25,7 +25,9 @@
 		approx: '~ Ước tính',
 		deferred: 'Để sau',
 		missing: '? Còn thiếu',
-		unverified: 'Chưa xác minh'
+		unverified: 'Chưa xác minh',
+		rejected: 'Đã bỏ',
+		unknown: 'Chưa rõ'
 	};
 
 	const statusTone = $derived(

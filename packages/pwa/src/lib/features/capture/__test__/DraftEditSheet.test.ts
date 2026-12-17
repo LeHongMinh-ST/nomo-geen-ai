@@ -33,7 +33,7 @@ describe('DraftEditSheet', () => {
 		expect(getByText('Đã bỏ gợi ý cũ cho các mục phụ thuộc.')).toBeTruthy();
 
 		await fireEvent.click(getByRole('button', { name: 'Xong' }));
-		expect(onchoose).toHaveBeenCalledWith('cai_xanh');
+		expect(onchoose).toHaveBeenCalledWith('cai_xanh', 'user_chip');
 	});
 
 	it('đồng bộ giá trị khi mở lại sheet sau khi prop value đổi', async () => {
@@ -60,6 +60,25 @@ describe('DraftEditSheet', () => {
 
 		expect(queryByText('Đã bỏ gợi ý cũ cho các mục phụ thuộc.')).toBeNull();
 		await fireEvent.click(getByRole('button', { name: 'Xong' }));
-		expect(onchoose).toHaveBeenCalledWith('cai_xanh');
+		expect(onchoose).toHaveBeenCalledWith('cai_xanh', 'user_chip');
+	});
+
+	it('gửi source user_text khi người dùng nhập tay', async () => {
+		const onchoose = vi.fn();
+		const { getByRole } = render(DraftEditSheet, {
+			props: {
+				open: true,
+				fieldLabel: 'Loại cải',
+				options,
+				value: 'cai_ngot',
+				onchoose,
+			},
+		});
+
+		await fireEvent.input(getByRole('textbox', { name: 'Hoặc nhập khác' }), {
+			target: { value: 'Cải rổ' },
+		});
+		await fireEvent.click(getByRole('button', { name: 'Xong' }));
+		expect(onchoose).toHaveBeenCalledWith('Cải rổ', 'user_text');
 	});
 });

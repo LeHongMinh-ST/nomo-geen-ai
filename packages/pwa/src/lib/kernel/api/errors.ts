@@ -15,6 +15,11 @@ const CODE_MESSAGES: Record<string, string> = {
 	UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
 	INVALID_TEXT_SCALE: 'Mức chữ chỉ hỗ trợ thường hoặc lớn.',
 	HOUSEHOLD_NOT_FOUND: 'Không tìm thấy hộ gia đình.',
+	DRAFT_VERSION_CONFLICT: 'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
+	SESSION_EXPIRED: 'Phiên nhập liệu đã hết hạn. Vui lòng bắt đầu lại.',
+	SESSION_CLOSED: 'Phiên nhập liệu đã kết thúc.',
+	SESSION_COMMITTING: 'Phiên đang được lưu.',
+	IDEMPOTENCY_KEY_REUSED: 'Idempotency key đã được dùng cho phiên khác.',
 };
 
 export class ApiError extends Error {

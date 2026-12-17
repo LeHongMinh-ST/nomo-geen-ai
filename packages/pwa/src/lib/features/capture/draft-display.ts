@@ -1,4 +1,10 @@
-import type { DraftDisplayRow, EntityDraft, EntityDraftBundleItem } from './types';
+import type {
+	DraftDisplayLine,
+	DraftDisplayRow,
+	EntityDraft,
+	EntityDraftBundleItem,
+	FieldProvenance,
+} from './types';
 
 const ENTITY_LABELS: Record<string, string> = {
 	FARM: 'Trang trại',
@@ -12,15 +18,26 @@ const ENTITY_LABELS: Record<string, string> = {
 const KEY_LABELS: Record<string, string> = {
 	name: 'Tên',
 	type: 'Loại',
+	siteType: 'Loại khu vực',
 	area_m2: 'Diện tích',
+	areaM2: 'Diện tích',
 	area_precision: 'Độ chính xác',
 	plant_count: 'Số gốc',
+	plantCount: 'Số gốc',
 	domain: 'Lĩnh vực',
 	species_id: 'Loài',
+	speciesId: 'Loài',
+	speciesLabel: 'Loài',
 	variety: 'Giống',
 	start_date: 'Ngày bắt đầu',
+	startDate: 'Ngày bắt đầu',
 	planting_method: 'Phương thức',
+	plantingMethod: 'Phương thức',
 	event_type: 'Sự kiện',
+	eventType: 'Sự kiện',
+	occurredAt: 'Thời điểm',
+	unitId: 'Cây trồng',
+	siteId: 'Khu vực',
 	date: 'Ngày',
 	time_precision: 'Độ chính xác thời gian',
 	count: 'Số lượng',
@@ -36,6 +53,19 @@ const KEY_LABELS: Record<string, string> = {
 	quality: 'Chất lượng',
 };
 
+/** Backend payload fields that are internal plumbing, not user-facing rows. */
+const HIDDEN_KEYS: Record<string, true> = {
+	intent: true,
+	localRef: true,
+	siteRef: true,
+	unitRef: true,
+	body: true,
+	catalogStatus: true,
+	reuseSiteId: true,
+	rawText: true,
+	area_precision: true,
+};
+
 const DOMAIN_LABELS: Record<string, string> = {
 	CROP: 'Cây trồng',
 	LIVESTOCK: 'Chăn nuôi',
@@ -48,9 +78,21 @@ const METHOD_LABELS: Record<string, string> = {
 	seedling: 'Trồng cây con',
 };
 
+const SITE_TYPE_LABELS: Record<string, string> = {
+	LUONG: 'Luống',
+	CHAU: 'Chậu',
+	GIAN: 'Giàn',
+	NHA_MANG: 'Nhà màng',
+	RUONG: 'Ruộng',
+};
+
 const EVENT_LABELS: Record<string, string> = {
 	planting: 'Trồng',
 	watering: 'Tưới',
+	weeding: 'Làm cỏ',
+	pruning: 'Tỉa cành/lá',
+	manual_pest_removal: 'Bắt sâu thủ công',
+	observation: 'Quan sát',
 	fertilizing: 'Bón phân',
 	spraying: 'Phun thuốc',
 	harvest: 'Thu hoạch',
@@ -92,8 +134,11 @@ export function formatSlotLabel(slotCode: string): string {
 function formatFieldValue(key: string, value: unknown): string {
 	if (typeof value === 'string') {
 		if (key === 'domain') return DOMAIN_LABELS[value] ?? readable(value);
-		if (key === 'planting_method') return METHOD_LABELS[value] ?? readable(value);
-		if (key === 'event_type') return EVENT_LABELS[value] ?? readable(value);
+		if (key === 'planting_method' || key === 'plantingMethod') {
+			return METHOD_LABELS[value] ?? readable(value);
+		}
+		if (key === 'event_type' || key === 'eventType') return EVENT_LABELS[value] ?? readable(value);
+		if (key === 'siteType') return SITE_TYPE_LABELS[value] ?? readable(value);
 		if (key === 'area_precision' || key === 'time_precision') {
 			return PRECISION_LABELS[value] ?? readable(value);
 		}
@@ -103,26 +148,66 @@ function formatFieldValue(key: string, value: unknown): string {
 
 function entityLabel(item: EntityDraftBundleItem): string {
 	if (item.entity_type === 'PRODUCTION_UNIT') {
-		const domain = typeof item.payload.domain === 'string' ? item.payload.domain : '';
+		const domain =
+			typeof item.payload.domain === 'string'
+				? item.payload.domain
+				: item.payload.intent === 'create_crop_planting'
+					? 'CROP'
+					: '';
 		return DOMAIN_LABELS[domain] ?? ENTITY_LABELS[item.entity_type] ?? 'Cây trồng / đàn / ao';
 	}
 	return ENTITY_LABELS[item.entity_type] ?? item.entity_type;
 }
 
+function provenanceForField(
+	provenance: FieldProvenance[],
+	bundleIndex: number,
+	key: string,
+): FieldProvenance | undefined {
+	// Backend correct-field appends a new provenance entry for the same path.
+	// The latest entry wins so the badge reflects the most recent edit.
+	const prefix = `bundle[${bundleIndex}]`;
+	for (let index = provenance.length - 1; index >= 0; index -= 1) {
+		const entry = provenance[index];
+		if (!entry) continue;
+		if (
+			entry.path === `${prefix}.payload.${key}` ||
+			entry.path === `${prefix}.${key}` ||
+			entry.path === key
+		) {
+			return entry;
+		}
+	}
+	return undefined;
+}
+
 export function formatDraftRows(draft: EntityDraft): DraftDisplayRow[] {
 	return draft.bundle.map((item, bundleIndex) => {
 		const lines: string[] = [];
+		const fieldLines: DraftDisplayLine[] = [];
 		const approxArea =
 			typeof item.payload.area_precision === 'string' && item.payload.area_precision === 'approx';
 		for (const [key, value] of Object.entries(item.payload)) {
-			if (key === 'area_precision') continue;
-			const label = KEY_LABELS[key] ?? key;
+			if (HIDDEN_KEYS[key]) continue;
+			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
+			const label = KEY_LABELS[key] ?? readable(key);
 			const formatted = formatFieldValue(key, value);
-			const suffix = key === 'area_m2' ? ` m²` : '';
-			const prefix = key === 'area_m2' && approxArea ? '~' : '';
-			lines.push(`${label}: ${prefix}${formatted}${suffix}`);
+			const isArea = key === 'area_m2' || key === 'areaM2';
+			const suffix = isArea ? ` m²` : '';
+			const prefix = isArea && approxArea ? '~' : '';
+			const text = `${label}: ${prefix}${formatted}${suffix}`;
+			lines.push(text);
+			fieldLines.push({
+				key,
+				label,
+				text,
+				provenance: provenanceForField(draft.field_provenance, bundleIndex, key),
+			});
 		}
-		if (lines.length === 0) lines.push('Chưa có thông tin');
+		if (lines.length === 0) {
+			lines.push('Chưa có thông tin');
+			fieldLines.push({ key: 'empty', label: '', text: 'Chưa có thông tin' });
+		}
 
 		const provenance = draft.field_provenance.filter(
 			(entry) =>
@@ -135,6 +220,7 @@ export function formatDraftRows(draft: EntityDraft): DraftDisplayRow[] {
 			entityType: item.entity_type,
 			entityLabel: entityLabel(item),
 			lines,
+			fieldLines,
 			provenance,
 		};
 	});

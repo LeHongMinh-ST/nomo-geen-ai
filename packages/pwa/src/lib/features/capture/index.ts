@@ -1,3 +1,11 @@
+export {
+	createIdempotencyKey,
+	isSafetyBlockedSession,
+	isStaleConflict,
+	mapCaptureSessionToDraft,
+	missingSlotForSession,
+} from './capture-session';
+export { type CaptureStore, createCaptureStore } from './capture-store.svelte';
 export { default as AssistantQuestionBubble } from './components/AssistantQuestionBubble.svelte';
 export { default as CaptureStatusBanner } from './components/CaptureStatusBanner.svelte';
 export { default as DraftConfirmationCard } from './components/DraftConfirmationCard.svelte';
@@ -11,11 +19,13 @@ export { default as OptionChipGroup } from './components/OptionChipGroup.svelte'
 export { default as UserTranscriptBubble } from './components/UserTranscriptBubble.svelte';
 export { default as VoiceCaptureSheet } from './components/VoiceCaptureSheet.svelte';
 export { default as VoiceMicFab } from './components/VoiceMicFab.svelte';
+export { captureCopy } from './constants';
 export { formatDraftRows, formatSlotLabel } from './draft-display';
 export type {
 	CaptureChoice,
 	CaptureFallbackAction,
 	CaptureStatus,
+	DraftDisplayLine,
 	DraftDisplayRow,
 	DraftOperation,
 	DraftScheduleItem,

@@ -109,6 +109,114 @@ export interface UpdatePreferencesRequest {
 	notifyCapture?: boolean;
 }
 
+export type CaptureFieldSource =
+	'user_voice' | 'user_text' | 'user_chip' | 'user_skip' | 'photo_ocr' | 'context' | 'default';
+
+export type CaptureFieldStatus =
+	'auto' | 'confirmed' | 'approx' | 'deferred' | 'rejected' | 'unknown';
+
+export interface CaptureFieldProvenance {
+	path: string;
+	rawValue?: unknown;
+	value?: unknown;
+	source: CaptureFieldSource | string;
+	status: CaptureFieldStatus | string;
+	confidence?: number;
+}
+
+export interface CaptureDraft {
+	draftId: string;
+	operation: 'CREATE' | 'UPDATE';
+	entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+	payload: Record<string, unknown>;
+	fieldProvenance: CaptureFieldProvenance[];
+	missingRequired: string[];
+	missingRecommended: string[];
+	warnings: string[];
+	status: string;
+}
+
+export interface CaptureTurn {
+	turnId: string;
+	role: 'USER' | 'ASSISTANT';
+	modality: string;
+	text: string | null;
+	assistantQuestion: string | null;
+	createdAt: string;
+}
+
+export interface CaptureChoiceOption {
+	value: string;
+	label: string;
+}
+
+export interface CaptureSessionResponse {
+	sessionId: string;
+	state: string;
+	draftVersion: number;
+	schemaVersion: number;
+	context: Record<string, unknown>;
+	expiresAt: string;
+	discardReason: string | null;
+	assistantQuestion: string | null;
+	options: CaptureChoiceOption[];
+	drafts: CaptureDraft[];
+	turns: CaptureTurn[];
+}
+
+export interface CreateCaptureSessionRequest {
+	farmId?: string;
+	siteId?: string;
+	unitId?: string;
+	screen?: string;
+}
+
+export interface SubmitCaptureTurnRequest {
+	clientTurnId?: string;
+	text?: string;
+	transcript?: string;
+	modality?: 'TEXT' | 'VOICE' | 'CHIP';
+	chip?: {
+		slot: string;
+		value: unknown;
+		label?: string;
+	};
+}
+
+export interface CorrectCaptureFieldRequest {
+	draftId: string;
+	path: string;
+	value: unknown;
+	source?: 'user_text' | 'user_chip' | 'user_voice';
+}
+
+export interface ConfirmCaptureRequest {
+	draftVersion: number;
+	idempotencyKey: string;
+}
+
+export interface CreatedCaptureRef {
+	draftId: string;
+	entityType: string;
+	id: string;
+}
+
+export interface CaptureCommitResponse {
+	commitId: string;
+	sessionId: string;
+	status: string;
+	createdRefs: CreatedCaptureRef[];
+	idempotencyKey: string;
+	committedAt: string;
+}
+
+export interface SpeechTranscriptionResponse {
+	transcript: string;
+	confidence: number;
+	meta?: Record<string, unknown>;
+	media?: Record<string, unknown>;
+}
+
 type JsonResponse<T> = {
 	content: {
 		'application/json': T;
@@ -183,6 +291,86 @@ export interface paths {
 				200: JsonResponse<HouseholdRecord>;
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions': {
+		post: {
+			requestBody: JsonResponse<CreateCaptureSessionRequest>;
+			responses: {
+				201: JsonResponse<CaptureSessionResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions/{id}': {
+		get: {
+			parameters: {
+				path: { id: string };
+			};
+			responses: {
+				200: JsonResponse<CaptureSessionResponse>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions/{id}/turns': {
+		post: {
+			parameters: {
+				path: { id: string };
+			};
+			requestBody: JsonResponse<SubmitCaptureTurnRequest>;
+			responses: {
+				201: JsonResponse<CaptureSessionResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions/{id}/correct-field': {
+		post: {
+			parameters: {
+				path: { id: string };
+			};
+			requestBody: JsonResponse<CorrectCaptureFieldRequest>;
+			responses: {
+				201: JsonResponse<CaptureSessionResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions/{id}/confirm': {
+		post: {
+			parameters: {
+				path: { id: string };
+			};
+			requestBody: JsonResponse<ConfirmCaptureRequest>;
+			responses: {
+				201: JsonResponse<CaptureCommitResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/sessions/{id}/cancel': {
+		post: {
+			parameters: {
+				path: { id: string };
+			};
+			responses: {
+				200: JsonResponse<CaptureSessionResponse>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

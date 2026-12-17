@@ -251,6 +251,104 @@ describe('API client', () => {
 		expect(onUnauthorized).not.toHaveBeenCalled();
 	});
 
+	it('calls capture endpoints with bearer auth and parses commit/transcript responses', async () => {
+		setAccessToken('access-1');
+		const session = {
+			sessionId: 'sess-1',
+			state: 'CONFIRMING',
+			draftVersion: 2,
+			schemaVersion: 1,
+			context: { screen: 'voice' },
+			expiresAt: '2026-12-17T13:00:00.000Z',
+			discardReason: null,
+			assistantQuestion: null,
+			options: [],
+			drafts: [],
+			turns: [],
+		};
+		const commit = {
+			commitId: 'commit-1',
+			sessionId: 'sess-1',
+			status: 'COMMITTED',
+			createdRefs: [],
+			idempotencyKey: 'capture-key-1',
+			committedAt: '2026-12-17T12:00:00.000Z',
+		};
+		const requests: Request[] = [];
+		const fetchImpl = mockFetch((request) => {
+			requests.push(request);
+			const path = new URL(request.url).pathname;
+			if (path.endsWith('/confirm')) return jsonResponse(commit, 201);
+			if (path.endsWith('/cancel')) return jsonResponse({ ...session, state: 'DISCARDED' });
+			return jsonResponse(session, 201);
+		});
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		expect(await client.createCaptureSession({ screen: 'voice' })).toEqual(session);
+		expect(
+			await client.submitCaptureTurn('sess-1', { modality: 'TEXT', text: 'trồng cải' }),
+		).toEqual(session);
+		expect(
+			await client.correctCaptureField('sess-1', {
+				draftId: 'draft-1',
+				path: 'speciesId',
+				value: 'Cải ngọt',
+				source: 'user_text',
+			}),
+		).toEqual(session);
+		expect(
+			await client.confirmCapture('sess-1', {
+				draftVersion: 2,
+				idempotencyKey: 'capture-key-1',
+			}),
+		).toEqual(commit);
+		expect((await client.cancelCapture('sess-1')).state).toBe('DISCARDED');
+		expect(await client.getCaptureSession('sess-1')).toEqual(session);
+
+		expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual(
+			[
+				'POST /api/v1/capture/sessions',
+				'POST /api/v1/capture/sessions/sess-1/turns',
+				'POST /api/v1/capture/sessions/sess-1/correct-field',
+				'POST /api/v1/capture/sessions/sess-1/confirm',
+				'POST /api/v1/capture/sessions/sess-1/cancel',
+				'GET /api/v1/capture/sessions/sess-1',
+			],
+		);
+		for (const request of requests) {
+			expect(request.headers.get('authorization')).toBe('Bearer access-1');
+			expect(request.credentials).toBe('include');
+		}
+		expect(await requests[3].json()).toEqual({
+			draftVersion: 2,
+			idempotencyKey: 'capture-key-1',
+		});
+	});
+
+	it('maps stale confirm conflict to an ApiError with status 409', async () => {
+		setAccessToken('access-1');
+		const fetchImpl = mockFetch(() =>
+			jsonResponse(
+				{
+					statusCode: 409,
+					code: 'DRAFT_VERSION_CONFLICT',
+					message: 'Bản nháp đã thay đổi.',
+				},
+				409,
+			),
+		);
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		await expect(
+			client.confirmCapture('sess-1', { draftVersion: 1, idempotencyKey: 'capture-key-1' }),
+		).rejects.toMatchObject({
+			name: 'ApiError',
+			code: 'DRAFT_VERSION_CONFLICT',
+			status: 409,
+			message: 'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
+		});
+	});
+
 	it('maps raw household records including preferences', () => {
 		expect(
 			toHouseholdProfile({
