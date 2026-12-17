@@ -1,0 +1,124 @@
+import { z } from 'zod';
+import {
+  AI_CAPABILITIES,
+  AI_USE_CASES,
+  PROVIDER_KINDS,
+  USE_CASE_CAPABILITY,
+} from '../../domain/ai-capabilities.js';
+import type { AiRoutingConfig } from '../../domain/ai-routing.types.js';
+
+const limitsSchema = z
+  .object({
+    timeoutMs: z.number().int().positive().optional(),
+    maxRetries: z.number().int().nonnegative().optional(),
+    maxImages: z.number().int().positive().optional(),
+    maxInputTokens: z.number().int().positive().optional(),
+    maxBatchSize: z.number().int().positive().optional(),
+  })
+  .strict();
+
+const embeddingConfigSchema = z
+  .object({
+    dimension: z.number().int().positive(),
+    normalized: z.boolean().optional(),
+    inputTypeAware: z.boolean().optional(),
+    version: z.string().min(1).optional(),
+  })
+  .strict();
+
+const providerSchema = z
+  .object({
+    id: z.string().min(1).max(80),
+    kind: z.enum(PROVIDER_KINDS),
+    baseUrlEnv: z.string().min(1).optional(),
+    apiKeyEnv: z.string().min(1).optional(),
+    model: z.string().min(1),
+    visionModel: z.string().min(1).optional(),
+    asrModel: z.string().min(1).optional(),
+    ttsModel: z.string().min(1).optional(),
+    capabilities: z.array(z.enum(AI_CAPABILITIES)).min(1),
+    limits: limitsSchema.optional(),
+    dataRegion: z.string().min(1).optional(),
+    supportsJsonSchema: z.boolean().optional(),
+    embedding: embeddingConfigSchema.optional(),
+  })
+  .strict();
+
+const routeSchema = z
+  .object({
+    primary: z.string().min(1),
+    fallback: z.array(z.string().min(1)).default([]),
+    promptVersion: z.string().min(1).optional(),
+    maxContextChunks: z.number().int().positive().optional(),
+    timeoutMs: z.number().int().positive().optional(),
+    maxRetries: z.number().int().nonnegative().optional(),
+    requireDataRegion: z.string().min(1).optional(),
+  })
+  .strict();
+
+const routesShape: Record<string, z.ZodOptional<typeof routeSchema>> = {};
+for (const useCase of AI_USE_CASES) {
+  routesShape[useCase] = routeSchema.optional();
+}
+const routesSchema = z.object(routesShape).strict();
+
+export const aiRoutingConfigSchema = z
+  .object({
+    providers: z.array(providerSchema).min(1),
+    routes: routesSchema,
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const providerById = new Map<string, (typeof value.providers)[number]>();
+    for (const provider of value.providers) {
+      if (providerById.has(provider.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['providers'],
+          message: `Provider id bị trùng: ${provider.id}`,
+        });
+      }
+      providerById.set(provider.id, provider);
+      const hasEmbeddingCapability = provider.capabilities.some((capability) =>
+        capability.startsWith('embedding.'),
+      );
+      if (hasEmbeddingCapability && !provider.embedding) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['providers', provider.id, 'embedding'],
+          message:
+            'Provider có capability embedding phải khai báo embedding.dimension.',
+        });
+      }
+    }
+
+    for (const useCase of AI_USE_CASES) {
+      const route = value.routes[useCase];
+      if (!route) continue;
+      const capability = USE_CASE_CAPABILITY[useCase];
+      const ids = [route.primary, ...route.fallback];
+      for (const providerId of ids) {
+        const provider = providerById.get(providerId);
+        if (!provider) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['routes', useCase],
+            message: `Provider không tồn tại: ${providerId}`,
+          });
+          continue;
+        }
+        if (!provider.capabilities.includes(capability)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['routes', useCase],
+            message: `Provider ${providerId} không khai báo capability ${capability}.`,
+          });
+        }
+      }
+    }
+  });
+
+export function parseAiRoutingConfig(raw: unknown): AiRoutingConfig {
+  const parsed = aiRoutingConfigSchema.parse(raw);
+  return parsed as AiRoutingConfig;
+}

@@ -8,11 +8,7 @@ import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import {
   assertCanApprove,
   assertSources,
-  chatTextOfContent,
   type KnowledgeScope,
-  relevanceScore,
-  scopeMatches,
-  scopeSpecificity,
 } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
@@ -173,69 +169,6 @@ export class KnowledgeService {
   async getApprovedItemById(id: string): Promise<KnowledgeItem | null> {
     const items = await this.repo.findApprovedItemsByIds([id]);
     return items[0] ?? null;
-  }
-
-  async retrieveForQuestion(input: {
-    question: string;
-    speciesId?: string;
-    regionCode?: string;
-  }): Promise<{
-    items: Array<KnowledgeItem & { excerpt: string }>;
-    kbVersion: string;
-  }> {
-    const now = new Date();
-    const all = await this.repo.findApprovedItems();
-    const candidates = all
-      .filter((item) => {
-        if (item.validFrom && item.validFrom > now) return false;
-        if (item.validTo && item.validTo < now) return false;
-        return scopeMatches(item.scope as KnowledgeScope, {
-          speciesId: input.speciesId,
-          regionCode: input.regionCode,
-          question: input.question,
-        });
-      })
-      .map((item) => ({
-        item,
-        score: relevanceScore(input.question, {
-          title: item.title,
-          summary: item.summary,
-          content: item.content,
-        }),
-        specificity: scopeSpecificity(item.scope as KnowledgeScope),
-      }))
-      .filter((entry) => entry.score > 0)
-      .sort(
-        (a, b) =>
-          b.score - a.score ||
-          a.specificity - b.specificity ||
-          b.item.version - a.item.version,
-      )
-      .slice(0, 5);
-
-    const items = candidates.map(({ item }) => ({
-      ...item,
-      excerpt: `${item.summary}\n${chatTextOfContent(item.content)}`.trim(),
-    }));
-    return {
-      items,
-      kbVersion:
-        items.length > 0
-          ? items.map((item) => `${item.id}@${item.version}`).join('|')
-          : 'none',
-    };
-  }
-
-  /** Only approved, still-valid knowledge may be sent to the assistant. */
-  async retrieveApprovedByIds(ids: string[]): Promise<KnowledgeItem[]> {
-    if (ids.length === 0) return [];
-    const now = new Date();
-    const items = await this.repo.findApprovedItemsByIds(ids);
-    return items.filter(
-      (item) =>
-        (!item.validFrom || item.validFrom <= now) &&
-        (!item.validTo || item.validTo >= now),
-    );
   }
 
   async recordNoAnswer(input: {

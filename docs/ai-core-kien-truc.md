@@ -477,9 +477,11 @@ Quy tắc bắt buộc:
 
 MVP dùng PostgreSQL + `pgvector` + full-text search vì đã có PostgreSQL và outbox:
 
-- `knowledge_chunks`: `id`, `knowledge_item_id`, `knowledge_version`, `chunk_index`, `content`, `content_hash`, `embedding`, `embedding_descriptor JSONB`, `metadata JSONB`, `search_vector`, `is_active`, `created_at`, `deleted_at`.
-- Index `HNSW` cho vector cosine; `GIN` cho `search_vector`; `pg_trgm`/`unaccent` cho tiếng Việt không dấu.
+- `KnowledgeChunk`: `id`, `knowledgeItemId`, `knowledgeVersion`, `chunkIndex`, `content`, `normalizedContent`, `contentHash`, `embedding vector(1024)`, `embeddingDescriptor JSONB`, `metadata JSONB`, `isActive`, `createdAt`, `updatedAt`.
+- Index `HNSW` cho vector cosine, `GIN` cho `to_tsvector('simple', normalizedContent)` và `pg_trgm` cho `normalizedContent`.
+- `normalizedContent` được sinh bằng `normalizeText` (bỏ dấu tiếng Việt) để lexical search ổn định; vector dimension MVP cố định 1024 tại cột `vector(1024)` — đổi dimension phải tạo migration/re-index mới.
 - Đây là chi tiết adapter `ChunkIndexPort`. Khi cần chuyển Qdrant/Weaviate/Elastic chỉ thay adapter + giữ contract `RetrievedChunk[]`.
+- Ingestion endpoint: `POST /api/v1/knowledge/items/:id/embeddings` (role `EDITOR`/`ADMIN`), chỉ nhận tri thức `APPROVED`, descriptor/vector/hash hợp lệ; `embeddingDescriptor` phải khớp embedding space với query descriptor.
 
 ### 5.5. Lưu vết và audit
 
@@ -594,12 +596,14 @@ Quy tắc:
 
 ## 10. Lộ trình áp dụng vào code hiện tại
 
-### 10.1. Trạng thái hiện tại
+### 10.1. Trạng thái triển khai (2026-12-17)
 
-- `packages/server/src/modules/ai-gateway/domain/ai.ports.ts`: đang có interface `AiProvider` gộp nhiều capability; cần tách dần thành port theo capability.
-- `.../infrastructure/openai-compatible.provider.ts`: adapter dùng chung thương lượng OpenAI-compatible; phù hợp làm adapter nền cho provider tương thích.
-- `.../infrastructure/local-ai.provider.ts`: dùng cho test/stub, không bịa vision.
-- `AdvisoryService`, `DiagnosisAnalysisHandler`, `CaptureService` gọi gateway qua interface; khi tách port cần giữ wrapper tương thích trong một chu kỳ để không vỡ caller.
+- **Ports:** `ai-gateway/domain/ai.ports.ts` đã tách `LlmPort`, `IntentExtractionPort`, `VisionAnalyzerPort`, `EmbeddingPort`, `RerankerPort`, `AsrPort`, `TtsPort`; DI token ở `ai.tokens.ts`. `AiProvider` legacy vẫn giữ để `LocalAiProvider`/`OpenAiCompatibleProvider` tương thích.
+- **Routing động:** `ai-capabilities.ts`, `ai-routing.types.ts`, `ai-routing.schema.ts`, `AiRoutingConfigService` (`AI_ROUTING_JSON` hoặc fallback env `AI_PROVIDER`), `ProviderRegistry`, `ModelRouterService` (capability/fallback/retry/timeout/dataRegion/circuit breaker), `AiCallLogService` ghi `AiCallLog` (lỗi log không làm hỏng request).
+- **Adapters:** `openai-compatible.provider.ts` hỗ trợ structured JSON + repair 1 lần, usage, vision catalog/`needsRetake`, embedding; `voyage-embedding.provider.ts` hỗ trợ batch, descriptor, `input_type`, L2 normalize; `local-ai.provider.ts` cho test; `local-reranker.provider.ts` cho rerank lexical fallback.
+- **RAG:** migration `20261217160000_ai_core_rag` thêm `KnowledgeChunk`/`AiCallLog`; `KnowledgeChunkService` + endpoint ingest embedding; `PrismaKnowledgeChunkIndex` pgvector/lexical; `KnowledgeSearchService` hybrid RRF + rerank + fallback lexical legacy qua `KnowledgeSearchPort`.
+- **Nghiệp vụ:** `AdvisoryService` dùng `LLM_PORT` + `KnowledgeSearchPort`, citation theo `chunkId`; `DiagnosisAnalysisHandler` dùng `VISION_ANALYZER_PORT`, truyền catalog profile đã duyệt và xử lý `needsRetake`; `DiagnosisService` dùng `ImageQualityPort`; `CaptureService` dùng `INTENT_EXTRACTION_PORT`.
+- **Còn mở:** pricing/cost trong `AiCallLog` (hiện null), hot reload config runtime (hiện đổi bằng deploy/config), ASR/TTS consumers HTTP, golden eval dataset thật, adapter Gemini/self-host bổ sung bằng cách thêm file adapter + profile/route.
 
 ### 10.2. Thứ tự triển khai
 

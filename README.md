@@ -169,9 +169,10 @@ pnpm typecheck   # tsc --noEmit -p tsconfig.build.json
 pnpm test        # Vitest unit test (domain policies, không cần DB)
 ```
 
-Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-gateway`, `media-assets`, `diagnosis`, `capture`, `farm-records`, `weather`, `news`, `notifications`. Prefix API `/api/v1` (health ở `/health`, OpenAPI ở `/api/docs`). Luồng chính: `POST /auth/register|login|refresh`, `PATCH /households/me/...`, `POST /advisory/questions`, `POST /media-assets?purpose=...` (multipart), `POST /diagnosis/cases`, `POST /capture/sessions` → `/turns` → `/confirm`, `GET /farm-records/...`, `GET /weather/current`, `GET /news`, `GET /notifications`.
+Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-gateway`, `media-assets`, `diagnosis`, `capture`, `farm-records`, `weather`, `news`, `notifications`. Prefix API `/api/v1` (health ở `/health`, OpenAPI ở `/api/docs`). Luồng chính: `POST /auth/register|login|refresh`, `PATCH /households/me/...`, `POST /advisory/questions`, `POST /knowledge/items/:id/embeddings` (ingest chunk vector đã duyệt), `POST /media-assets?purpose=...` (multipart), `POST /diagnosis/cases`, `POST /capture/sessions` → `/turns` → `/confirm`, `GET /farm-records/...`, `GET /weather/current`, `GET /news`, `GET /notifications`.
 
-- **AI Gateway:** `AI_PROVIDER=local` dùng adapter tất định (LLM trích xuất từ tri thức đã duyệt, intent parser tiếng Việt cơ bản, vision trả `VISION_PROVIDER_UNAVAILABLE` để ca chẩn đoán chuyển `FAILED` thay vì bịa kết quả). Đặt `AI_PROVIDER=openai-compatible` + `AI_BASE_URL` + `AI_API_KEY` để gọi provider thật.
+- **AI Gateway:** theo kiến trúc port/adapter trong [Kiến trúc AI Core](docs/ai-core-kien-truc.md). `AI_PROVIDER=local` dùng adapter tất định (LLM trích xuất từ tri thức đã duyệt, intent parser tiếng Việt cơ bản, vision trả `VISION_PROVIDER_UNAVAILABLE` để ca chẩn đoán chuyển `FAILED` thay vì bịa kết quả). Có thể đặt `AI_PROVIDER=openai-compatible` + `AI_BASE_URL`/`AI_API_KEY`, hoặc dùng `AI_ROUTING_JSON` để khai báo nhiều provider theo capability, fallback, timeout/dataRegion (ví dụ DeepSeek cho LLM/vision, Voyage cho embedding). AI Gateway có `ModelRouter`, circuit breaker, structured-output repair 1 lần và ghi `AiCallLog`; `KnowledgeSearchService` chạy hybrid vector + lexical + RRF/rerank qua `KnowledgeSearchPort`.
+- **RAG storage:** PostgreSQL cần extension `pgvector` và `pg_trgm` (migration `20261217150000_ai_core_rag`); `KnowledgeChunk` lưu descriptor embedding (provider/model/dimension/normalized/version), chỉ ingest cho tri thức `APPROVED` và tìm kiếm vector chỉ trong cùng embedding space. Query embedding phải cùng model/dimension với document embedding; nếu thiếu, hệ thống fallback lexical trên tri thức đã duyệt.
 - **Seed dev:** tạo sẵn `editor@nomogreen.local` / `NomoGreen@123` và `admin@nomogreen.local` / `NomoGreen@123` (đổi bằng biến `SEED_*`); chỉ dùng cho môi trường dev.
 - **Media:** lưu local tại `MEDIA_DIR`, kiểm tra magic bytes ảnh JPEG/PNG/WebP, signed URL HMAC ngắn hạn, TTL theo purpose.
 
@@ -179,16 +180,17 @@ Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-g
 
 Xem đầy đủ ở `packages/server/.env.example`. Nhóm chính:
 
-| Biến                                                                      | Mặc định                                                   | Mô tả                                                  |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
-| `PORT`                                                                    | `3000`                                                     | Cổng HTTP Fastify/NestJS                               |
-| `DATABASE_URL`                                                            | `postgresql://postgres:postgres@localhost:5432/nomo_green` | PostgreSQL cho Prisma                                  |
-| `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`         | secret dev, `900`, `30`                                    | Access token JWT và refresh session                    |
-| `MEDIA_DIR`, `MEDIA_SIGNING_SECRET`, `MEDIA_*_TTL_*`                      | `./storage/media`, secret dev                              | Lưu media local + signed URL + TTL                     |
-| `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | `local`                                                    | Adapter AI; `openai-compatible` cần base URL + API key |
-| `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                 | Nguồn thời tiết và TTL snapshot                        |
-| `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                        | Worker outbox chạy nền trong process                   |
-| `CORS_ORIGIN`                                                             | `http://localhost:5173`                                    | Origin PWA được phép gọi API                           |
+| Biến                                                                      | Mặc định                                                   | Mô tả                                                                                         |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `PORT`                                                                    | `3000`                                                     | Cổng HTTP Fastify/NestJS                                                                      |
+| `DATABASE_URL`                                                            | `postgresql://postgres:postgres@localhost:5432/nomo_green` | PostgreSQL cho Prisma                                                                         |
+| `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`         | secret dev, `900`, `30`                                    | Access token JWT và refresh session                                                           |
+| `MEDIA_DIR`, `MEDIA_SIGNING_SECRET`, `MEDIA_*_TTL_*`                      | `./storage/media`, secret dev                              | Lưu media local + signed URL + TTL                                                            |
+| `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | `local`                                                    | Adapter AI legacy; `openai-compatible` cần base URL + API key                                 |
+| `AI_ROUTING_JSON`                                                         | (không đặt)                                                | Routing động theo capability/provider/fallback; ưu tiên hơn `AI_PROVIDER`; xem `.env.example` |
+| `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                 | Nguồn thời tiết và TTL snapshot                                                               |
+| `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                        | Worker outbox chạy nền trong process                                                          |
+| `CORS_ORIGIN`                                                             | `http://localhost:5173`                                    | Origin PWA được phép gọi API                                                                  |
 
 ## Quy ước phát triển
 

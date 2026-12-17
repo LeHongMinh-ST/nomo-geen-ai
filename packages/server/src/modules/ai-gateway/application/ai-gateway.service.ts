@@ -1,58 +1,207 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
 import type {
+  AsrPort,
   AsrResult,
+  EmbeddingInput,
+  EmbeddingPort,
+  EmbeddingResult,
+  IntentExtractionPort,
   IntentExtractionResult,
   LlmAnswer,
   LlmAnswerInput,
+  LlmPort,
+  RerankerPort,
+  RerankInput,
+  RerankResult,
+  TtsPort,
   TtsResult,
   VisionAnalysisInput,
   VisionAnalysisResult,
+  VisionAnalyzerPort,
 } from '../domain/ai.ports.js';
-import { LocalAiProvider } from '../infrastructure/local-ai.provider.js';
-import { OpenAiCompatibleProvider } from '../infrastructure/openai-compatible.provider.js';
+import type { AiCallContext } from '../domain/ai-routing.types.js';
+import { ModelRouterService } from './model-router.service.js';
 
 @Injectable()
-export class AiGatewayService {
-  private readonly provider: {
-    generateAnswer: (input: LlmAnswerInput) => Promise<LlmAnswer>;
-    extract: (text: string) => Promise<IntentExtractionResult>;
-    analyze: (input: VisionAnalysisInput) => Promise<VisionAnalysisResult>;
-    transcribe: (audio: Buffer, mime: string) => Promise<AsrResult>;
-    synthesize: (text: string) => Promise<TtsResult>;
-  };
+export class AiGatewayService
+  implements
+    LlmPort,
+    IntentExtractionPort,
+    VisionAnalyzerPort,
+    EmbeddingPort,
+    RerankerPort,
+    AsrPort,
+    TtsPort
+{
+  constructor(private readonly router: ModelRouterService) {}
 
-  constructor(config: ConfigService) {
-    this.provider =
-      config.get<string>('AI_PROVIDER') === 'openai-compatible'
-        ? new OpenAiCompatibleProvider(config)
-        : new LocalAiProvider(config);
+  generateAnswer(
+    input: LlmAnswerInput,
+    context?: AiCallContext,
+  ): Promise<LlmAnswer> {
+    return this.router.execute({
+      useCase: 'assistant.answer',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.generateAnswer) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ llm.answer.',
+          );
+        }
+        return adapter.generateAnswer(input, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
   }
 
-  generateAnswer(input: LlmAnswerInput): Promise<LlmAnswer> {
-    return this.provider.generateAnswer(input);
+  extract(
+    text: string,
+    context?: AiCallContext,
+  ): Promise<IntentExtractionResult> {
+    return this.router.execute({
+      useCase: 'capture.intent',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.extract) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ intent.extract.',
+          );
+        }
+        return adapter.extract(text, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
   }
 
-  extract(text: string): Promise<IntentExtractionResult> {
-    return this.provider.extract(text);
+  analyze(
+    input: VisionAnalysisInput,
+    context?: AiCallContext,
+  ): Promise<VisionAnalysisResult> {
+    return this.router.execute({
+      useCase: 'diagnosis.vision',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.analyze) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ vision.analyze.',
+          );
+        }
+        return adapter.analyze(input, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
   }
 
-  analyze(input: VisionAnalysisInput): Promise<VisionAnalysisResult> {
-    if (this.provider instanceof LocalAiProvider) {
-      return this.provider.analyze(input);
-    }
-    return this.provider.analyze(input);
+  embed(
+    input: EmbeddingInput,
+    context?: AiCallContext,
+  ): Promise<EmbeddingResult> {
+    return this.router.execute({
+      useCase:
+        input.purpose === 'query' ? 'rag.embed.queries' : 'rag.embed.documents',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.embed) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ embedding.',
+          );
+        }
+        return adapter.embed(input, context);
+      },
+      metaOf: (result) => ({
+        model: result.descriptor.model,
+        modelVersion: result.descriptor.model,
+        usage:
+          result.usage?.tokens !== undefined
+            ? { inputTokens: result.usage.tokens }
+            : undefined,
+      }),
+    });
   }
 
-  transcribe(audio: Buffer, mime: string): Promise<AsrResult> {
-    return this.provider.transcribe(audio, mime);
+  rerank(input: RerankInput, context?: AiCallContext): Promise<RerankResult> {
+    return this.router.execute({
+      useCase: 'rag.rerank',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.rerank) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ rerank.',
+          );
+        }
+        return adapter.rerank(input, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        provider: result.provider,
+      }),
+    });
   }
 
-  synthesize(text: string): Promise<TtsResult> {
+  transcribe(
+    audio: Buffer,
+    mime: string,
+    context?: AiCallContext,
+  ): Promise<AsrResult> {
+    return this.router.execute({
+      useCase: 'speech.asr',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.transcribe) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ asr.transcribe.',
+          );
+        }
+        return adapter.transcribe(audio, mime, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
+  }
+
+  synthesize(text: string, context?: AiCallContext): Promise<TtsResult> {
     if (!text.trim()) {
       throw serviceUnavailable('AI_TTS_EMPTY', 'Không có nội dung để đọc.');
     }
-    return this.provider.synthesize(text);
+    return this.router.execute({
+      useCase: 'speech.tts',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.synthesize) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ tts.synthesize.',
+          );
+        }
+        return adapter.synthesize(text, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
   }
 }

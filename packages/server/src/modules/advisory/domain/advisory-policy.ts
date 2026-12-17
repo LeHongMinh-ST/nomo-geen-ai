@@ -16,6 +16,7 @@ export interface KnowledgeCitation {
   knowledgeItemId: string;
   version: number;
   title: string;
+  chunkId?: string;
 }
 
 export interface RetrievedKnowledge {
@@ -25,6 +26,7 @@ export interface RetrievedKnowledge {
   summary: string;
   excerpt: string;
   kind: string;
+  chunkId?: string;
 }
 
 export function classifyQuestion(question: string): QuestionRoute {
@@ -43,6 +45,7 @@ export function validateGroundedAnswer(input: {
     conclusion: string;
     steps: string[];
     citedKnowledgeIds: string[];
+    citedChunkIds?: string[];
   };
   retrieved: RetrievedKnowledge[];
 }): {
@@ -50,20 +53,33 @@ export function validateGroundedAnswer(input: {
   steps: string[];
   citations: KnowledgeCitation[];
 } | null {
-  const retrievedById = new Map(
-    input.retrieved.map((item) => [item.id, item] as const),
-  );
+  const retrievedById = new Map<string, RetrievedKnowledge>();
+  const retrievedByChunkId = new Map<string, RetrievedKnowledge>();
+  for (const item of input.retrieved) {
+    if (!retrievedById.has(item.id)) retrievedById.set(item.id, item);
+    if (item.chunkId) retrievedByChunkId.set(item.chunkId, item);
+  }
   const seen = new Set<string>();
   const citations: KnowledgeCitation[] = [];
-  for (const id of input.llmAnswer.citedKnowledgeIds) {
-    const item = retrievedById.get(id);
-    if (!item || seen.has(id)) continue;
-    seen.add(id);
-    citations.push({
-      knowledgeItemId: item.id,
-      version: item.version,
-      title: item.title,
-    });
+  const citedChunkIds = input.llmAnswer.citedChunkIds ?? [];
+  if (citedChunkIds.length > 0) {
+    for (const chunkId of citedChunkIds) {
+      const item = retrievedByChunkId.get(chunkId);
+      if (!item) continue;
+      const key = `${item.id}@${item.version}:${item.chunkId ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      citations.push(citationFor(item, item.chunkId));
+    }
+  } else {
+    for (const id of input.llmAnswer.citedKnowledgeIds) {
+      const item = retrievedById.get(id);
+      if (!item) continue;
+      const key = `${item.id}@${item.version}:${item.chunkId ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      citations.push(citationFor(item, item.chunkId));
+    }
   }
   if (citations.length === 0) return null;
   const conclusion = input.llmAnswer.conclusion.trim();
@@ -75,6 +91,18 @@ export function validateGroundedAnswer(input: {
       .filter(Boolean)
       .slice(0, 3),
     citations,
+  };
+}
+
+function citationFor(
+  item: RetrievedKnowledge,
+  chunkId?: string,
+): KnowledgeCitation {
+  return {
+    knowledgeItemId: item.id,
+    version: item.version,
+    title: item.title,
+    ...(chunkId ? { chunkId } : {}),
   };
 }
 

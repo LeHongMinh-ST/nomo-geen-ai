@@ -1,0 +1,195 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  DomainError,
+  serviceUnavailable,
+} from '../../../shared/errors/domain-error.js';
+import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import {
+  type AiUseCase,
+  USE_CASE_CAPABILITY,
+} from '../domain/ai-capabilities.js';
+import type { ProviderAdapter } from '../domain/ai-provider.adapter.js';
+import type {
+  AiCallContext,
+  AiCallUsage,
+  ProviderProfile,
+} from '../domain/ai-routing.types.js';
+import { AiRoutingConfigService } from '../infrastructure/config/ai-routing.config.js';
+import { AiCallLogService } from './ai-call-log.service.js';
+import { ProviderCircuitBreaker } from './provider-circuit-breaker.js';
+import { ProviderRegistry } from './provider-registry.service.js';
+
+export interface RouterExecutionOptions<T> {
+  useCase: AiUseCase;
+  context?: AiCallContext;
+  invoke: (adapter: ProviderAdapter, profile: ProviderProfile) => Promise<T>;
+  metaOf?: (result: T) => {
+    model?: string;
+    modelVersion?: string;
+    promptVersion?: string;
+    usage?: AiCallUsage;
+  };
+}
+
+const RETRYABLE_ERROR_CODES = new Set([
+  'AI_TIMEOUT',
+  'AI_PROVIDER_UNAVAILABLE',
+  'AI_PROVIDER_FAILED',
+  'AI_RATE_LIMITED',
+]);
+
+@Injectable()
+export class ModelRouterService {
+  private readonly breaker = new ProviderCircuitBreaker();
+
+  constructor(
+    @Inject(ProviderRegistry)
+    private readonly registry: ProviderRegistry,
+    @Inject(AiCallLogService)
+    private readonly callLogs: AiCallLogService,
+    @Inject(AiRoutingConfigService)
+    private readonly routingConfig: AiRoutingConfigService,
+  ) {}
+
+  async execute<T>(options: RouterExecutionOptions<T>): Promise<T> {
+    const route = this.routingConfig.routing.routes[options.useCase];
+    if (!route) {
+      throw serviceUnavailable(
+        'AI_CAPABILITY_UNSUPPORTED',
+        `Chưa cấu hình route cho use case ${options.useCase}.`,
+      );
+    }
+
+    const capability = USE_CASE_CAPABILITY[options.useCase];
+    const requestId = options.context?.requestId ?? uuidv7();
+    const providerIds = [route.primary, ...(route.fallback ?? [])];
+    let lastError: unknown;
+
+    for (const providerId of providerIds) {
+      const registered = this.registry.get(providerId);
+      if (!registered) {
+        lastError = serviceUnavailable(
+          'AI_PROVIDER_UNAVAILABLE',
+          `Provider ${providerId} chưa được đăng ký.`,
+        );
+        continue;
+      }
+      const { profile, adapter } = registered;
+      if (!profile.capabilities.includes(capability)) {
+        lastError = serviceUnavailable(
+          'AI_CAPABILITY_UNSUPPORTED',
+          `Provider ${profile.id} không hỗ trợ capability ${capability}.`,
+        );
+        continue;
+      }
+      if (
+        route.requireDataRegion &&
+        profile.dataRegion !== route.requireDataRegion
+      ) {
+        lastError = serviceUnavailable(
+          'AI_DATA_REGION_REQUIRED',
+          `Route ${options.useCase} chỉ cho phép dữ liệu ở vùng ${route.requireDataRegion}.`,
+        );
+        continue;
+      }
+      if (this.breaker.isOpen(profile.id)) {
+        lastError = serviceUnavailable(
+          'AI_PROVIDER_UNAVAILABLE',
+          `Provider ${profile.id} tạm thời không khả dụng.`,
+        );
+        continue;
+      }
+
+      const maxAttempts =
+        1 + Math.max(0, route.maxRetries ?? profile.limits?.maxRetries ?? 0);
+      const timeoutMs = route.timeoutMs ?? profile.limits?.timeoutMs ?? 12_000;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const startedAt = Date.now();
+        try {
+          const result = await withTimeout(
+            Promise.resolve().then(() => options.invoke(adapter, profile)),
+            timeoutMs,
+          );
+          this.breaker.recordSuccess(profile.id);
+          const meta = options.metaOf?.(result);
+          await this.callLogs.record({
+            requestId,
+            useCase: options.useCase,
+            routeId: options.useCase,
+            provider: profile.id,
+            model: meta?.model ?? meta?.modelVersion ?? profile.model,
+            promptVersion: meta?.promptVersion ?? route.promptVersion,
+            householdId: options.context?.householdId,
+            conversationId: options.context?.conversationId,
+            diagnosisCaseId: options.context?.diagnosisCaseId,
+            status: 'SUCCESS',
+            latencyMs: Date.now() - startedAt,
+            inputTokens: meta?.usage?.inputTokens,
+            outputTokens: meta?.usage?.outputTokens,
+          });
+          return result;
+        } catch (error) {
+          lastError = error;
+          this.breaker.recordFailure(profile.id);
+          const code =
+            error instanceof DomainError ? error.code : 'AI_PROVIDER_FAILED';
+          await this.callLogs.record({
+            requestId,
+            useCase: options.useCase,
+            routeId: options.useCase,
+            provider: profile.id,
+            model: profile.model,
+            promptVersion: route.promptVersion,
+            householdId: options.context?.householdId,
+            conversationId: options.context?.conversationId,
+            diagnosisCaseId: options.context?.diagnosisCaseId,
+            status: 'FAILED',
+            errorCode: code,
+            latencyMs: Date.now() - startedAt,
+          });
+          if (!isRetryable(error) || attempt === maxAttempts) {
+            break;
+          }
+        }
+      }
+    }
+
+    if (lastError instanceof DomainError) {
+      throw lastError;
+    }
+    throw serviceUnavailable(
+      'AI_PROVIDER_UNAVAILABLE',
+      `Không có provider khả dụng cho ${options.useCase}.`,
+    );
+  }
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            serviceUnavailable(
+              'AI_TIMEOUT',
+              `Provider AI vượt quá ${timeoutMs}ms.`,
+            ),
+          );
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isRetryable(error: unknown): boolean {
+  if (!(error instanceof DomainError)) return true;
+  return RETRYABLE_ERROR_CODES.has(error.code);
+}

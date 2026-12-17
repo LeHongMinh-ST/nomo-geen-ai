@@ -1,0 +1,44 @@
+import type {
+  AsrResult,
+  EmbeddingInput,
+  EmbeddingResult,
+  IntentExtractionResult,
+  LlmAnswer,
+  LlmAnswerInput,
+  RerankInput,
+  RerankResult,
+  TtsResult,
+  VisionAnalysisInput,
+  VisionAnalysisResult,
+} from './ai.ports.js';
+import type { AiCallContext } from './ai-routing.types.js';
+
+/**
+ * Adapter nội bộ của AI Gateway. Không expose type này ra domain/application.
+ * Mỗi adapter chỉ cần triển khai các method tương ứng capability được khai báo.
+ */
+export interface ProviderAdapter {
+  generateAnswer?(
+    input: LlmAnswerInput,
+    context?: AiCallContext,
+  ): Promise<LlmAnswer>;
+  extract?(
+    text: string,
+    context?: AiCallContext,
+  ): Promise<IntentExtractionResult>;
+  analyze?(
+    input: VisionAnalysisInput,
+    context?: AiCallContext,
+  ): Promise<VisionAnalysisResult>;
+  transcribe?(
+    audio: Buffer,
+    mime: string,
+    context?: AiCallContext,
+  ): Promise<AsrResult>;
+  synthesize?(text: string, context?: AiCallContext): Promise<TtsResult>;
+  embed?(
+    input: EmbeddingInput,
+    context?: AiCallContext,
+  ): Promise<EmbeddingResult>;
+  rerank?(input: RerankInput, context?: AiCallContext): Promise<RerankResult>;
+}

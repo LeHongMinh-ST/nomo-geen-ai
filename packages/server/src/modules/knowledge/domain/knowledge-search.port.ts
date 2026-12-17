@@ -1,0 +1,80 @@
+import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+
+export const KNOWLEDGE_SEARCH_PORT = Symbol('KNOWLEDGE_SEARCH_PORT');
+export const KNOWLEDGE_CHUNK_INDEX_PORT = Symbol('KNOWLEDGE_CHUNK_INDEX_PORT');
+export const KNOWLEDGE_VECTOR_DIMENSION = 1024;
+
+export interface RetrievedKnowledgeChunk {
+  chunkId: string;
+  knowledgeItemId: string;
+  version: number;
+  title: string;
+  summary: string;
+  excerpt: string;
+  kind: string;
+  metadata?: Record<string, unknown>;
+  score?: number;
+  vectorScore?: number;
+  lexicalScore?: number;
+}
+
+export interface KnowledgeSearchQuery {
+  question: string;
+  speciesId?: string;
+  regionCode?: string;
+  limit?: number;
+}
+
+export interface KnowledgeSearchResult {
+  chunks: RetrievedKnowledgeChunk[];
+  kbVersion: string;
+  retrievalMode: 'hybrid' | 'vector' | 'lexical' | 'fallback';
+}
+
+export interface KnowledgeSearchPort {
+  search(query: KnowledgeSearchQuery): Promise<KnowledgeSearchResult>;
+}
+
+export interface KnowledgeChunkInput {
+  chunkIndex: number;
+  text: string;
+  contentHash: string;
+  vector: number[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface UpsertKnowledgeChunksInput {
+  knowledgeItemId: string;
+  knowledgeVersion: number;
+  descriptor: EmbeddingDescriptor;
+  chunks: KnowledgeChunkInput[];
+}
+
+export interface ChunkVectorSearchInput {
+  vector: number[];
+  descriptor: EmbeddingDescriptor;
+  knowledgeItemIds: string[];
+  limit: number;
+}
+
+export interface ChunkLexicalSearchInput {
+  query: string;
+  knowledgeItemIds: string[];
+  limit: number;
+}
+
+export interface ChunkIndexHit {
+  chunkId: string;
+  knowledgeItemId: string;
+  knowledgeVersion: number;
+  content: string;
+  metadata: Record<string, unknown>;
+  vectorScore?: number;
+  lexicalScore?: number;
+}
+
+export interface KnowledgeChunkIndexPort {
+  upsertChunks(input: UpsertKnowledgeChunksInput): Promise<{ chunks: number }>;
+  vectorSearch(input: ChunkVectorSearchInput): Promise<ChunkIndexHit[]>;
+  lexicalSearch(input: ChunkLexicalSearchInput): Promise<ChunkIndexHit[]>;
+}

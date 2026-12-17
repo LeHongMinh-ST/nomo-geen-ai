@@ -1,3 +1,27 @@
+import type { AnswerKind } from '@prisma/client';
+import type {
+  EmbeddingDescriptor,
+  EmbeddingPurpose,
+} from '../../../shared/ai/embedding.types.js';
+import type { AiCallContext } from './ai-routing.types.js';
+
+export type {
+  EmbeddingDescriptor,
+  EmbeddingPurpose,
+} from '../../../shared/ai/embedding.types.js';
+
+export interface LlmUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+export interface ModelMeta {
+  provider?: string;
+  modelVersion: string;
+  promptVersion: string;
+  usage?: LlmUsage;
+}
+
 export interface KnowledgeContext {
   id: string;
   version: number;
@@ -5,6 +29,7 @@ export interface KnowledgeContext {
   summary: string;
   excerpt: string;
   kind: string;
+  chunkId?: string;
 }
 
 export interface LlmAnswerInput {
@@ -13,12 +38,12 @@ export interface LlmAnswerInput {
   location?: { provinceCode: string; communeCode: string };
 }
 
-export interface LlmAnswer {
+export interface LlmAnswer extends ModelMeta {
   conclusion: string;
   steps: string[];
   citedKnowledgeIds: string[];
-  modelVersion: string;
-  promptVersion: string;
+  citedChunkIds?: string[];
+  answerKind?: AnswerKind;
 }
 
 export interface ExtractedIntent {
@@ -28,10 +53,8 @@ export interface ExtractedIntent {
   rawQuote?: string;
 }
 
-export interface IntentExtractionResult {
+export interface IntentExtractionResult extends ModelMeta {
   items: ExtractedIntent[];
-  modelVersion: string;
-  promptVersion: string;
 }
 
 export interface VisionCandidate {
@@ -39,6 +62,13 @@ export interface VisionCandidate {
   confidence: number;
   observedSymptoms?: string[];
   profileId?: string;
+  severity?: string;
+  qualityFlags?: string[];
+}
+
+export interface VisionCatalogEntry {
+  profileId: string;
+  label: string;
 }
 
 export interface VisionImageInput {
@@ -50,44 +80,92 @@ export interface VisionImageInput {
 export interface VisionAnalysisInput {
   images: VisionImageInput[];
   speciesId?: string;
+  catalog?: VisionCatalogEntry[];
 }
 
-export interface VisionAnalysisResult {
+export interface VisionAnalysisResult extends ModelMeta {
   candidates: VisionCandidate[];
-  modelVersion: string;
   providerAvailable: boolean;
+  needsRetake?: boolean;
+  retakeReason?: string;
 }
 
-export interface AsrResult {
+export interface AsrResult extends ModelMeta {
   transcript: string;
   confidence: number;
-  modelVersion: string;
 }
 
-export interface TtsResult {
+export interface TtsResult extends ModelMeta {
   audio: Buffer;
   mime: string;
-  modelVersion: string;
+}
+
+export interface EmbeddingInput {
+  texts: string[];
+  purpose: EmbeddingPurpose;
+}
+
+export interface EmbeddingResult {
+  vectors: number[][];
+  descriptor: EmbeddingDescriptor;
+  usage?: { tokens?: number };
+}
+
+export interface RerankInput {
+  query: string;
+  documents: string[];
+  topK?: number;
+}
+
+export interface RerankResult {
+  scores: number[];
+  indices: number[];
+  provider?: string;
+  modelVersion?: string;
 }
 
 export interface LlmPort {
-  generateAnswer(input: LlmAnswerInput): Promise<LlmAnswer>;
+  generateAnswer(
+    input: LlmAnswerInput,
+    context?: AiCallContext,
+  ): Promise<LlmAnswer>;
 }
 
 export interface IntentExtractionPort {
-  extract(text: string): Promise<IntentExtractionResult>;
+  extract(
+    text: string,
+    context?: AiCallContext,
+  ): Promise<IntentExtractionResult>;
 }
 
 export interface VisionAnalyzerPort {
-  analyze(input: VisionAnalysisInput): Promise<VisionAnalysisResult>;
+  analyze(
+    input: VisionAnalysisInput,
+    context?: AiCallContext,
+  ): Promise<VisionAnalysisResult>;
 }
 
 export interface AsrPort {
-  transcribe(audio: Buffer, mime: string): Promise<AsrResult>;
+  transcribe(
+    audio: Buffer,
+    mime: string,
+    context?: AiCallContext,
+  ): Promise<AsrResult>;
 }
 
 export interface TtsPort {
-  synthesize(text: string): Promise<TtsResult>;
+  synthesize(text: string, context?: AiCallContext): Promise<TtsResult>;
+}
+
+export interface EmbeddingPort {
+  embed(
+    input: EmbeddingInput,
+    context?: AiCallContext,
+  ): Promise<EmbeddingResult>;
+}
+
+export interface RerankerPort {
+  rerank(input: RerankInput, context?: AiCallContext): Promise<RerankResult>;
 }
 
 export interface AiProvider

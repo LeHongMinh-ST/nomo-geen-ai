@@ -1,0 +1,139 @@
+import type { KnowledgeItem } from '@prisma/client';
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  EmbeddingPort,
+  EmbeddingResult,
+  RerankerPort,
+} from '../../../ai-gateway/domain/ai.ports.js';
+import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
+import type { KnowledgeChunkIndexPort } from '../../domain/knowledge-search.port.js';
+import { KnowledgeSearchService } from '../knowledge-search.service.js';
+
+const approvedItem = {
+  id: '01900000-0000-7000-8000-000000000201',
+  kind: 'PEST_DISEASE',
+  title: 'Phòng trừ sâu tơ trên cải ngọt',
+  summary: 'Bắt sâu thủ công và theo dõi mặt dưới lá.',
+  content: [{ text: 'Kiểm tra mặt dưới lá vào sáng sớm.' }],
+  scope: { all: true },
+  sources: [{ title: 'Nguồn đã duyệt' }],
+  status: 'APPROVED',
+  version: 1,
+  validFrom: null,
+  validTo: null,
+  supersedesId: null,
+  authorId: '01900000-0000-7000-8000-000000000101',
+  approvedBy: '01900000-0000-7000-8000-000000000102',
+  approvedAt: new Date(),
+  createdAt: new Date(),
+  updatedAt: new Date(),
+} as unknown as KnowledgeItem;
+
+function embeddingResult(): EmbeddingResult {
+  const vector = new Array<number>(1024).fill(0);
+  vector[0] = 1;
+  return {
+    vectors: [vector],
+    descriptor: {
+      provider: 'voyage',
+      model: 'voyage-4',
+      dimension: 1024,
+      inputType: 'query',
+      normalized: true,
+      version: '1',
+    },
+  };
+}
+
+function makeSearch(options: {
+  embedding?: Partial<EmbeddingPort>;
+  index?: Partial<KnowledgeChunkIndexPort>;
+  reranker?: Partial<RerankerPort>;
+}): KnowledgeSearchService {
+  const repo = {
+    findApprovedItems: vi.fn().mockResolvedValue([approvedItem]),
+  } as unknown as KnowledgeRepository;
+  const index = {
+    vectorSearch: vi.fn().mockResolvedValue([]),
+    lexicalSearch: vi.fn().mockResolvedValue([]),
+    ...options.index,
+  } as unknown as KnowledgeChunkIndexPort;
+  const embedding = {
+    embed: vi.fn().mockResolvedValue(embeddingResult()),
+    ...options.embedding,
+  } as unknown as EmbeddingPort;
+  const reranker = {
+    rerank: vi.fn().mockRejectedValue(new Error('not configured')),
+    ...options.reranker,
+  } as unknown as RerankerPort;
+  return new KnowledgeSearchService(repo, index, embedding, reranker);
+}
+
+describe('KnowledgeSearchService', () => {
+  it('merges vector and lexical hits by RRF and applies reranker', async () => {
+    const chunkA = {
+      chunkId: 'chunk-a',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Nội dung A',
+      metadata: {},
+      vectorScore: 0.9,
+      lexicalScore: 0.2,
+    };
+    const chunkB = {
+      chunkId: 'chunk-b',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Nội dung B',
+      metadata: {},
+      vectorScore: 0.5,
+      lexicalScore: 0.8,
+    };
+    const service = makeSearch({
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([chunkA, chunkB]),
+        lexicalSearch: vi.fn().mockResolvedValue([chunkB, chunkA]),
+      },
+      reranker: {
+        rerank: vi.fn().mockResolvedValue({
+          scores: [0.1, 0.9],
+          indices: [1, 0],
+        }),
+      },
+    });
+
+    const result = await service.search({
+      question: 'Sâu tơ trên cải ngọt',
+      regionCode: '01',
+    });
+
+    expect(result.retrievalMode).toBe('hybrid');
+    expect(result.chunks.map((chunk) => chunk.chunkId)).toEqual([
+      'chunk-b',
+      'chunk-a',
+    ]);
+    expect(result.kbVersion).toBe(`${approvedItem.id}@1`);
+    expect(result.chunks[0]?.excerpt).toBe('Nội dung B');
+  });
+
+  it('falls back to approved lexical relevance when vector index is unavailable', async () => {
+    const service = makeSearch({
+      embedding: {
+        embed: vi.fn().mockRejectedValue(new Error('embedding offline')),
+      },
+      index: {
+        vectorSearch: vi.fn().mockRejectedValue(new Error('vector offline')),
+        lexicalSearch: vi.fn().mockRejectedValue(new Error('index offline')),
+      },
+    });
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+      regionCode: '01',
+    });
+
+    expect(result.retrievalMode).toBe('fallback');
+    expect(result.chunks).toHaveLength(1);
+    expect(result.chunks[0]?.chunkId).toBe(`legacy:${approvedItem.id}@1`);
+    expect(result.chunks[0]?.excerpt).toContain('Bắt sâu thủ công');
+  });
+});

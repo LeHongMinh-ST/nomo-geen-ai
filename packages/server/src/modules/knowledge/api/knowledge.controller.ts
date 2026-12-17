@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
 import { KnowledgeService } from '../application/knowledge.service.js';
+import { KnowledgeChunkService } from '../application/knowledge-chunk.service.js';
 import { PestDiseaseService } from '../application/pest-disease.service.js';
 import { ReferenceCatalogService } from '../application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../application/unanswered-question.service.js';
@@ -19,6 +20,7 @@ import {
   CreateKnowledgeItemDto,
   CreatePestDiseaseProfileDto,
   CreateReferenceEntryDto,
+  IngestKnowledgeChunksDto,
   ListKnowledgeQueryDto,
   ListUnansweredQueryDto,
   TriageUnansweredDto,
@@ -31,6 +33,7 @@ import {
 export class KnowledgeController {
   constructor(
     private readonly knowledge: KnowledgeService,
+    private readonly chunks: KnowledgeChunkService,
     private readonly profiles: PestDiseaseService,
     private readonly catalog: ReferenceCatalogService,
     private readonly unanswered: UnansweredQuestionService,
@@ -84,6 +87,15 @@ export class KnowledgeController {
   @Post('items/:id/retire')
   retire(@Param('id', ParseUUIDPipe) id: string) {
     return this.knowledge.retireItem(id);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Post('items/:id/embeddings')
+  ingestEmbeddings(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: IngestKnowledgeChunksDto,
+  ) {
+    return this.chunks.ingestChunks(id, body);
   }
 
   @Get('profiles')

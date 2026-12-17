@@ -2,9 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { FeedbackRating, MessageModality } from '@prisma/client';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import { AiGatewayService } from '../../ai-gateway/application/ai-gateway.service.js';
+import type { LlmPort } from '../../ai-gateway/domain/ai.ports.js';
+import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
+import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
+import { KNOWLEDGE_SEARCH_PORT } from '../../knowledge/domain/knowledge-search.port.js';
 import {
   ADVISORY_REPOSITORY,
   type AdvisoryRepository,
@@ -32,8 +35,11 @@ export class AdvisoryService {
     private readonly repo: AdvisoryRepository,
     private readonly households: HouseholdService,
     private readonly knowledge: KnowledgeService,
+    @Inject(KNOWLEDGE_SEARCH_PORT)
+    private readonly search: KnowledgeSearchPort,
     private readonly catalog: ReferenceCatalogService,
-    private readonly ai: AiGatewayService,
+    @Inject(LLM_PORT)
+    private readonly llm: LlmPort,
   ) {}
 
   async ask(actor: { householdId: string }, input: AskQuestionInput) {
@@ -106,13 +112,13 @@ export class AdvisoryService {
         speciesId = mentioned[0]?.speciesId;
       }
     }
-    const retrieved = await this.knowledge.retrieveForQuestion({
+    const retrieved = await this.search.search({
       question,
       speciesId,
       regionCode: household.provinceCode,
     });
 
-    if (retrieved.items.length === 0) {
+    if (retrieved.chunks.length === 0) {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
@@ -148,24 +154,39 @@ export class AdvisoryService {
       );
     }
 
-    const llmAnswer = await this.ai.generateAnswer({
-      question,
-      knowledge: retrieved.items.map((item) => ({
-        id: item.id,
+    const llmAnswer = await this.llm.generateAnswer(
+      {
+        question,
+        knowledge: retrieved.chunks.map((item) => ({
+          id: item.knowledgeItemId,
+          version: item.version,
+          title: item.title,
+          summary: item.summary,
+          excerpt: item.excerpt,
+          kind: item.kind,
+          chunkId: item.chunkId,
+        })),
+        location: {
+          provinceCode: household.provinceCode,
+          communeCode: household.communeCode,
+        },
+      },
+      {
+        householdId: actor.householdId,
+        conversationId: conversation.id,
+      },
+    );
+    const validated = validateGroundedAnswer({
+      llmAnswer,
+      retrieved: retrieved.chunks.map((item) => ({
+        id: item.knowledgeItemId,
         version: item.version,
         title: item.title,
         summary: item.summary,
         excerpt: item.excerpt,
         kind: item.kind,
+        chunkId: item.chunkId,
       })),
-      location: {
-        provinceCode: household.provinceCode,
-        communeCode: household.communeCode,
-      },
-    });
-    const validated = validateGroundedAnswer({
-      llmAnswer,
-      retrieved: retrieved.items,
     });
 
     if (!validated) {

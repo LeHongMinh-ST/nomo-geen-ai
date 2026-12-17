@@ -13,10 +13,14 @@ import type {
   VisionAnalysisInput,
   VisionAnalysisResult,
 } from '../domain/ai.ports.js';
+import type { ProviderProfile } from '../domain/ai-routing.types.js';
 
 @Injectable()
 export class LocalAiProvider implements AiProvider {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly profile?: ProviderProfile,
+  ) {}
 
   async generateAnswer(input: LlmAnswerInput): Promise<LlmAnswer> {
     const selected = input.knowledge.slice(0, 3);
@@ -117,8 +121,14 @@ export class LocalAiProvider implements AiProvider {
     return {
       candidates: [],
       modelVersion:
-        this.config.get<string>('AI_VISION_MODEL') ?? 'local-vision-v1',
+        this.profile?.visionModel ??
+        this.profile?.model ??
+        this.config.get<string>('AI_VISION_MODEL') ??
+        'local-vision-v1',
       providerAvailable: false,
+      needsRetake: false,
+      promptVersion: 'local-vision.v1',
+      provider: 'local',
     };
   }
 
@@ -137,6 +147,10 @@ export class LocalAiProvider implements AiProvider {
   }
 
   private modelVersion(): string {
-    return this.config.get<string>('AI_MODEL') ?? 'local-extractive-v1';
+    return (
+      this.profile?.model ??
+      this.config.get<string>('AI_MODEL') ??
+      'local-extractive-v1'
+    );
   }
 }

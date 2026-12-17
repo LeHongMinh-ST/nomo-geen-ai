@@ -9,11 +9,15 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { notFound } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
-import { assessImageQuality, DISCLAIMER_TEXT } from '../domain/diagnosis.js';
+import { DISCLAIMER_TEXT } from '../domain/diagnosis.js';
 import {
   DIAGNOSIS_REPOSITORY,
   type DiagnosisRepository,
 } from '../domain/diagnosis.repository.js';
+import {
+  IMAGE_QUALITY_PORT,
+  type ImageQualityPort,
+} from '../domain/image-quality.port.js';
 
 export interface CreateDiagnosisCaseDto {
   mediaIds: string[];
@@ -26,6 +30,8 @@ export class DiagnosisService {
     @Inject(DIAGNOSIS_REPOSITORY)
     private readonly repo: DiagnosisRepository,
     private readonly media: MediaService,
+    @Inject(IMAGE_QUALITY_PORT)
+    private readonly qualityGate: ImageQualityPort,
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
   ) {}
@@ -38,7 +44,7 @@ export class DiagnosisService {
       actor.householdId,
       input.mediaIds,
     );
-    const quality = assessImageQuality(
+    const quality = this.qualityGate.assess(
       assets.map((asset) => ({
         mime: asset.mime,
         sizeBytes: asset.sizeBytes,

@@ -447,6 +447,26 @@ model UnansweredQuestion {
   @@index([status])
 }
 
+model KnowledgeChunk {
+  id                  String                       @id @default(uuid(7)) @db.Uuid
+  knowledgeItemId     String                       @db.Uuid
+  knowledgeVersion    Int
+  chunkIndex          Int
+  content             String                       @db.Text
+  normalizedContent   String                       @db.Text
+  contentHash         String                       @db.VarChar(64)
+  embedding           Unsupported("vector(1024)")?
+  embeddingDescriptor Json
+  metadata            Json                         @default("{}")
+  isActive            Boolean                      @default(true)
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@unique([knowledgeItemId, knowledgeVersion, chunkIndex, contentHash])
+  @@index([knowledgeItemId, knowledgeVersion, isActive])
+  @@index([isActive])
+}
+
 // ---------------------------------------------------------------------------
 // Advisory
 // ---------------------------------------------------------------------------
@@ -493,6 +513,30 @@ model AiAnswerLog {
   createdAt      DateTime   @default(now())
 
   @@index([householdId, createdAt])
+}
+
+model AiCallLog {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  requestId       String   @db.VarChar(120)
+  useCase         String   @db.VarChar(80)
+  routeId         String?  @db.VarChar(80)
+  provider        String   @db.VarChar(80)
+  model           String   @db.VarChar(160)
+  promptVersion   String?  @db.VarChar(80)
+  householdId     String?  @db.Uuid
+  conversationId  String?  @db.Uuid
+  diagnosisCaseId String?  @db.Uuid
+  status          String   @db.VarChar(30)
+  errorCode       String?  @db.VarChar(80)
+  latencyMs       Int
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal? @db.Decimal(12, 6)
+  createdAt       DateTime @default(now())
+
+  @@index([householdId, createdAt])
+  @@index([useCase, createdAt])
+  @@index([provider, status, createdAt])
 }
 
 model AnswerFeedback {

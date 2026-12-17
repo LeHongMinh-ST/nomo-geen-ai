@@ -1,0 +1,85 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AiCapability, ProviderKind } from '../domain/ai-capabilities.js';
+import type { ProviderAdapter } from '../domain/ai-provider.adapter.js';
+import type { ProviderProfile } from '../domain/ai-routing.types.js';
+import { AiRoutingConfigService } from '../infrastructure/config/ai-routing.config.js';
+import { LocalAiProvider } from '../infrastructure/local-ai.provider.js';
+import { LocalRerankerProvider } from '../infrastructure/local-reranker.provider.js';
+import { OpenAiCompatibleProvider } from '../infrastructure/openai-compatible.provider.js';
+import { VoyageEmbeddingProvider } from '../infrastructure/voyage-embedding.provider.js';
+
+const CAPABILITY_METHOD: Record<AiCapability, keyof ProviderAdapter> = {
+  'llm.answer': 'generateAnswer',
+  'intent.extract': 'extract',
+  'vision.analyze': 'analyze',
+  'embedding.document': 'embed',
+  'embedding.query': 'embed',
+  'rerank.search': 'rerank',
+  'asr.transcribe': 'transcribe',
+  'tts.synthesize': 'synthesize',
+};
+
+export interface RegisteredProvider {
+  profile: ProviderProfile;
+  adapter: ProviderAdapter;
+}
+
+@Injectable()
+export class ProviderRegistry {
+  private readonly providers = new Map<string, RegisteredProvider>();
+
+  constructor(config: ConfigService, routingConfig: AiRoutingConfigService) {
+    const routing = routingConfig.routing;
+    for (const profile of routing.providers) {
+      const adapter = createProviderAdapter(config, profile);
+      for (const capability of profile.capabilities) {
+        const method = CAPABILITY_METHOD[capability];
+        if (typeof adapter[method] !== 'function') {
+          throw new Error(
+            `Provider ${profile.id} khai báo ${capability} nhưng adapter ${profile.kind} thiếu method ${String(method)}.`,
+          );
+        }
+      }
+      this.providers.set(profile.id, { profile, adapter });
+    }
+
+    for (const [useCase, route] of Object.entries(routing.routes)) {
+      if (!route) continue;
+      for (const providerId of [route.primary, ...(route.fallback ?? [])]) {
+        if (!this.providers.has(providerId)) {
+          throw new Error(
+            `Route ${useCase} tham chiếu provider chưa được đăng ký: ${providerId}.`,
+          );
+        }
+      }
+    }
+  }
+
+  get(providerId: string): RegisteredProvider | undefined {
+    return this.providers.get(providerId);
+  }
+
+  findProvidersByCapability(capability: AiCapability): RegisteredProvider[] {
+    return [...this.providers.values()].filter(({ profile }) =>
+      profile.capabilities.includes(capability),
+    );
+  }
+}
+
+function createProviderAdapter(
+  config: ConfigService,
+  profile: ProviderProfile,
+): ProviderAdapter {
+  const kind: ProviderKind = profile.kind;
+  switch (kind) {
+    case 'local':
+      return new LocalAiProvider(config, profile);
+    case 'openai-compatible':
+      return new OpenAiCompatibleProvider(config, profile);
+    case 'voyage':
+      return new VoyageEmbeddingProvider(config, profile);
+    case 'local-reranker':
+      return new LocalRerankerProvider();
+  }
+}

@@ -10,11 +10,13 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsISO8601,
   IsObject,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 
@@ -107,6 +109,23 @@ export class ListKnowledgeQueryDto {
   @IsOptional()
   @IsEnum(KnowledgeStatus)
   status?: KnowledgeStatus;
+}
+
+export class IngestKnowledgeChunksDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  knowledgeVersion?: number;
+
+  @ApiProperty({ type: Object })
+  @IsObject()
+  embedding!: Record<string, unknown>;
+
+  @ApiProperty({ type: [Object] })
+  @IsArray()
+  @ArrayMinSize(1)
+  chunks!: unknown[];
 }
 
 export class CreatePestDiseaseProfileDto {

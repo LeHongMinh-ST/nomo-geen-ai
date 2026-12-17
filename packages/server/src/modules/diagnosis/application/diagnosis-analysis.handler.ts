@@ -3,7 +3,8 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
-import { AiGatewayService } from '../../ai-gateway/application/ai-gateway.service.js';
+import type { VisionAnalyzerPort } from '../../ai-gateway/domain/ai.ports.js';
+import { VISION_ANALYZER_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
 import {
@@ -27,7 +28,8 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
     private readonly repo: DiagnosisRepository,
     private readonly media: MediaService,
     private readonly knowledge: PestDiseaseService,
-    private readonly ai: AiGatewayService,
+    @Inject(VISION_ANALYZER_PORT)
+    private readonly vision: VisionAnalyzerPort,
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly handlers: OutboxHandlers,
@@ -67,10 +69,21 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
         typeof subjectRef.speciesId === 'string'
           ? subjectRef.speciesId
           : undefined;
-      const vision = await this.ai.analyze({
-        images,
-        speciesId,
-      });
+      const profiles = await this.knowledge.listApprovedProfiles();
+      const vision = await this.vision.analyze(
+        {
+          images,
+          speciesId,
+          catalog: profiles.map((profile) => ({
+            profileId: profile.id,
+            label: profile.commonName,
+          })),
+        },
+        {
+          householdId: diagnosisCase.householdId,
+          diagnosisCaseId: caseId,
+        },
+      );
 
       if (!vision.providerAvailable) {
         await this.repo.setStatus(
@@ -81,12 +94,13 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
         return;
       }
 
-      const profiles = await this.knowledge.listApprovedProfiles();
       const mapped = mapRawCandidates(vision.candidates, profiles);
-      const outcome = decideDiagnosisOutcome(mapped, {
-        confidencePolicy: DEFAULT_CONFIDENCE_POLICY,
-        harvestWindowKnown: false,
-      });
+      const outcome = vision.needsRetake
+        ? { status: 'NEEDS_RETAKE' as const, candidates: [] }
+        : decideDiagnosisOutcome(mapped, {
+            confidencePolicy: DEFAULT_CONFIDENCE_POLICY,
+            harvestWindowKnown: false,
+          });
       const kbVersion =
         mapped.length > 0
           ? mapped

@@ -17,7 +17,8 @@ import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import { AiGatewayService } from '../../ai-gateway/application/ai-gateway.service.js';
+import type { IntentExtractionPort } from '../../ai-gateway/domain/ai.ports.js';
+import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
@@ -82,7 +83,8 @@ export class CaptureService {
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly config: ConfigService,
-    private readonly ai: AiGatewayService,
+    @Inject(INTENT_EXTRACTION_PORT)
+    private readonly ai: IntentExtractionPort,
     private readonly catalog: ReferenceCatalogService,
     private readonly households: HouseholdService,
     private readonly records: FarmRecordsService,
@@ -193,7 +195,10 @@ export class CaptureService {
         recomputeMissingRequired(nextDrafts);
       }
     } else {
-      const extraction = await this.ai.extract(text);
+      const extraction = await this.ai.extract(text, {
+        householdId: actor.householdId,
+        conversationId: sessionId,
+      });
       const safe = extraction.items.filter((item) =>
         isAllowedIntent(item.intent),
       );
@@ -604,7 +609,9 @@ export class CaptureService {
         candidates.length === 1 && !candidates[0].isGeneric
           ? candidates[0]
           : null;
-      const item = await this.ai.extract(ctx.text);
+      const item = await this.ai.extract(ctx.text, {
+        householdId: ctx.householdId,
+      });
       const areaRaw = item.items.find((i) => i.intent === ctx.intent)?.slots
         ?.areaM2;
       const areaM2 = typeof areaRaw === 'number' ? areaRaw : undefined;
@@ -741,7 +748,7 @@ export class CaptureService {
     }
 
     const eventTypeRaw = await this.ai
-      .extract(ctx.text)
+      .extract(ctx.text, { householdId: ctx.householdId })
       .then(
         (result) =>
           result.items.find((item) => item.intent === 'log_care_event')?.slots

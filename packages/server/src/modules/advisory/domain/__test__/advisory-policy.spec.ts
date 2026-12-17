@@ -40,6 +40,36 @@ describe('Advisory policy', () => {
     expect(result?.steps).toHaveLength(3);
   });
 
+  it('maps cited chunk ids to knowledge citations with chunk id', () => {
+    const result = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Theo tri thức đã duyệt.',
+        steps: ['Bước 1'],
+        citedKnowledgeIds: [],
+        citedChunkIds: ['chunk-1', 'chunk-invalid'],
+      },
+      retrieved: [
+        {
+          id: 'kb-1',
+          version: 2,
+          title: 'Phòng trừ sâu tơ',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung chunk',
+          kind: 'PEST_DISEASE',
+          chunkId: 'chunk-1',
+        },
+      ],
+    });
+    expect(result?.citations).toEqual([
+      {
+        knowledgeItemId: 'kb-1',
+        version: 2,
+        title: 'Phòng trừ sâu tơ',
+        chunkId: 'chunk-1',
+      },
+    ]);
+  });
+
   it('returns null when no valid citation exists', () => {
     expect(
       validateGroundedAnswer({
