@@ -164,8 +164,8 @@ export class MediaService {
     const assets = await this.repo.findExpiredReady(now, 200);
     const mediaIds: string[] = [];
     for (const asset of assets) {
-      await this.repo.setStatus(asset.id, 'EXPIRED');
       await this.storage.remove(asset.storageKey);
+      await this.repo.setStatus(asset.id, 'EXPIRED');
       mediaIds.push(asset.id);
     }
     return { expired: mediaIds.length, mediaIds };
@@ -173,9 +173,8 @@ export class MediaService {
 
   private async expireIfNeeded(asset: MediaAsset): Promise<MediaAsset> {
     if (asset.status === 'READY' && asset.ttlAt && asset.ttlAt < new Date()) {
-      const expired = await this.repo.setStatus(asset.id, 'EXPIRED');
       await this.storage.remove(asset.storageKey);
-      return expired;
+      return this.repo.setStatus(asset.id, 'EXPIRED');
     }
     return asset;
   }

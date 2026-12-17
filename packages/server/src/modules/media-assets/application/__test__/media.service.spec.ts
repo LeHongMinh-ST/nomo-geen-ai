@@ -173,6 +173,32 @@ describe('MediaService cleanup and signed URL expiry', () => {
     expect(remove).not.toHaveBeenCalledWith(freshRow.storageKey);
   });
 
+  it('keeps an expired asset READY when file removal fails so cleanup retries', async () => {
+    const { service, rows, storage } = makeMediaHarness();
+    const expired = await service.upload('h1', 'DIAGNOSIS_PHOTO', {
+      data: PNG,
+      mime: 'image/png',
+    });
+    const row = rows.get(expired.mediaId);
+    if (!row) throw new Error('missing uploaded row');
+    rows.set(expired.mediaId, {
+      ...row,
+      ttlAt: new Date(Date.now() - 1_000),
+    });
+    vi.mocked(storage.remove).mockRejectedValueOnce(
+      new Error('storage remove failed'),
+    );
+
+    await expect(service.cleanupExpired()).rejects.toThrow(
+      'storage remove failed',
+    );
+    expect(rows.get(expired.mediaId)?.status).toBe('READY');
+
+    const retried = await service.cleanupExpired();
+    expect(retried).toEqual({ expired: 1, mediaIds: [expired.mediaId] });
+    expect(rows.get(expired.mediaId)?.status).toBe('EXPIRED');
+  });
+
   it('serves valid signed URL and rejects expired or tampered signature', async () => {
     const { service } = makeMediaHarness();
     const asset = await service.upload('h1', 'DIAGNOSIS_PHOTO', {

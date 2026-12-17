@@ -11,19 +11,12 @@ import {
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount, Public } from '../../../shared/auth/decorators.js';
-import { badRequest } from '../../../shared/errors/domain-error.js';
+import {
+  type MultipartRequestLike,
+  readMultipartUpload,
+} from '../../../shared/http/multipart.js';
 import { MediaService } from '../application/media.service.js';
 import { UploadMediaQueryDto } from './media.dto.js';
-
-interface MultipartFileLike {
-  mimetype: string;
-  filename: string;
-  toBuffer(): Promise<Buffer>;
-}
-
-interface MultipartRequestLike {
-  file(): Promise<MultipartFileLike | undefined>;
-}
 
 @ApiBearerAuth()
 @ApiTags('media-assets')
@@ -38,28 +31,8 @@ export class MediaController {
     @Query() query: UploadMediaQueryDto,
     @Req() request: MultipartRequestLike,
   ) {
-    let part: MultipartFileLike | undefined;
-    try {
-      part = await request.file();
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'FST_REQ_FILE_TOO_LARGE'
-      ) {
-        throw badRequest('MEDIA_TOO_LARGE', 'Tệp vượt quá giới hạn cho phép.');
-      }
-      throw error;
-    }
-    if (!part) {
-      throw badRequest('MEDIA_FILE_REQUIRED', 'Chưa chọn tệp để tải lên.');
-    }
-    const data = await part.toBuffer();
-    return this.media.upload(actor.householdId, query.purpose, {
-      data,
-      mime: part.mimetype,
-      originalName: part.filename,
-    });
+    const file = await readMultipartUpload(request);
+    return this.media.upload(actor.householdId, query.purpose, file);
   }
 
   @Get(':id')

@@ -70,6 +70,39 @@ describeDb('Weather scheduler/alerts integration', () => {
       OUTBOX_WORKER_ENABLED: false,
     });
 
+  const createHousehold = async (input: {
+    provinceCode: string;
+    communeCode: string;
+    status?: 'ACTIVE' | 'ARCHIVED';
+    notifyWeather?: boolean;
+  }) => {
+    const accountId = uuidv7();
+    const householdId = uuidv7();
+    accountIds.push(accountId);
+    householdIds.push(householdId);
+    await prisma.account.create({
+      data: {
+        id: accountId,
+        loginIdentifier: `user-${run}-${accountId}@test.local`,
+        passwordHash: 'not-a-real-hash',
+        role: 'USER',
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.household.create({
+      data: {
+        id: householdId,
+        ownerAccountId: accountId,
+        displayName: `Hộ test ${run}`,
+        provinceCode: input.provinceCode,
+        communeCode: input.communeCode,
+        status: input.status ?? 'ACTIVE',
+        notifyWeather: input.notifyWeather ?? true,
+      },
+    });
+    return householdId;
+  };
+
   beforeAll(async () => {
     rawClient = new PrismaClient({
       datasources: { db: { url: TEST_DATABASE_URL } },
@@ -98,9 +131,23 @@ describeDb('Weather scheduler/alerts integration', () => {
       if (String(url).startsWith('https://weather.test/v1/forecast')) {
         return new Response(
           JSON.stringify({
-            current: { temperature_2m: 25, precipitation: 1.5 },
-            hourly: [],
-            daily: [],
+            current: {
+              temperature_2m: 25,
+              relative_humidity_2m: 78,
+              precipitation: 1.5,
+              wind_speed_10m: 5.4,
+            },
+            hourly: {
+              time: ['2026-12-17T00:00'],
+              temperature_2m: [25],
+              precipitation_probability: [10],
+            },
+            daily: {
+              time: ['2026-12-17'],
+              temperature_2m_max: [28],
+              temperature_2m_min: [20],
+              precipitation_sum: [1.5],
+            },
           }),
           { status: 200 },
         );
@@ -131,39 +178,6 @@ describeDb('Weather scheduler/alerts integration', () => {
       catalog as never,
     );
     scheduler = new WeatherRefreshScheduler(weather, config);
-
-    const createHousehold = async (input: {
-      provinceCode: string;
-      communeCode: string;
-      status?: 'ACTIVE' | 'ARCHIVED';
-      notifyWeather?: boolean;
-    }) => {
-      const accountId = uuidv7();
-      const householdId = uuidv7();
-      accountIds.push(accountId);
-      householdIds.push(householdId);
-      await prisma.account.create({
-        data: {
-          id: accountId,
-          loginIdentifier: `user-${run}-${accountId}@test.local`,
-          passwordHash: 'not-a-real-hash',
-          role: 'USER',
-          status: 'ACTIVE',
-        },
-      });
-      await prisma.household.create({
-        data: {
-          id: householdId,
-          ownerAccountId: accountId,
-          displayName: `Hộ test ${run}`,
-          provinceCode: input.provinceCode,
-          communeCode: input.communeCode,
-          status: input.status ?? 'ACTIVE',
-          notifyWeather: input.notifyWeather ?? true,
-        },
-      });
-      return householdId;
-    };
 
     hA = await createHousehold({
       provinceCode: codes.provinceA,
@@ -254,8 +268,17 @@ describeDb('Weather scheduler/alerts integration', () => {
     );
     expect(a1?.current).toEqual({
       temperature_2m: 25,
+      relative_humidity_2m: 78,
       precipitation: 1.5,
+      wind_speed_10m: 5.4,
     });
+    expect(a1?.hourly).toEqual([
+      {
+        time: '2026-12-17T00:00',
+        temperature_2m: 25,
+        precipitation_probability: 10,
+      },
+    ]);
     expect(a1?.validUntil.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
 
     const second = await scheduler.tick();
@@ -275,6 +298,10 @@ describeDb('Weather scheduler/alerts integration', () => {
   });
 
   it('ingests provider alerts through outbox and dedupes notifications per household', async () => {
+    await createHousehold({
+      provinceCode: codes.provinceB,
+      communeCode: codes.communeA1,
+    });
     const now = Date.now();
     providerAlerts = [
       {
@@ -421,6 +448,142 @@ describeDb('Weather scheduler/alerts integration', () => {
     const stillUnavailable = await weather.getCurrent(hA);
     expect(stillUnavailable.available).toBe(false);
     expect(stillUnavailable.reason).toBe('WEATHER_PROVIDER_UNAVAILABLE');
+  });
+
+  it('does not emit outbox for future or expired alerts and filters them from current alerts', async () => {
+    const now = Date.now();
+    const result = await weather.ingest({
+      provinceCode: codes.provinceA,
+      communeCode: codes.communeA1,
+      observedAt: new Date(now).toISOString(),
+      validFrom: new Date(now).toISOString(),
+      validUntil: new Date(now + 3_600_000).toISOString(),
+      current: {
+        temperature_2m: 25,
+        relative_humidity_2m: 78,
+        precipitation: 1.5,
+        wind_speed_10m: 5.4,
+      },
+      alerts: [
+        {
+          provinceCodes: [codes.provinceA],
+          communeCodes: [codes.communeA1],
+          type: 'HEAVY_RAIN',
+          severity: 'WARNING',
+          title: 'Cảnh báo tương lai',
+          message: 'Chưa có hiệu lực',
+          validFrom: new Date(now + 3_600_000).toISOString(),
+          validTo: new Date(now + 7_200_000).toISOString(),
+          source: 'test-ingest',
+          externalAlertId: `alert-${run}-future`,
+        },
+        {
+          provinceCodes: [codes.provinceA],
+          communeCodes: [codes.communeA1],
+          type: 'HEAVY_RAIN',
+          severity: 'WARNING',
+          title: 'Cảnh báo hết hạn',
+          message: 'Đã hết hiệu lực',
+          validFrom: new Date(now - 7_200_000).toISOString(),
+          validTo: new Date(now - 3_600_000).toISOString(),
+          source: 'test-ingest',
+          externalAlertId: `alert-${run}-expired`,
+        },
+        {
+          provinceCodes: [codes.provinceA],
+          communeCodes: [codes.communeA1],
+          type: 'HEAVY_RAIN',
+          severity: 'WARNING',
+          title: 'Cảnh báo đang hiệu lực',
+          message: 'Đang có hiệu lực',
+          validFrom: new Date(now - 60_000).toISOString(),
+          validTo: new Date(now + 3_600_000).toISOString(),
+          source: 'test-ingest',
+          externalAlertId: `alert-${run}-active`,
+        },
+      ],
+    });
+    expect(result.createdAlerts).toBe(3);
+
+    const alerts = await prisma.weatherAlert.findMany({
+      where: {
+        externalAlertId: {
+          in: [
+            `alert-${run}-future`,
+            `alert-${run}-expired`,
+            `alert-${run}-active`,
+          ],
+        },
+      },
+    });
+    expect(alerts).toHaveLength(3);
+    const activeAlert = alerts.find(
+      (item) => item.externalAlertId === `alert-${run}-active`,
+    );
+    const futureAlert = alerts.find(
+      (item) => item.externalAlertId === `alert-${run}-future`,
+    );
+    const expiredAlert = alerts.find(
+      (item) => item.externalAlertId === `alert-${run}-expired`,
+    );
+    if (!activeAlert || !futureAlert || !expiredAlert) {
+      throw new Error('missing ingested alert');
+    }
+    const events = await prisma.outboxEvent.findMany({
+      where: {
+        type: 'weather.alert.raised',
+        aggregateId: {
+          in: [activeAlert.id, futureAlert.id, expiredAlert.id],
+        },
+      },
+    });
+    expect(events.map((event) => event.aggregateId)).toEqual([activeAlert.id]);
+
+    const current = await weather.getCurrent(hA);
+    expect(current.available).toBe(true);
+    expect(current.alerts.map((alert) => alert.alertId)).toEqual([
+      activeAlert.id,
+    ]);
+
+    await dispatcher.processBatch();
+    expect(
+      await prisma.notification.count({
+        where: { householdId: { in: householdIds } },
+      }),
+    ).toBe(2);
+
+    for (const alert of [futureAlert, expiredAlert]) {
+      await outbox.add(prisma, {
+        type: 'weather.alert.raised',
+        aggregateId: alert.id,
+        householdId: null,
+        payload: {
+          alertId: alert.id,
+          provinceCodes: [codes.provinceA],
+          communeCodes: [codes.communeA1],
+          title: alert.title,
+          message: alert.message,
+          severity: alert.severity,
+          validFrom: alert.validFrom.toISOString(),
+          validTo: alert.validTo.toISOString(),
+        },
+      });
+    }
+    await dispatcher.processBatch();
+    expect(
+      await prisma.notification.count({
+        where: { householdId: { in: householdIds } },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.notification.count({
+        where: {
+          sourceEventId: {
+            in: [`weather:${futureAlert.id}`, `weather:${expiredAlert.id}`],
+          },
+        },
+      }),
+    ).toBe(0);
   });
 
   it('supports deterministic local dev provider only when explicitly configured', async () => {

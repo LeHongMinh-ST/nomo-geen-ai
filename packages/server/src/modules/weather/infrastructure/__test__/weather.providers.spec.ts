@@ -51,6 +51,28 @@ describe('LocalWeatherProvider (dev primary)', () => {
   });
 });
 
+function forecastPayload() {
+  return {
+    current: {
+      temperature_2m: 25,
+      relative_humidity_2m: 78,
+      precipitation: 1.5,
+      wind_speed_10m: 5.4,
+    },
+    hourly: {
+      time: ['2026-12-17T00:00'],
+      temperature_2m: [25],
+      precipitation_probability: [10],
+    },
+    daily: {
+      time: ['2026-12-17'],
+      temperature_2m_max: [28],
+      temperature_2m_min: [20],
+      precipitation_sum: [1.5],
+    },
+  };
+}
+
 describe('OpenMeteoWeatherProvider alerts feed', () => {
   const baseConfig = {
     WEATHER_BASE_URL: 'https://weather.example.test',
@@ -63,14 +85,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            current: { temperature_2m: 25 },
-            hourly: [],
-            daily: [],
-          }),
-          { status: 200 },
-        ),
+        new Response(JSON.stringify(forecastPayload()), { status: 200 }),
       )
       .mockResolvedValueOnce(
         new Response(
@@ -106,6 +121,22 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     });
 
     expect(result.snapshot.source).toBe('open-meteo');
+    expect(result.snapshot.current).toEqual(forecastPayload().current);
+    expect(result.snapshot.hourly).toEqual([
+      {
+        time: '2026-12-17T00:00',
+        temperature_2m: 25,
+        precipitation_probability: 10,
+      },
+    ]);
+    expect(result.snapshot.daily).toEqual([
+      {
+        time: '2026-12-17',
+        temperature_2m_max: 28,
+        temperature_2m_min: 20,
+        precipitation_sum: 1.5,
+      },
+    ]);
     expect(result.alerts).toEqual([
       expect.objectContaining({
         provinceCodes: ['01'],
@@ -125,13 +156,62 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     );
   });
 
+  it('fails closed on malformed, empty or incomplete forecast responses', async () => {
+    const provider = new OpenMeteoWeatherProvider(
+      new ConfigService(baseConfig),
+    );
+    const invalidPayloads: unknown[] = [
+      '{not-json',
+      {},
+      {
+        ...forecastPayload(),
+        current: { temperature_2m: 25, precipitation: 1.5, wind_speed_10m: 5 },
+      },
+      {
+        ...forecastPayload(),
+        hourly: { time: [], temperature_2m: [], precipitation_probability: [] },
+      },
+      {
+        ...forecastPayload(),
+        hourly: {
+          time: ['2026-12-17T00:00'],
+          temperature_2m: [25],
+        },
+      },
+    ];
+    for (const payload of invalidPayloads) {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(
+            new Response(
+              typeof payload === 'string' ? payload : JSON.stringify(payload),
+              { status: 200 },
+            ),
+          ),
+      );
+      await expect(
+        provider.fetchForecast({
+          provinceCode: '01',
+          communeCode: '00001',
+          latitude: 21,
+          longitude: 105,
+        }),
+      ).rejects.toMatchObject({
+        code: 'WEATHER_PROVIDER_UNAVAILABLE',
+        httpStatus: 503,
+      });
+    }
+  });
+
   it('fails closed when the alerts feed is unreachable or malformed', async () => {
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ current: {} }), { status: 200 }),
+          new Response(JSON.stringify(forecastPayload()), { status: 200 }),
         )
         .mockRejectedValueOnce(new Error('alerts down')),
     );
@@ -155,7 +235,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ current: {} }), { status: 200 }),
+          new Response(JSON.stringify(forecastPayload()), { status: 200 }),
         )
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ alerts: 'not-an-array' }), {

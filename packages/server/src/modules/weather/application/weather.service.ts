@@ -229,7 +229,14 @@ export class WeatherService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const result = await this.repo.ingestSnapshot({ snapshot, alerts }, tx);
+      const now = new Date();
       for (const alert of result.createdAlerts) {
+        if (
+          alert.validFrom.getTime() > now.getTime() ||
+          alert.validTo.getTime() <= now.getTime()
+        ) {
+          continue;
+        }
         await this.outbox.add(tx, {
           type: 'weather.alert.raised',
           aggregateId: alert.id,

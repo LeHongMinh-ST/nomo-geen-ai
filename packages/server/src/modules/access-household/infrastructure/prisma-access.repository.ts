@@ -116,11 +116,8 @@ export class PrismaAccessRepository implements AccessRepository {
     const rows = await this.prisma.household.findMany({
       where: {
         status: 'ACTIVE',
-        ...(communes.length > 0
-          ? { communeCode: { in: communes } }
-          : provinces.length > 0
-            ? { provinceCode: { in: provinces } }
-            : {}),
+        ...(provinces.length > 0 ? { provinceCode: { in: provinces } } : {}),
+        ...(communes.length > 0 ? { communeCode: { in: communes } } : {}),
       },
       select: { id: true },
     });

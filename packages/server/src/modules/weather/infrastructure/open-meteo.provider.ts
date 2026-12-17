@@ -42,6 +42,49 @@ const providerAlertsSchema = z.union([
     .transform((value) => value.alerts),
 ]);
 
+const forecastCurrentSchema = z.looseObject({
+  temperature_2m: z.number().finite(),
+  relative_humidity_2m: z.number().finite(),
+  precipitation: z.number().finite(),
+  wind_speed_10m: z.number().finite(),
+});
+
+const numberSeriesSchema = z.array(z.number().finite());
+
+const forecastHourlySchema = z
+  .looseObject({
+    time: z.array(z.string()).min(1),
+    temperature_2m: numberSeriesSchema,
+    precipitation_probability: numberSeriesSchema,
+  })
+  .refine(
+    (value) =>
+      value.temperature_2m.length === value.time.length &&
+      value.precipitation_probability.length === value.time.length,
+    { message: 'hourly không khớp time' },
+  );
+
+const forecastDailySchema = z
+  .looseObject({
+    time: z.array(z.string()).min(1),
+    temperature_2m_max: numberSeriesSchema,
+    temperature_2m_min: numberSeriesSchema,
+    precipitation_sum: numberSeriesSchema,
+  })
+  .refine(
+    (value) =>
+      value.temperature_2m_max.length === value.time.length &&
+      value.temperature_2m_min.length === value.time.length &&
+      value.precipitation_sum.length === value.time.length,
+    { message: 'daily không khớp time' },
+  );
+
+const forecastResponseSchema = z.looseObject({
+  current: forecastCurrentSchema,
+  hourly: forecastHourlySchema,
+  daily: forecastDailySchema,
+});
+
 export interface WeatherProviderPort {
   fetchForecast(
     input: WeatherProviderRequest,
@@ -87,7 +130,23 @@ export class OpenMeteoWeatherProvider implements WeatherProviderPort {
         `Dịch vụ thời tiết trả lỗi ${response.status}.`,
       );
     }
-    const body = (await response.json()) as Record<string, unknown>;
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw serviceUnavailable(
+        'WEATHER_PROVIDER_UNAVAILABLE',
+        'Dịch vụ thời tiết trả dữ liệu không hợp lệ.',
+      );
+    }
+    const parsed = forecastResponseSchema.safeParse(body);
+    if (!parsed.success) {
+      throw serviceUnavailable(
+        'WEATHER_PROVIDER_UNAVAILABLE',
+        'Dịch vụ thời tiết trả dữ liệu không hợp lệ.',
+      );
+    }
+    const forecast = parsed.data;
     const alerts = await this.fetchProviderAlerts();
     const now = new Date();
     const refreshMinutes =
@@ -99,9 +158,19 @@ export class OpenMeteoWeatherProvider implements WeatherProviderPort {
         observedAt: now,
         validFrom: now,
         validUntil: new Date(now.getTime() + refreshMinutes * 60_000),
-        current: isRecord(body.current) ? body.current : {},
-        hourly: Array.isArray(body.hourly) ? body.hourly : [],
-        daily: Array.isArray(body.daily) ? body.daily : [],
+        current: forecast.current,
+        hourly: forecast.hourly.time.map((time, index) => ({
+          time,
+          temperature_2m: forecast.hourly.temperature_2m[index],
+          precipitation_probability:
+            forecast.hourly.precipitation_probability[index],
+        })),
+        daily: forecast.daily.time.map((time, index) => ({
+          time,
+          temperature_2m_max: forecast.daily.temperature_2m_max[index],
+          temperature_2m_min: forecast.daily.temperature_2m_min[index],
+          precipitation_sum: forecast.daily.precipitation_sum[index],
+        })),
         source: 'open-meteo',
         fetchedAt: now,
       },
@@ -160,10 +229,6 @@ export class OpenMeteoWeatherProvider implements WeatherProviderPort {
       externalAlertId: raw.externalAlertId,
     }));
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function createWeatherProvider(
