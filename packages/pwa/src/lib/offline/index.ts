@@ -21,12 +21,19 @@ export {
 	type OutboxService,
 	type OutboxStore,
 } from './outbox.svelte';
-export type { CacheEntry, OutboxItem } from './outbox-model';
+export type { CacheEntry, OutboxItem, OutboxScope } from './outbox-model';
 export {
 	type CaptureConfirmPayload,
 	type CaptureTurnPayload,
 	type DiagnosisPhotoPayload,
+	isCaptureOutboxPayload,
 	type OutboxPayload,
 	outboxPayloadKind,
 	type VoiceAudioPayload,
 } from './outbox-payloads';
+export {
+	clearOutboxForSession,
+	type OutboxSessionHooks,
+	registerOutboxSessionHooks,
+	resumeOutboxForSession,
+} from './outbox-session';

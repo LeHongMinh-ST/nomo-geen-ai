@@ -61,11 +61,15 @@ describe('OfflineCaptureQueue', () => {
 
 		await fireEvent.click(getAllByRole('button', { name: 'Hoàn tác' })[0]);
 		await fireEvent.click(getAllByRole('button', { name: 'Xem lịch chăm sóc' })[0]);
-		await fireEvent.click(getAllByRole('button', { name: 'Thử lại' })[0]);
+		const retryButtons = getAllByRole('button', { name: 'Thử lại' });
+		expect(retryButtons).toHaveLength(2);
+		await fireEvent.click(retryButtons[0]);
+		await fireEvent.click(retryButtons[1]);
 		await fireEvent.click(getAllByRole('button', { name: 'Hủy' })[0]);
 		expect(onUndo).toHaveBeenCalledWith('q3');
 		expect(onViewSchedule).toHaveBeenCalled();
-		expect(onRetry).toHaveBeenCalledWith('q4');
+		expect(onRetry).toHaveBeenNthCalledWith(1, 'q1');
+		expect(onRetry).toHaveBeenNthCalledWith(2, 'q4');
 		expect(onDiscard).toHaveBeenCalled();
 	});
 });

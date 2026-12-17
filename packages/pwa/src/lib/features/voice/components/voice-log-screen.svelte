@@ -31,6 +31,7 @@
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import {
 		appOutbox,
+		isCaptureOutboxPayload,
 		isNavigatorOnline,
 		isNetworkError,
 		type OutboxItem,
@@ -85,7 +86,9 @@
 
 	const draft = $derived(capture.draft);
 	const canSubmitTyped = $derived(typed.trim().length > 0);
-	const queueItems = $derived(appOutbox.items.map(toQueueItem));
+	const queueItems = $derived(
+		appOutbox.items.filter((item) => isCaptureOutboxPayload(item.payload)).map(toQueueItem),
+	);
 	let wasQueued = false;
 
 	$effect(() => {

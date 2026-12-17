@@ -1,5 +1,5 @@
 import { ApiError, apiErrorMessage } from '#lib/kernel/api/errors';
-import { createOutboxItem, type OutboxItem } from './outbox-model';
+import { createOutboxItem, type OutboxItem, type OutboxScope } from './outbox-model';
 
 export type OutboxModality = OutboxItem['modality'];
 
@@ -7,6 +7,7 @@ export interface OutboxEnqueueInput {
 	clientTurnId?: string;
 	idempotencyKey?: string;
 	sessionId?: string;
+	clientSessionId?: string;
 	modality: OutboxModality;
 	payload: unknown;
 }
@@ -16,6 +17,7 @@ export interface OutboxStore {
 	list(): Promise<OutboxItem[]>;
 	update(id: number, changes: Partial<OutboxItem>): Promise<void>;
 	remove(id: number): Promise<void>;
+	clear(): Promise<void>;
 	findByKey(idempotencyKey: string): Promise<OutboxItem | undefined>;
 	findByClientTurnId(clientTurnId: string): Promise<OutboxItem | undefined>;
 }
@@ -24,6 +26,8 @@ export type OutboxItemPatch = Partial<Pick<OutboxItem, 'payload' | 'sessionId'>>
 
 export interface OutboxHandlerContext {
 	update(patch: OutboxItemPatch): Promise<OutboxItem>;
+	/** Assign a server capture session to this item and the whole queued offline turn group. */
+	assignSession(sessionId: string): Promise<OutboxItem>;
 }
 
 export type OutboxHandler = (item: OutboxItem, ctx: OutboxHandlerContext) => Promise<unknown>;
@@ -41,6 +45,12 @@ export interface OutboxOptions {
 	isOnline?: () => boolean;
 	autoDrain?: boolean;
 	onlineTarget?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
+	/** Current household/account scope. Omit for an unscoped (test) outbox. */
+	getScope?: () => OutboxScope | null;
+	/** Optional session refresh before sending queued work (e.g. after offline restore). */
+	beforeDrain?: () => Promise<void> | void;
+	retryDelayMs?: number;
+	maxRetryDelayMs?: number;
 }
 
 export interface OutboxService {
@@ -51,6 +61,7 @@ export interface OutboxService {
 	retry(id: number): Promise<void>;
 	discard(id: number): Promise<void>;
 	discardByKey(idempotencyKey: string): Promise<void>;
+	clear(): Promise<void>;
 	subscribe(listener: OutboxListener): () => void;
 	ready(): Promise<void>;
 	dispose(): void;
@@ -108,6 +119,9 @@ export function createMemoryOutboxStore(initial: OutboxItem[] = []): OutboxStore
 		async remove(id) {
 			rows = rows.filter((row) => row.id !== id);
 		},
+		async clear() {
+			rows = [];
+		},
 		async findByKey(idempotencyKey) {
 			const found = rows.find((row) => row.idempotencyKey === idempotencyKey);
 			return found ? clone(found) : undefined;
@@ -144,6 +158,10 @@ export function createDexieOutboxStore(): OutboxStore {
 			const db = await table();
 			await db.delete(id);
 		},
+		async clear() {
+			const db = await table();
+			await db.clear();
+		},
 		async findByKey(idempotencyKey) {
 			const db = await table();
 			return db.where('idempotencyKey').equals(idempotencyKey).first();
@@ -160,16 +178,35 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 	const handlers = options.handlers ?? {};
 	const isOnline = options.isOnline ?? isNavigatorOnline;
 	const autoDrain = options.autoDrain ?? true;
+	const getScope = options.getScope;
+	const retryDelayMs = options.retryDelayMs ?? 1000;
+	const maxRetryDelayMs = options.maxRetryDelayMs ?? 30_000;
 
-	let items = $state<OutboxItem[]>([]);
+	let allItems = $state<OutboxItem[]>([]);
 	let loaded = false;
 	let loadPromise: Promise<void> | null = null;
 	let mutationQueue: Promise<void> = Promise.resolve();
 	let drainPromise: Promise<void> | null = null;
+	let retryTimer: ReturnType<typeof setTimeout> | null = null;
+	let disposed = false;
 	const listeners = new Set<OutboxListener>();
 
+	function matchesCurrentScope(item: OutboxItem): boolean {
+		if (!getScope) return true;
+		const scope = getScope();
+		if (!scope) return false;
+		if (!item.householdId || item.householdId !== scope.householdId) return false;
+		if (scope.accountId && item.accountId !== scope.accountId) return false;
+		return true;
+	}
+
+	function visibleItems(sessionId?: string): OutboxItem[] {
+		const scoped = sortItems(allItems).filter(matchesCurrentScope);
+		return sessionId ? scoped.filter((item) => item.sessionId === sessionId) : scoped;
+	}
+
 	function setItems(next: OutboxItem[]): void {
-		items = sortItems(next);
+		allItems = sortItems(next);
 	}
 
 	function emit(event: OutboxEvent): void {
@@ -203,9 +240,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 	}
 
 	function list(sessionId?: string): OutboxItem[] {
-		const sorted = sortItems(items);
-		if (!sessionId) return sorted;
-		return sorted.filter((item) => item.sessionId === sessionId);
+		return visibleItems(sessionId);
 	}
 
 	function serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -219,9 +254,9 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 
 	async function applyUpdate(id: number, changes: Partial<OutboxItem>): Promise<void> {
 		await store.update(id, changes);
-		const index = items.findIndex((item) => item.id === id);
+		const index = allItems.findIndex((item) => item.id === id);
 		if (index >= 0) {
-			const next = items.slice();
+			const next = allItems.slice();
 			const current = next[index];
 			if (current) next[index] = { ...current, ...changes };
 			setItems(next);
@@ -229,31 +264,57 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 	}
 
 	function removeLocal(id: number): void {
-		setItems(items.filter((item) => item.id !== id));
+		setItems(allItems.filter((item) => item.id !== id));
+	}
+
+	function scheduleRetry(delay: number): void {
+		if (disposed || !autoDrain) return;
+		if (retryTimer !== null) clearTimeout(retryTimer);
+		retryTimer = setTimeout(() => {
+			retryTimer = null;
+			if (!disposed && isOnline()) void drain();
+		}, delay);
+	}
+
+	function backoffDelay(attempts: number): number {
+		return Math.min(maxRetryDelayMs, retryDelayMs * 2 ** Math.min(attempts, 5));
 	}
 
 	async function enqueue(input: OutboxEnqueueInput): Promise<OutboxItem> {
 		await load();
 		return serialize(async () => {
-			const clientTurnId = input.clientTurnId ?? input.idempotencyKey ?? createOutboxKey('client');
-			const idempotencyKey =
+			const scope = getScope ? getScope() : undefined;
+			if (getScope && !scope) {
+				throw new Error('Phiên đăng nhập chưa sẵn sàng để lưu hàng đợi offline.');
+			}
+			let clientTurnId = input.clientTurnId ?? input.idempotencyKey ?? createOutboxKey('client');
+			let idempotencyKey =
 				input.idempotencyKey ??
 				(input.clientTurnId ? `key-${input.clientTurnId}` : createOutboxKey('idem'));
+
 			const existingByKey = await store.findByKey(idempotencyKey);
-			if (existingByKey) return existingByKey;
+			if (existingByKey && matchesCurrentScope(existingByKey)) return existingByKey;
 			const existingByTurn = await store.findByClientTurnId(clientTurnId);
-			if (existingByTurn) return existingByTurn;
+			if (existingByTurn && matchesCurrentScope(existingByTurn)) return existingByTurn;
+			// Keys are random per household; avoid colliding with another household's stored row.
+			if (existingByKey) idempotencyKey = createOutboxKey('idem');
+			if (existingByTurn) clientTurnId = createOutboxKey('client');
+
 			const saved = await store.add(
 				createOutboxItem({
 					clientTurnId,
 					idempotencyKey,
 					sessionId: input.sessionId,
+					clientSessionId: input.clientSessionId,
+					householdId: scope?.householdId,
+					accountId: scope?.accountId,
 					modality: input.modality,
 					payload: input.payload,
 				}),
 			);
-			setItems([...items, saved]);
+			setItems([...allItems, saved]);
 			notifyChanged();
+			if (isOnline() && matchesCurrentScope(saved)) scheduleRetry(retryDelayMs);
 			return saved;
 		});
 	}
@@ -261,6 +322,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 	async function processItem(item: OutboxItem): Promise<'continue' | 'stop'> {
 		const id = item.id;
 		if (id === undefined) return 'stop';
+		if (!matchesCurrentScope(item)) return 'stop';
 		const attempts = item.attempts + 1;
 		let current: OutboxItem = { ...item, status: 'sending', attempts };
 		await applyUpdate(id, { status: 'sending', attempts });
@@ -280,14 +342,43 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 					await applyUpdate(id, patch);
 					return current;
 				},
+				assignSession: async (sessionId) => {
+					const group = current.clientSessionId;
+					const targets = allItems.filter(
+						(row) =>
+							row.id !== undefined &&
+							row.status !== 'failed' &&
+							matchesCurrentScope(row) &&
+							(row.id === id || (Boolean(group) && row.clientSessionId === group)),
+					);
+					for (const target of targets) {
+						const targetId = target.id;
+						if (targetId === undefined) continue;
+						if (target.sessionId !== sessionId) {
+							await applyUpdate(targetId, { sessionId });
+						}
+					}
+					current = { ...current, sessionId };
+					notifyChanged();
+					return current;
+				},
 			});
+			const stillPresent = allItems.some((row) => row.id === id);
 			await store.remove(id);
 			removeLocal(id);
+			if (!stillPresent || !matchesCurrentScope(current)) {
+				notifyChanged();
+				return 'stop';
+			}
 			emit({ type: 'processed', item: { ...current, status: 'sending' }, result });
 			notifyChanged();
 			return 'continue';
 		} catch (error) {
 			const lastError = apiErrorMessage(error);
+			if (!matchesCurrentScope(current)) {
+				notifyChanged();
+				return 'stop';
+			}
 			if (isNetworkError(error)) {
 				current = { ...current, status: 'pending', attempts, lastError };
 				await applyUpdate(id, { status: 'pending', attempts, lastError });
@@ -315,19 +406,37 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		if (drainPromise) return drainPromise;
 		drainPromise = (async () => {
 			await load();
-			const stuck = items.filter((item) => item.status === 'sending');
+			if (getScope && !getScope()) return;
+			const stuck = visibleItems().filter((item) => item.status === 'sending');
 			for (const item of stuck) {
 				if (item.id !== undefined) {
 					await applyUpdate(item.id, { status: 'pending' });
 				}
 			}
+			if (!visibleItems().some((item) => item.status === 'pending')) return;
+			if (options.beforeDrain) {
+				try {
+					await options.beforeDrain();
+				} catch {
+					// Queue can still try; a real auth failure will fail through the normal handlers.
+				}
+			}
+			if (getScope && !getScope()) {
+				notifyChanged();
+				return;
+			}
 			while (isOnline()) {
-				const next = list().find((item) => item.status === 'pending');
+				if (getScope && !getScope()) break;
+				const next = visibleItems().find((item) => item.status === 'pending');
 				if (!next) break;
 				const outcome = await processItem(next);
 				if (outcome === 'stop') break;
 			}
 			notifyChanged();
+			const pending = visibleItems().find((item) => item.status === 'pending');
+			if (autoDrain && isOnline() && pending) {
+				scheduleRetry(backoffDelay(pending.attempts));
+			}
 		})().finally(() => {
 			drainPromise = null;
 		});
@@ -336,7 +445,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 
 	async function retry(id: number): Promise<void> {
 		await load();
-		const item = items.find((entry) => entry.id === id);
+		const item = allItems.find((entry) => entry.id === id && matchesCurrentScope(entry));
 		if (!item) return;
 		await applyUpdate(id, { status: 'pending', lastError: undefined });
 		notifyChanged();
@@ -345,6 +454,8 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 
 	async function discard(id: number): Promise<void> {
 		await load();
+		const item = allItems.find((entry) => entry.id === id && matchesCurrentScope(entry));
+		if (!item) return;
 		await store.remove(id);
 		removeLocal(id);
 		notifyChanged();
@@ -352,10 +463,21 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 
 	async function discardByKey(idempotencyKey: string): Promise<void> {
 		await load();
-		const local = items.find((item) => item.idempotencyKey === idempotencyKey);
-		const target = local ?? (await store.findByKey(idempotencyKey));
-		if (!target || target.id === undefined) return;
-		await discard(target.id);
+		const local = allItems.find(
+			(item) => item.idempotencyKey === idempotencyKey && matchesCurrentScope(item),
+		);
+		const stored = local ?? (await store.findByKey(idempotencyKey));
+		if (!stored || !matchesCurrentScope(stored) || stored.id === undefined) return;
+		await discard(stored.id);
+	}
+
+	async function clear(): Promise<void> {
+		await load();
+		await serialize(async () => {
+			await store.clear();
+			setItems([]);
+			notifyChanged();
+		});
 	}
 
 	function subscribe(listener: OutboxListener): () => void {
@@ -381,12 +503,13 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 	}
 
 	void load().then(() => {
-		if (autoDrain && isOnline()) void drain();
+		// Give mounted screens a microtask/timer turn to adopt persisted items before draining.
+		if (!disposed && autoDrain && isOnline()) scheduleRetry(0);
 	});
 
 	return {
 		get items() {
-			return items;
+			return list();
 		},
 		list,
 		enqueue,
@@ -394,9 +517,12 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		retry,
 		discard,
 		discardByKey,
+		clear,
 		subscribe,
 		ready: load,
 		dispose() {
+			disposed = true;
+			if (retryTimer !== null) clearTimeout(retryTimer);
 			if (target) target.removeEventListener('online', handleOnline);
 			listeners.clear();
 		},

@@ -1,3 +1,4 @@
+import { authState, revalidateSession } from '#lib/features/auth';
 import { type ApiClient, api } from '#lib/kernel/api';
 import {
 	createDexieOutboxStore,
@@ -8,18 +9,23 @@ import {
 	type OutboxService,
 	type OutboxStore,
 } from './outbox.svelte';
-import type { OutboxItem } from './outbox-model';
+import type { OutboxItem, OutboxScope } from './outbox-model';
 import type {
 	CaptureConfirmPayload,
 	CaptureTurnPayload,
 	DiagnosisPhotoPayload,
 	VoiceAudioPayload,
 } from './outbox-payloads';
+import { registerOutboxSessionHooks } from './outbox-session';
 
 export interface AppOutboxOptions {
 	store?: OutboxStore;
 	isOnline?: () => boolean;
 	autoDrain?: boolean;
+	getScope?: () => OutboxScope | null;
+	beforeDrain?: () => Promise<void> | void;
+	retryDelayMs?: number;
+	maxRetryDelayMs?: number;
 }
 
 async function ensureCaptureSession(
@@ -30,7 +36,8 @@ async function ensureCaptureSession(
 ): Promise<string> {
 	if (item.sessionId) return item.sessionId;
 	const created = await client.createCaptureSession(context ?? { screen: 'voice' });
-	await ctx.update({ sessionId: created.sessionId });
+	// All offline turns queued before the first server session share clientSessionId.
+	await ctx.assignSession(created.sessionId);
 	return created.sessionId;
 }
 
@@ -91,6 +98,8 @@ async function handleDiagnosisPhoto(
 	if (!caseId) {
 		// If the previous create succeeded but the response was lost, reuse that case
 		// instead of creating a duplicate business record.
+		// ponytail: depends on the default diagnosis list page; server idempotency key
+		// would remove this scan when uploaded-media dedupe is available.
 		const cases = await client.listDiagnosisCases();
 		const existing = cases.find((entry) => entry.mediaIds?.includes(mediaId));
 		if (existing) {
@@ -107,6 +116,15 @@ async function handleDiagnosisPhoto(
 
 function defaultStore(): OutboxStore {
 	return typeof indexedDB !== 'undefined' ? createDexieOutboxStore() : createMemoryOutboxStore();
+}
+
+function currentAuthScope(): OutboxScope | null {
+	const session = authState.session;
+	if (!session) return null;
+	return {
+		householdId: session.household.householdId,
+		accountId: session.account.accountId,
+	};
 }
 
 export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {}): OutboxService {
@@ -141,8 +159,22 @@ export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {
 		},
 		isOnline: options.isOnline,
 		autoDrain: options.autoDrain,
+		getScope: options.getScope,
+		beforeDrain: options.beforeDrain,
+		retryDelayMs: options.retryDelayMs,
+		maxRetryDelayMs: options.maxRetryDelayMs,
 	});
 }
 
 /** Shared outbox for the PWA; Dexie/IndexedDB in browsers, memory in tests. */
-export const appOutbox = createAppOutbox(api);
+export const appOutbox = createAppOutbox(api, {
+	getScope: currentAuthScope,
+	beforeDrain: revalidateSession,
+});
+
+registerOutboxSessionHooks({
+	clear: () => appOutbox.clear(),
+	resume: () => {
+		if (currentAuthScope()) void appOutbox.drain();
+	},
+});

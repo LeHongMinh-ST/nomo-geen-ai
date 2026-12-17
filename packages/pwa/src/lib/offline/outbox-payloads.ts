@@ -43,3 +43,8 @@ export function outboxPayloadKind(payload: unknown): OutboxPayload['kind'] | und
 	}
 	return undefined;
 }
+
+export function isCaptureOutboxPayload(payload: unknown): boolean {
+	const kind = outboxPayloadKind(payload);
+	return kind === 'capture_turn' || kind === 'voice_audio' || kind === 'capture_confirm';
+}

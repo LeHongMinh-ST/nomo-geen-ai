@@ -60,6 +60,7 @@
 		id: string;
 		detail?: string;
 		failed: boolean;
+		canRetry: boolean;
 	}
 
 	interface OfflineApi {
@@ -102,7 +103,9 @@
 
 	let selectedBlob = $state<Blob | null>(null);
 	let selectedFilename = $state<string>(diagnosisCopy.camera.photoFilename);
+	let selectedPhotoId = $state('');
 	let previewUrl = $state('');
+	let queueing = $state(false);
 
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
@@ -185,6 +188,16 @@
 				}
 				await mod.appOutbox.ready();
 				offlineItems = mod.appOutbox.items;
+				if (
+					activeTab === 'capture' &&
+					captureStep === 'camera' &&
+					!activeCaseId &&
+					offlineItems.some((item) => isDiagnosisPhotoPayload(item.payload))
+				) {
+					stopStream();
+					permission = 'idle';
+					captureStep = 'queued';
+				}
 				offlineApi = loaded;
 				return loaded;
 			})();
@@ -204,6 +217,7 @@
 		return {
 			id: String(item.id ?? item.idempotencyKey),
 			failed: item.status === 'failed',
+			canRetry: item.status === 'failed' || item.status === 'pending',
 			...(detail ? { detail } : {}),
 		};
 	}
@@ -265,6 +279,15 @@
 		previewUrl = '';
 		selectedBlob = null;
 		selectedFilename = diagnosisCopy.camera.photoFilename;
+		selectedPhotoId = '';
+	}
+
+	function createPhotoId(): string {
+		const random =
+			typeof globalThis.crypto?.randomUUID === 'function'
+				? globalThis.crypto.randomUUID()
+				: `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+		return `photo-${random}`;
 	}
 
 	async function requestCamera(): Promise<void> {
@@ -281,10 +304,15 @@
 		cameraError = '';
 		try {
 			stopStream();
-			stream = await navigator.mediaDevices.getUserMedia({
+			const media = await navigator.mediaDevices.getUserMedia({
 				video: { facingMode: 'environment' },
 				audio: false,
 			});
+			if (captureStep !== 'camera' || activeTab !== 'capture') {
+				for (const track of media.getTracks()) track.stop();
+				return;
+			}
+			stream = media;
 			permission = 'ready';
 		} catch (error) {
 			const denied =
@@ -299,6 +327,7 @@
 		revokePreviewUrl(previewUrl);
 		selectedBlob = blob;
 		selectedFilename = filename || diagnosisCopy.camera.photoFilename;
+		selectedPhotoId = createPhotoId();
 		previewUrl = previewUrlForBlob(blob);
 		uploadedMediaId = '';
 		uploadError = '';
@@ -353,6 +382,8 @@
 
 	async function queueSelectedPhoto(): Promise<void> {
 		if (!selectedBlob) return;
+		if (!selectedPhotoId) selectedPhotoId = createPhotoId();
+		const photoId = selectedPhotoId;
 		const payload: DiagnosisPhotoPayload = {
 			kind: 'diagnosis_photo',
 			file: selectedBlob,
@@ -362,7 +393,13 @@
 		};
 		try {
 			const { appOutbox } = await ensureOffline();
-			await appOutbox.enqueue({ modality: 'image', payload });
+			// Stable key per selected image so repeated taps/reloads cannot enqueue duplicates.
+			await appOutbox.enqueue({
+				clientTurnId: photoId,
+				idempotencyKey: `key-${photoId}`,
+				modality: 'image',
+				payload,
+			});
 			uploadError = '';
 			captureStep = 'queued';
 		} catch (error) {
@@ -372,52 +409,64 @@
 	}
 
 	async function submitSelectedImage(): Promise<void> {
-		if (!selectedBlob || captureStep === 'submitting') return;
+		if (
+			!selectedBlob ||
+			captureStep === 'submitting' ||
+			captureStep === 'queued' ||
+			queueing
+		) {
+			return;
+		}
 		uploadError = '';
-		let offline: OfflineApi;
+		queueing = true;
 		try {
-			offline = await ensureOffline();
-		} catch (error) {
-			uploadError = apiErrorMessage(error);
-			captureStep = 'submit-error';
-			return;
-		}
-		if (!offline.isNavigatorOnline()) {
-			await queueSelectedPhoto();
-			return;
-		}
-		captureStep = 'submitting';
-		submitStage = 'uploading';
-		try {
-			let mediaId = uploadedMediaId;
-			if (!mediaId) {
-				const uploaded = await api.uploadMediaAsset(
-					selectedBlob,
-					selectedFilename,
-					'DIAGNOSIS_PHOTO',
-				);
-				mediaId = uploaded.mediaId;
-				uploadedMediaId = mediaId;
+			let offline: OfflineApi;
+			try {
+				offline = await ensureOffline();
+			} catch (error) {
+				uploadError = apiErrorMessage(error);
+				captureStep = 'submit-error';
+				return;
 			}
-			submitStage = 'creating';
-			const created = await api.createDiagnosisCase({ mediaIds: [mediaId] });
-			createdCase = created;
-			activeCaseId = created.caseId;
-			captureStep = 'case';
-			queryClient.setQueryData(
-				diagnosisQueryKeys.case(householdId, created.caseId),
-				created,
-			);
-			void queryClient.invalidateQueries({
-				queryKey: diagnosisQueryKeys.history(householdId),
-			});
-		} catch (error) {
-			if (offline.isNetworkError(error)) {
+			if (!offline.isNavigatorOnline()) {
 				await queueSelectedPhoto();
 				return;
 			}
-			uploadError = apiErrorMessage(error);
-			captureStep = 'submit-error';
+			captureStep = 'submitting';
+			submitStage = 'uploading';
+			try {
+				let mediaId = uploadedMediaId;
+				if (!mediaId) {
+					const uploaded = await api.uploadMediaAsset(
+						selectedBlob,
+						selectedFilename,
+						'DIAGNOSIS_PHOTO',
+					);
+					mediaId = uploaded.mediaId;
+					uploadedMediaId = mediaId;
+				}
+				submitStage = 'creating';
+				const created = await api.createDiagnosisCase({ mediaIds: [mediaId] });
+				createdCase = created;
+				activeCaseId = created.caseId;
+				captureStep = 'case';
+				queryClient.setQueryData(
+					diagnosisQueryKeys.case(householdId, created.caseId),
+					created,
+				);
+				void queryClient.invalidateQueries({
+					queryKey: diagnosisQueryKeys.history(householdId),
+				});
+			} catch (error) {
+				if (offline.isNetworkError(error)) {
+					await queueSelectedPhoto();
+					return;
+				}
+				uploadError = apiErrorMessage(error);
+				captureStep = 'submit-error';
+			}
+		} finally {
+			queueing = false;
 		}
 	}
 
@@ -704,7 +753,7 @@
 										</Badge>
 									</div>
 									<div class="flex flex-wrap gap-2">
-										{#if item.failed}
+										{#if item.canRetry}
 											<Button
 												variant="tonal-blue"
 												size="m"
@@ -758,7 +807,7 @@
 					previewUrl={previewUrl}
 					previewAlt={diagnosisCopy.camera.previewAlt}
 					issues={[]}
-					disabled={captureBusy}
+					disabled={captureBusy || queueing}
 					onRetake={startNewPhoto}
 					onConfirm={() => void submitSelectedImage()}
 					onGallery={() => void chooseFromGallery()}

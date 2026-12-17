@@ -9,6 +9,7 @@ import type {
 } from '#lib/kernel/api/types';
 import { createAppOutbox } from '../app-outbox';
 import { createMemoryOutboxStore, createOutbox, type OutboxHandler } from '../outbox.svelte';
+import type { OutboxScope } from '../outbox-model';
 
 const session: CaptureSessionResponse = {
 	sessionId: 'sess-1',
@@ -413,6 +414,174 @@ describe('capture and diagnosis offline outbox integration', () => {
 		expect(createDiagnosisCase).toHaveBeenCalledTimes(1);
 		expect(cases).toHaveLength(1);
 		expect(outbox.list()).toHaveLength(0);
+		outbox.dispose();
+	});
+});
+
+describe('offline outbox scope, recovery and reload', () => {
+	it('scopes list/drain/retry/discard to the current household/account and clears storage', async () => {
+		let scope: OutboxScope | null = { householdId: 'hh-a', accountId: 'acc-a' };
+		const handler = vi.fn<OutboxHandler>().mockResolvedValue('ok');
+		const store = createMemoryOutboxStore();
+		const outbox = createOutbox({
+			store,
+			handlers: { confirm: handler },
+			isOnline: () => true,
+			autoDrain: false,
+			getScope: () => scope,
+		});
+		const item = await outbox.enqueue({
+			clientTurnId: 'confirm-a',
+			idempotencyKey: 'key-a',
+			sessionId: 'sess-a',
+			modality: 'confirm',
+			payload: { kind: 'capture_confirm', draftVersion: 1 },
+		});
+		expect(item).toMatchObject({ householdId: 'hh-a', accountId: 'acc-a' });
+		if (item.id === undefined) throw new Error('Expected outbox id');
+
+		scope = { householdId: 'hh-b', accountId: 'acc-b' };
+		expect(outbox.items).toHaveLength(0);
+		expect(outbox.list()).toHaveLength(0);
+		await outbox.drain();
+		expect(handler).not.toHaveBeenCalled();
+		await outbox.retry(item.id);
+		await outbox.discard(item.id);
+		expect(await store.list()).toHaveLength(1);
+
+		const itemB = await outbox.enqueue({
+			clientTurnId: 'confirm-a',
+			idempotencyKey: 'key-a',
+			sessionId: 'sess-b',
+			modality: 'confirm',
+			payload: { kind: 'capture_confirm', draftVersion: 1 },
+		});
+		expect(itemB.id).not.toBe(item.id);
+		expect(itemB).toMatchObject({ householdId: 'hh-b', accountId: 'acc-b' });
+		expect(outbox.items).toHaveLength(1);
+		expect(await store.list()).toHaveLength(2);
+
+		await outbox.clear();
+		expect(await store.list()).toHaveLength(0);
+		expect(outbox.items).toHaveLength(0);
+		outbox.dispose();
+	});
+
+	it('retries a network failure automatically while navigator stays online', async () => {
+		let fail = true;
+		const handler = vi.fn<OutboxHandler>(async () => {
+			if (fail) {
+				fail = false;
+				throw new TypeError('Failed to fetch');
+			}
+			return 'ok';
+		});
+		const outbox = createOutbox({
+			store: createMemoryOutboxStore(),
+			handlers: { text: handler },
+			isOnline: () => true,
+			autoDrain: true,
+			retryDelayMs: 5,
+			maxRetryDelayMs: 20,
+			onlineTarget: null,
+		});
+		await outbox.enqueue({
+			clientTurnId: 'turn-1',
+			idempotencyKey: 'key-1',
+			modality: 'text',
+			payload: {},
+		});
+		await vi.waitFor(
+			() => {
+				expect(handler).toHaveBeenCalledTimes(2);
+				expect(outbox.list()).toHaveLength(0);
+			},
+			{ timeout: 1000, interval: 5 },
+		);
+		outbox.dispose();
+	});
+
+	it('adopts persisted capture items on mount and applies processed result after drain', async () => {
+		const client = makeClient();
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => true,
+			autoDrain: false,
+		});
+		await outbox.enqueue({
+			clientTurnId: 'confirm-1',
+			idempotencyKey: 'key-confirm',
+			sessionId: 'sess-1',
+			modality: 'confirm',
+			payload: { kind: 'capture_confirm', draftVersion: 2 },
+		});
+		const capture = createCaptureStore(client, { outbox, isOnline: () => true });
+		await outbox.ready();
+		await vi.waitFor(() => expect(capture.queued).toBe(true));
+
+		await outbox.drain();
+
+		expect(client.confirmCapture).toHaveBeenCalledTimes(1);
+		expect(capture.commit).toEqual(commit);
+		expect(capture.queued).toBe(false);
+		capture.dispose();
+		outbox.dispose();
+	});
+
+	it('shares one server capture session across offline turns queued before a session exists', async () => {
+		let online = false;
+		const sharedSession: CaptureSessionResponse = { ...session, sessionId: 'sess-shared' };
+		const createCaptureSession = vi
+			.fn<ApiClient['createCaptureSession']>()
+			.mockResolvedValue(sharedSession);
+		const submitCaptureTurn = vi
+			.fn<ApiClient['submitCaptureTurn']>()
+			.mockResolvedValue(sharedSession);
+		const client = makeClient({ createCaptureSession, submitCaptureTurn });
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => online,
+			autoDrain: false,
+		});
+		const capture = createCaptureStore(client, { outbox, isOnline: () => online });
+
+		expect(await capture.submitTurn({ modality: 'TEXT', text: 'Tưới nước' })).toBeNull();
+		expect(await capture.submitTurn({ modality: 'TEXT', text: 'Bón phân' })).toBeNull();
+		const queued = outbox.list();
+		expect(queued).toHaveLength(2);
+		expect(queued[0]?.clientSessionId).toBeTruthy();
+		expect(queued[1]?.clientSessionId).toBe(queued[0]?.clientSessionId);
+		expect(queued.every((item) => item.sessionId === undefined)).toBe(true);
+
+		online = true;
+		await outbox.drain();
+
+		expect(createCaptureSession).toHaveBeenCalledTimes(1);
+		expect(submitCaptureTurn).toHaveBeenCalledTimes(2);
+		expect(submitCaptureTurn.mock.calls[0]?.[0]).toBe('sess-shared');
+		expect(submitCaptureTurn.mock.calls[1]?.[0]).toBe('sess-shared');
+		expect(submitCaptureTurn.mock.calls[0]?.[1]).toMatchObject({ text: 'Tưới nước' });
+		expect(submitCaptureTurn.mock.calls[1]?.[1]).toMatchObject({ text: 'Bón phân' });
+		expect(outbox.list()).toHaveLength(0);
+		capture.dispose();
+		outbox.dispose();
+	});
+
+	it('discards owned queued items when the capture store resets', async () => {
+		const online = false;
+		const client = makeClient();
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => online,
+			autoDrain: false,
+		});
+		const capture = createCaptureStore(client, { outbox, isOnline: () => online });
+		await capture.submitTurn({ modality: 'TEXT', text: 'Tưới nước' });
+		expect(outbox.list()).toHaveLength(1);
+
+		capture.reset();
+		await vi.waitFor(() => expect(outbox.list()).toHaveLength(0));
+		capture.dispose();
 		outbox.dispose();
 	});
 });

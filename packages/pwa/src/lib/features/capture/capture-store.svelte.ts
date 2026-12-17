@@ -18,6 +18,7 @@ import type { OutboxItem } from '#lib/offline/outbox-model';
 import {
 	type CaptureConfirmPayload,
 	type CaptureTurnPayload,
+	isCaptureOutboxPayload,
 	outboxPayloadKind,
 	type VoiceAudioPayload,
 } from '#lib/offline/outbox-payloads';
@@ -66,12 +67,20 @@ function modalityForTurn(input: SubmitCaptureTurnRequest): 'voice' | 'text' | 'c
 	return 'text';
 }
 
+function contextFromItem(item: OutboxItem): CreateCaptureSessionRequest | null {
+	if (!item.payload || typeof item.payload !== 'object' || !('context' in item.payload))
+		return null;
+	const context = item.payload.context;
+	return context && typeof context === 'object' ? (context as CreateCaptureSessionRequest) : null;
+}
+
 /**
  * Reactive capture session state on top of the real backend API.
  * Never commits without an explicit confirm() call; retries reuse the same
  * idempotencyKey for the same draftVersion. When an outbox is provided, turns
  * and confirms that happen offline (or hit a network error) are queued instead
- * of calling the API, and the same keys are replayed on drain.
+ * of calling the API, and the same keys are replayed on drain. Persisted queue
+ * items of the current household are adopted on mount so reloads keep ownership.
  */
 export function createCaptureStore(
 	client: ApiClient,
@@ -87,6 +96,9 @@ export function createCaptureStore(
 	let pendingConfirmation: PendingConfirmation | null = null;
 	let turnSeq = 0;
 	let lastContext: CreateCaptureSessionRequest = { screen: 'voice' };
+	let pendingSessionId: string | null = null;
+	let pendingClientSessionId: string | null = null;
+	let disposed = false;
 	const outbox = options.outbox;
 	const isOnline = options.isOnline ?? isNavigatorOnline;
 	const ownedOutboxIds = new Set<number>();
@@ -103,6 +115,36 @@ export function createCaptureStore(
 	function trackQueued(item: OutboxItem): void {
 		if (item.id !== undefined) ownedOutboxIds.add(item.id);
 		queued = true;
+	}
+
+	function adoptQueuedItems(): void {
+		if (!outbox || disposed) return;
+		const items = outbox
+			.list()
+			.filter((item) => item.id !== undefined && isCaptureOutboxPayload(item.payload));
+		for (const item of items) {
+			if (item.id !== undefined) ownedOutboxIds.add(item.id);
+			if (!session) {
+				if (!pendingSessionId && item.sessionId) pendingSessionId = item.sessionId;
+				if (!pendingClientSessionId && item.clientSessionId) {
+					pendingClientSessionId = item.clientSessionId;
+				}
+				const context = contextFromItem(item);
+				if (context) lastContext = context;
+			}
+		}
+		refreshQueued();
+	}
+
+	async function discardIds(ids: number[]): Promise<void> {
+		if (!outbox) return;
+		for (const id of ids) {
+			try {
+				await outbox.discard(id);
+			} catch {
+				// Best-effort cleanup; the in-memory state is already cleared.
+			}
+		}
 	}
 
 	function applyOutboxEvent(event: OutboxEvent): void {
@@ -132,6 +174,8 @@ export function createCaptureStore(
 				typeof event.result === 'object'
 			) {
 				setSession(event.result as CaptureSessionResponse);
+				pendingSessionId = null;
+				pendingClientSessionId = null;
 				stale = false;
 				error = '';
 			}
@@ -147,8 +191,6 @@ export function createCaptureStore(
 			}
 		}
 	}
-
-	const unsubscribeOutbox = outbox?.subscribe(applyOutboxEvent);
 
 	async function enqueueConfirm(sessionId: string, body: ConfirmCaptureRequest): Promise<void> {
 		if (!outbox) return;
@@ -171,6 +213,12 @@ export function createCaptureStore(
 	async function queueTurn(input: SubmitCaptureTurnRequest, sessionId?: string): Promise<null> {
 		if (!outbox) throw offlineError();
 		const clientTurnId = input.clientTurnId ?? `turn-${Date.now()}-${++turnSeq}`;
+		const activeSessionId = sessionId ?? pendingSessionId ?? undefined;
+		let clientSessionId: string | undefined;
+		if (!activeSessionId) {
+			pendingClientSessionId ??= createIdempotencyKey();
+			clientSessionId = pendingClientSessionId;
+		}
 		const payload: CaptureTurnPayload = {
 			kind: 'capture_turn',
 			input: { ...input, clientTurnId },
@@ -179,7 +227,8 @@ export function createCaptureStore(
 		const item = await outbox.enqueue({
 			clientTurnId,
 			idempotencyKey: createIdempotencyKey(),
-			sessionId,
+			sessionId: activeSessionId,
+			clientSessionId,
 			modality: modalityForTurn(input),
 			payload,
 		});
@@ -192,6 +241,12 @@ export function createCaptureStore(
 	async function queueVoiceAudio(audio: Blob): Promise<void> {
 		if (!outbox) throw offlineError();
 		const clientTurnId = `turn-${Date.now()}-${++turnSeq}`;
+		const activeSessionId = session?.sessionId ?? pendingSessionId ?? undefined;
+		let clientSessionId: string | undefined;
+		if (!activeSessionId) {
+			pendingClientSessionId ??= createIdempotencyKey();
+			clientSessionId = pendingClientSessionId;
+		}
 		const payload: VoiceAudioPayload = {
 			kind: 'voice_audio',
 			audio,
@@ -201,7 +256,8 @@ export function createCaptureStore(
 		const item = await outbox.enqueue({
 			clientTurnId,
 			idempotencyKey: createIdempotencyKey(),
-			sessionId: session?.sessionId,
+			sessionId: activeSessionId,
+			clientSessionId,
 			modality: 'voice',
 			payload,
 		});
@@ -210,12 +266,12 @@ export function createCaptureStore(
 		stale = false;
 	}
 
-	async function discardSessionConfirms(sessionId: string): Promise<void> {
+	async function discardSessionItems(sessionId: string): Promise<void> {
 		if (!outbox) return;
-		const confirms = outbox
+		const targets = outbox
 			.list(sessionId)
-			.filter((item) => item.modality === 'confirm' && item.id !== undefined);
-		for (const item of confirms) {
+			.filter((item) => item.id !== undefined && isCaptureOutboxPayload(item.payload));
+		for (const item of targets) {
 			if (item.id !== undefined) {
 				ownedOutboxIds.delete(item.id);
 				await outbox.discard(item.id);
@@ -234,6 +290,8 @@ export function createCaptureStore(
 			stale = false;
 			pendingConfirmation = null;
 			commit = null;
+			pendingSessionId = null;
+			pendingClientSessionId = null;
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
@@ -378,7 +436,7 @@ export function createCaptureStore(
 	async function cancel() {
 		if (!session) return null;
 		const sessionId = session.sessionId;
-		await discardSessionConfirms(sessionId);
+		await discardSessionItems(sessionId);
 		loading = true;
 		try {
 			const next = await client.cancelCapture(sessionId);
@@ -400,6 +458,7 @@ export function createCaptureStore(
 	}
 
 	function reset(): void {
+		const ids = [...ownedOutboxIds];
 		session = null;
 		draft = null;
 		loading = false;
@@ -408,13 +467,24 @@ export function createCaptureStore(
 		queued = false;
 		commit = null;
 		pendingConfirmation = null;
+		pendingSessionId = null;
+		pendingClientSessionId = null;
 		ownedOutboxIds.clear();
+		void discardIds(ids);
 	}
 
 	function dispose(): void {
+		// Pending items stay persisted so reload/other screens can adopt and drain them.
+		disposed = true;
 		unsubscribeOutbox?.();
 		ownedOutboxIds.clear();
 	}
+
+	adoptQueuedItems();
+	const unsubscribeOutbox = outbox?.subscribe(applyOutboxEvent);
+	void outbox?.ready().then(() => {
+		adoptQueuedItems();
+	});
 
 	return {
 		get session() {
