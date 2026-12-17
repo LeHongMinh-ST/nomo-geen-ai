@@ -63,6 +63,48 @@ describe('SelectCombobox', () => {
 		expect(getByRole('button', { name: /Cây trồng: Cải ngọt, Cải xanh/ })).toBeTruthy();
 	});
 
+	it('giữ lựa chọn cũ khi options thay đổi do search async', async () => {
+		const onSearch = vi.fn();
+		const onmultichange = vi.fn();
+		const { getByRole, getByLabelText, rerender } = render(SelectCombobox, {
+			props: {
+				label: 'Cây trồng',
+				options,
+				multiple: true,
+				filterLocally: false,
+				onSearch,
+				onmultichange,
+			},
+		});
+
+		await fireEvent.click(getByRole('button', { name: /Cây trồng/ }));
+		await fireEvent.click(getByRole('option', { name: /Cải ngọt/ }));
+		expect(onmultichange).toHaveBeenLastCalledWith(['cai_ngot'], [options[0]]);
+
+		await fireEvent.input(getByLabelText('Tìm kiếm trong danh sách'), {
+			target: { value: 'xanh' },
+		});
+		expect(onSearch).toHaveBeenCalledWith('xanh');
+		await rerender({
+			label: 'Cây trồng',
+			options: [options[1]],
+			values: ['cai_ngot'],
+			multiple: true,
+			filterLocally: false,
+			onSearch,
+			onmultichange,
+		});
+
+		await fireEvent.click(getByRole('option', { name: /Cải xanh/ }));
+		expect(onmultichange).toHaveBeenLastCalledWith(
+			['cai_ngot', 'cai_xanh'],
+			[options[0], options[1]],
+		);
+
+		await fireEvent.click(getByRole('button', { name: 'Xong' }));
+		expect(getByRole('button', { name: /Cây trồng: Cải ngọt, Cải xanh/ })).toBeTruthy();
+	});
+
 	it('hiển thị trạng thái đang tải khi tìm kiếm async', async () => {
 		const onSearch = vi.fn();
 		const { getByRole, getByText } = render(SelectCombobox, {

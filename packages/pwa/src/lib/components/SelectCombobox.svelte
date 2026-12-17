@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
 	import type { SelectOption } from './types';
@@ -48,10 +49,35 @@
 	let query = $state('');
 	let rootElement: HTMLDivElement | undefined = $state();
 
-	const selected = $derived(options.find((option) => option.value === value));
+	let optionCache = $state.raw<Record<string, SelectOption>>(
+		untrack(() => Object.fromEntries(options.map((option) => [option.value, option])))
+	);
+
+	$effect(() => {
+		const currentOptions = options;
+		untrack(() => {
+			let changed = false;
+			const next = { ...optionCache };
+			for (const option of currentOptions) {
+				if (next[option.value] !== option) {
+					next[option.value] = option;
+					changed = true;
+				}
+			}
+			if (changed) optionCache = next;
+		});
+	});
+
+	function findOption(optionValue: string): SelectOption | undefined {
+		return options.find((option) => option.value === optionValue) ?? optionCache[optionValue];
+	}
+
+	const selected = $derived(findOption(value));
 	const selectedValues = $derived(multiple ? values : value ? [value] : []);
 	const selectedOptions = $derived(
-		options.filter((option) => selectedValues.includes(option.value))
+		selectedValues
+			.map((item) => findOption(item))
+			.filter((option): option is SelectOption => Boolean(option))
 	);
 	const displayLabel = $derived.by(() => {
 		if (multiple) {
@@ -89,7 +115,9 @@
 			values = next;
 			onmultichange?.(
 				next,
-				options.filter((item) => next.includes(item.value))
+				next
+					.map((item) => findOption(item))
+					.filter((option): option is SelectOption => Boolean(option))
 			);
 			return;
 		}

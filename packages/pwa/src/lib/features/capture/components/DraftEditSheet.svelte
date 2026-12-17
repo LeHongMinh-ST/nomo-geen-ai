@@ -49,12 +49,22 @@
 		oncancel
 	}: Props = $props();
 
-	const initialValue = untrack(() => value);
+	let initialValue = $state(untrack(() => value));
 	let selected = $state(untrack(() => value));
 	let manual = $state('');
 	const changed = $derived(
 		selected !== initialValue || (manual.trim().length > 0 && manual.trim() !== initialValue)
 	);
+
+	$effect(() => {
+		if (open) {
+			untrack(() => {
+				initialValue = value;
+				selected = value;
+				manual = '';
+			});
+		}
+	});
 
 	function submit() {
 		const next = manual.trim() || selected;

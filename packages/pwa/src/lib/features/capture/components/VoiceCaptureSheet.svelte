@@ -115,17 +115,22 @@
 
 	onDestroy(cleanupRecording);
 
-	function resetAndClose() {
+	function resetSheet() {
 		cleanupRecording();
 		localError = '';
 		showText = false;
 		fallbackText = '';
+	}
+
+	function resetAndClose() {
+		resetSheet();
 		open = false;
 	}
 
 	async function startRecording() {
 		if (disabled || processing) return;
 		if (phase === 'requesting' || phase === 'recording') return;
+		stopRequested = false;
 		clearPlayback();
 		localError = '';
 		showText = false;
@@ -237,7 +242,7 @@
 	}
 
 	$effect(() => {
-		if (!open) cleanupRecording();
+		if (!open) resetSheet();
 	});
 </script>
 

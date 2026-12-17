@@ -35,4 +35,31 @@ describe('DraftEditSheet', () => {
 		await fireEvent.click(getByRole('button', { name: 'Xong' }));
 		expect(onchoose).toHaveBeenCalledWith('cai_xanh');
 	});
+
+	it('đồng bộ giá trị khi mở lại sheet sau khi prop value đổi', async () => {
+		const onchoose = vi.fn();
+		const { getByRole, queryByText, rerender } = render(DraftEditSheet, {
+			props: {
+				open: false,
+				fieldLabel: 'Loại cải',
+				options,
+				value: 'cai_ngot',
+				hasDependents: true,
+				onchoose,
+			},
+		});
+
+		await rerender({
+			open: true,
+			fieldLabel: 'Loại cải',
+			options,
+			value: 'cai_xanh',
+			hasDependents: true,
+			onchoose,
+		});
+
+		expect(queryByText('Đã bỏ gợi ý cũ cho các mục phụ thuộc.')).toBeNull();
+		await fireEvent.click(getByRole('button', { name: 'Xong' }));
+		expect(onchoose).toHaveBeenCalledWith('cai_xanh');
+	});
 });

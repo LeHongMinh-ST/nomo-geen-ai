@@ -25,6 +25,7 @@ describe('Form controls', () => {
 		const radio = render(Radio, {
 			props: { label: 'Chọn A', value: 'a', checked: false, required: true, error: 'Chọn một mục' },
 		});
+		expect(radio.getByRole('radio').getAttribute('aria-invalid')).toBe('true');
 		expect(radio.getByText('Chọn một mục')).toBeTruthy();
 
 		const switchControl = render(Switch, {

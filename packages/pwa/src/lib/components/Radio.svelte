@@ -44,6 +44,7 @@
 			{required}
 			onchange={() => onchange?.(value)}
 			{...rest}
+			{...(error ? { 'aria-invalid': 'true' as const } : {})}
 		/>
 		<span
 			class={cn(

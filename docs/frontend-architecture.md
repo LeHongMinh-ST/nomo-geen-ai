@@ -69,7 +69,7 @@ Quy tắc:
 - **Base UI kit (`src/lib/components/`)**:
   - Form/picker: `FormField`, `TextAreaField`, `SelectCombobox` (single/multi qua `value`/`values`, `onSearch` async + `loading`), `NumberUnitInput` (quy đổi đơn vị theo `UnitOption`, badge `~` ước tính, trạng thái ok/warn/error), `DateTimePicker` + `TimeSlotPicker` (custom, không dùng native picker; preset Bây giờ/Sáng mai/Chiều nay/Giờ khác), `Checkbox`, `Radio`, `Switch` (label/description/error/required), `OtpInput`, `PhoneField`, `ResendTimer`.
   - Feedback/navigation: `InlineBanner`, `ProgressBar`, `ProgressSteps`, `WizardStepper` (bước hiện tại/tổng, optional, `onBack`/`onSkip`), `ActionSheet`, `Accordion`, `CarouselDots`, `OnboardingSlides`, `SettingRow`, `ShareSheet`, `Avatar`.
-  - Media/chart: `AudioPlayer`, `VoiceNote`, `Gauge`, `HealthScoreGauge`, `LineChart`, `BarChart`, `Sparkline` (có `unit`/`source`; chart dùng SVG thuần, nạp động bằng `import()` ở màn dùng để không làm nặng bundle route đầu; trang `/design-system` minh họa bằng `component-gallery-charts.svelte` nạp động).
+  - Media/chart: `AudioPlayer`, `VoiceNote`, `Gauge`, `HealthScoreGauge`, `LineChart`, `BarChart`, `Sparkline` (có `unit`/`source`; chart dùng SVG thuần, nạp động bằng `import()` ở màn dùng để không làm nặng bundle route đầu; trang `/design-system` minh họa bằng `component-gallery-charts.svelte` nạp động). `pnpm --dir packages/pwa build` tự chạy `tools/check-pwa-bundle-budget.mjs` để chặn route >150 KB gzip và bảo đảm chunk chart là dynamic entry không nằm trong bundle đầu `/design-system`.
   - Tất cả export qua `src/lib/components/index.ts`; types chung ở `src/lib/components/types.ts`.
 - **Feature `capture` (`src/lib/features/capture/`)**:
   - Contract `EntityDraft`, `DraftSlotError`, `field_provenance`, `DraftScheduleItem`, `OfflineQueueItem`, `CaptureStatus`, `CaptureFallbackAction` tại `types.ts`; helper `formatDraftRows()`/`formatSlotLabel()` tại `draft-display.ts` dùng đúng path `bundle[i].payload.*`; copy tiếng Việt mới ở `constants.ts`.
@@ -143,6 +143,7 @@ Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 - Test best practices PWA: `tests/e2e/pwa.spec.ts` kiểm tra meta/manifest/SW, trang lỗi 404 (`+error.svelte`), cập nhật SW sau điều hướng client; `src/lib/components/__test__/ButtonLink.test.ts` kiểm tra CTA dùng `<a>`.
 - Test bộ component mới: `src/lib/components/__test__/NumberUnitInput.test.ts`, `SelectCombobox.test.ts`, `FormControls.test.ts`; `src/lib/features/capture/__test__/DraftConfirmationCard.test.ts`, `DraftEditSheet.test.ts`, `OptionChipGroup.test.ts`, `AssistantQuestionBubble.test.ts`, `VoiceCaptureSheet.test.ts`, `CaptureStatusBanner.test.ts`; `src/lib/features/assistant/__test__/AiAnswerCard.test.ts`.
 - E2E hội thoại 0-text: `tests/e2e/capture-conversation.spec.ts` kiểm tra luồng câu nói → hỏi thiếu slot → thẻ xác nhận → lưu (không lưu trước khi xác nhận).
+- Ngân sách bundle/lazy chart: `pnpm --dir packages/pwa build` chạy `tools/check-pwa-bundle-budget.mjs` sau khi build, chặn mọi route >150 KB gzip và xác nhận `component-gallery-charts.svelte` là dynamic entry không nằm trong bundle đầu `/design-system`.
 - Chạy kiểm tra:
 
 ```bash

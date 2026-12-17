@@ -89,6 +89,49 @@ describe('VoiceCaptureSheet', () => {
 		expect(stopTrack).toHaveBeenCalled();
 	});
 
+	it('đóng bằng overlay sẽ xóa lỗi, ô gõ tay và nội dung cũ trước lần mở sau', async () => {
+		class FakeMediaRecorder {
+			state = 'inactive';
+			ondataavailable: ((event: BlobEvent) => void) | null = null;
+			onstop: (() => void) | null = null;
+			mimeType = 'audio/webm';
+			start() {
+				this.state = 'recording';
+			}
+			stop() {
+				this.state = 'inactive';
+				this.onstop?.();
+			}
+		}
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		const getUserMedia = vi.fn().mockRejectedValue(new DOMException('Từ chối', 'NotAllowedError'));
+		Object.defineProperty(navigator, 'mediaDevices', {
+			value: { getUserMedia },
+			configurable: true,
+		});
+		const onSubmitText = vi.fn();
+		const { getByRole, getByLabelText, queryByText, queryByLabelText, findByText, rerender } =
+			render(VoiceCaptureSheet, { props: { open: true, onSubmitText } });
+
+		await fireEvent.click(getByRole('button', { name: 'Bắt đầu ghi âm' }));
+		expect(await findByText('Chưa ghi được')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Gõ tay' }));
+		await fireEvent.input(getByLabelText('Nhập nội dung'), {
+			target: { value: 'Nội dung cũ chưa gửi' },
+		});
+
+		await rerender({ open: false, onSubmitText });
+		await rerender({ open: true, onSubmitText });
+
+		expect(queryByText('Chưa ghi được')).toBeNull();
+		expect(queryByText(/Chưa được cấp quyền mic/)).toBeNull();
+		expect(queryByLabelText('Nhập nội dung')).toBeNull();
+		expect(getByRole('button', { name: 'Gõ tay' })).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Gõ tay' }));
+		expect((getByLabelText('Nhập nội dung') as HTMLInputElement).value).toBe('');
+		expect(getByRole('button', { name: 'Gửi nội dung' }).hasAttribute('disabled')).toBe(true);
+	});
+
 	it('hiển thị trạng thái offline, không tự lưu giọng nói', () => {
 		const { getByText } = render(VoiceCaptureSheet, {
 			props: { open: true, offline: true },
