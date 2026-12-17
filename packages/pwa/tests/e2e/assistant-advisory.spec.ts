@@ -79,9 +79,10 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		const sheet = page.getByRole('dialog');
 		await sheet.getByRole('button', { name: 'Xem lịch sử hỏi đáp' }).click();
 		await expect(sheet.getByRole('heading', { name: 'Lịch sử hỏi đáp' })).toBeVisible();
-		const historyItem = sheet.getByRole('button', { name: new RegExp(question) });
+		const historyItem = sheet.getByRole('button', { name: /Hội thoại/ });
 		await expect(historyItem).toBeVisible();
 		await historyItem.click();
+		await expect(sheet.getByText(question).first()).toBeVisible();
 		await expect(sheet.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
 		await expect(sheet.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
 

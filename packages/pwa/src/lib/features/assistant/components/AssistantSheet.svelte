@@ -12,7 +12,6 @@
 	} from '#lib/kernel/api';
 	import { cn } from '#lib/utils/cn';
 	import {
-		conversationPreview,
 		conversationTitle,
 		formatConversationTime,
 		toConversationAnswerData,
@@ -40,7 +39,6 @@
 	interface HistoryEntry {
 		id: string;
 		title: string;
-		preview?: string;
 		timestamp: string;
 		status: AdvisoryConversation['status'];
 	}
@@ -55,6 +53,7 @@
 	let activeConversationError = $state('');
 	let closingConversation = $state(false);
 	let closeError = $state('');
+	let conversationRequestSeq = 0;
 
 	const toneClasses: Record<'green' | 'blue' | 'orange' | 'red', string> = {
 		green: 'bg-green-600',
@@ -73,7 +72,6 @@
 		historyEntries.map((entry) => ({
 			id: entry.id,
 			title: entry.title,
-			...(entry.preview ? { preview: entry.preview } : {}),
 			timestamp: entry.timestamp,
 			contextLabel:
 				entry.status === 'CLOSED'
@@ -102,6 +100,8 @@
 
 	$effect(() => {
 		if (!open) {
+			conversationRequestSeq += 1;
+			activeConversationLoading = false;
 			view = 'home';
 			closeError = '';
 		}
@@ -141,22 +141,13 @@
 		try {
 			const apiClient = await resolveClient();
 			const conversations = await apiClient.listAdvisoryConversations();
-			const details = await Promise.all(
-				conversations.map(async (conversation, index) => {
-					if (index >= 20) return { conversation, messages: [] };
-					try {
-						return await apiClient.getAdvisoryConversation(conversation.id);
-					} catch {
-						return { conversation, messages: [] };
-					}
-				}),
-			);
-			historyEntries = details.map((detail) => ({
-				id: detail.conversation.id,
-				title: conversationTitle(detail),
-				preview: conversationPreview(detail),
-				timestamp: formatConversationTime(detail.conversation.updatedAt),
-				status: detail.conversation.status,
+			historyEntries = conversations.map((conversation) => ({
+				id: conversation.id,
+				title: `${advisoryCopy.history.conversationFallbackTitle} ${formatConversationTime(
+					conversation.updatedAt,
+				)}`.trim(),
+				timestamp: formatConversationTime(conversation.updatedAt),
+				status: conversation.status,
 			}));
 		} catch (error) {
 			historyError = errorMessage(error, advisoryCopy.history.loadError);
@@ -165,7 +156,13 @@
 		}
 	}
 
+	function cancelConversationLoad(): void {
+		conversationRequestSeq += 1;
+		activeConversationLoading = false;
+	}
+
 	async function openConversation(id: string): Promise<void> {
+		const requestSeq = ++conversationRequestSeq;
 		view = 'conversation';
 		activeConversationId = id;
 		activeConversation = null;
@@ -174,27 +171,42 @@
 		activeConversationLoading = true;
 		try {
 			const apiClient = await resolveClient();
-			activeConversation = await apiClient.getAdvisoryConversation(id);
+			const detail = await apiClient.getAdvisoryConversation(id);
+			if (requestSeq !== conversationRequestSeq) return;
+			activeConversation = detail;
 		} catch (error) {
+			if (requestSeq !== conversationRequestSeq) return;
 			activeConversationError = errorMessage(error, advisoryCopy.history.detailError);
 		} finally {
-			activeConversationLoading = false;
+			if (requestSeq === conversationRequestSeq) activeConversationLoading = false;
 		}
 	}
 
 	async function closeActiveConversation(): Promise<void> {
-		if (!activeConversation || activeConversation.conversation.status === 'CLOSED') return;
+		const conversationId = activeConversationId;
+		if (!conversationId) return;
+		if (
+			!activeConversation ||
+			activeConversation.conversation.id !== conversationId ||
+			activeConversation.conversation.status === 'CLOSED'
+		) {
+			return;
+		}
 		closingConversation = true;
 		closeError = '';
 		try {
 			const apiClient = await resolveClient();
-			const updated = await apiClient.closeAdvisoryConversation(activeConversation.conversation.id);
-			activeConversation = { ...activeConversation, conversation: updated };
+			const updated = await apiClient.closeAdvisoryConversation(conversationId);
 			historyEntries = historyEntries.map((entry) =>
 				entry.id === updated.id ? { ...entry, status: updated.status } : entry,
 			);
+			if (activeConversationId === conversationId && activeConversation) {
+				activeConversation = { ...activeConversation, conversation: updated };
+			}
 		} catch (error) {
-			closeError = errorMessage(error, advisoryCopy.history.closeError);
+			if (activeConversationId === conversationId) {
+				closeError = errorMessage(error, advisoryCopy.history.closeError);
+			}
 		} finally {
 			closingConversation = false;
 		}
@@ -359,7 +371,10 @@
 						<button
 							type="button"
 							class="inline-flex min-h-11 items-center gap-1.5 self-start bg-transparent text-14 text-ink-2"
-							onclick={() => (view = 'home')}
+							onclick={() => {
+								cancelConversationLoad();
+								view = 'home';
+							}}
 						>
 							<Icon name="arrow-left" size={18} strokeWidth={1.85} />
 							{advisoryCopy.history.backLabel}
@@ -388,6 +403,7 @@
 							class="inline-flex min-h-11 items-center gap-1.5 self-start bg-transparent text-14 text-ink-2"
 							onclick={() => {
 								closeError = '';
+								cancelConversationLoad();
 								view = 'history';
 							}}
 						>

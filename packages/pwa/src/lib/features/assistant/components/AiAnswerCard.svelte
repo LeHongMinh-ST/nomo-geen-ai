@@ -64,7 +64,7 @@
 	);
 
 	async function chooseFeedback(value: 'useful' | 'not-useful') {
-		if (feedbackPending) return;
+		if (!onFeedback || feedbackPending) return;
 		const previous = feedback;
 		feedback = value;
 		feedbackPending = value;
@@ -185,7 +185,7 @@
 					<button
 						type="button"
 						aria-pressed={feedback === 'useful'}
-						disabled={feedbackPending !== null}
+						disabled={!onFeedback || feedbackPending !== null}
 						class="inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-13 text-ink-2 aria-pressed:bg-mint-100 aria-pressed:text-green-700 disabled:opacity-60"
 						onclick={() => void chooseFeedback('useful')}
 					>
@@ -195,7 +195,7 @@
 					<button
 						type="button"
 						aria-pressed={feedback === 'not-useful'}
-						disabled={feedbackPending !== null}
+						disabled={!onFeedback || feedbackPending !== null}
 						class="inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-13 text-ink-2 aria-pressed:bg-red-50 aria-pressed:text-red-ink disabled:opacity-60"
 						onclick={() => void chooseFeedback('not-useful')}
 					>

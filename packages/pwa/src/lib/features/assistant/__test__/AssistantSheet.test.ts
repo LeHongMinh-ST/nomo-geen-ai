@@ -62,7 +62,7 @@ describe('AssistantSheet', () => {
 					id: 'msg-2',
 					conversationId: 'conv-1',
 					role: 'ASSISTANT' as const,
-					content: 'Theo tri thức đã duyệt.\n• Bắt sâu thủ công',
+					content: 'Theo tri thức đã duyệt.\\n• Bắt sâu thủ công',
 					modality: 'TEXT',
 					citations: [
 						{
@@ -86,16 +86,22 @@ describe('AssistantSheet', () => {
 				.fn()
 				.mockResolvedValue({ ...detail.conversation, status: 'CLOSED' }),
 		} as unknown as ApiClient;
-		const { getByRole, findByText, findByRole, getByText } = render(AssistantSheet, {
-			props: { open: true, client },
-		});
+		const { getByRole, findByText, findByRole, getByText, findAllByRole, findAllByText } = render(
+			AssistantSheet,
+			{
+				props: { open: true, client },
+			},
+		);
 
 		await fireEvent.click(getByRole('button', { name: 'Xem lịch sử hỏi đáp' }));
-		expect(await findByText('Sâu tơ trên cải ngọt xử lý thế nào?')).toBeTruthy();
 		expect(client.listAdvisoryConversations).toHaveBeenCalledOnce();
+		expect(client.getAdvisoryConversation).not.toHaveBeenCalled();
+		const historyButton = (await findAllByRole('button', { name: /Hội thoại/ }))[0];
+		if (!historyButton) throw new Error('Missing history item');
+		await fireEvent.click(historyButton);
 
-		await fireEvent.click(getByRole('button', { name: /Sâu tơ trên cải ngọt/ }));
 		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
+		expect(await findAllByText('Sâu tơ trên cải ngọt xử lý thế nào?')).toBeTruthy();
 		expect(getByText('Mã đoạn: legacy:kb-1@1')).toBeTruthy();
 		expect(client.getAdvisoryConversation).toHaveBeenCalledWith('conv-1');
 
@@ -105,5 +111,94 @@ describe('AssistantSheet', () => {
 		await fireEvent.click(getByRole('button', { name: 'Đóng hội thoại' }));
 		expect((await findByRole('button', { name: 'Đã đóng' })).hasAttribute('disabled')).toBe(true);
 		expect(client.closeAdvisoryConversation).toHaveBeenCalledWith('conv-1');
+	});
+
+	it('bỏ kết quả hội thoại cũ về muộn và đóng đúng hội thoại đang mở', async () => {
+		let resolveA: (value: unknown) => void = () => {};
+		const detailA = {
+			conversation: {
+				id: 'conv-a',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE' as const,
+				createdAt: '2026-12-17T10:00:00.000Z',
+				updatedAt: '2026-12-17T10:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'msg-a',
+					conversationId: 'conv-a',
+					role: 'USER' as const,
+					content: 'Câu hỏi hội thoại A',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-17T10:00:00.000Z',
+				},
+			],
+		};
+		const detailB = {
+			conversation: {
+				id: 'conv-b',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE' as const,
+				createdAt: '2026-12-17T11:00:00.000Z',
+				updatedAt: '2026-12-17T11:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'msg-b',
+					conversationId: 'conv-b',
+					role: 'USER' as const,
+					content: 'Câu hỏi hội thoại B',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-17T11:00:00.000Z',
+				},
+			],
+		};
+		const client = {
+			listAdvisoryConversations: vi
+				.fn()
+				.mockResolvedValue([detailA.conversation, detailB.conversation]),
+			getAdvisoryConversation: vi.fn((id: string) => {
+				if (id === 'conv-a') {
+					return new Promise((resolve) => {
+						resolveA = resolve;
+					});
+				}
+				return Promise.resolve(detailB);
+			}),
+			closeAdvisoryConversation: vi
+				.fn()
+				.mockResolvedValue({ ...detailB.conversation, status: 'CLOSED' }),
+		} as unknown as ApiClient;
+		const { getByRole, findAllByText, queryByText, findAllByRole, findByRole } = render(
+			AssistantSheet,
+			{
+				props: { open: true, client },
+			},
+		);
+
+		await fireEvent.click(getByRole('button', { name: 'Xem lịch sử hỏi đáp' }));
+		const items = await findAllByRole('button', { name: /Hội thoại/ });
+		expect(items).toHaveLength(2);
+		if (!items[0] || !items[1]) throw new Error('Missing history items');
+		await fireEvent.click(items[0]);
+		await fireEvent.click(getByRole('button', { name: 'Quay lại lịch sử' }));
+		const itemsAfterBack = await findAllByRole('button', { name: /Hội thoại/ });
+		if (!itemsAfterBack[1]) throw new Error('Missing second history item');
+		await fireEvent.click(itemsAfterBack[1]);
+		expect(await findAllByText('Câu hỏi hội thoại B')).toBeTruthy();
+
+		resolveA(detailA);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(queryByText('Câu hỏi hội thoại A')).toBeNull();
+		expect(await findAllByText('Câu hỏi hội thoại B')).toBeTruthy();
+
+		await fireEvent.click(getByRole('button', { name: 'Đóng hội thoại' }));
+		expect((await findByRole('button', { name: 'Đã đóng' })).hasAttribute('disabled')).toBe(true);
+		expect(client.closeAdvisoryConversation).toHaveBeenCalledWith('conv-b');
 	});
 });

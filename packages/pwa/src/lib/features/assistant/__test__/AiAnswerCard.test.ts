@@ -129,4 +129,15 @@ describe('AiAnswerCard', () => {
 		expect(await findByText('Chưa gửi được phản hồi. Vui lòng thử lại.')).toBeTruthy();
 		expect(getByRole('button', { name: 'Hữu ích' }).getAttribute('aria-pressed')).toBe('false');
 	});
+
+	it('vô hiệu hoá feedback và không báo thành công khi không có handler', async () => {
+		const { getByRole, queryByText } = render(AiAnswerCard, {
+			props: { data },
+		});
+		const useful = getByRole('button', { name: 'Hữu ích' });
+		expect(useful.hasAttribute('disabled')).toBe(true);
+		expect(getByRole('button', { name: 'Không đúng' }).hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(useful);
+		expect(queryByText(/Đã ghi nhận phản hồi/)).toBeNull();
+	});
 });

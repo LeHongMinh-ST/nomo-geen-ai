@@ -6,7 +6,6 @@ import type {
 } from '#lib/kernel/api';
 import {
 	answerSpeechText,
-	conversationPreview,
 	conversationTitle,
 	mapAdvisoryCitations,
 	toAiAnswerData,
@@ -139,7 +138,6 @@ describe('advisory mapping', () => {
 		};
 
 		expect(conversationTitle(detail)).toBe('Sâu tơ trên cải ngọt?');
-		expect(conversationPreview(detail)).toBe('Kết luận ngắn');
 		const data = toConversationAnswerData(message, 'Sâu tơ trên cải ngọt?');
 		expect(data.answerKind).toBe('GROUNDED');
 		expect(data.details).toEqual(['Bước 1']);

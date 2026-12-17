@@ -114,10 +114,3 @@ export function conversationTitle(detail: AdvisoryConversationDetail): string {
 		)}`.trim()
 	);
 }
-
-export function conversationPreview(detail: AdvisoryConversationDetail): string | undefined {
-	const assistant = [...detail.messages].reverse().find((message) => message.role === 'ASSISTANT');
-	if (!assistant) return undefined;
-	const preview = parseAnswerText(assistant.content).conclusion;
-	return preview || undefined;
-}
