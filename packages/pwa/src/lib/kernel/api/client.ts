@@ -15,9 +15,14 @@ import type {
 	ConfirmCaptureRequest,
 	CorrectCaptureFieldRequest,
 	CreateCaptureSessionRequest,
+	CreateDiagnosisCaseRequest,
+	DiagnosisCaseResponse,
+	DiagnosisFeedbackRequest,
+	DiagnosisFeedbackResponse,
 	HouseholdProfile,
 	HouseholdResponse,
 	LoginRequest,
+	MediaAssetResponse,
 	MeResponse,
 	NewsArticleDetail,
 	NewsArticleSummary,
@@ -88,6 +93,18 @@ export interface ApiClient {
 	listNotifications(): Promise<NotificationsResponse>;
 	markNotificationRead(id: string): Promise<NotificationRecord>;
 	markAllNotificationsRead(): Promise<{ updated: number }>;
+	uploadMediaAsset(
+		file: Blob,
+		filename?: string,
+		purpose?: 'DIAGNOSIS_PHOTO',
+	): Promise<MediaAssetResponse>;
+	createDiagnosisCase(body: CreateDiagnosisCaseRequest): Promise<DiagnosisCaseResponse>;
+	listDiagnosisCases(): Promise<DiagnosisCaseResponse[]>;
+	getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse>;
+	submitDiagnosisFeedback(
+		caseId: string,
+		body: DiagnosisFeedbackRequest,
+	): Promise<DiagnosisFeedbackResponse>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -396,6 +413,44 @@ export function createApiClient({
 			return unwrap(
 				client.POST('/advisory/conversations/{id}/close', {
 					params: { path: { id } },
+				}),
+			);
+		},
+		async uploadMediaAsset(
+			file: Blob,
+			filename = 'diagnosis-photo.jpg',
+			purpose = 'DIAGNOSIS_PHOTO',
+		): Promise<MediaAssetResponse> {
+			const form = new FormData();
+			form.append('file', file, filename);
+			const request = new Request(
+				`${baseUrl}/media-assets?purpose=${encodeURIComponent(purpose)}`,
+				{
+					method: 'POST',
+					body: form,
+					credentials: 'include',
+				},
+			);
+			const response = await apiFetch(request);
+			return readResponse<MediaAssetResponse>(response);
+		},
+		createDiagnosisCase(body: CreateDiagnosisCaseRequest): Promise<DiagnosisCaseResponse> {
+			return unwrap(client.POST('/diagnosis/cases', { body }));
+		},
+		listDiagnosisCases(): Promise<DiagnosisCaseResponse[]> {
+			return unwrap(client.GET('/diagnosis/cases'));
+		},
+		getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse> {
+			return unwrap(client.GET('/diagnosis/cases/{id}', { params: { path: { id: caseId } } }));
+		},
+		submitDiagnosisFeedback(
+			caseId: string,
+			body: DiagnosisFeedbackRequest,
+		): Promise<DiagnosisFeedbackResponse> {
+			return unwrap(
+				client.POST('/diagnosis/cases/{id}/feedback', {
+					params: { path: { id: caseId } },
+					body,
 				}),
 			);
 		},

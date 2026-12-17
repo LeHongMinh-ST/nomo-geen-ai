@@ -7,6 +7,7 @@ import type { NotificationTab } from './model';
 export const notificationRoutes = {
 	home: '/home',
 	notifications: '/notifications',
+	diagnosis: '/diagnosis',
 } as const;
 
 export const notificationsCopy = {

@@ -1,0 +1,113 @@
+/**
+ * Copy, routes and labels for the real photo diagnosis flow.
+ * UI copy is Vietnamese; identifiers and comments stay English.
+ */
+export const diagnosisRoutes = {
+	home: '/home',
+	diagnosis: '/diagnosis',
+} as const;
+
+export const diagnosisTabs = [
+	{ value: 'capture', label: 'Chẩn đoán' },
+	{ value: 'history', label: 'Lịch sử' },
+] as const;
+
+export const diagnosisCopy = {
+	metaTitle: 'Chẩn đoán ảnh — NomoGreen AI',
+	metaDescription:
+		'Chụp ảnh cây trồng để nhận gợi ý chẩn đoán từ AI, xem nguồn, độ tin cậy và khuyến cáo an toàn.',
+	headerTitle: 'Chẩn đoán ảnh',
+	backLabel: 'Quay lại',
+	tabsLabel: 'Chọn màn chẩn đoán',
+	camera: {
+		title: 'Chụp ảnh cây trồng',
+		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+		unavailable: 'Thiết bị chưa hỗ trợ camera. Cô có thể chọn ảnh có sẵn trong thư viện.',
+		denied: 'Chưa được cấp quyền camera. Cô bật quyền camera hoặc chọn ảnh từ thư viện.',
+		captureFailed: 'Chưa chụp được ảnh. Cô thử lại hoặc chọn ảnh từ thư viện.',
+		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
+		photoFilename: 'diagnosis-photo.jpg',
+	},
+	processing: {
+		uploading: 'Đang tải ảnh lên máy chủ…',
+		creating: 'Đang tạo ca chẩn đoán…',
+		analyzing: 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…',
+		loadingCase: 'Đang tải kết quả chẩn đoán…',
+	},
+	uploadError: {
+		title: 'Chưa gửi được ảnh chẩn đoán',
+		retry: 'Thử lại',
+		otherPhoto: 'Chọn ảnh khác',
+	},
+	caseError: {
+		title: 'Không tải được kết quả chẩn đoán',
+		retry: 'Thử lại',
+	},
+	result: {
+		sourceTitle: 'Nguồn kết quả',
+		candidateSource: 'Nguồn',
+		versionsTitle: 'Phiên bản xử lý',
+		versionsEmpty: 'Chưa có thông tin phiên bản.',
+		disclaimerTitle: 'Lưu ý an toàn',
+		newPhoto: 'Chụp ảnh mới',
+	},
+	retake: {
+		title: 'Cần chụp lại ảnh',
+		qualityLabel: 'Ảnh chưa đạt yêu cầu',
+		guidanceDefault:
+			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cây hơn, đủ sáng và giữ chắc tay.',
+		retakeButton: 'Chụp lại ảnh',
+		flags: {
+			TOO_SMALL: 'Ảnh quá nhỏ hoặc mờ',
+			NO_IMAGE: 'Chưa có ảnh hợp lệ',
+		},
+	},
+	failed: {
+		title: 'Chưa phân tích được ảnh',
+		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Cô thử chụp lại ảnh mới nhé.',
+		newPhoto: 'Chụp ảnh mới',
+	},
+	feedback: {
+		title: 'Kết quả này có đúng với cây của cô không?',
+		description: 'Phản hồi giúp NomoGreen cải thiện chẩn đoán cho các vụ sau.',
+		helpful: 'Hữu ích',
+		notHelpful: 'Chưa hữu ích',
+		actualResultLabel: 'Tên bệnh/sâu thực tế (nếu biết)',
+		actualResultPlaceholder: 'Ví dụ: Sâu tơ',
+		noteLabel: 'Ghi chú thêm',
+		notePlaceholder: 'Ví dụ: Cây cải ngọt bị ăn thủng lá nhiều',
+		submit: 'Gửi phản hồi',
+		submitting: 'Đang gửi…',
+		successTitle: 'Đã gửi phản hồi',
+		successDetail: 'Cảm ơn cô đã giúp NomoGreen cải thiện chẩn đoán.',
+		errorTitle: 'Chưa gửi được phản hồi',
+		ratingRequired: 'Cô chọn “Hữu ích” hoặc “Chưa hữu ích” trước khi gửi.',
+	},
+	history: {
+		loading: 'Đang tải lịch sử chẩn đoán…',
+		errorTitle: 'Không tải được lịch sử chẩn đoán',
+		emptyTitle: 'Chưa có lượt chẩn đoán nào',
+		emptyDescription: 'Ảnh cây cô chụp và kết quả chẩn đoán sẽ được lưu tại đây.',
+		retry: 'Thử lại',
+		openLabel: 'Mở kết quả chẩn đoán',
+		status: {
+			COMPLETED: 'Đã có kết quả',
+			NEEDS_RETAKE: 'Cần chụp lại',
+			ANALYZING: 'Đang phân tích',
+			QUALITY_CHECK: 'Đang kiểm tra ảnh',
+			DRAFT: 'Đang xử lý',
+			FAILED: 'Chưa phân tích được',
+			default: 'Đang xử lý',
+		},
+		summary: {
+			analyzing: 'AI đang phân tích ảnh.',
+			failed: 'Chưa có kết quả cho ca này.',
+			retake: 'Ảnh chưa đạt yêu cầu, cần chụp lại.',
+		},
+	},
+} as const;
+
+export const diagnosisErrorMessages: Record<string, string> = {
+	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
+};

@@ -100,7 +100,8 @@ test.describe('Home assistant, bottom navigation and expert contact', () => {
 		await page.getByRole('button', { name: 'Mở Hỏi NomoGreen' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: /Chụp/ }).click();
 		await expect(page.getByRole('dialog')).toBeHidden();
-		await expect(page.getByText(/Chụp ảnh sẽ sớm hoạt động/)).toBeVisible();
+		await expect(page).toHaveURL(/\/diagnosis$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Chẩn đoán ảnh' })).toBeVisible();
 	});
 
 	test('Hỏi đáp chuyên gia cho gọi chuyên gia và gửi câu hỏi mới', async ({ page }) => {

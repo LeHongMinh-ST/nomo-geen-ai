@@ -310,6 +310,82 @@ export interface NotificationsResponse {
 	unreadCount: number;
 }
 
+export interface MediaAssetResponse {
+	mediaId: string;
+	purpose: string;
+	mime: string;
+	sizeBytes: number;
+	checksum: string;
+	originalName: string | null;
+	status: string;
+	ttlAt: string | null;
+	createdAt: string;
+}
+
+export type DiagnosisCaseStatus =
+	'DRAFT' | 'QUALITY_CHECK' | 'ANALYZING' | 'COMPLETED' | 'NEEDS_RETAKE' | 'FAILED' | string;
+
+export interface DiagnosisCandidateApi {
+	candidateId: string;
+	profileId: string | null;
+	knowledgeVersion: number | null;
+	label: string;
+	/** Model confidence in the 0–1 range. */
+	confidence: number;
+	severity: string | null;
+	observedSymptoms: string[];
+	adviceRefs: string[];
+	chemicalAllowed: boolean;
+	rank: number;
+}
+
+export interface DiagnosisQualityApi {
+	score?: number;
+	acceptable?: boolean;
+	flags?: string[];
+	retakeGuidance?: string;
+}
+
+export interface DiagnosisCaseResponse {
+	caseId: string;
+	status: DiagnosisCaseStatus;
+	subjectDomain: string;
+	mediaIds: string[];
+	quality: DiagnosisQualityApi | null;
+	candidates: DiagnosisCandidateApi[];
+	disclaimer: string;
+	disclaimerVersion: string | null;
+	modelVersion: string | null;
+	kbVersion: string | null;
+	policyVersion: string | null;
+	errorCode: string | null;
+	createdAt: string;
+	completedAt: string | null;
+}
+
+export interface CreateDiagnosisCaseRequest {
+	mediaIds: string[];
+	speciesId?: string;
+}
+
+export type DiagnosisRating = 'HELPFUL' | 'NOT_HELPFUL';
+
+export interface DiagnosisFeedbackRequest {
+	rating: DiagnosisRating;
+	actualResult?: string;
+	note?: string;
+}
+
+export interface DiagnosisFeedbackResponse {
+	id: string;
+	caseId: string;
+	householdId: string;
+	rating: DiagnosisRating;
+	actualResult: string | null;
+	note: string | null;
+	createdAt: string;
+}
+
 export interface NotificationRecord {
 	id: string;
 	householdId: string;
@@ -696,6 +772,46 @@ export interface paths {
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 				503: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/diagnosis/cases': {
+		post: {
+			requestBody: JsonResponse<CreateDiagnosisCaseRequest>;
+			responses: {
+				201: JsonResponse<DiagnosisCaseResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				422: JsonResponse<ApiErrorBody>;
+			};
+		};
+		get: {
+			responses: {
+				200: JsonResponse<DiagnosisCaseResponse[]>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/diagnosis/cases/{id}': {
+		get: {
+			parameters: { path: { id: string } };
+			responses: {
+				200: JsonResponse<DiagnosisCaseResponse>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/diagnosis/cases/{id}/feedback': {
+		post: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<DiagnosisFeedbackRequest>;
+			responses: {
+				201: JsonResponse<DiagnosisFeedbackResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

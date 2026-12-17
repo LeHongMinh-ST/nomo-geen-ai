@@ -9,6 +9,7 @@ export const homeRoutes = {
 	expert: '/expert',
 	community: '/community',
 	notifications: '/notifications',
+	diagnosis: '/diagnosis',
 	designSystem: '/design-system',
 } as const;
 
@@ -101,7 +102,6 @@ export const homeCopy = {
 	installApp: 'Cài ứng dụng',
 	iosInstallHint: 'Trên iPhone: chọn Chia sẻ → “Thêm vào MH chính”.',
 	toasts: {
-		cameraPending: 'Chụp ảnh sẽ sớm hoạt động. Cô hỏi bằng giọng nói ngay được nhé.',
 		historyEmpty: 'Chưa có lịch sử hỏi đáp.',
 		newsAllPending: 'Bạn đang xem tin mới nhất.',
 		weatherDefault: 'Chưa có cảnh báo mới.',
