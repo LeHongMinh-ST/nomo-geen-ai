@@ -49,15 +49,16 @@
 	let selectedSlug = $state('');
 	let detailOpen = $state(false);
 
-	const householdQuery = createQuery(() => householdQueryOptions());
-	const weatherQuery = createQuery(() => weatherQueryOptions());
-	const notificationsQuery = createQuery(() => notificationsQueryOptions());
+	const householdId = $derived(authState.session?.household.householdId ?? null);
+	const householdQuery = createQuery(() => householdQueryOptions(householdId));
+	const weatherQuery = createQuery(() => weatherQueryOptions(householdId));
+	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
 
 	const provinceCode = $derived(
 		householdQuery.data?.household.provinceCode ?? authState.session?.household.provinceCode ?? null,
 	);
-	const newsQuery = createQuery(() => newsQueryOptions(newsFilter, provinceCode));
-	const detailQuery = createQuery(() => newsDetailQueryOptions(selectedSlug));
+	const newsQuery = createQuery(() => newsQueryOptions(householdId, newsFilter, provinceCode));
+	const detailQuery = createQuery(() => newsDetailQueryOptions(householdId, selectedSlug));
 
 	const userName = $derived(
 		householdQuery.data?.household.displayName ?? authState.session?.household.displayName ?? '',
@@ -200,6 +201,29 @@
 				</ButtonLink>
 			</div>
 		</header>
+
+		{#if householdQuery.isError || notificationsQuery.isError}
+			<div class="flex flex-col gap-2 px-5 pt-3">
+				{#if householdQuery.isError}
+					<InlineBanner
+						tone="danger"
+						title={homeCopy.profileErrorTitle}
+						description={apiErrorMessage(householdQuery.error)}
+						actionLabel={homeCopy.retryLabel}
+						onAction={() => void householdQuery.refetch()}
+					/>
+				{/if}
+				{#if notificationsQuery.isError}
+					<InlineBanner
+						tone="danger"
+						title={homeCopy.notificationsErrorTitle}
+						description={apiErrorMessage(notificationsQuery.error)}
+						actionLabel={homeCopy.retryLabel}
+						onAction={() => void notificationsQuery.refetch()}
+					/>
+				{/if}
+			</div>
+		{/if}
 
 		<section
 			class="mt-[18px] rounded-[28px] bg-[linear-gradient(180deg,#C9EEFA_0%,#DDF4EC_55%,#E4F5E8_100%)] px-5 pb-4"

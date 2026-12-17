@@ -3,26 +3,32 @@ import { queryOptions } from '@tanstack/svelte-query';
 import { api, type NotificationsResponse } from '#lib/kernel/api';
 import { readAllNotificationsInState, readNotificationInState } from './model';
 
-export const notificationsQueryKey = ['notifications'] as const;
+export const notificationsQueryKey = (householdId: string | null) =>
+	['notifications', householdId ?? 'anonymous'] as const;
 
 /** Shared notifications cache used by Home badge and the notifications screen. */
-export function notificationsQueryOptions() {
+export function notificationsQueryOptions(householdId: string | null) {
+	const key = notificationsQueryKey(householdId);
 	return queryOptions({
-		queryKey: notificationsQueryKey,
+		queryKey: key,
 		queryFn: () => api.listNotifications(),
 	});
 }
 
 /** Optimistically mark one notification read; rollback the cache on error. */
-export function markNotificationReadMutationOptions(queryClient: QueryClient) {
+export function markNotificationReadMutationOptions(
+	queryClient: QueryClient,
+	householdId: string | null,
+) {
+	const key = notificationsQueryKey(householdId);
 	return {
 		mutationFn: (id: string) => api.markNotificationRead(id),
 		onMutate: async (id: string) => {
-			await queryClient.cancelQueries({ queryKey: notificationsQueryKey });
-			const previous = queryClient.getQueryData<NotificationsResponse>(notificationsQueryKey);
+			await queryClient.cancelQueries({ queryKey: key });
+			const previous = queryClient.getQueryData<NotificationsResponse>(key);
 			if (previous) {
 				queryClient.setQueryData(
-					notificationsQueryKey,
+					key,
 					readNotificationInState(previous, id, new Date().toISOString()),
 				);
 			}
@@ -33,24 +39,29 @@ export function markNotificationReadMutationOptions(queryClient: QueryClient) {
 			_id: string,
 			context: { previous?: NotificationsResponse } | undefined,
 		) => {
-			if (context?.previous) {
-				queryClient.setQueryData(notificationsQueryKey, context.previous);
+			// Session changes clear the cache; do not resurrect a previous household's data.
+			if (context?.previous && queryClient.getQueryData(key)) {
+				queryClient.setQueryData(key, context.previous);
 			}
 		},
-		onSettled: () => queryClient.invalidateQueries({ queryKey: notificationsQueryKey }),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
 	};
 }
 
 /** Optimistically mark all notifications read; rollback the cache on error. */
-export function markAllNotificationsReadMutationOptions(queryClient: QueryClient) {
+export function markAllNotificationsReadMutationOptions(
+	queryClient: QueryClient,
+	householdId: string | null,
+) {
+	const key = notificationsQueryKey(householdId);
 	return {
 		mutationFn: () => api.markAllNotificationsRead(),
 		onMutate: async () => {
-			await queryClient.cancelQueries({ queryKey: notificationsQueryKey });
-			const previous = queryClient.getQueryData<NotificationsResponse>(notificationsQueryKey);
+			await queryClient.cancelQueries({ queryKey: key });
+			const previous = queryClient.getQueryData<NotificationsResponse>(key);
 			if (previous) {
 				queryClient.setQueryData(
-					notificationsQueryKey,
+					key,
 					readAllNotificationsInState(previous, new Date().toISOString()),
 				);
 			}
@@ -61,10 +72,10 @@ export function markAllNotificationsReadMutationOptions(queryClient: QueryClient
 			_variables: unknown,
 			context: { previous?: NotificationsResponse } | undefined,
 		) => {
-			if (context?.previous) {
-				queryClient.setQueryData(notificationsQueryKey, context.previous);
+			if (context?.previous && queryClient.getQueryData(key)) {
+				queryClient.setQueryData(key, context.previous);
 			}
 		},
-		onSettled: () => queryClient.invalidateQueries({ queryKey: notificationsQueryKey }),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
 	};
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { EmptyState, ErrorState, Icon, InlineBanner, SkeletonRow } from '#lib/components';
+	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
@@ -25,12 +26,13 @@
 	let cleared = $state(false);
 
 	const queryClient = useQueryClient();
-	const notificationsQuery = createQuery(() => notificationsQueryOptions());
+	const householdId = $derived(authState.session?.household.householdId ?? null);
+	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
 	const markReadMutation = createMutation(() =>
-		markNotificationReadMutationOptions(queryClient),
+		markNotificationReadMutationOptions(queryClient, householdId),
 	);
 	const markAllMutation = createMutation(() =>
-		markAllNotificationsReadMutationOptions(queryClient),
+		markAllNotificationsReadMutationOptions(queryClient, householdId),
 	);
 
 	const notifications = $derived<NotificationItem[]>(

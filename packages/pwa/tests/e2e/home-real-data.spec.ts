@@ -11,7 +11,7 @@ function apiPath(response: { url(): string }): string {
 }
 
 test.describe('Home đọc dữ liệu thật từ backend', () => {
-	test('hồ sơ hộ, thời tiết, cảnh báo, tin tức và chi tiết lấy từ API', async ({
+	test('hồ sơ hộ, thời tiết, cảnh báo, tin tức và chi tiết lấy từ API seed', async ({
 		page,
 		context,
 	}) => {
@@ -36,8 +36,23 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		await page.goto('/home');
 
 		expect((await householdResponse).status()).toBe(200);
-		const weather = await (await weatherResponse).json();
-		const news = await (await newsResponse).json();
+		const weatherResponseResult = await weatherResponse;
+		expect(weatherResponseResult.status()).toBe(200);
+		const weather = await weatherResponseResult.json();
+		expect(weather.available).toBe(true);
+		expect(weather.snapshot?.current?.temperature_2m).toBe(24.5);
+		expect(weather.alerts?.map((alert: { title: string }) => alert.title)).toContain(
+			'Mưa lớn tại Hà Nội',
+		);
+
+		const newsResponseResult = await newsResponse;
+		expect(newsResponseResult.status()).toBe(200);
+		const news = await newsResponseResult.json();
+		expect(Array.isArray(news)).toBe(true);
+		const seedArticle = news.find(
+			(article: { slug: string }) => article.slug === 'du-bao-mua-lon-mien-bac',
+		);
+		expect(seedArticle).toBeTruthy();
 
 		await expect(
 			page.getByRole('heading', {
@@ -46,42 +61,26 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			}),
 		).toBeVisible();
 		await expect(page.getByText('Phúc Xá, Hà Nội').first()).toBeVisible();
-		await expect(page.getByText('28°C')).toHaveCount(0);
+		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
+		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
+		await expect(page.getByText('Dự báo mưa lớn tại miền Bắc')).toBeVisible();
+		await expect(page.getByText('28°C', { exact: true })).toHaveCount(0);
 
-		if (weather.available && weather.snapshot) {
-			const temp = weather.snapshot.current?.temperature_2m;
-			expect(typeof temp).toBe('number');
-			const label = Number.isInteger(temp) ? String(temp) : temp.toFixed(1);
-			await expect(page.getByText(`${label}°C`)).toBeVisible();
-			if (weather.alerts?.length > 0) {
-				await expect(page.getByText(weather.alerts[0].title).first()).toBeVisible();
-			} else {
-				await expect(page.getByText('Hiện không có cảnh báo thời tiết.')).toBeVisible();
-			}
-		} else {
-			await expect(page.getByText('Chưa cập nhật được thời tiết cho địa bàn này.')).toBeVisible();
-		}
-
-		expect(Array.isArray(news)).toBe(true);
-		if (news.length > 0) {
-			const article = news[0];
-			await expect(page.getByText(article.title)).toBeVisible();
-			const detailResponse = page.waitForResponse(
-				(response) =>
-					apiPath(response) === `/api/v1/news/${article.slug}` &&
-					response.request().method() === 'GET',
-			);
-			await page.getByRole('button', { name: new RegExp(escapeRegExp(article.title)) }).click();
-			const detail = await (await detailResponse).json();
-			const dialog = page.getByRole('dialog');
-			await expect(dialog).toBeVisible();
-			await expect(dialog).toContainText(detail.bodyBlocks?.[0]?.text ?? detail.summary);
-			await expect(dialog).toContainText(detail.sources?.[0]?.title ?? '');
-			await dialog.getByRole('button', { name: 'Đóng' }).click();
-			await expect(dialog).toBeHidden();
-		} else {
-			await expect(page.getByText('Chưa có tin tức')).toBeVisible();
-		}
+		const detailResponse = page.waitForResponse(
+			(response) =>
+				apiPath(response) === '/api/v1/news/du-bao-mua-lon-mien-bac' &&
+				response.request().method() === 'GET',
+		);
+		await page
+			.getByRole('button', { name: new RegExp(escapeRegExp('Dự báo mưa lớn tại miền Bắc')) })
+			.click();
+		expect((await detailResponse).status()).toBe(200);
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toBeVisible();
+		await expect(dialog).toContainText('Nông hộ cần kiểm tra rãnh thoát nước trước mưa lớn.');
+		await expect(dialog).toContainText('Bản tin thời tiết mẫu MVP — NomoGreen');
+		await dialog.getByRole('button', { name: 'Đóng' }).click();
+		await expect(dialog).toBeHidden();
 	});
 
 	test('nội dung Home đổi theo response API, không phải mảng tĩnh', async ({ page, context }) => {
@@ -295,5 +294,135 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(page.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: /Thông báo, \d+ tin mới/ })).toHaveCount(0);
+	});
+
+	test('chuyển hộ A → logout → hộ B trong 30s không còn cache dữ liệu hộ A', async ({
+		page,
+		context,
+		request,
+	}) => {
+		const unique = randomUUID();
+		const aName = `Hộ A ${unique.slice(0, 8)}`;
+		const bName = `Hộ B ${unique.slice(0, 8)}`;
+		const bEmail = uniqueEmail('home-switch-b');
+		const aSession = await registerAccount(context.request, {
+			loginIdentifier: uniqueEmail('home-switch-a'),
+			displayName: aName,
+			provinceCode: '92',
+			communeCode: '31168',
+		});
+		await registerAccount(request, {
+			loginIdentifier: bEmail,
+			displayName: bName,
+			provinceCode: '48',
+			communeCode: '20194',
+		});
+
+		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
+			data: {
+				loginIdentifier: process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
+				password: process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123',
+			},
+		});
+		expect(editorLogin.status()).toBe(200);
+		const { accessToken: editorToken } = await editorLogin.json();
+		const now = new Date();
+		const validFrom = new Date(now.getTime() - 60_000).toISOString();
+		const validUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString();
+		const alertTitle = `Cảnh báo hộ A ${unique}`;
+		const ingest = await request.post(`${API_BASE_URL}/weather/ingest`, {
+			headers: { authorization: `Bearer ${editorToken}` },
+			data: {
+				provinceCode: '92',
+				communeCode: '31168',
+				observedAt: now.toISOString(),
+				validFrom,
+				validUntil,
+				current: {
+					temperature_2m: 29.9,
+					relative_humidity_2m: 74,
+					precipitation: 1.1,
+					wind_speed_10m: 4.2,
+				},
+				hourly: [],
+				daily: [],
+				source: 'e2e-home-switch',
+				alerts: [
+					{
+						provinceCodes: ['92'],
+						communeCodes: ['31168'],
+						type: 'HEAVY_RAIN',
+						severity: 'WARNING',
+						title: alertTitle,
+						message: 'Cảnh báo chỉ thuộc hộ A.',
+						validFrom,
+						validTo: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+						source: 'e2e-home-switch',
+						externalAlertId: `e2e-switch-${unique}`,
+					},
+				],
+			},
+		});
+		expect([200, 201]).toContain(ingest.status());
+
+		await expect
+			.poll(
+				async () => {
+					const response = await request.get(`${API_BASE_URL}/notifications`, {
+						headers: { authorization: `Bearer ${aSession.accessToken}` },
+					});
+					if (!response.ok()) return -1;
+					const body = await response.json();
+					return (
+						body.items?.filter((item: { title: string }) => item.title === alertTitle).length ?? 0
+					);
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe(1);
+
+		await page.goto('/home');
+		await expect(
+			page.getByRole('heading', { level: 1, name: new RegExp(escapeRegExp(aName)) }),
+		).toBeVisible();
+		await expect(page.getByText('Ninh Kiều, Cần Thơ').first()).toBeVisible();
+		await expect(page.getByText('29.9°C', { exact: true })).toBeVisible();
+		await expect(page.getByText(new RegExp(escapeRegExp(alertTitle))).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: /Thông báo, \d+ tin mới/ })).toBeVisible();
+		const switchedWithin = Date.now();
+
+		await page.goto('/profile');
+		await page.getByRole('button', { name: 'Đăng xuất' }).click();
+		const logoutResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/auth/logout', 'POST'),
+		);
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Đăng xuất' }).click();
+		expect((await logoutResponse).status()).toBe(204);
+		await expect(page).toHaveURL(/\/login$/);
+
+		const bWeather = page.waitForResponse((response) =>
+			isApiResponse(response, '/weather/current', 'GET'),
+		);
+		const bNotifications = page.waitForResponse((response) =>
+			isApiResponse(response, '/notifications', 'GET'),
+		);
+		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(bEmail);
+		await page.getByLabel('Mật khẩu', { exact: true }).fill('MatKhau123');
+		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+		await expect(page).toHaveURL(/\/home$/);
+		expect((await bWeather).status()).toBe(200);
+		expect((await bNotifications).status()).toBe(200);
+
+		await expect(
+			page.getByRole('heading', { level: 1, name: new RegExp(escapeRegExp(bName)) }),
+		).toBeVisible();
+		await expect(page.getByText('Hải Châu, Đà Nẵng').first()).toBeVisible();
+		await expect(page.getByText('26.8°C', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible();
+		await expect(page.getByText(aName)).toHaveCount(0);
+		await expect(page.getByText('Ninh Kiều, Cần Thơ')).toHaveCount(0);
+		await expect(page.getByText('29.9°C', { exact: true })).toHaveCount(0);
+		await expect(page.getByText(new RegExp(escapeRegExp(alertTitle)))).toHaveCount(0);
+		expect(Date.now() - switchedWithin).toBeLessThan(30_000);
 	});
 });

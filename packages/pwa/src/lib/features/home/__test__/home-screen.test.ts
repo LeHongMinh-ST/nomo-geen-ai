@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/svelte-query';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
 import type {
 	HouseholdResponse,
@@ -139,6 +140,25 @@ function mockSuccess(): void {
 describe('HomeScreen server data', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		authState.session = {
+			account: {
+				accountId: 'acc-1',
+				loginIdentifier: 'a@nomogreen.local',
+				role: 'FARMER',
+				status: 'ACTIVE',
+			},
+			household: {
+				householdId: 'hh-1',
+				displayName: 'Hộ Dữ Liệu Thật',
+				provinceCode: '01',
+				communeCode: '00001',
+				textScale: 'normal',
+				voiceEnabled: true,
+				notifyWeather: true,
+				notifyDiagnosis: true,
+				notifyCapture: true,
+			},
+		};
 	});
 
 	it('renders loading states without breaking layout', async () => {
@@ -248,5 +268,41 @@ describe('HomeScreen server data', () => {
 		expect(await findByText('Không tải được tin tức')).toBeTruthy();
 		expect((await findAllByRole('button', { name: 'Thử lại' })).length).toBe(2);
 		expect(apiMock.currentWeather).toHaveBeenCalledOnce();
+	});
+
+	it('shows household error and recovers when retry succeeds', async () => {
+		apiMock.getHousehold
+			.mockRejectedValueOnce(new Error('Hồ sơ tạm lỗi'))
+			.mockResolvedValue(householdResponse);
+		apiMock.currentWeather.mockResolvedValue(weatherResponse);
+		apiMock.listNews.mockResolvedValue([newsArticle]);
+		apiMock.listNotifications.mockResolvedValue(notificationsResponse);
+
+		const { findByText, getByRole } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect(await findByText('Không tải được hồ sơ hộ')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Thử lại' }));
+		expect(await findByText('Hộ Dữ Liệu Thật')).toBeTruthy();
+		expect(apiMock.getHousehold).toHaveBeenCalledTimes(2);
+	});
+
+	it('shows notifications error and recovers when retry succeeds', async () => {
+		apiMock.getHousehold.mockResolvedValue(householdResponse);
+		apiMock.currentWeather.mockResolvedValue(weatherResponse);
+		apiMock.listNews.mockResolvedValue([newsArticle]);
+		apiMock.listNotifications
+			.mockRejectedValueOnce(new Error('Thông báo tạm lỗi'))
+			.mockResolvedValue(notificationsResponse);
+
+		const { findByText, findByRole, getByRole } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect(await findByText('Không tải được thông báo')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Thử lại' }));
+		expect(await findByRole('button', { name: 'Thông báo, 1 tin mới' })).toBeTruthy();
+		expect(apiMock.listNotifications).toHaveBeenCalledTimes(2);
 	});
 });

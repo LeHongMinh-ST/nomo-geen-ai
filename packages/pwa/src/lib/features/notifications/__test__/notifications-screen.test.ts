@@ -1,10 +1,14 @@
 import { QueryClient } from '@tanstack/svelte-query';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
 import type { NotificationApiItem, NotificationsResponse } from '#lib/kernel/api';
 import { notificationsQueryKey } from '../queries';
 import NotificationsScreenHarness from './NotificationsScreenHarness.svelte';
+
+const householdId = 'hh-test';
+const notificationsKey = notificationsQueryKey(householdId);
 
 const apiMock = vi.hoisted(() => ({
 	listNotifications: vi.fn(),
@@ -58,6 +62,25 @@ function seedServerState(): NotificationsResponse {
 describe('NotificationsScreen server data', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		authState.session = {
+			account: {
+				accountId: 'acc-test',
+				loginIdentifier: 'test@nomogreen.local',
+				role: 'FARMER',
+				status: 'ACTIVE',
+			},
+			household: {
+				householdId,
+				displayName: 'Hộ Test',
+				provinceCode: '01',
+				communeCode: '00001',
+				textScale: 'normal',
+				voiceEnabled: true,
+				notifyWeather: true,
+				notifyDiagnosis: true,
+				notifyCapture: true,
+			},
+		};
 	});
 
 	it('renders loading state', () => {
@@ -112,9 +135,7 @@ describe('NotificationsScreen server data', () => {
 		await fireEvent.click(getByRole('button', { name: /Cảnh báo mưa lớn/ }));
 		await waitFor(() => expect(apiMock.markNotificationRead).toHaveBeenCalledWith('noti-weather'));
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				1,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(1),
 		);
 		await waitFor(() =>
 			expect(getByRole('tab', { name: /Thời tiết/ }).textContent).not.toContain('chưa đọc'),
@@ -143,9 +164,7 @@ describe('NotificationsScreen server data', () => {
 		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
 		await waitFor(() => expect(apiMock.markAllNotificationsRead).toHaveBeenCalledOnce());
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				0,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(0),
 		);
 		await waitFor(() =>
 			expect((getByRole('button', { name: 'Đánh dấu đã đọc' }) as HTMLButtonElement).disabled).toBe(
@@ -167,15 +186,11 @@ describe('NotificationsScreen server data', () => {
 		await findByText('Cảnh báo mưa lớn');
 		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				0,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(0),
 		);
 		pending.reject(new Error('Lỗi máy chủ'));
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				2,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(2),
 		);
 		expect(await findByText('Chưa cập nhật được thông báo')).toBeTruthy();
 		await waitFor(() =>
@@ -198,15 +213,11 @@ describe('NotificationsScreen server data', () => {
 		await findByText('Cảnh báo mưa lớn');
 		await fireEvent.click(getByRole('button', { name: /Cảnh báo mưa lớn/ }));
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				1,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(1),
 		);
 		pending.reject(new Error('Không đánh dấu được'));
 		await waitFor(() =>
-			expect(client.getQueryData<NotificationsResponse>(notificationsQueryKey)?.unreadCount).toBe(
-				2,
-			),
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(2),
 		);
 		expect(await findByText('Chưa cập nhật được thông báo')).toBeTruthy();
 	});

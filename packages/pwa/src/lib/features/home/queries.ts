@@ -3,34 +3,41 @@ import { api } from '#lib/kernel/api';
 import { type NewsFilter, newsFilterCategories } from './constants';
 
 export const homeQueryKeys = {
-	household: ['household', 'me'] as const,
-	weather: ['weather', 'current'] as const,
-	newsList: (filter: NewsFilter, regionCode: string | null) =>
-		['news', 'list', filter, regionCode] as const,
-	newsDetail: (slug: string) => ['news', 'detail', slug] as const,
+	household: (householdId: string | null) =>
+		['household', householdId ?? 'anonymous', 'me'] as const,
+	weather: (householdId: string | null) =>
+		['weather', householdId ?? 'anonymous', 'current'] as const,
+	newsList: (householdId: string | null, filter: NewsFilter, regionCode: string | null) =>
+		['news', householdId ?? 'anonymous', 'list', filter, regionCode] as const,
+	newsDetail: (householdId: string | null, slug: string) =>
+		['news', householdId ?? 'anonymous', 'detail', slug] as const,
 };
 
 /** Home profile query: display name + province/commune codes from GET /households/me. */
-export function householdQueryOptions() {
+export function householdQueryOptions(householdId: string | null) {
 	return queryOptions({
-		queryKey: homeQueryKeys.household,
+		queryKey: homeQueryKeys.household(householdId),
 		queryFn: () => api.getHousehold(),
 	});
 }
 
 /** GET /weather/current without location args → backend uses household location. */
-export function weatherQueryOptions() {
+export function weatherQueryOptions(householdId: string | null) {
 	return queryOptions({
-		queryKey: homeQueryKeys.weather,
+		queryKey: homeQueryKeys.weather(householdId),
 		queryFn: () => api.currentWeather(),
 	});
 }
 
 /** GET /news with category/region prioritisation from the active filter. */
-export function newsQueryOptions(filter: NewsFilter, regionCode?: string | null) {
+export function newsQueryOptions(
+	householdId: string | null,
+	filter: NewsFilter,
+	regionCode?: string | null,
+) {
 	const normalizedRegion = regionCode ?? null;
 	return queryOptions({
-		queryKey: homeQueryKeys.newsList(filter, normalizedRegion),
+		queryKey: homeQueryKeys.newsList(householdId, filter, normalizedRegion),
 		queryFn: () =>
 			api.listNews({
 				category: newsFilterCategories[filter],
@@ -41,9 +48,9 @@ export function newsQueryOptions(filter: NewsFilter, regionCode?: string | null)
 }
 
 /** GET /news/:slug for the detail sheet; disabled until a slug is selected. */
-export function newsDetailQueryOptions(slug: string) {
+export function newsDetailQueryOptions(householdId: string | null, slug: string) {
 	return queryOptions({
-		queryKey: homeQueryKeys.newsDetail(slug),
+		queryKey: homeQueryKeys.newsDetail(householdId, slug),
 		queryFn: () => api.getNews(slug),
 		enabled: slug.length > 0,
 	});
