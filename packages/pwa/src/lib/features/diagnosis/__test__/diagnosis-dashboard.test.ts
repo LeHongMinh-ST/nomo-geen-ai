@@ -191,6 +191,60 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect(apiMock.getDiagnosisCase.mock.calls.length).toBeGreaterThanOrEqual(2);
 	});
 
+	it('shows ErrorState with retry when polling fails mid-case (stale ANALYZING data) and recovers to COMPLETED', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		const analyzing = makeCase({ status: 'ANALYZING', candidates: [], completedAt: null });
+		apiMock.createDiagnosisCase.mockResolvedValue(analyzing);
+		let allowResult = false;
+		apiMock.getDiagnosisCase.mockImplementation(async () => {
+			if (!allowResult) throw new Error('Mất kết nối phân tích');
+			return makeCase();
+		});
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient(), pollIntervalMs: 40 },
+		});
+
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+
+		expect(await view.findByText('Không tải được kết quả chẩn đoán')).toBeTruthy();
+		expect(await view.findByText('Mất kết nối phân tích')).toBeTruthy();
+		expect(view.queryByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…')).toBeNull();
+
+		allowResult = true;
+		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
+		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+		expect(await view.findByText('Tin cậy 86%')).toBeTruthy();
+	});
+
+	it('clears the previous photo preview before opening a history case for analysis', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase());
+		const analyzingHistoryCase = makeCase({
+			caseId: 'case-2',
+			status: 'ANALYZING',
+			candidates: [],
+			completedAt: null,
+		});
+		apiMock.listDiagnosisCases.mockResolvedValue([analyzingHistoryCase]);
+		apiMock.getDiagnosisCase.mockResolvedValue(analyzingHistoryCase);
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		await view.findByRole('heading', { name: 'Nguồn kết quả' });
+
+		await fireEvent.click(view.getByRole('tab', { name: 'Lịch sử' }));
+		await fireEvent.click(await view.findByRole('button', { name: /AI đang phân tích ảnh/ }));
+		await waitFor(() => expect(apiMock.getDiagnosisCase).toHaveBeenCalledWith('case-2'));
+		expect(
+			await view.findByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'),
+		).toBeTruthy();
+		expect(view.queryByRole('img', { name: 'Ảnh cây vừa chụp để chẩn đoán' })).toBeNull();
+	});
+
 	it('shows NEEDS_RETAKE guidance and the retake CTA returns to the camera screen', async () => {
 		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
 		apiMock.createDiagnosisCase.mockResolvedValue(

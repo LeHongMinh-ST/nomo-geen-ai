@@ -41,6 +41,7 @@
 		isTerminalDiagnosisStatus,
 		qualityFlagLabels,
 		retakeGuidanceForCase,
+		shouldPollDiagnosisCase,
 	} from '../model';
 	import {
 		diagnosisCaseQueryOptions,
@@ -63,6 +64,7 @@
 	const initialCaseId = page.url.searchParams.get('case')?.trim() ?? '';
 	const initialTab: DiagnosisTab =
 		page.url.searchParams.get('view') === 'history' && !initialCaseId ? 'history' : 'capture';
+	let lastUrlHref = page.url.href;
 
 	let activeTab = $state<DiagnosisTab>(initialTab);
 	let captureStep = $state<CaptureStep>(initialCaseId ? 'case' : 'camera');
@@ -101,9 +103,19 @@
 	const retakeGuidance = $derived(currentCase ? retakeGuidanceForCase(currentCase) : '');
 	const retakeFlags = $derived(currentCase ? qualityFlagLabels(currentCase.quality) : []);
 	const failedDetail = $derived(currentCase ? failureMessageForCase(currentCase) : '');
+	const showCaseError = $derived(
+		caseQuery.isError && (!currentCase || shouldPollDiagnosisCase(currentStatus)),
+	);
 	const historyItems = $derived(
 		historyQuery.data ? historyQuery.data.map((item) => historyItemFromCase(item)) : [],
 	);
+
+	$effect(() => {
+		const href = page.url.href;
+		if (href === lastUrlHref) return;
+		lastUrlHref = href;
+		syncFromUrl(page.url.searchParams);
+	});
 
 	$effect(() => {
 		const data = caseQuery.data;
@@ -277,14 +289,63 @@
 	}
 
 	function openHistoryCase(caseId: string): void {
+		stopStream();
+		clearSelectedImage();
+		uploadedMediaId = '';
+		uploadError = '';
 		createdCase = null;
 		activeCaseId = caseId;
 		captureStep = 'case';
 		activeTab = 'capture';
 		permission = 'idle';
+		cameraError = '';
 		void queryClient.invalidateQueries({
 			queryKey: diagnosisQueryKeys.case(householdId, caseId),
 		});
+	}
+
+	function resetCaptureState(): void {
+		createdCase = null;
+		activeCaseId = '';
+		activeTab = 'capture';
+		captureStep = 'camera';
+		uploadedMediaId = '';
+		uploadError = '';
+		permission = 'idle';
+		cameraError = '';
+	}
+
+	function syncFromUrl(params: Pick<URLSearchParams, 'get'>): void {
+		const caseParam = params.get('case')?.trim() ?? '';
+		if (caseParam) {
+			if (
+				caseParam !== activeCaseId ||
+				captureStep !== 'case' ||
+				activeTab !== 'capture'
+			) {
+				stopStream();
+				clearSelectedImage();
+				resetCaptureState();
+				activeCaseId = caseParam;
+				captureStep = 'case';
+				void queryClient.invalidateQueries({
+					queryKey: diagnosisQueryKeys.case(householdId, caseParam),
+				});
+			}
+			return;
+		}
+		if (params.get('view') === 'history') {
+			if (activeTab !== 'history' || activeCaseId || captureStep !== 'camera') {
+				stopStream();
+				clearSelectedImage();
+				resetCaptureState();
+				activeTab = 'history';
+			}
+			return;
+		}
+		if (activeTab !== 'capture' || activeCaseId || captureStep !== 'camera' || selectedBlob) {
+			startNewPhoto();
+		}
 	}
 
 	const analyzingCopy = $derived(
@@ -375,9 +436,7 @@
 					</div>
 				{/if}
 			{:else if captureStep === 'case' && activeCaseId}
-				{#if caseQuery.isPending && !currentCase}
-					<DiagnosisResultCard loading />
-				{:else if caseQuery.isError && !currentCase}
+				{#if showCaseError}
 					<div class="flex flex-col gap-2">
 						<ErrorState
 							title={diagnosisCopy.caseError.title}
@@ -389,6 +448,8 @@
 							{diagnosisCopy.failed.newPhoto}
 						</Button>
 					</div>
+				{:else if caseQuery.isPending && !currentCase}
+					<DiagnosisResultCard loading />
 				{:else if currentCase}
 					{#if currentStatus === 'COMPLETED'}
 						{#if resultVm}

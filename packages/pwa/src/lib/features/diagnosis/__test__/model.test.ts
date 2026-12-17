@@ -6,6 +6,7 @@ import {
 	isTerminalDiagnosisStatus,
 	shouldPollDiagnosisCase,
 } from '../model';
+import { diagnosisCaseQueryOptions } from '../queries';
 
 function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCaseResponse {
 	return {
@@ -86,6 +87,19 @@ describe('diagnosis model', () => {
 
 	it('returns null when a completed case has no candidates', () => {
 		expect(diagnosisResultFromCase(makeCase({ candidates: [] }))).toBeNull();
+	});
+
+	it('keeps polling non-terminal cases even after a query error and stops on terminal data', () => {
+		const options = diagnosisCaseQueryOptions('hh-test', 'case-1', 1000);
+		expect(options.refetchOnWindowFocus).toBe(true);
+		const interval = options.refetchInterval as unknown as (query: {
+			state: { status: string; data?: DiagnosisCaseResponse };
+		}) => number | false | undefined;
+		expect(interval({ state: { status: 'error', data: makeCase({ status: 'ANALYZING' }) } })).toBe(
+			1000,
+		);
+		expect(interval({ state: { status: 'error' } })).toBe(1000);
+		expect(interval({ state: { status: 'success', data: makeCase() } })).toBe(false);
 	});
 
 	it('maps history items by status with backend time labels', () => {

@@ -28,8 +28,8 @@ export function diagnosisCaseQueryOptions(
 		queryKey: diagnosisQueryKeys.case(householdId, caseId || 'none'),
 		queryFn: () => api.getDiagnosisCase(caseId),
 		enabled: caseId.length > 0,
+		refetchOnWindowFocus: true,
 		refetchInterval: (query) => {
-			if (query.state.status === 'error') return false;
 			const data = query.state.data as DiagnosisCaseResponse | undefined;
 			return shouldPollDiagnosisCase(data?.status) ? pollIntervalMs : false;
 		},

@@ -142,6 +142,29 @@ describe('NotificationsScreen server data', () => {
 		);
 	});
 
+	it('marks a second notification read while an earlier read mutation is still pending', async () => {
+		const serverState = seedServerState();
+		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
+		const pending = Promise.withResolvers<{ id: string }>();
+		apiMock.markNotificationRead
+			.mockReturnValueOnce(pending.promise)
+			.mockResolvedValueOnce({ id: 'noti-diagnosis' });
+		const client = createTestClient();
+		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+			props: { client },
+		});
+
+		await findByText('Cảnh báo mưa lớn');
+		await fireEvent.click(getByRole('button', { name: /Cảnh báo mưa lớn/ }));
+		await waitFor(() => expect(apiMock.markNotificationRead).toHaveBeenCalledWith('noti-weather'));
+		await fireEvent.click(getByRole('button', { name: /Có kết quả chẩn đoán/ }));
+		await waitFor(() =>
+			expect(apiMock.markNotificationRead).toHaveBeenCalledWith('noti-diagnosis'),
+		);
+		expect(apiMock.markNotificationRead).toHaveBeenCalledTimes(2);
+		pending.resolve({ id: 'noti-weather' });
+	});
+
 	it('calls POST read-all and clears cached unread count', async () => {
 		let serverState = seedServerState();
 		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
