@@ -178,12 +178,18 @@ export class PrismaAccessRepository implements AccessRepository {
 
   async rotateSession(
     sessionId: string,
-    tokenHash: string,
+    expectedTokenHash: string,
+    newTokenHash: string,
     expiresAt: Date,
-  ): Promise<void> {
-    await this.prisma.authSession.update({
-      where: { id: sessionId },
-      data: { tokenHash, expiresAt, lastUsedAt: new Date() },
+  ): Promise<boolean> {
+    const result = await this.prisma.authSession.updateMany({
+      where: {
+        id: sessionId,
+        tokenHash: expectedTokenHash,
+        revokedAt: null,
+      },
+      data: { tokenHash: newTokenHash, expiresAt, lastUsedAt: new Date() },
     });
+    return result.count === 1;
   }
 }

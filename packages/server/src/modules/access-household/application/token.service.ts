@@ -54,9 +54,8 @@ export class TokenService {
   }
 
   async refresh(rawRefreshToken: string): Promise<AuthTokens> {
-    const session = await this.repo.findSessionByTokenHash(
-      sha256Hex(rawRefreshToken),
-    );
+    const currentTokenHash = sha256Hex(rawRefreshToken);
+    const session = await this.repo.findSessionByTokenHash(currentTokenHash);
     if (
       !session ||
       session.revokedAt ||
@@ -81,11 +80,18 @@ export class TokenService {
     const rotatedRefreshToken = randomBytes(32).toString('hex');
     const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-    await this.repo.rotateSession(
+    const rotated = await this.repo.rotateSession(
       session.id,
+      currentTokenHash,
       sha256Hex(rotatedRefreshToken),
       expiresAt,
     );
+    if (!rotated) {
+      throw unauthorized(
+        'INVALID_REFRESH_TOKEN',
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
     return {
       accessToken: await this.sign(
         account.id,

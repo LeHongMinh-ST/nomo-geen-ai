@@ -121,6 +121,14 @@ Quy tắc:
 - Giữ semantic HTML, focus visible, vùng chạm ≥44px, không bỏ qua `prefers-reduced-motion`.
 - Mỗi trang có `<title>` và `<meta name="description">` riêng trong `<svelte:head>`; `app.html` có `lang="vi"`.
 
+### 3.6. Phiên đăng nhập, cookie & CSRF
+
+- Access token chỉ giữ trong memory (`src/lib/kernel/api/token-store.ts`); refresh token nằm trong cookie `HttpOnly; Secure (COOKIE_SECURE, mặc định true); SameSite=Lax; Path=/api/v1/auth`; không lưu token vào localStorage/sessionStorage/IndexedDB.
+- `POST /auth/refresh` và `POST /auth/logout` dùng double-submit CSRF: cookie `ng_csrf_token` (không HttpOnly, `SameSite=Lax`, `Path=/`) + header `X-CSRF-Token`; thiếu/sai trả 403 `CSRF_TOKEN_MISSING`/`CSRF_TOKEN_INVALID`. Refresh token bị xoay bằng CAS theo hash cũ nên hai refresh đồng thời chỉ một request thành công.
+- Khi mở app (kể cả `start_url` `/`), root layout gọi `restoreSession()` → `POST /auth/refresh` dựa cookie; hợp lệ thì `/` redirect `/home`, lỗi mạng được phép thử lại, 401/403 là hết phiên.
+- **PWA và API phải cùng host/site** (cùng domain, khác port vẫn được) để browser gửi cookie `SameSite=Lax` và `getCsrfToken()` đọc được `document.cookie`. Nếu API khác host production, phải dùng cookie `Domain` cấp cha dùng chung (HTTPS + `COOKIE_SECURE=true`) hoặc reverse proxy API cùng origin; nếu không refresh/logout sẽ thiếu CSRF và trả 403.
+- Cài đặt local (`largeText`, vùng giọng…) lưu theo scope `householdId` để tài khoản khác nhau trên cùng thiết bị không dùng chung.
+
 ## 4. Chuyển màn native-like
 
 Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:

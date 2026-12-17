@@ -1,4 +1,5 @@
 import {
+	ApiError,
 	type AuthSession,
 	api,
 	clearAccessToken,
@@ -12,7 +13,7 @@ import { authRoutes } from './constants';
 export const authState = $state<{ session: AuthSession | null }>({ session: null });
 
 let initialized = false;
-let restoreAttempted = false;
+let restoreCompleted = false;
 let restoreInFlight: Promise<void> | null = null;
 
 function persist(session: AuthSession | null): void {
@@ -74,16 +75,19 @@ async function syncHousehold(): Promise<HouseholdProfile> {
 export async function restoreSession(): Promise<void> {
 	initAuth();
 	if (restoreInFlight) return restoreInFlight;
-	if (restoreAttempted) return;
-	restoreAttempted = true;
+	if (restoreCompleted) return;
 	restoreInFlight = (async () => {
 		try {
 			await api.refresh();
 			const me = await api.me();
 			const household = await fetchHouseholdProfile();
 			persist({ account: me.account, household });
-		} catch {
+			restoreCompleted = true;
+		} catch (error) {
 			persist(null);
+			// Definitive auth rejection stops retrying; network/5xx errors allow a later attempt.
+			restoreCompleted =
+				error instanceof ApiError && (error.status === 401 || error.status === 403);
 		} finally {
 			restoreInFlight = null;
 		}

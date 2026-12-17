@@ -202,6 +202,29 @@ test.describe('Login screen', () => {
 		expect(rotated?.value).not.toBe(refreshCookie?.value);
 	});
 
+	test('mở app từ start_url "/" với cookie hợp lệ khôi phục phiên và vào /home', async ({
+		page,
+		context,
+	}) => {
+		await registerAccount(context.request);
+		const refreshResponse = page.waitForResponse(
+			(response) => isApiResponse(response, '/auth/refresh', 'POST') && response.status() === 200,
+		);
+		const meResponse = page.waitForResponse(
+			(response) => isApiResponse(response, '/auth/me', 'GET') && response.status() === 200,
+		);
+
+		await page.goto('/');
+
+		expect((await refreshResponse).status()).toBe(200);
+		expect((await meResponse).status()).toBe(200);
+		await expect(page).toHaveURL(/\/home$/);
+		await expect(
+			page.getByRole('heading', { level: 1, name: /Chào buổi sáng.*Nguyễn Thị Lan/ }),
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Bắt đầu', exact: true })).toHaveCount(0);
+	});
+
 	test('đăng nhập bằng email gọi API thật và vào trang chủ', async ({ page, request }) => {
 		const email = uniqueEmail('login-email');
 		await registerAccount(request, { loginIdentifier: email });

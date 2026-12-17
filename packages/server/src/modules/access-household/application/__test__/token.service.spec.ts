@@ -11,7 +11,7 @@ describe('TokenService', () => {
       findSessionByTokenHash: vi.fn(),
       findAccountById: vi.fn(),
       findHouseholdByOwnerAccountId: vi.fn(),
-      rotateSession: vi.fn(),
+      rotateSession: vi.fn().mockResolvedValue(true),
       revokeSession: vi.fn(),
     };
     const jwt = { signAsync: vi.fn().mockResolvedValue('access-jwt') };
@@ -55,11 +55,65 @@ describe('TokenService', () => {
       sha256Hex(oldToken),
     );
     expect(repo.rotateSession).toHaveBeenCalledTimes(1);
-    const [sessionId, tokenHash, expiresAt] = repo.rotateSession.mock.calls[0];
+    const [sessionId, expectedHash, newHash, expiresAt] =
+      repo.rotateSession.mock.calls[0];
     expect(sessionId).toBe('sess-1');
-    expect(tokenHash).toBe(sha256Hex(result.refreshToken));
-    expect(tokenHash).not.toBe(sha256Hex(oldToken));
+    expect(expectedHash).toBe(sha256Hex(oldToken));
+    expect(newHash).toBe(sha256Hex(result.refreshToken));
+    expect(newHash).not.toBe(expectedHash);
     expect((expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('allows only one concurrent refresh for the same old token via CAS', async () => {
+    const { repo, service } = setup();
+    const oldToken = 'old-refresh-token';
+    const oldHash = sha256Hex(oldToken);
+    let storedHash = oldHash;
+    const session = {
+      id: 'sess-1',
+      accountId: 'acc-1',
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    repo.findSessionByTokenHash.mockImplementation(async (hash: string) =>
+      hash === storedHash ? session : null,
+    );
+    repo.findAccountById.mockResolvedValue({
+      id: 'acc-1',
+      role: 'USER',
+      status: 'ACTIVE',
+    });
+    repo.findHouseholdByOwnerAccountId.mockResolvedValue({ id: 'hh-1' });
+    repo.rotateSession.mockImplementation(
+      async (
+        _sessionId: string,
+        expectedHash: string,
+        newHash: string,
+      ): Promise<boolean> => {
+        await Promise.resolve();
+        if (expectedHash !== storedHash) return false;
+        storedHash = newHash;
+        return true;
+      },
+    );
+
+    const results = await Promise.allSettled([
+      service.refresh(oldToken),
+      service.refresh(oldToken),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    const rejected = results.filter(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatchObject({
+      code: 'INVALID_REFRESH_TOKEN',
+      httpStatus: 401,
+    });
+    expect(storedHash).not.toBe(oldHash);
   });
 
   it('revokes the session matching the refresh cookie token', async () => {

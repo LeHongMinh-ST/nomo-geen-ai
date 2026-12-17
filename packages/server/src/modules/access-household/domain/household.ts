@@ -115,9 +115,10 @@ export interface AccessRepository {
   revokeSession(sessionId: string): Promise<void>;
   rotateSession(
     sessionId: string,
-    tokenHash: string,
+    expectedTokenHash: string,
+    newTokenHash: string,
     expiresAt: Date,
-  ): Promise<void>;
+  ): Promise<boolean>;
 }
 
 export function requireHousehold(
