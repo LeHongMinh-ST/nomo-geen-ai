@@ -109,32 +109,27 @@ test.describe('PWA native behaviors', () => {
 			.toBeGreaterThan(0);
 	});
 
-	test('nút cài ứng dụng phản hồi beforeinstallprompt', async ({ page }) => {
+	test('trang chủ không còn nút cài ứng dụng nhưng vẫn xử lý beforeinstallprompt', async ({
+		page,
+	}) => {
 		await page.goto('/home');
 		await page.waitForFunction(() => document.documentElement.dataset.displayMode !== undefined);
-		await page.evaluate(() => {
-			const event = new Event('beforeinstallprompt') as Event & {
-				prompt?: () => Promise<void>;
-				userChoice?: Promise<{ outcome: string; platform: string }>;
-			};
+		expect(await page.evaluate(() => document.documentElement.dataset.displayMode)).toMatch(
+			/browser|standalone/,
+		);
+
+		const handled = await page.evaluate(() => {
+			const event = new Event('beforeinstallprompt', { cancelable: true });
 			Object.assign(event, {
-				prompt: async () => {
-					(window as Window & { __installPrompted?: boolean }).__installPrompted = true;
-				},
+				prompt: async () => {},
 				userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
 			});
 			window.dispatchEvent(event);
+			return event.defaultPrevented;
 		});
-
-		const installButton = page.getByRole('button', { name: 'Cài ứng dụng' });
-		await expect(installButton).toBeVisible();
-		await installButton.click();
-		await expect
-			.poll(() =>
-				page.evaluate(() => (window as Window & { __installPrompted?: boolean }).__installPrompted),
-			)
-			.toBe(true);
-		await expect(installButton).toBeHidden();
+		expect(handled).toBe(true);
+		await expect(page.getByRole('button', { name: 'Cài ứng dụng' })).toHaveCount(0);
+		await expect(page.getByText('Trên iPhone: chọn Chia sẻ')).toHaveCount(0);
 	});
 });
 
