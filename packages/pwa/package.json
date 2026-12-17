@@ -53,5 +53,8 @@
 		"openapi-fetch": "^0.17.0",
 		"tailwind-merge": "^3.7.3",
 		"web-vitals": "^6.2.3"
-	}
+	},
+	"sideEffects": [
+		"**/*.css"
+	]
 }

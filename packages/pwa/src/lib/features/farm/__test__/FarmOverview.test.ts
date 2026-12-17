@@ -206,4 +206,11 @@ describe('UtilityShortcutGrid & UtilityLibrarySheet', () => {
 		await fireEvent.click(getByRole('button', { name: /Sổ đàn/ }));
 		expect(onselect).toHaveBeenCalledWith(shortcuts[2]);
 	});
+
+	it('vô hiệu nút chọn khi không có callback onselect', () => {
+		const { getByRole } = render(UtilityLibrarySheet, {
+			props: { open: true, items: shortcuts, groups },
+		});
+		expect(getByRole('button', { name: /Sổ đàn/ }).hasAttribute('disabled')).toBe(true);
+	});
 });

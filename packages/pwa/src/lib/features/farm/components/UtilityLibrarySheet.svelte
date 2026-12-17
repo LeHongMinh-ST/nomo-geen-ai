@@ -73,8 +73,8 @@
 	});
 
 	function choose(item: UtilityShortcut) {
-		if (disabled || item.disabled) return;
-		onselect?.(item);
+		if (disabled || item.disabled || !onselect) return;
+		onselect(item);
 		open = false;
 	}
 
@@ -126,7 +126,7 @@
 						{#each section.items as item, index (item.id)}
 							<button
 								type="button"
-								disabled={disabled || item.disabled}
+								disabled={disabled || item.disabled || !onselect}
 								class="flex min-h-14 items-center gap-3 bg-white px-3 py-2 text-left text-ink transition-colors active:bg-surface-fill disabled:cursor-not-allowed disabled:opacity-60"
 								class:border-t={index > 0}
 								class:border-line-soft={index > 0}

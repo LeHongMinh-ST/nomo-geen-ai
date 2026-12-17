@@ -15,6 +15,7 @@
 		hint?: string;
 		loading?: boolean;
 		error?: string;
+		onRetry?: () => void;
 		emptyText?: string;
 		disabled?: boolean;
 		class?: string;
@@ -28,6 +29,7 @@
 		hint = safetyCopy.actionPicker.hint,
 		loading = false,
 		error,
+		onRetry,
 		emptyText = safetyCopy.actionPicker.empty,
 		disabled = false,
 		class: className = ''
@@ -59,7 +61,12 @@
 			<p class="m-0 type-caption text-ink-2">{safetyCopy.actionPicker.loading}</p>
 		</div>
 	{:else if error}
-		<InlineBanner tone="danger" description={error} />
+		<InlineBanner
+			tone="danger"
+			description={error}
+			actionLabel={onRetry ? safetyCopy.common.retry : undefined}
+			onAction={onRetry}
+		/>
 	{:else if options.length === 0}
 		<EmptyState title={emptyText} />
 	{:else}

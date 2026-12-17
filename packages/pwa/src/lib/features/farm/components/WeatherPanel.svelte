@@ -37,6 +37,7 @@
 		{ value: 'daily', label: copy.dailyTab }
 	];
 	let range = $state('hourly');
+	let chartAttempt = $state(0);
 
 	const chartItems = $derived.by(() => {
 		if (!data) return [] as Array<{ label: string; value: number; tone: 'blue' }>;
@@ -252,17 +253,26 @@
 		{/if}
 
 		{#if chartItems.length > 0}
-			{#await import('#lib/components/BarChart.svelte')}
-				<p class="m-0 type-caption text-ink-2" role="status">{farmCopy.common.loading}</p>
-			{:then module}
-				{@const BarChart = module.default}
-				<BarChart
-					title={copy.rainChartTitle}
-					unit={copy.rainChartUnit}
-					items={chartItems}
-					source={data.sourceLabel ?? copy.rainChartSource}
-				/>
-			{/await}
+			{#key chartAttempt}
+				{#await import('#lib/components/BarChart.svelte')}
+					<p class="m-0 type-caption text-ink-2" role="status">{farmCopy.common.loading}</p>
+				{:then module}
+					{@const BarChart = module.default}
+					<BarChart
+						title={copy.rainChartTitle}
+						unit={copy.rainChartUnit}
+						items={chartItems}
+						source={data.sourceLabel ?? copy.rainChartSource}
+					/>
+				{:catch}
+					<InlineBanner
+						tone="warn"
+						description={copy.rainChartLoadError}
+						actionLabel={farmCopy.common.retry}
+						onAction={() => (chartAttempt += 1)}
+					/>
+				{/await}
+			{/key}
 		{/if}
 
 		<section class="flex flex-col gap-2" aria-label={copy.sprayTitle}>

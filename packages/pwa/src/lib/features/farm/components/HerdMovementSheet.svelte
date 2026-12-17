@@ -57,6 +57,14 @@
 
 	const busy = $derived(disabled || saving);
 	const countNumber = $derived(Number(count));
+	const exceedsCurrent = $derived(
+		currentCount !== undefined &&
+			Boolean(type) &&
+			type !== 'add' &&
+			Number.isFinite(countNumber) &&
+			countNumber > 0 &&
+			countNumber > currentCount
+	);
 	const previewText = $derived.by(() => {
 		if (currentCount === undefined || !type || !Number.isFinite(countNumber) || countNumber <= 0)
 			return undefined;
@@ -92,6 +100,8 @@
 		}
 		if (!Number.isFinite(countNumber) || countNumber <= 0 || !Number.isInteger(countNumber)) {
 			nextErrors.count = copy.countRequired;
+		} else if (exceedsCurrent && currentCount !== undefined) {
+			nextErrors.count = copy.countExceeds(currentCount);
 		}
 		if (!occurredAt) nextErrors.occurredAt = copy.occurredAtRequired;
 		errors = nextErrors;
@@ -127,6 +137,12 @@
 			</span>
 			{#if previewText}
 				<span class="text-14 font-medium text-ink">{previewText}</span>
+			{/if}
+			{#if exceedsCurrent && currentCount !== undefined}
+				<span class="flex items-start gap-1.5 text-14 font-medium text-red-ink" role="alert">
+					<Icon name="alert-circle" size={16} strokeWidth={2} class="mt-0.5 shrink-0" />
+					{copy.countExceeds(currentCount)}
+				</span>
 			{/if}
 		</section>
 

@@ -5,7 +5,7 @@ import { formatTimeLabel } from '#lib/utils/time';
 export type NotificationCategory = 'weather' | 'qa' | 'news' | 'reminder';
 export type NotificationTab = 'all' | 'weather' | 'qa';
 
-export interface NotificationItem {
+export interface NotificationEntry {
 	id: string;
 	category: NotificationCategory;
 	icon: IconName;
@@ -18,29 +18,32 @@ export interface NotificationItem {
 }
 
 export function notificationsForTab(
-	items: readonly NotificationItem[],
+	items: readonly NotificationEntry[],
 	tab: NotificationTab,
-): NotificationItem[] {
+): NotificationEntry[] {
 	return tab === 'all' ? [...items] : items.filter((item) => item.category === tab);
 }
 
 export function unreadCountForTab(
-	items: readonly NotificationItem[],
+	items: readonly NotificationEntry[],
 	tab: NotificationTab,
 ): number {
 	return items.filter((item) => item.unread && (tab === 'all' || item.category === tab)).length;
 }
 
-export function markAsRead(items: readonly NotificationItem[], id: string): NotificationItem[] {
+export function markAsRead(items: readonly NotificationEntry[], id: string): NotificationEntry[] {
 	return items.map((item) => (item.id === id && item.unread ? { ...item, unread: false } : item));
 }
 
-export function markAllAsRead(items: readonly NotificationItem[]): NotificationItem[] {
+export function markAllAsRead(items: readonly NotificationEntry[]): NotificationEntry[] {
 	return items.map((item) => (item.unread ? { ...item, unread: false } : item));
 }
 
 /** Map a backend notification (GET /notifications) to its UI view model. */
-export function notificationFromApi(item: NotificationApiItem, now = new Date()): NotificationItem {
+export function notificationFromApi(
+	item: NotificationApiItem,
+	now = new Date(),
+): NotificationEntry {
 	const category = item.category.toUpperCase();
 	const presets: Record<string, { category: NotificationCategory; icon: IconName }> = {
 		WEATHER_ALERT: { category: 'weather', icon: 'mua' },
@@ -68,7 +71,7 @@ export function notificationFromApi(item: NotificationApiItem, now = new Date())
 export function notificationsFromApi(
 	response: NotificationsResponse,
 	now = new Date(),
-): NotificationItem[] {
+): NotificationEntry[] {
 	return response.items.map((item) => notificationFromApi(item, now));
 }
 
