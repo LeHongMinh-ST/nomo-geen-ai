@@ -45,6 +45,15 @@ export const voiceLogCopy = {
 	savedTitle: 'Đã lưu vào nhật ký',
 	savedBody: 'NomoGreen đã ghi việc này vào nhật ký của cô.',
 	sampleQuestion: 'Lá cà chua bị vàng là sao?',
+	queue: {
+		generic: 'Bản ghi chờ đồng bộ',
+		confirm: 'Lưu bản nháp',
+		voiceAudio: 'Ghi âm chờ xử lý',
+		voiceNote: 'Ghi chú bằng giọng nói',
+		chip: 'Lựa chọn chờ đồng bộ',
+		text: 'Ghi chú bằng chữ',
+		draftVersion: (version: number) => `Bản nháp v${version}`,
+	},
 } as const;
 
 export const setupCopy = {

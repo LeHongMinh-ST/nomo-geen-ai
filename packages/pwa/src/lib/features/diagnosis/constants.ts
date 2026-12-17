@@ -39,6 +39,17 @@ export const diagnosisCopy = {
 		retry: 'Thử lại',
 		otherPhoto: 'Chọn ảnh khác',
 	},
+	offline: {
+		photoLabel: 'Ảnh chẩn đoán chờ gửi',
+		waiting: 'Chưa gửi ảnh — đang chờ mạng',
+		detail: 'Ảnh sẽ được tải lên và phân tích khi có mạng. Cô không cần chụp lại.',
+		queueTitle: 'Ảnh đang chờ mạng',
+		empty: 'Không có ảnh nào đang chờ đồng bộ.',
+		otherPhoto: 'Chọn ảnh khác',
+		pending: 'Chờ mạng',
+		failed: 'Lỗi đồng bộ',
+		discard: 'Hủy',
+	},
 	caseError: {
 		title: 'Không tải được kết quả chẩn đoán',
 		retry: 'Thử lại',

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
 import type { DiagnosisCaseResponse, MediaAssetResponse } from '#lib/kernel/api';
+import { appOutbox } from '#lib/offline';
 import DiagnosisScreenHarness from './DiagnosisScreenHarness.svelte';
 
 const mediaMock = vi.hoisted(() => ({
@@ -393,5 +394,78 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect(await view.findByText('Mất kết nối lịch sử')).toBeTruthy();
 		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
 		expect(await view.findByText('Chưa có lượt chẩn đoán nào')).toBeTruthy();
+	});
+
+	it('double-tap offline queues one diagnosis photo and drains into one case', async () => {
+		const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+		await appOutbox.clear();
+		try {
+			apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+			apiMock.createDiagnosisCase.mockResolvedValue(makeCase());
+			apiMock.getDiagnosisCase.mockResolvedValue(makeCase());
+			const view = render(DiagnosisScreenHarness, {
+				props: { client: createTestClient(), pollIntervalMs: 40 },
+			});
+
+			await chooseGalleryImage();
+			const button = view.getByRole('button', { name: 'Dùng ảnh này' });
+			const firstClick = fireEvent.click(button);
+			const secondClick = fireEvent.click(button);
+			await Promise.all([firstClick, secondClick]);
+
+			expect(await view.findByText('Chưa gửi ảnh — đang chờ mạng')).toBeTruthy();
+			await waitFor(() => expect(appOutbox.list()).toHaveLength(1));
+			expect(apiMock.uploadMediaAsset).not.toHaveBeenCalled();
+			expect(apiMock.createDiagnosisCase).not.toHaveBeenCalled();
+
+			onLineSpy.mockReturnValue(true);
+			await appOutbox.drain();
+
+			await waitFor(() => expect(apiMock.uploadMediaAsset).toHaveBeenCalledTimes(1));
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledTimes(1);
+			expect(appOutbox.list()).toHaveLength(0);
+			expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+		} finally {
+			onLineSpy.mockRestore();
+			await appOutbox.clear();
+		}
+	});
+
+	it('restores a persisted diagnosis photo into queued state on mount and opens the case after drain', async () => {
+		const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+		await appOutbox.clear();
+		try {
+			apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+			apiMock.createDiagnosisCase.mockResolvedValue(makeCase());
+			apiMock.getDiagnosisCase.mockResolvedValue(makeCase());
+			await appOutbox.enqueue({
+				clientTurnId: 'photo-persisted',
+				idempotencyKey: 'key-photo-persisted',
+				modality: 'image',
+				payload: {
+					kind: 'diagnosis_photo',
+					file: new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'leaf.jpg', {
+						type: 'image/jpeg',
+					}),
+					filename: 'leaf.jpg',
+					purpose: 'DIAGNOSIS_PHOTO',
+				},
+			});
+			const view = render(DiagnosisScreenHarness, {
+				props: { client: createTestClient(), pollIntervalMs: 40 },
+			});
+
+			expect(await view.findByText('Chưa gửi ảnh — đang chờ mạng')).toBeTruthy();
+			expect(await view.findByText('1 mục')).toBeTruthy();
+
+			onLineSpy.mockReturnValue(true);
+			await appOutbox.drain();
+
+			await waitFor(() => expect(apiMock.createDiagnosisCase).toHaveBeenCalledTimes(1));
+			expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+		} finally {
+			onLineSpy.mockRestore();
+			await appOutbox.clear();
+		}
 	});
 });

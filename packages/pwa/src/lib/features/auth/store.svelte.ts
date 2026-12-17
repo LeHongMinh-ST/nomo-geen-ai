@@ -8,26 +8,88 @@ import {
 	toHouseholdProfile,
 	type UpdatePreferencesRequest,
 } from '#lib/kernel/api';
+// Deep module import avoids a cycle: app-outbox -> auth -> offline/index -> app-outbox.
+import { clearOutboxForSession, resumeOutboxForSession } from '#lib/offline/outbox-session';
 import { clearQueryCache } from '#lib/query/session-cache';
 import { authRoutes } from './constants';
+
+const SESSION_CACHE_KEY = 'nomogreen.session-profile';
 
 export const authState = $state<{ session: AuthSession | null }>({ session: null });
 
 let initialized = false;
 let restoreCompleted = false;
+let needsOnlineRevalidate = false;
 let restoreInFlight: Promise<void> | null = null;
+
+function cacheSession(session: AuthSession | null): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		if (session) {
+			// Only non-secret profile fields; tokens stay in memory / HttpOnly cookie.
+			localStorage.setItem(
+				SESSION_CACHE_KEY,
+				JSON.stringify({ account: session.account, household: session.household }),
+			);
+		} else {
+			localStorage.removeItem(SESSION_CACHE_KEY);
+		}
+	} catch {
+		// Storage may be unavailable (private mode/quota); online auth still works.
+	}
+}
+
+function readCachedSession(): AuthSession | null {
+	if (typeof localStorage === 'undefined') return null;
+	try {
+		const raw = localStorage.getItem(SESSION_CACHE_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as Partial<AuthSession> | null;
+		if (
+			!parsed?.account ||
+			typeof parsed.account.accountId !== 'string' ||
+			!parsed.household ||
+			typeof parsed.household.householdId !== 'string'
+		) {
+			return null;
+		}
+		return { account: parsed.account, household: parsed.household };
+	} catch {
+		return null;
+	}
+}
+
+function sameScope(left: AuthSession, right: AuthSession): boolean {
+	return (
+		left.account.accountId === right.account.accountId &&
+		left.household.householdId === right.household.householdId
+	);
+}
 
 function persist(session: AuthSession | null): void {
 	// Any session boundary (login/logout/401/restore) invalidates household-scoped server state.
 	clearQueryCache();
 	authState.session = session;
+	cacheSession(session);
 	if (!session) clearAccessToken();
 }
 
 function applyServerProfile(patch: Partial<AuthSession>): void {
 	const current = authState.session;
 	if (!current) return;
-	authState.session = { ...current, ...patch };
+	const next = { ...current, ...patch };
+	authState.session = next;
+	cacheSession(next);
+}
+
+async function adoptSession(session: AuthSession): Promise<void> {
+	const previous = authState.session;
+	if (previous && !sameScope(previous, session)) {
+		await clearOutboxForSession();
+	}
+	needsOnlineRevalidate = false;
+	persist(session);
+	resumeOutboxForSession();
 }
 
 function deviceLabel(): string | undefined {
@@ -50,7 +112,9 @@ export function initAuth(): void {
 	if (initialized) return;
 	initialized = true;
 	api.setUnauthorizedHandler(() => {
+		needsOnlineRevalidate = false;
 		persist(null);
+		void clearOutboxForSession();
 		void redirectToLogin();
 	});
 }
@@ -74,6 +138,8 @@ async function syncHousehold(): Promise<HouseholdProfile> {
 /**
  * Restore session from the HttpOnly refresh cookie on app open.
  * Access token stays in memory; no token is read from localStorage/sessionStorage.
+ * When offline, fall back to the cached non-secret profile so queued offline work
+ * remains visible until the network returns and API calls refresh the token.
  */
 export async function restoreSession(): Promise<void> {
 	initAuth();
@@ -84,13 +150,30 @@ export async function restoreSession(): Promise<void> {
 			await api.refresh();
 			const me = await api.me();
 			const household = await fetchHouseholdProfile();
+			needsOnlineRevalidate = false;
 			persist({ account: me.account, household });
 			restoreCompleted = true;
+			resumeOutboxForSession();
 		} catch (error) {
-			persist(null);
-			// Definitive auth rejection stops retrying; network/5xx errors allow a later attempt.
-			restoreCompleted =
-				error instanceof ApiError && (error.status === 401 || error.status === 403);
+			const rejected = error instanceof ApiError && (error.status === 401 || error.status === 403);
+			if (rejected) {
+				needsOnlineRevalidate = false;
+				persist(null);
+				await clearOutboxForSession();
+				restoreCompleted = true;
+				return;
+			}
+			const cached = readCachedSession();
+			if (cached) {
+				needsOnlineRevalidate = true;
+				persist(cached);
+				resumeOutboxForSession();
+			} else {
+				needsOnlineRevalidate = false;
+				persist(null);
+			}
+			// Network/5xx errors allow a later online restore attempt.
+			restoreCompleted = false;
 		} finally {
 			restoreInFlight = null;
 		}
@@ -98,12 +181,19 @@ export async function restoreSession(): Promise<void> {
 	return restoreInFlight;
 }
 
+export async function revalidateSession(): Promise<void> {
+	initAuth();
+	if (!authState.session || !needsOnlineRevalidate) return;
+	await restoreSession();
+}
+
 export async function login(loginIdentifier: string, password: string): Promise<void> {
 	initAuth();
 	const result = await api.login({ loginIdentifier, password, deviceLabel: deviceLabel() });
-	persist({ account: result.account, household: result.household });
+	await adoptSession({ account: result.account, household: result.household });
 	try {
 		await syncHousehold();
+		restoreCompleted = true;
 	} catch (error) {
 		persist(null);
 		throw error;
@@ -113,9 +203,10 @@ export async function login(loginIdentifier: string, password: string): Promise<
 export async function register(input: RegisterRequest): Promise<void> {
 	initAuth();
 	const result = await api.register({ ...input, deviceLabel: deviceLabel() });
-	persist({ account: result.account, household: result.household });
+	await adoptSession({ account: result.account, household: result.household });
 	try {
 		await syncHousehold();
+		restoreCompleted = true;
 	} catch (error) {
 		persist(null);
 		throw error;
@@ -129,7 +220,9 @@ export async function logout(): Promise<void> {
 	} catch {
 		// Local logout must succeed even when the network/session is already gone.
 	} finally {
+		needsOnlineRevalidate = false;
 		persist(null);
+		await clearOutboxForSession();
 	}
 }
 

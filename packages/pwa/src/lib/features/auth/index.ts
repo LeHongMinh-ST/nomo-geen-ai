@@ -13,5 +13,6 @@ export {
 	logout,
 	register,
 	restoreSession,
+	revalidateSession,
 	updatePreferences,
 } from './store.svelte';

@@ -63,7 +63,7 @@
 						</Badge>
 					</div>
 					<div class="flex flex-wrap gap-2">
-						{#if item.status === 'failed' && onRetry}
+						{#if (item.status === 'failed' || item.status === 'pending') && onRetry}
 							<Button variant="tonal-blue" size="m" onclick={() => onRetry?.(item.id)}>
 								{captureCopy.actions.retry}
 							</Button>

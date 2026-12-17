@@ -19,6 +19,8 @@
 		DraftEditSheet,
 		isSafetyBlockedSession,
 		missingSlotForSession,
+		OfflineCaptureQueue,
+		type OfflineQueueItem,
 		UserTranscriptBubble,
 	} from '#lib/features/capture';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
@@ -27,6 +29,14 @@
 		SubmitCaptureTurnRequest,
 	} from '#lib/kernel/api/types';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
+	import {
+		appOutbox,
+		isCaptureOutboxPayload,
+		isNavigatorOnline,
+		isNetworkError,
+		type OutboxItem,
+		outboxPayloadKind,
+	} from '#lib/offline';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -45,7 +55,7 @@
 	}
 
 	const initialQuery = page.url.searchParams.get('q')?.trim() ?? '';
-	const capture = createCaptureStore(api);
+	const capture = createCaptureStore(api, { outbox: appOutbox });
 	const readAloud = createReadAloud(() => api);
 
 	let isQuestion = $state(Boolean(initialQuery));
@@ -76,6 +86,66 @@
 
 	const draft = $derived(capture.draft);
 	const canSubmitTyped = $derived(typed.trim().length > 0);
+	const queueItems = $derived(
+		appOutbox.items.filter((item) => isCaptureOutboxPayload(item.payload)).map(toQueueItem),
+	);
+	let wasQueued = false;
+
+	$effect(() => {
+		const currentQueued = capture.queued;
+		if (wasQueued && !currentQueued) {
+			const current = capture.session;
+			if (current && (phase === 'listening' || phase === 'clarify' || phase === 'processing')) {
+				applySession(current);
+			}
+		}
+		wasQueued = currentQueued;
+	});
+
+	$effect(() => {
+		if (capture.commit && phase !== 'saved') phase = 'saved';
+	});
+
+	function toQueueItem(item: OutboxItem): OfflineQueueItem {
+		const kind = outboxPayloadKind(item.payload);
+		let label: string = voiceLogCopy.queue.generic;
+		if (kind === 'capture_confirm') label = voiceLogCopy.queue.confirm;
+		else if (kind === 'voice_audio') label = voiceLogCopy.queue.voiceAudio;
+		else if (kind === 'capture_turn') {
+			if (item.modality === 'voice') label = voiceLogCopy.queue.voiceNote;
+			else if (item.modality === 'chip') label = voiceLogCopy.queue.chip;
+			else label = voiceLogCopy.queue.text;
+		}
+		const draftVersion =
+			item.payload &&
+			typeof item.payload === 'object' &&
+			'draftVersion' in item.payload &&
+			typeof item.payload.draftVersion === 'number'
+				? item.payload.draftVersion
+				: undefined;
+		const detail =
+			item.lastError ||
+			(draftVersion !== undefined ? voiceLogCopy.queue.draftVersion(draftVersion) : undefined);
+		const status: OfflineQueueItem['status'] =
+			item.status === 'failed' ? 'failed' : item.status === 'sending' ? 'syncing' : 'pending';
+		return {
+			id: String(item.id ?? item.idempotencyKey),
+			label,
+			kind: item.modality,
+			status,
+			...(detail ? { detail } : {}),
+		};
+	}
+
+	function retryQueued(id: string): void {
+		const numeric = Number(id);
+		if (Number.isInteger(numeric)) void appOutbox.retry(numeric);
+	}
+
+	function discardQueued(id: string): void {
+		const numeric = Number(id);
+		if (Number.isInteger(numeric)) void appOutbox.discard(numeric);
+	}
 	const answerActions = $derived.by((): AiAction[] => {
 		const actions: AiAction[] = [];
 		if (
@@ -199,18 +269,42 @@
 		textOpen = true;
 	}
 
+	async function transcribeOrQueue(blob: Blob): Promise<{ transcript: string } | null> {
+		if (!isNavigatorOnline()) {
+			await capture.submitVoiceAudio(blob);
+			return null;
+		}
+		try {
+			return await api.transcribeAudio(blob);
+		} catch (cause) {
+			if (!isNetworkError(cause)) throw cause;
+			await capture.submitVoiceAudio(blob);
+			return null;
+		}
+	}
+
 	async function handleAudio(blob: Blob): Promise<void> {
 		phase = 'processing';
 		turnError = '';
 		capture.clearError();
 		try {
-			const result = await api.transcribeAudio(blob);
+			const result = await transcribeOrQueue(blob);
+			if (!result) {
+				phase = 'listening';
+				textOpen = true;
+				return;
+			}
 			transcript = result.transcript;
 			const next = await capture.submitTurn({
 				modality: 'VOICE',
 				transcript: result.transcript,
 			});
-			applySession(next);
+			if (next) {
+				applySession(next);
+			} else {
+				phase = 'listening';
+				textOpen = true;
+			}
 		} catch (cause) {
 			turnError = apiErrorMessage(cause);
 			phase = 'listening';
@@ -299,7 +393,12 @@
 		capture.clearError();
 		try {
 			const next = await capture.submitTurn(input);
-			applySession(next);
+			if (next) {
+				applySession(next);
+			} else {
+				phase = previousPhase === 'clarify' ? 'clarify' : 'listening';
+				if (phase === 'listening') textOpen = true;
+			}
 		} catch (cause) {
 			turnError = apiErrorMessage(cause);
 			phase = previousPhase === 'clarify' ? 'clarify' : 'listening';
@@ -335,7 +434,8 @@
 		capture.clearError();
 		try {
 			const next = await capture.submitTurn(input);
-			applySession(next);
+			if (next) applySession(next);
+			else phase = 'clarify';
 		} catch (cause) {
 			turnError = apiErrorMessage(cause);
 			phase = 'clarify';
@@ -486,6 +586,7 @@
 	onDestroy(() => {
 		disposed = true;
 		readAloud.stop();
+		capture.dispose();
 		detachRecorder();
 	});
 </script>
@@ -509,17 +610,31 @@
 	</header>
 
 	<main class="flex flex-1 flex-col items-center overflow-y-auto px-6 pb-6 text-center">
+		{#if capture.queued}
+			<div class="mt-4 w-full max-w-[358px] text-left">
+				<CaptureStatusBanner status="offline" />
+			</div>
+		{/if}
+		{#if queueItems.length > 0}
+			<div class="mt-4 w-full max-w-[358px] text-left">
+				<OfflineCaptureQueue
+					items={queueItems}
+					onRetry={retryQueued}
+					onDiscard={discardQueued}
+				/>
+			</div>
+		{/if}
 		{#if phase === 'listening'}
-			{#if micError || turnError}
+			{#if micError || turnError || capture.error}
 				<div class="mt-4 w-full max-w-[358px] text-left">
 					{#if micError}
 						<InlineBanner tone="warn" title="Chưa mở được mic" description={micError} />
 					{/if}
-					{#if turnError}
+					{#if turnError || capture.error}
 						<InlineBanner
 							tone="danger"
 							title={voiceLogCopy.captureErrorTitle}
-							description={turnError}
+							description={turnError || capture.error}
 						/>
 					{/if}
 				</div>
