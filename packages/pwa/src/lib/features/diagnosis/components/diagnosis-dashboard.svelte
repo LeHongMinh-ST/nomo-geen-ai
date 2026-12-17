@@ -25,6 +25,7 @@
 		apiErrorMessage,
 		type DiagnosisCaseResponse,
 	} from '#lib/kernel/api';
+	import type { DiagnosisPhotoPayload, OutboxItem, OutboxService } from '#lib/offline';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { diagnosisCopy, diagnosisRoutes, diagnosisTabs } from '../constants';
@@ -52,8 +53,28 @@
 	import DiagnosisSources from './diagnosis-sources.svelte';
 
 	type DiagnosisTab = 'capture' | 'history';
-	type CaptureStep = 'camera' | 'review' | 'submitting' | 'submit-error' | 'case';
+	type CaptureStep = 'camera' | 'review' | 'submitting' | 'submit-error' | 'queued' | 'case';
 	type SubmitStage = 'uploading' | 'creating';
+
+	interface QueuedPhotoItem {
+		id: string;
+		detail?: string;
+		failed: boolean;
+	}
+
+	interface OfflineApi {
+		appOutbox: OutboxService;
+		isNavigatorOnline: () => boolean;
+		isNetworkError: (error: unknown) => boolean;
+	}
+
+	function isDiagnosisPhotoPayload(
+		payload: unknown,
+	): payload is { kind: 'diagnosis_photo'; filename?: string } {
+		return (
+			payload !== null && typeof payload === 'object' && 'kind' in payload && payload.kind === 'diagnosis_photo'
+		);
+	}
 
 	interface Props {
 		pollIntervalMs?: number;
@@ -109,6 +130,95 @@
 	const historyItems = $derived(
 		historyQuery.data ? historyQuery.data.map((item) => historyItemFromCase(item)) : [],
 	);
+	let offlineItems = $state<OutboxItem[]>([]);
+	let offlineApi: OfflineApi | null = null;
+	let offlinePromise: Promise<OfflineApi> | null = null;
+	let unsubscribeOutbox: (() => void) | null = null;
+	let offlineDisposed = false;
+	const queuedPhotos = $derived(
+		offlineItems
+			.filter((item) => isDiagnosisPhotoPayload(item.payload))
+			.map(toQueuedPhoto),
+	);
+
+	async function ensureOffline(): Promise<OfflineApi> {
+		if (offlineApi) return offlineApi;
+		if (!offlinePromise) {
+			// Keep the offline/Dexie chunk lazy so the diagnosis route stays within its JS budget.
+			offlinePromise = (async () => {
+				const mod = await import('#lib/offline');
+				const loaded: OfflineApi = {
+					appOutbox: mod.appOutbox,
+					isNavigatorOnline: mod.isNavigatorOnline,
+					isNetworkError: mod.isNetworkError,
+				};
+				const unsubscribe = mod.appOutbox.subscribe((event) => {
+					offlineItems = mod.appOutbox.items;
+					if (event.type !== 'processed') return;
+					if (!isDiagnosisPhotoPayload(event.item.payload)) return;
+					const result = event.result;
+					if (
+						!result ||
+						typeof result !== 'object' ||
+						!('caseId' in result) ||
+						typeof result.caseId !== 'string'
+					) {
+						return;
+					}
+					const caseId = result.caseId;
+					void queryClient.invalidateQueries({
+						queryKey: diagnosisQueryKeys.history(householdId),
+					});
+					if (activeTab === 'capture' && captureStep === 'queued') {
+						createdCase = null;
+						activeCaseId = caseId;
+						captureStep = 'case';
+						void queryClient.invalidateQueries({
+							queryKey: diagnosisQueryKeys.case(householdId, caseId),
+						});
+					}
+				});
+				if (offlineDisposed) {
+					unsubscribe();
+				} else {
+					unsubscribeOutbox = unsubscribe;
+				}
+				await mod.appOutbox.ready();
+				offlineItems = mod.appOutbox.items;
+				offlineApi = loaded;
+				return loaded;
+			})();
+		}
+		return offlinePromise;
+	}
+
+	function toQueuedPhoto(item: OutboxItem): QueuedPhotoItem {
+		const filename =
+			item.payload &&
+			typeof item.payload === 'object' &&
+			'filename' in item.payload &&
+			typeof item.payload.filename === 'string'
+				? item.payload.filename
+				: '';
+		const detail = item.lastError || filename;
+		return {
+			id: String(item.id ?? item.idempotencyKey),
+			failed: item.status === 'failed',
+			...(detail ? { detail } : {}),
+		};
+	}
+
+	function retryQueuedPhoto(id: string): void {
+		const numeric = Number(id);
+		if (!Number.isInteger(numeric)) return;
+		void ensureOffline().then(({ appOutbox }) => appOutbox.retry(numeric));
+	}
+
+	function discardQueuedPhoto(id: string): void {
+		const numeric = Number(id);
+		if (!Number.isInteger(numeric)) return;
+		void ensureOffline().then(({ appOutbox }) => appOutbox.discard(numeric));
+	}
 
 	$effect(() => {
 		const href = page.url.href;
@@ -133,9 +243,12 @@
 		if (captureStep === 'camera' && activeTab === 'capture') {
 			void requestCamera();
 		}
+		void ensureOffline();
 	});
 
 	onDestroy(() => {
+		offlineDisposed = true;
+		unsubscribeOutbox?.();
 		stopStream();
 		revokePreviewUrl(previewUrl);
 	});
@@ -238,9 +351,41 @@
 		void requestCamera();
 	}
 
+	async function queueSelectedPhoto(): Promise<void> {
+		if (!selectedBlob) return;
+		const payload: DiagnosisPhotoPayload = {
+			kind: 'diagnosis_photo',
+			file: selectedBlob,
+			filename: selectedFilename,
+			purpose: 'DIAGNOSIS_PHOTO',
+			...(uploadedMediaId ? { mediaId: uploadedMediaId } : {}),
+		};
+		try {
+			const { appOutbox } = await ensureOffline();
+			await appOutbox.enqueue({ modality: 'image', payload });
+			uploadError = '';
+			captureStep = 'queued';
+		} catch (error) {
+			uploadError = apiErrorMessage(error);
+			captureStep = 'submit-error';
+		}
+	}
+
 	async function submitSelectedImage(): Promise<void> {
 		if (!selectedBlob || captureStep === 'submitting') return;
 		uploadError = '';
+		let offline: OfflineApi;
+		try {
+			offline = await ensureOffline();
+		} catch (error) {
+			uploadError = apiErrorMessage(error);
+			captureStep = 'submit-error';
+			return;
+		}
+		if (!offline.isNavigatorOnline()) {
+			await queueSelectedPhoto();
+			return;
+		}
 		captureStep = 'submitting';
 		submitStage = 'uploading';
 		try {
@@ -267,6 +412,10 @@
 				queryKey: diagnosisQueryKeys.history(householdId),
 			});
 		} catch (error) {
+			if (offline.isNetworkError(error)) {
+				await queueSelectedPhoto();
+				return;
+			}
 			uploadError = apiErrorMessage(error);
 			captureStep = 'submit-error';
 		}
@@ -521,8 +670,70 @@
 				{:else}
 					<DiagnosisResultCard loading />
 				{/if}
-			{:else if captureStep === 'submitting'}
-				<div class="flex flex-col gap-3">
+		{:else if captureStep === 'queued'}
+			<div class="flex flex-col gap-3">
+				<InlineBanner
+					tone="warn"
+					title={diagnosisCopy.offline.waiting}
+					description={diagnosisCopy.offline.detail}
+				/>
+				<div class="flex flex-col gap-2">
+					<div class="flex items-center justify-between gap-2 px-1">
+						<h2 class="type-card-title m-0 text-ink">{diagnosisCopy.offline.queueTitle}</h2>
+						{#if queuedPhotos.length}
+							<span class="type-caption text-ink-2">{queuedPhotos.length} mục</span>
+						{/if}
+					</div>
+					{#if queuedPhotos.length}
+						<ul class="m-0 flex list-none flex-col gap-2 p-0">
+							{#each queuedPhotos as item (item.id)}
+								<li
+									class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3"
+								>
+									<div class="flex items-start justify-between gap-2">
+										<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+											<span class="text-15 font-medium text-ink">
+												{diagnosisCopy.offline.photoLabel}
+											</span>
+											{#if item.detail}
+												<span class="type-caption text-ink-2">{item.detail}</span>
+											{/if}
+										</div>
+										<Badge compact tone={item.failed ? 'danger' : 'warn'}>
+											{item.failed ? diagnosisCopy.offline.failed : diagnosisCopy.offline.pending}
+										</Badge>
+									</div>
+									<div class="flex flex-wrap gap-2">
+										{#if item.failed}
+											<Button
+												variant="tonal-blue"
+												size="m"
+												onclick={() => retryQueuedPhoto(item.id)}
+											>
+												{diagnosisCopy.uploadError.retry}
+											</Button>
+										{/if}
+										<Button
+											variant="tonal-green"
+											size="m"
+											onclick={() => discardQueuedPhoto(item.id)}
+										>
+											{diagnosisCopy.offline.discard}
+										</Button>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="m-0 type-body text-ink-2">{diagnosisCopy.offline.empty}</p>
+					{/if}
+				</div>
+				<Button variant="tonal-green" size="m" full onclick={startNewPhoto}>
+					{diagnosisCopy.offline.otherPhoto}
+				</Button>
+			</div>
+		{:else if captureStep === 'submitting'}
+			<div class="flex flex-col gap-3">
 					<PhotoAnalysisProgress
 						activeStep={submitStage === 'creating' ? 1 : 0}
 						previewUrl={previewUrl || undefined}
