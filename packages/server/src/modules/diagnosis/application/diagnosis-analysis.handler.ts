@@ -8,8 +8,6 @@ import { VISION_ANALYZER_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
 import {
-  DEFAULT_CONFIDENCE_POLICY,
-  DIAGNOSIS_POLICY_VERSION,
   DISCLAIMER_VERSION,
   decideDiagnosisOutcome,
   mapRawCandidates,
@@ -18,6 +16,7 @@ import {
   DIAGNOSIS_REPOSITORY,
   type DiagnosisRepository,
 } from '../domain/diagnosis.repository.js';
+import { ConfidencePolicyConfigService } from '../infrastructure/confidence-policy.config.js';
 
 export const DIAGNOSIS_REQUESTED_EVENT = 'diagnosis.analysis.requested';
 
@@ -33,6 +32,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly handlers: OutboxHandlers,
+    private readonly confidencePolicy: ConfidencePolicyConfigService,
   ) {}
 
   onModuleInit(): void {
@@ -95,10 +95,11 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
       }
 
       const mapped = mapRawCandidates(vision.candidates, profiles);
+      const policy = this.confidencePolicy.policy;
       const outcome = vision.needsRetake
         ? { status: 'NEEDS_RETAKE' as const, candidates: [] }
         : decideDiagnosisOutcome(mapped, {
-            confidencePolicy: DEFAULT_CONFIDENCE_POLICY,
+            confidencePolicy: policy,
             harvestWindowKnown: false,
           });
       const kbVersion =
@@ -116,7 +117,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             disclaimerVersion: DISCLAIMER_VERSION,
             modelVersion: vision.modelVersion,
             kbVersion,
-            policyVersion: DIAGNOSIS_POLICY_VERSION,
+            policyVersion: policy.version,
             candidates: outcome.candidates,
           },
           tx,

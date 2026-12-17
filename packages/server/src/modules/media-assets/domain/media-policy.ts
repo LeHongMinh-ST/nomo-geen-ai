@@ -50,6 +50,38 @@ export function detectImageMime(data: Buffer): string | null {
   return null;
 }
 
+export function detectAudioMime(data: Buffer): string | null {
+  if (
+    data.length >= 12 &&
+    data.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    data.subarray(8, 12).toString('ascii') === 'WAVE'
+  ) {
+    return 'audio/wav';
+  }
+  if (
+    data.length >= 4 &&
+    data[0] === 0x1a &&
+    data[1] === 0x45 &&
+    data[2] === 0xdf &&
+    data[3] === 0xa3
+  ) {
+    return 'audio/webm';
+  }
+  if (data.length >= 4 && data.subarray(0, 4).toString('ascii') === 'OggS') {
+    return 'audio/ogg';
+  }
+  if (
+    (data.length >= 3 && data.subarray(0, 3).toString('ascii') === 'ID3') ||
+    (data.length >= 2 && data[0] === 0xff && (data[1] ?? 0) >= 0xe0)
+  ) {
+    return 'audio/mpeg';
+  }
+  if (data.length >= 12 && data.subarray(4, 8).toString('ascii') === 'ftyp') {
+    return 'audio/mp4';
+  }
+  return null;
+}
+
 export function validateMediaUpload(input: {
   purpose: MediaPurpose;
   mime: string;
@@ -58,6 +90,7 @@ export function validateMediaUpload(input: {
   if (input.data.length === 0) {
     throw badRequest('MEDIA_EMPTY', 'Tệp tải lên rỗng.');
   }
+  const declared = input.mime.toLowerCase().split(';')[0]?.trim() ?? '';
   if (isImagePurpose(input.purpose)) {
     const detected = detectImageMime(input.data);
     if (!detected || !IMAGE_MIMES[detected]) {
@@ -67,9 +100,9 @@ export function validateMediaUpload(input: {
       );
     }
     if (
-      input.mime &&
-      input.mime !== 'application/octet-stream' &&
-      !input.mime.startsWith('image/')
+      declared &&
+      declared !== 'application/octet-stream' &&
+      (declared === 'image/jpg' ? 'image/jpeg' : declared) !== detected
     ) {
       throw unprocessable(
         'MEDIA_MIME_MISMATCH',
@@ -79,23 +112,35 @@ export function validateMediaUpload(input: {
     return { mime: detected, extension: detected.split('/')[1] ?? 'bin' };
   }
 
-  const mime = input.mime.toLowerCase().split(';')[0]?.trim() ?? '';
-  if (!AUDIO_MIMES[mime]) {
+  if (!AUDIO_MIMES[declared]) {
     throw unprocessable(
       'MEDIA_UNSUPPORTED_AUDIO',
       'Âm thanh phải là WebM, WAV, MP3, MP4 hoặc OGG hợp lệ.',
     );
   }
+  const detected = detectAudioMime(input.data);
+  if (!detected) {
+    throw unprocessable(
+      'MEDIA_UNSUPPORTED_AUDIO',
+      'Nội dung tệp không phải âm thanh hợp lệ.',
+    );
+  }
+  if ((declared === 'audio/x-wav' ? 'audio/wav' : declared) !== detected) {
+    throw unprocessable(
+      'MEDIA_MIME_MISMATCH',
+      'Định dạng khai báo không khớp nội dung âm thanh.',
+    );
+  }
   return {
-    mime,
+    mime: detected,
     extension:
-      mime === 'audio/webm'
+      detected === 'audio/webm'
         ? 'webm'
-        : mime === 'audio/wav' || mime === 'audio/x-wav'
+        : detected === 'audio/wav'
           ? 'wav'
-          : mime === 'audio/mpeg'
+          : detected === 'audio/mpeg'
             ? 'mp3'
-            : mime === 'audio/ogg'
+            : detected === 'audio/ogg'
               ? 'ogg'
               : 'm4a',
   };

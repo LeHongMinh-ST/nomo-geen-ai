@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { VisionAnalyzerPort } from '../../../ai-gateway/domain/ai.ports.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
 import type { MediaService } from '../../../media-assets/application/media.service.js';
+import { DEFAULT_CONFIDENCE_POLICY } from '../../domain/diagnosis.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
 import { DiagnosisAnalysisHandler } from '../diagnosis-analysis.handler.js';
 
@@ -54,6 +55,9 @@ function makeHarness(
   const handlers = {
     register: vi.fn(),
   } as unknown as ConstructorParameters<typeof DiagnosisAnalysisHandler>[6];
+  const confidencePolicy = {
+    policy: DEFAULT_CONFIDENCE_POLICY,
+  } as unknown as ConstructorParameters<typeof DiagnosisAnalysisHandler>[7];
   const handler = new DiagnosisAnalysisHandler(
     repo,
     media,
@@ -62,6 +66,7 @@ function makeHarness(
     prisma,
     outbox,
     handlers,
+    confidencePolicy,
   );
   return { handler, repo, vision };
 }

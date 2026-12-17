@@ -91,9 +91,12 @@ export interface AccessRepository {
     accountId: string,
   ): Promise<HouseholdRecord | null>;
   findHouseholdById(householdId: string): Promise<HouseholdRecord | null>;
-  findHouseholdIdsByLocation(
-    provinceCode: string,
-    communeCode?: string,
+  listActiveLocations(): Promise<
+    Array<{ provinceCode: string; communeCode: string }>
+  >;
+  findActiveHouseholdIdsForAlert(
+    provinceCodes: string[],
+    communeCodes: string[],
   ): Promise<string[]>;
   listConsents(householdId: string): Promise<ConsentRecord[]>;
   grantConsent(

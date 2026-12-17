@@ -532,6 +532,8 @@ Quy tắc:
 - Ảnh/PDF/EXIF được xử lý theo chính sách riêng tư; không gửi ảnh gốc vượt quá kích thước/limit provider nếu có thể resize trước.
 - Nếu provider không hỗ trợ vision hoặc ảnh lỗi: fallback provider khác nếu cùng capability; nếu không có → `FAILED`/`NEEDS_RETAKE`, không bịa.
 - Chuyển provider vision không sửa `DiagnosisService`; chỉ thêm adapter + route.
+- **Routing fail-closed cho vision:** `diagnosis.vision` (cùng `speech.asr`/`speech.tts`) cấm fallback sang provider `local` ở cả schema lẫn router; `local` chỉ là primary ở chế độ dev (`AI_PROVIDER=local`) và trả `providerAvailable=false` (không bịa candidate). Provider vision thật khai báo profile `kind: "openai-compatible"` + `visionModel` trong `AI_ROUTING_JSON` (ví dụ `AI_VISION_BASE_URL`/`AI_VISION_API_KEY`); DeepSeek text model không khai báo `vision.analyze` vì không nhận ảnh.
+- **ConfidencePolicy versioned:** cấu hình `CONFIDENCE_POLICY_JSON={"version":"confidence.mvp1.1","high":0.75,"medium":0.45}` validate bằng Zod (`high > medium`, `0 < medium < high <= 1`, version bắt buộc); `DiagnosisCase.policyVersion` lưu version của confidence policy đã dùng; đổi ngưỡng chỉ qua config, không sửa domain.
 
 ---
 
@@ -551,7 +553,7 @@ Quy tắc:
 - `POST /api/v1/speech/tts` — body `{ text, voice?, speed? }`: gọi `TTS_PORT.synthesize` qua route `speech.tts`, lưu audio kết quả vào `media-assets` TTL, trả `{ audio: { mediaId, mime, sizeBytes, ttlAt, url, urlExpiresAt }, cached, meta }`. Giới hạn `SPEECH_TTS_MAX_CHARS` (4xx domain error); cache theo hash nội dung + household + provider route + voice/speed với TTL `SPEECH_TTS_CACHE_TTL_HOURS`, không dùng chung giữa các hộ; chỉ cache kết quả do primary provider phục vụ (kết quả fallback không ghi cache).
 - `LocalAiProvider` triển khai ASR/TTS tất định (`local-asr-v1` trả câu tiếng Việt cố định; `local-tts-v1` trả WAV hợp lệ) **chỉ cho chế độ dev/local primary** (`AI_PROVIDER=local` hoặc route chính trỏ provider `local`); cấm `local` trong danh sách fallback của `speech.asr`/`speech.tts` (schema + router) để provider thật lỗi/timeout trả 5xx thay vì dữ liệu giả. Provider thật chọn qua `AI_ROUTING_JSON`.
 - Log chỉ gồm metadata đã lược PII (`mediaId`, mime, byte, `textChars`/`transcriptChars`, provider/model, latency, cacheHit) — không log raw audio, transcript hay nội dung văn bản.
-- PWA Capture/Advisory vẫn chờ nối UI thật (phụ thuộc #2 API client, #7 voice capture).
+- PWA Capture/Advisory vẫn chờ nối UI thật (phụ thuộc #2 API client, #7 voice capture). Offline Dexie outbox (`idempotencyKey`, không auto-commit khi mất mạng, retry an toàn) cũng chờ #2/#7 trước khi nối.
 
 ---
 
@@ -613,7 +615,10 @@ Quy tắc:
 - **RAG:** migration `20261217160000_ai_core_rag` thêm `KnowledgeChunk`/`AiCallLog`; `KnowledgeChunkService` + endpoint ingest embedding; `PrismaKnowledgeChunkIndex` pgvector/lexical; `KnowledgeSearchService` hybrid RRF + rerank + fallback lexical legacy qua `KnowledgeSearchPort`.
 - **Nghiệp vụ:** `AdvisoryService` dùng `LLM_PORT` + `KnowledgeSearchPort`, citation theo `chunkId`; `DiagnosisAnalysisHandler` dùng `VISION_ANALYZER_PORT`, truyền catalog profile đã duyệt và xử lý `needsRetake`; `DiagnosisService` dùng `ImageQualityPort`; `CaptureService` dùng `INTENT_EXTRACTION_PORT`.
 - **Speech:** module `speech` có endpoint ASR (media có sẵn hoặc multipart upload) và TTS (lưu media TTL, cache theo hộ/provider/nội dung, giới hạn ký tự); route `speech.asr`/`speech.tts` qua `AI_ROUTING_JSON`; `LocalAiProvider` trả ASR/TTS tất định cho dev fallback; log chỉ metadata lược PII. PWA Capture/Advisory chưa nối UI (chờ #2/#7).
-- **Còn mở:** pricing/cost trong `AiCallLog` (hiện null), hot reload config runtime (hiện đổi bằng deploy/config), nối PWA Capture/Advisory với endpoint speech (#2/#7), golden eval dataset ASR thật, adapter Gemini/self-host bổ sung bằng cách thêm file adapter + profile/route.
+- **Vision + ConfidencePolicy:** route `diagnosis.vision` chọn provider multimodal thật qua `AI_ROUTING_JSON` (profile riêng `AI_VISION_BASE_URL`/`AI_VISION_API_KEY` + `visionModel`; text provider không khai báo `vision.analyze`); cấm fallback `local` cho `diagnosis.vision` ở schema + router; provider lỗi → `DiagnosisCase` `FAILED`/`AI_PROVIDER_UNAVAILABLE`, không tạo candidate giả. `ConfidencePolicyConfigService` load `CONFIDENCE_POLICY_JSON` versioned (`confidence.mvp1.1`, 0.75/0.45 mặc định), validate startup và lưu `policyVersion` vào ca chẩn đoán.
+- **Weather:** scheduler (`WeatherRefreshScheduler`, `WEATHER_SCHEDULER_ENABLED`/`WEATHER_SCHEDULER_POLL_SECONDS`) refresh snapshot cho từng cặp tỉnh/xã đang có hộ `ACTIVE`, bỏ qua snapshot còn TTL (`WEATHER_REFRESH_MINUTES`); `WEATHER_PROVIDER=open-meteo` (kèm `WEATHER_ALERTS_URL` tùy chọn, feed lỗi → fail-closed 503) hoặc `local` tất định chỉ khi chọn làm primary dev; provider lỗi không ghi snapshot giả, `GET /weather/current` trả `available=false`. Alert provider dedupe theo `source + externalAlertId + validFrom`, phát outbox `weather.alert.raised`; Notifications dedupe theo hộ/category/sourceEventId, lọc theo tỉnh/xã và preference (trừ `URGENT`). Seed có snapshot + cảnh báo demo cho 4 địa bàn.
+- **Media:** upload kiểm tra magic bytes + MIME khớp + kích thước theo purpose (ảnh JPEG/PNG/WebP; audio WebM/WAV/MP3/MP4/OGG) và là multipart limit theo env; signed URL hết hạn trả 403 `MEDIA_SIGNATURE_EXPIRED`; `MediaCleanupScheduler` (`MEDIA_CLEANUP_ENABLED`/`MEDIA_CLEANUP_POLL_SECONDS`) expire asset READY quá `ttlAt` và xóa file (lazy expiry cũng xóa file).
+- **Còn mở:** pricing/cost trong `AiCallLog` (hiện null), hot reload config runtime (hiện đổi bằng deploy/config), nối PWA Capture/Advisory/offline outbox với backend (#2/#7), golden eval dataset ASR/vision thật, adapter Gemini/self-host bổ sung bằng cách thêm file adapter + profile/route.
 
 ### 10.2. Thứ tự triển khai
 

@@ -17,5 +17,6 @@ export interface CreateMediaAssetInput {
 export interface MediaRepository {
   create(input: CreateMediaAssetInput): Promise<MediaAsset>;
   findById(id: string): Promise<MediaAsset | null>;
+  findExpiredReady(now: Date, limit: number): Promise<MediaAsset[]>;
   setStatus(id: string, status: MediaStatus): Promise<MediaAsset>;
 }

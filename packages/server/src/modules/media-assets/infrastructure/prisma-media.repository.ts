@@ -32,6 +32,14 @@ export class PrismaMediaRepository implements MediaRepository {
     return this.prisma.mediaAsset.findUnique({ where: { id } });
   }
 
+  findExpiredReady(now: Date, limit: number) {
+    return this.prisma.mediaAsset.findMany({
+      where: { status: 'READY', ttlAt: { lte: now } },
+      orderBy: { ttlAt: 'asc' },
+      take: limit,
+    });
+  }
+
   setStatus(id: string, status: Prisma.MediaAssetUpdateInput['status']) {
     return this.prisma.mediaAsset.update({
       where: { id },

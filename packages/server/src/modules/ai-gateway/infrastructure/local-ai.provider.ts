@@ -129,6 +129,7 @@ export class LocalAiProvider implements AiProvider {
       needsRetake: false,
       promptVersion: 'local-vision.v1',
       provider: 'local',
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 

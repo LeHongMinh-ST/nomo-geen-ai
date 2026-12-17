@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AccessHouseholdModule } from '../access-household/access-household.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { WeatherController } from './api/weather.controller.js';
 import { WeatherService } from './application/weather.service.js';
+import { WeatherRefreshScheduler } from './application/weather-refresh.scheduler.js';
 import { WEATHER_REPOSITORY } from './domain/weather.repository.js';
 import {
-  OpenMeteoWeatherProvider,
+  createWeatherProvider,
   WEATHER_PROVIDER,
 } from './infrastructure/open-meteo.provider.js';
 import { PrismaWeatherRepository } from './infrastructure/prisma-weather.repository.js';
@@ -15,13 +17,15 @@ import { PrismaWeatherRepository } from './infrastructure/prisma-weather.reposit
   controllers: [WeatherController],
   providers: [
     WeatherService,
+    WeatherRefreshScheduler,
     {
       provide: WEATHER_REPOSITORY,
       useClass: PrismaWeatherRepository,
     },
     {
       provide: WEATHER_PROVIDER,
-      useClass: OpenMeteoWeatherProvider,
+      inject: [ConfigService],
+      useFactory: createWeatherProvider,
     },
   ],
   exports: [WeatherService],
