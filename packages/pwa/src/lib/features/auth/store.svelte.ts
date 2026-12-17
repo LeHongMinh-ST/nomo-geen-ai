@@ -8,6 +8,7 @@ import {
 	toHouseholdProfile,
 	type UpdatePreferencesRequest,
 } from '#lib/kernel/api';
+import { clearQueryCache } from '#lib/query/session-cache';
 import { authRoutes } from './constants';
 
 export const authState = $state<{ session: AuthSession | null }>({ session: null });
@@ -17,6 +18,8 @@ let restoreCompleted = false;
 let restoreInFlight: Promise<void> | null = null;
 
 function persist(session: AuthSession | null): void {
+	// Any session boundary (login/logout/401/restore) invalidates household-scoped server state.
+	clearQueryCache();
 	authState.session = session;
 	if (!session) clearAccessToken();
 }

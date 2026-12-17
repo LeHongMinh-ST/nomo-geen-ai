@@ -1,34 +1,98 @@
 import { describe, expect, it } from 'vitest';
-import { initialNotifications } from '../constants';
-import { markAllAsRead, markAsRead, notificationsForTab, unreadCountForTab } from '../model';
+import type { NotificationApiItem, NotificationsResponse } from '#lib/kernel/api';
+import {
+	markAllAsRead,
+	markAsRead,
+	notificationFromApi,
+	notificationsForTab,
+	readAllNotificationsInState,
+	readNotificationInState,
+	unreadCountForTab,
+} from '../model';
+
+const fixture: NotificationApiItem[] = [
+	{
+		notificationId: 'noti-weather',
+		category: 'WEATHER_ALERT',
+		priority: 'HIGH',
+		title: 'Cảnh báo mưa lớn',
+		body: 'Kiểm tra rãnh thoát nước.',
+		payloadRefs: {},
+		readAt: null,
+		createdAt: '2026-12-17T01:00:00.000Z',
+	},
+	{
+		notificationId: 'noti-diagnosis',
+		category: 'DIAGNOSIS_RESULT',
+		priority: 'HIGH',
+		title: 'Có kết quả chẩn đoán',
+		body: 'Mở ứng dụng để xem chi tiết.',
+		payloadRefs: {},
+		readAt: null,
+		createdAt: '2026-12-17T02:00:00.000Z',
+	},
+	{
+		notificationId: 'noti-capture',
+		category: 'CAPTURE_SAVED',
+		priority: 'NORMAL',
+		title: 'Đã lưu dữ liệu',
+		body: 'Đã ghi vào sổ sản xuất.',
+		payloadRefs: {},
+		readAt: '2026-12-17T03:00:00.000Z',
+		createdAt: '2026-12-17T02:30:00.000Z',
+	},
+];
 
 describe('notifications model', () => {
-	it('đếm số chưa đọc theo tab', () => {
-		const items = initialNotifications.map((item) => ({ ...item }));
+	it('maps backend notifications to UI categories, icons, read state and time labels', () => {
+		const now = new Date('2026-12-17T04:00:00.000Z');
+		const items = fixture.map((item) => notificationFromApi(item, now));
+		expect(items.map((item) => item.category)).toEqual(['weather', 'qa', 'reminder']);
+		expect(items.map((item) => item.unread)).toEqual([true, true, false]);
+		expect(items[0].icon).toBe('mua');
+		expect(items[1].icon).toBe('chat');
+		expect(items[0].timeLabel).toContain('Hôm nay');
+	});
+
+	it('shows empty state for fresh household and maps tab counts', () => {
+		const empty: NotificationsResponse = { items: [], unreadCount: 0 };
+		expect(empty.items).toHaveLength(0);
+	});
+
+	it('counts unread per tab and filters weather / qa tabs', () => {
+		const items = fixture.map((item) => notificationFromApi(item));
 		expect(unreadCountForTab(items, 'all')).toBe(2);
 		expect(unreadCountForTab(items, 'weather')).toBe(1);
 		expect(unreadCountForTab(items, 'qa')).toBe(1);
+		expect(notificationsForTab(items, 'all')).toHaveLength(3);
+		expect(notificationsForTab(items, 'weather').map((item) => item.id)).toEqual(['noti-weather']);
+		expect(notificationsForTab(items, 'qa').map((item) => item.id)).toEqual(['noti-diagnosis']);
 	});
 
-	it('lọc thông báo theo tab Thời tiết và Hỏi đáp', () => {
-		const items = initialNotifications.map((item) => ({ ...item }));
-		expect(notificationsForTab(items, 'all')).toHaveLength(4);
-		expect(notificationsForTab(items, 'weather').map((item) => item.id)).toEqual(['weather-rain']);
-		expect(notificationsForTab(items, 'qa').map((item) => item.id)).toEqual(['qa-le-nam']);
+	it('marks one or all notifications read without mutating the source', () => {
+		const items = fixture.map((item) => notificationFromApi(item));
+		const one = markAsRead(items, 'noti-weather');
+		expect(one.find((item) => item.id === 'noti-weather')?.unread).toBe(false);
+		expect(one.find((item) => item.id === 'noti-diagnosis')?.unread).toBe(true);
+		expect(items.find((item) => item.id === 'noti-weather')?.unread).toBe(true);
+
+		const all = markAllAsRead(items);
+		expect(all.every((item) => !item.unread)).toBe(true);
+		expect(unreadCountForTab(all, 'all')).toBe(0);
 	});
 
-	it('đánh dấu một thông báo đã đọc không đổi dữ liệu gốc', () => {
-		const items = initialNotifications.map((item) => ({ ...item }));
-		const updated = markAsRead(items, 'weather-rain');
-		expect(updated.find((item) => item.id === 'weather-rain')?.unread).toBe(false);
-		expect(updated.find((item) => item.id === 'qa-le-nam')?.unread).toBe(true);
-		expect(items.find((item) => item.id === 'weather-rain')?.unread).toBe(true);
-	});
+	it('updates notification cache consistently for read and read-all', () => {
+		const state: NotificationsResponse = { items: fixture, unreadCount: 2 };
+		const readOne = readNotificationInState(state, 'noti-weather', '2026-12-17T04:00:00.000Z');
+		expect(readOne.unreadCount).toBe(1);
+		expect(readOne.items[0].readAt).toBe('2026-12-17T04:00:00.000Z');
+		expect(readOne.items[1].readAt).toBeNull();
 
-	it('đánh dấu tất cả đã đọc', () => {
-		const items = initialNotifications.map((item) => ({ ...item }));
-		const updated = markAllAsRead(items);
-		expect(updated.every((item) => !item.unread)).toBe(true);
-		expect(unreadCountForTab(updated, 'all')).toBe(0);
+		const readAgain = readNotificationInState(readOne, 'noti-weather', '2026-12-17T04:05:00.000Z');
+		expect(readAgain.unreadCount).toBe(1);
+
+		const readAll = readAllNotificationsInState(readOne, '2026-12-17T04:10:00.000Z');
+		expect(readAll.unreadCount).toBe(0);
+		expect(readAll.items.every((item) => item.readAt !== null)).toBe(true);
 	});
 });

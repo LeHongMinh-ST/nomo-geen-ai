@@ -1,5 +1,6 @@
 /**
- * Copy and data for the home dashboard (MVP mock Page 2).
+ * Copy, routes, labels and static catalogs for the home dashboard.
+ * Server-backed weather/news/notifications/profile data lives in queries.ts/model.ts.
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
 export const homeRoutes = {
@@ -11,32 +12,60 @@ export const homeRoutes = {
 	designSystem: '/design-system',
 } as const;
 
+/** Seed/reference catalog subset used to render household location codes. */
+export const locationCatalog = {
+	provinces: {
+		'01': 'Hà Nội',
+		'48': 'Đà Nẵng',
+		'79': 'Hồ Chí Minh',
+		'92': 'Cần Thơ',
+	},
+	communes: {
+		'00001': 'Phúc Xá',
+		'20194': 'Hải Châu',
+		'26734': 'Bến Thành',
+		'31168': 'Ninh Kiều',
+	},
+} as const;
+
+export const newsFilterCategories: Record<NewsFilter, string | undefined> = {
+	all: undefined,
+	price: 'GIA_CA',
+	technique: 'KY_THUAT',
+	weather: 'THOI_TIET',
+};
+
 export const homeCopy = {
 	title: 'Trang chủ — NomoGreen AI',
 	metaDescription:
 		'Thời tiết, hỏi đáp nhanh và tin tức nhà nông. NomoGreen đồng hành cùng cô trong việc trồng trọt, chăn nuôi.',
 	greeting: 'Chào buổi sáng,',
-	location: 'Đông Anh, Hà Nội',
-	notificationsLabel: 'Thông báo, 1 tin mới',
-	notificationsBadge: '1',
+	locationFallback: 'Địa bàn của hộ',
+	notificationsLabel: 'Thông báo',
+	notificationsLabelUnread: 'Thông báo, {count} tin mới',
+	profileErrorTitle: 'Không tải được hồ sơ hộ',
+	notificationsErrorTitle: 'Không tải được thông báo',
+	retryLabel: 'Thử lại',
 	askCardTitle: 'Hỏi NomoGreen',
 	askCardSubtitle: 'Hỏi về cây trồng, vật nuôi',
 	voiceCta: 'Nói',
 	voicePrompt: '',
 	weatherTitle: 'Thời tiết hôm nay',
 	weatherDetail: 'Chi tiết',
-	weatherTemp: '28°C',
-	weatherSummary: 'Nắng nhẹ · Độ ẩm 75%',
-	weatherForecast: [
-		{ day: 'Chiều nay', temp: '29°', note: 'Không mưa', kind: 'sun' },
-		{ day: 'Ngày mai', temp: '24°', note: 'Mưa 80%', kind: 'rain' },
-		{ day: 'Thứ Sáu', temp: '21°', note: 'Rét nhẹ', kind: 'cold' },
-	] as const,
-	weatherAlertBold: 'Mưa lớn chiều mai (80%).',
-	weatherAlertRest: 'Hoãn phun thuốc luống cải, khơi rãnh thoát nước quanh ao cá.',
+	weatherLoading: 'Đang tải thời tiết…',
+	weatherErrorTitle: 'Không tải được thời tiết',
+	weatherUnavailable: 'Chưa cập nhật được thời tiết cho địa bàn này.',
+	weatherSummaryFallback: 'Đã cập nhật từ máy chủ',
+	weatherNoAlert: 'Hiện không có cảnh báo thời tiết.',
 	weatherAlertAction: 'Xem chi tiết',
+	weatherAlertQuestion: 'Cảnh báo thời tiết hôm nay thế nào?',
 	weatherQuestion: 'Thời tiết hôm nay thế nào?',
-	alertQuestion: 'Mưa lớn chiều mai có nên phun thuốc không?',
+	weatherMetrics: {
+		humidity: 'Độ ẩm',
+		wind: 'Gió',
+		rain: 'Mưa',
+		noRain: 'Không mưa',
+	},
 	scanTitle: 'Quét sâu bệnh',
 	scanHistory: 'Lịch sử',
 	scanDescription: 'Chụp ảnh cây trồng, vật nuôi bị bệnh. NomoGreen cho biết bị gì và cách xử lý.',
@@ -51,52 +80,32 @@ export const homeCopy = {
 	] as const,
 	newsTitle: 'Tin tức nhà nông',
 	newsAll: 'Tất cả',
+	newsLoading: 'Đang tải tin tức…',
+	newsErrorTitle: 'Không tải được tin tức',
+	newsEmptyTitle: 'Chưa có tin tức',
+	newsEmptyDescription: 'Tin tức mới từ NomoGreen sẽ xuất hiện tại đây.',
+	newsCategoryFallback: 'Tin tức',
+	newsImageLabel: 'Ảnh minh hoạ',
 	newsFilters: [
 		{ value: 'all', label: 'Mới nhất' },
 		{ value: 'price', label: 'Giá cả' },
 		{ value: 'technique', label: 'Kỹ thuật' },
 		{ value: 'weather', label: 'Thời tiết' },
-	] as const,
-	news: [
-		{
-			id: 'cabbage-price',
-			category: 'price',
-			categoryLabel: 'Giá cả',
-			timeLabel: '2 giờ trước',
-			title: 'Giá bắp cải chợ Đông Anh tăng trước Tết',
-			description: 'Bắp cải 12.000 đ/kg, tăng 2.000 đ so với tuần trước.',
-			imageLabel: 'Ảnh chợ rau',
-			imageClass: 'bg-[#DDEBD3]',
-		},
-		{
-			id: 'cold-wave',
-			category: 'weather',
-			categoryLabel: 'Thời tiết',
-			timeLabel: 'Hôm nay',
-			title: 'Rét đậm từ 18/12: giữ ấm rau và gà',
-			description: 'Phủ bạt luống rau, che kín chuồng gà ban đêm.',
-			imageLabel: 'Ảnh luống rau phủ bạt',
-			imageClass: 'bg-[#DCEAF5]',
-		},
-		{
-			id: 'cabbage-worm',
-			category: 'technique',
-			categoryLabel: 'Kỹ thuật',
-			timeLabel: 'Hôm qua',
-			title: 'Phòng sâu tơ trên rau cải mùa đông',
-			description: 'Ưu tiên bắt tay, bẫy dính vàng, chế phẩm Bt.',
-			imageLabel: 'Ảnh lá cải bị sâu',
-			imageClass: 'bg-[#EFE3D3]',
-		},
-	] as const,
+	] as const satisfies readonly { value: NewsFilter; label: string }[],
+	newsDetailTitle: 'Chi tiết tin tức',
+	newsDetailLoading: 'Đang tải bài viết…',
+	newsDetailErrorTitle: 'Không tải được bài viết',
+	newsDetailEmpty: 'Bài viết chưa có nội dung.',
+	newsDetailSourceLabel: 'Nguồn',
+	newsDetailClose: 'Đóng',
 	installApp: 'Cài ứng dụng',
 	iosInstallHint: 'Trên iPhone: chọn Chia sẻ → “Thêm vào MH chính”.',
 	toasts: {
 		cameraPending: 'Chụp ảnh sẽ sớm hoạt động. Cô hỏi bằng giọng nói ngay được nhé.',
 		historyEmpty: 'Chưa có lịch sử hỏi đáp.',
-		newsPending: 'Bài viết đang được cập nhật.',
-		newsAllPending: 'Chưa có thêm tin tức mới.',
+		newsAllPending: 'Bạn đang xem tin mới nhất.',
+		weatherDefault: 'Chưa có cảnh báo mới.',
 	},
 } as const;
 
-export type NewsCategory = (typeof homeCopy.news)[number]['category'];
+export type NewsFilter = 'all' | 'price' | 'technique' | 'weather';

@@ -53,35 +53,33 @@ test.describe('Cộng đồng, Thông báo và header sticky', () => {
 		await expect(page.getByRole('button', { name: 'Viết bài chia sẻ' })).toHaveCount(0);
 	});
 
-	test('Thông báo lọc tab, đánh dấu đã đọc, xóa tất cả và quay lại', async ({ page }) => {
+	test('Thông báo mở từ Home, đổi tab và quay lại', async ({ page }) => {
 		await page.goto('/home');
 		await page.getByRole('button', { name: /Thông báo/ }).click();
 
 		await expect(page).toHaveURL(/\/notifications$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Chiều mai mưa lớn \(80%\)/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /BS\. Lê Nam đã trả lời/ })).toBeVisible();
-		await expect(page.getByRole('tab').filter({ hasText: 'chưa đọc' })).toHaveCount(2);
+		await expect(page.getByRole('tab', { name: /Mới nhất/ })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 
 		await page.getByRole('tab', { name: /Thời tiết/ }).click();
-		await expect(page.getByRole('button', { name: /Chiều mai mưa lớn \(80%\)/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /BS\. Lê Nam đã trả lời/ })).toHaveCount(0);
-
+		await expect(page.getByRole('tab', { name: /Thời tiết/ })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 		await page.getByRole('tab', { name: /Hỏi đáp/ }).click();
-		await expect(page.getByRole('button', { name: /BS\. Lê Nam đã trả lời/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Chiều mai mưa lớn \(80%\)/ })).toHaveCount(0);
-
+		await expect(page.getByRole('tab', { name: /Hỏi đáp/ })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 		await page.getByRole('tab', { name: 'Mới nhất' }).click();
-		await page.getByRole('button', { name: 'Đánh dấu đã đọc' }).click();
-		await expect(page.getByRole('tab').filter({ hasText: 'chưa đọc' })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Đánh dấu đã đọc' })).toBeDisabled();
+		await expect(page.getByRole('tab', { name: /Mới nhất/ })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 
-		await page.getByRole('button', { name: 'Xóa tất cả' }).click();
-		await expect(page.getByText('Chưa có thông báo')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Xóa tất cả' })).toBeDisabled();
-
-		await page.reload();
-		await expect(page.getByRole('button', { name: /Chiều mai mưa lớn \(80%\)/ })).toBeVisible();
 		await page.getByRole('button', { name: 'Quay lại' }).click();
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();

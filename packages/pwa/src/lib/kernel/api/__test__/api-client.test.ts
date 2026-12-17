@@ -349,6 +349,73 @@ describe('API client', () => {
 		});
 	});
 
+	it('calls home data endpoints with expected paths, methods and query params', async () => {
+		setAccessToken('access-1');
+		const requested: Array<{ method: string; path: string; search: string; body: string }> = [];
+		const fetchImpl = mockFetch(async (request) => {
+			const url = new URL(request.url);
+			requested.push({
+				method: request.method,
+				path: url.pathname,
+				search: url.search,
+				body: request.method === 'GET' ? '' : await request.text(),
+			});
+			if (url.pathname.endsWith('/weather/current')) {
+				return jsonResponse({
+					available: false,
+					reason: 'WEATHER_UNAVAILABLE',
+					location: { provinceCode: '01', communeCode: '00001' },
+					alerts: [],
+				});
+			}
+			if (url.pathname.endsWith('/news/du-bao')) {
+				return jsonResponse({
+					articleId: 'a1',
+					slug: 'du-bao',
+					title: 'Bài',
+					bodyBlocks: [],
+					sources: [],
+				});
+			}
+			if (url.pathname.endsWith('/news')) return jsonResponse([]);
+			if (url.pathname.endsWith('/notifications/read-all')) return jsonResponse({ updated: 2 });
+			if (url.pathname.endsWith('/notifications/noti-1/read')) {
+				return jsonResponse({ id: 'noti-1', readAt: '2026-12-17T04:00:00.000Z' });
+			}
+			if (url.pathname.endsWith('/notifications')) {
+				return jsonResponse({ items: [], unreadCount: 0 });
+			}
+			return jsonResponse({});
+		});
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		await client.currentWeather();
+		await client.listNews({ category: 'THOI_TIET', regionCode: '01', limit: 20 });
+		await client.getNews('du-bao');
+		await client.listNotifications();
+		await client.markNotificationRead('noti-1');
+		await client.markAllNotificationsRead();
+
+		expect(requested).toEqual([
+			{
+				method: 'GET',
+				path: '/api/v1/weather/current',
+				search: '',
+				body: '',
+			},
+			{
+				method: 'GET',
+				path: '/api/v1/news',
+				search: '?category=THOI_TIET&regionCode=01&limit=20',
+				body: '',
+			},
+			{ method: 'GET', path: '/api/v1/news/du-bao', search: '', body: '' },
+			{ method: 'GET', path: '/api/v1/notifications', search: '', body: '' },
+			{ method: 'PATCH', path: '/api/v1/notifications/noti-1/read', search: '', body: '' },
+			{ method: 'POST', path: '/api/v1/notifications/read-all', search: '', body: '' },
+		]);
+	});
+
 	it('maps raw household records including preferences', () => {
 		expect(
 			toHouseholdProfile({

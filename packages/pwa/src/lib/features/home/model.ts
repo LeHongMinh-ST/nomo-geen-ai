@@ -1,0 +1,253 @@
+import type {
+	HouseholdRecord,
+	NewsArticleDetail,
+	NewsArticleSummary,
+	WeatherCurrentResponse,
+} from '#lib/kernel/api';
+import { formatDateLabel, formatTimeLabel, formatWeekdayLabel } from '#lib/utils/time';
+import { homeCopy, locationCatalog } from './constants';
+
+export interface WeatherMetric {
+	label: string;
+	value: string;
+}
+
+export interface WeatherForecastItem {
+	day: string;
+	temp: string;
+	note: string;
+	kind: 'sun' | 'rain' | 'cold';
+}
+
+export interface WeatherAlertView {
+	title: string;
+	message: string;
+	severity: string;
+}
+
+export interface WeatherView {
+	available: boolean;
+	locationLabel: string;
+	temp: string;
+	summary: string;
+	hasForecast: boolean;
+	forecast: WeatherForecastItem[];
+	metrics: WeatherMetric[];
+	alerts: WeatherAlertView[];
+	primaryAlert: WeatherAlertView | null;
+}
+
+export interface NewsCardView {
+	id: string;
+	slug: string;
+	title: string;
+	summary: string;
+	category: string;
+	categoryLabel: string;
+	timeLabel: string;
+	imageLabel: string;
+	imageClass: string;
+}
+
+export interface NewsDetailView {
+	title: string;
+	summary: string;
+	categoryLabel: string;
+	timeLabel: string;
+	author: string;
+	paragraphs: string[];
+	sources: string[];
+}
+
+function numberValue(value: unknown): number | null {
+	return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function formatNumber(value: number): string {
+	return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function fieldLabel(code: string | undefined, fallback: string): string {
+	if (!code) return fallback;
+	const provinces = locationCatalog.provinces as Record<string, string>;
+	const communes = locationCatalog.communes as Record<string, string>;
+	return provinces[code] ?? communes[code] ?? code;
+}
+
+/** Resolve seed/admin codes to a readable location label; falls back to codes. */
+export function resolveLocationLabel(
+	provinceCode?: string | null,
+	communeCode?: string | null,
+): string {
+	const province = fieldLabel(provinceCode ?? undefined, '');
+	const commune = fieldLabel(communeCode ?? undefined, '');
+	if (province && commune) return `${commune}, ${province}`;
+	return province || commune || homeCopy.locationFallback;
+}
+
+export function householdLocationLabel(
+	household: Pick<HouseholdRecord, 'provinceCode' | 'communeCode'> | null | undefined,
+): string {
+	if (!household) return homeCopy.locationFallback;
+	return resolveLocationLabel(household.provinceCode, household.communeCode);
+}
+
+export function weatherViewModel(response: WeatherCurrentResponse): WeatherView {
+	const alerts: WeatherAlertView[] = (response.alerts ?? []).map((alert) => ({
+		title: alert.title,
+		message: alert.message,
+		severity: alert.severity,
+	}));
+	const locationLabel = resolveLocationLabel(
+		response.location?.provinceCode,
+		response.location?.communeCode,
+	);
+	const snapshot = response.snapshot;
+	if (!response.available || !snapshot) {
+		return {
+			available: false,
+			locationLabel,
+			temp: '',
+			summary: homeCopy.weatherUnavailable,
+			hasForecast: false,
+			forecast: [],
+			metrics: [],
+			alerts,
+			primaryAlert: alerts[0] ?? null,
+		};
+	}
+
+	const current = snapshot.current ?? {};
+	const temperature = numberValue(current.temperature_2m);
+	const humidity = numberValue(current.relative_humidity_2m);
+	const precipitation = numberValue(current.precipitation);
+	const wind = numberValue(current.wind_speed_10m);
+
+	const summaryParts: string[] = [];
+	if (humidity !== null) summaryParts.push(`Độ ẩm ${formatNumber(humidity)}%`);
+	if (wind !== null) summaryParts.push(`Gió ${formatNumber(wind)} km/h`);
+
+	const metrics: WeatherMetric[] = [];
+	if (humidity !== null) {
+		metrics.push({ label: homeCopy.weatherMetrics.humidity, value: `${formatNumber(humidity)}%` });
+	}
+	if (wind !== null) {
+		metrics.push({ label: homeCopy.weatherMetrics.wind, value: `${formatNumber(wind)} km/h` });
+	}
+	if (precipitation !== null) {
+		metrics.push({
+			label: homeCopy.weatherMetrics.rain,
+			value: `${formatNumber(precipitation)} mm`,
+		});
+	}
+
+	const daily = Array.isArray(snapshot.daily) ? snapshot.daily : [];
+	const forecast: WeatherForecastItem[] = [];
+	for (const raw of daily.slice(0, 3)) {
+		if (!raw || typeof raw !== 'object') continue;
+		const item = raw as Record<string, unknown>;
+		const time = typeof item.time === 'string' ? item.time : '';
+		const max = numberValue(item.temperature_2m_max);
+		const min = numberValue(item.temperature_2m_min);
+		const rain = numberValue(item.precipitation_sum);
+		if (max === null && min === null) continue;
+		const temp =
+			max !== null && min !== null
+				? `${formatNumber(max)}°/${formatNumber(min)}°`
+				: `${formatNumber((max ?? min) as number)}°`;
+		const kind: WeatherForecastItem['kind'] =
+			rain !== null && rain >= 1 ? 'rain' : min !== null && min < 18 ? 'cold' : 'sun';
+		forecast.push({
+			day: formatDateLabel(time) || formatWeekdayLabel(time),
+			temp,
+			note: rain !== null ? `Mưa ${formatNumber(rain)} mm` : homeCopy.weatherMetrics.noRain,
+			kind,
+		});
+	}
+
+	return {
+		available: true,
+		locationLabel,
+		temp: temperature !== null ? `${formatNumber(temperature)}°C` : '--°C',
+		summary:
+			summaryParts.join(' · ') ||
+			(typeof snapshot.source === 'string' ? snapshot.source : homeCopy.weatherSummaryFallback),
+		hasForecast: forecast.length > 0,
+		forecast,
+		metrics: metrics.slice(0, 3),
+		alerts,
+		primaryAlert: alerts[0] ?? null,
+	};
+}
+
+export function newsCategoryLabel(category: string): string {
+	const normalized = category.trim().toUpperCase();
+	const labels: Record<string, string> = {
+		THOI_TIET: 'Thời tiết',
+		WEATHER: 'Thời tiết',
+		GIA_CA: 'Giá cả',
+		PRICE: 'Giá cả',
+		KY_THUAT: 'Kỹ thuật',
+		TECHNIQUE: 'Kỹ thuật',
+	};
+	return labels[normalized] ?? (category || homeCopy.newsCategoryFallback);
+}
+
+function newsImageClass(category: string): string {
+	switch (newsCategoryLabel(category)) {
+		case 'Giá cả':
+			return 'bg-[#DDEBD3]';
+		case 'Thời tiết':
+			return 'bg-[#DCEAF5]';
+		case 'Kỹ thuật':
+			return 'bg-[#EFE3D3]';
+		default:
+			return 'bg-[#E4F1E8]';
+	}
+}
+
+export function newsCardFromApi(article: NewsArticleSummary, now = new Date()): NewsCardView {
+	const categoryLabel = newsCategoryLabel(article.category);
+	return {
+		id: article.articleId || article.slug,
+		slug: article.slug,
+		title: article.title,
+		summary: article.summary,
+		category: article.category,
+		categoryLabel,
+		timeLabel: formatTimeLabel(article.publishedAt, now),
+		imageLabel: homeCopy.newsImageLabel,
+		imageClass: newsImageClass(article.category),
+	};
+}
+
+export function newsCardsFromApi(articles: NewsArticleSummary[], now = new Date()): NewsCardView[] {
+	return articles.map((article) => newsCardFromApi(article, now));
+}
+
+export function newsDetailViewModel(detail: NewsArticleDetail, now = new Date()): NewsDetailView {
+	const paragraphs = Array.isArray(detail.bodyBlocks)
+		? detail.bodyBlocks
+				.map((block) => (block && typeof block === 'object' ? block.text : undefined))
+				.filter((text): text is string => typeof text === 'string' && text.trim().length > 0)
+		: [];
+	const sources = Array.isArray(detail.sources)
+		? detail.sources
+				.map((source) =>
+					source && typeof source === 'object'
+						? [source.title, source.publisher].filter(Boolean).join(' — ') ||
+							(typeof source.url === 'string' ? source.url : '')
+						: '',
+				)
+				.filter((value) => value.length > 0)
+		: [];
+	return {
+		title: detail.title,
+		summary: detail.summary,
+		categoryLabel: newsCategoryLabel(detail.category),
+		timeLabel: formatTimeLabel(detail.publishedAt, now),
+		author: detail.author ?? '',
+		paragraphs,
+		sources,
+	};
+}

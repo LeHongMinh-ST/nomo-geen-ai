@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/svelte-query';
+import { registerQueryCacheClearer } from './session-cache';
 
 /**
  * Server-state cache cho các API capture/commit.
@@ -21,3 +22,4 @@ export function createQueryClient(): QueryClient {
 }
 
 export const queryClient = createQueryClient();
+registerQueryCacheClearer(() => queryClient.clear());
