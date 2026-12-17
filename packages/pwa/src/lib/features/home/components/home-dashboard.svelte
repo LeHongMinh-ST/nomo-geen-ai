@@ -398,7 +398,7 @@
 					<button
 						type="button"
 						class="inline-flex min-h-11 items-center gap-1 bg-transparent text-15 text-ink-2"
-						onclick={() => notify(homeCopy.toasts.historyEmpty)}
+						onclick={() => void goto(`${resolve(homeRoutes.diagnosis)}?view=history`)}
 					>
 						{homeCopy.scanHistory}
 						<Icon name="chevrons-right" size={18} strokeWidth={1.75} />
@@ -410,7 +410,7 @@
 					variant="primary"
 					size="l"
 					class="px-8"
-					onclick={() => notify(homeCopy.toasts.cameraPending)}
+					onclick={() => void goto(resolve(homeRoutes.diagnosis))}
 				>
 					<Icon name="camera" size={24} strokeWidth={1.75} />
 					{homeCopy.scanCamera}
@@ -525,7 +525,7 @@
 	<AssistantSheet
 		bind:open={assistantOpen}
 		onAsk={() => void goto(voiceHref())}
-		onDiagnose={() => notify(homeCopy.toasts.cameraPending)}
+		onDiagnose={() => void goto(resolve(homeRoutes.diagnosis))}
 		onRecent={(question) => void goto(voiceHref(question))}
 		onHistory={() => notify(homeCopy.toasts.historyEmpty)}
 	/>

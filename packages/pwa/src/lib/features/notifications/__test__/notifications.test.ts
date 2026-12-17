@@ -52,6 +52,12 @@ describe('notifications model', () => {
 		expect(items[0].icon).toBe('mua');
 		expect(items[1].icon).toBe('chat');
 		expect(items[0].timeLabel).toContain('Hôm nay');
+		expect(items[1].caseId).toBeNull();
+		const diagnosisWithCase = notificationFromApi({
+			...fixture[1],
+			payloadRefs: { caseId: 'case-123' },
+		});
+		expect(diagnosisWithCase.caseId).toBe('case-123');
 	});
 
 	it('shows empty state for fresh household and maps tab counts', () => {

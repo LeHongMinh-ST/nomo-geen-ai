@@ -13,6 +13,8 @@ export interface NotificationItem {
 	body: string;
 	timeLabel: string;
 	unread: boolean;
+	/** Target diagnosis case for DIAGNOSIS_RESULT notifications. */
+	caseId: string | null;
 }
 
 export function notificationsForTab(
@@ -47,6 +49,10 @@ export function notificationFromApi(item: NotificationApiItem, now = new Date())
 		SYSTEM: { category: 'news', icon: 'thong-bao' },
 	};
 	const preset = presets[category] ?? { category: 'news', icon: 'thong-bao' };
+	const caseId =
+		category === 'DIAGNOSIS_RESULT' && typeof item.payloadRefs?.caseId === 'string'
+			? item.payloadRefs.caseId
+			: null;
 	return {
 		id: item.notificationId,
 		category: preset.category,
@@ -55,6 +61,7 @@ export function notificationFromApi(item: NotificationApiItem, now = new Date())
 		body: item.body,
 		timeLabel: formatTimeLabel(item.createdAt, now),
 		unread: !item.readAt,
+		caseId,
 	};
 }
 

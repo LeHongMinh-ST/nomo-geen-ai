@@ -34,6 +34,17 @@ const CODE_MESSAGES: Record<string, string> = {
 	LOCATION_COORDINATES_UNAVAILABLE: 'Chưa có tọa độ cho địa bàn này.',
 	NEWS_NOT_FOUND: 'Không tìm thấy bài viết.',
 	NOTIFICATION_NOT_FOUND: 'Không tìm thấy thông báo.',
+	MEDIA_FILE_REQUIRED: 'Chưa chọn ảnh để tải lên.',
+	MEDIA_EMPTY: 'Ảnh tải lên đang rỗng.',
+	MEDIA_TOO_LARGE: 'Ảnh vượt quá dung lượng cho phép.',
+	MEDIA_UNSUPPORTED_IMAGE: 'Ảnh phải là JPEG, PNG hoặc WebP hợp lệ.',
+	MEDIA_MIME_MISMATCH: 'Định dạng ảnh không khớp nội dung tệp.',
+	MEDIA_NOT_FOUND: 'Không tìm thấy ảnh.',
+	MEDIA_FORBIDDEN: 'Bạn không có quyền truy cập ảnh này.',
+	MEDIA_EXPIRED: 'Ảnh đã hết hạn lưu trữ.',
+	MEDIA_NOT_READY: 'Ảnh chưa sẵn sàng để sử dụng.',
+	DIAGNOSIS_CASE_NOT_FOUND: 'Không tìm thấy ca chẩn đoán.',
+	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
 };
 
 export class ApiError extends Error {

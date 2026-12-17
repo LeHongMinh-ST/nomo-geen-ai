@@ -1,0 +1,515 @@
+<script lang="ts">
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { onDestroy, onMount } from 'svelte';
+	import {
+		Badge,
+		Button,
+		EmptyState,
+		ErrorState,
+		Icon,
+		InlineBanner,
+		PageHeader,
+		SegmentedTabs,
+		SkeletonRow,
+	} from '#lib/components';
+	import { authState } from '#lib/features/auth';
+	import {
+		CameraCaptureOverlay,
+		type CameraPermission,
+		DiagnosisResultCard,
+		ImageQualityHint,
+		PhotoAnalysisProgress,
+	} from '#lib/features/camera';
+	import {
+		api,
+		apiErrorMessage,
+		type DiagnosisCaseResponse,
+	} from '#lib/kernel/api';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { diagnosisCopy, diagnosisRoutes, diagnosisTabs } from '../constants';
+	import {
+		captureFrameFromStream,
+		pickImageFile,
+		previewUrlForBlob,
+		revokePreviewUrl,
+	} from '../media';
+	import {
+		diagnosisResultFromCase,
+		failureMessageForCase,
+		historyItemFromCase,
+		isTerminalDiagnosisStatus,
+		qualityFlagLabels,
+		retakeGuidanceForCase,
+	} from '../model';
+	import {
+		diagnosisCaseQueryOptions,
+		diagnosisHistoryQueryOptions,
+		diagnosisQueryKeys,
+	} from '../queries';
+	import DiagnosisFeedbackCard from './diagnosis-feedback-card.svelte';
+	import DiagnosisSources from './diagnosis-sources.svelte';
+
+	type DiagnosisTab = 'capture' | 'history';
+	type CaptureStep = 'camera' | 'review' | 'submitting' | 'submit-error' | 'case';
+	type SubmitStage = 'uploading' | 'creating';
+
+	interface Props {
+		pollIntervalMs?: number;
+	}
+
+	let { pollIntervalMs = 1000 }: Props = $props();
+
+	const initialCaseId = page.url.searchParams.get('case')?.trim() ?? '';
+	const initialTab: DiagnosisTab =
+		page.url.searchParams.get('view') === 'history' && !initialCaseId ? 'history' : 'capture';
+
+	let activeTab = $state<DiagnosisTab>(initialTab);
+	let captureStep = $state<CaptureStep>(initialCaseId ? 'case' : 'camera');
+	let activeCaseId = $state(initialCaseId);
+	let createdCase = $state<DiagnosisCaseResponse | null>(null);
+	let submitStage = $state<SubmitStage>('uploading');
+	let uploadedMediaId = $state('');
+	let uploadError = $state('');
+
+	let permission = $state<CameraPermission>('idle');
+	let stream = $state<MediaStream | null>(null);
+	let cameraError = $state('');
+	let captureBusy = $state(false);
+
+	let selectedBlob = $state<Blob | null>(null);
+	let selectedFilename = $state<string>(diagnosisCopy.camera.photoFilename);
+	let previewUrl = $state('');
+
+	const queryClient = useQueryClient();
+	const householdId = $derived(authState.session?.household.householdId ?? null);
+	const tabs = diagnosisTabs.map((tab) => ({ value: tab.value, label: tab.label }));
+
+	const caseQuery = createQuery(() =>
+		diagnosisCaseQueryOptions(householdId, activeCaseId, pollIntervalMs),
+	);
+	const historyQuery = createQuery(() =>
+		diagnosisHistoryQueryOptions(householdId, activeTab === 'history'),
+	);
+
+	const currentCase = $derived(
+		caseQuery.data ??
+			(createdCase && createdCase.caseId === activeCaseId ? createdCase : null),
+	);
+	const currentStatus = $derived((currentCase?.status ?? '').toUpperCase());
+	const resultVm = $derived(currentCase ? diagnosisResultFromCase(currentCase) : null);
+	const retakeGuidance = $derived(currentCase ? retakeGuidanceForCase(currentCase) : '');
+	const retakeFlags = $derived(currentCase ? qualityFlagLabels(currentCase.quality) : []);
+	const failedDetail = $derived(currentCase ? failureMessageForCase(currentCase) : '');
+	const historyItems = $derived(
+		historyQuery.data ? historyQuery.data.map((item) => historyItemFromCase(item)) : [],
+	);
+
+	$effect(() => {
+		const data = caseQuery.data;
+		if (
+			data &&
+			captureStep === 'case' &&
+			data.caseId === activeCaseId &&
+			isTerminalDiagnosisStatus(data.status)
+		) {
+			void queryClient.invalidateQueries({ queryKey: diagnosisQueryKeys.history(householdId) });
+		}
+	});
+
+	onMount(() => {
+		if (captureStep === 'camera' && activeTab === 'capture') {
+			void requestCamera();
+		}
+	});
+
+	onDestroy(() => {
+		stopStream();
+		revokePreviewUrl(previewUrl);
+	});
+
+	function stopStream(): void {
+		if (stream) {
+			for (const track of stream.getTracks()) track.stop();
+		}
+		stream = null;
+	}
+
+	function clearSelectedImage(): void {
+		revokePreviewUrl(previewUrl);
+		previewUrl = '';
+		selectedBlob = null;
+		selectedFilename = diagnosisCopy.camera.photoFilename;
+	}
+
+	async function requestCamera(): Promise<void> {
+		if (captureStep !== 'camera' || activeTab !== 'capture') return;
+		if (
+			typeof navigator === 'undefined' ||
+			!navigator.mediaDevices?.getUserMedia
+		) {
+			permission = 'error';
+			cameraError = diagnosisCopy.camera.unavailable;
+			return;
+		}
+		permission = 'requesting';
+		cameraError = '';
+		try {
+			stopStream();
+			stream = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: 'environment' },
+				audio: false,
+			});
+			permission = 'ready';
+		} catch (error) {
+			const denied =
+				error instanceof Error &&
+				(error.name === 'NotAllowedError' || error.name === 'SecurityError');
+			permission = denied ? 'denied' : 'error';
+			cameraError = denied ? diagnosisCopy.camera.denied : diagnosisCopy.camera.unavailable;
+		}
+	}
+
+	function chooseImage(blob: Blob, filename: string): void {
+		revokePreviewUrl(previewUrl);
+		selectedBlob = blob;
+		selectedFilename = filename || diagnosisCopy.camera.photoFilename;
+		previewUrl = previewUrlForBlob(blob);
+		uploadedMediaId = '';
+		uploadError = '';
+		captureStep = 'review';
+	}
+
+	async function capturePhoto(): Promise<void> {
+		if (captureBusy || !stream) return;
+		captureBusy = true;
+		cameraError = '';
+		try {
+			const blob = await captureFrameFromStream(stream);
+			if (!blob || blob.size === 0) {
+				cameraError = diagnosisCopy.camera.captureFailed;
+				return;
+			}
+			stopStream();
+			permission = 'idle';
+			chooseImage(blob, diagnosisCopy.camera.photoFilename);
+		} finally {
+			captureBusy = false;
+		}
+	}
+
+	async function chooseFromGallery(): Promise<void> {
+		if (captureBusy) return;
+		try {
+			const file = await pickImageFile();
+			if (!file) return;
+			stopStream();
+			permission = 'idle';
+			chooseImage(file, file.name);
+		} catch {
+			cameraError = diagnosisCopy.camera.unavailable;
+			permission = 'error';
+		}
+	}
+
+	function startNewPhoto(): void {
+		stopStream();
+		clearSelectedImage();
+		uploadedMediaId = '';
+		uploadError = '';
+		createdCase = null;
+		activeCaseId = '';
+		captureStep = 'camera';
+		activeTab = 'capture';
+		permission = 'idle';
+		cameraError = '';
+		void requestCamera();
+	}
+
+	async function submitSelectedImage(): Promise<void> {
+		if (!selectedBlob || captureStep === 'submitting') return;
+		uploadError = '';
+		captureStep = 'submitting';
+		submitStage = 'uploading';
+		try {
+			let mediaId = uploadedMediaId;
+			if (!mediaId) {
+				const uploaded = await api.uploadMediaAsset(
+					selectedBlob,
+					selectedFilename,
+					'DIAGNOSIS_PHOTO',
+				);
+				mediaId = uploaded.mediaId;
+				uploadedMediaId = mediaId;
+			}
+			submitStage = 'creating';
+			const created = await api.createDiagnosisCase({ mediaIds: [mediaId] });
+			createdCase = created;
+			activeCaseId = created.caseId;
+			captureStep = 'case';
+			queryClient.setQueryData(
+				diagnosisQueryKeys.case(householdId, created.caseId),
+				created,
+			);
+			void queryClient.invalidateQueries({
+				queryKey: diagnosisQueryKeys.history(householdId),
+			});
+		} catch (error) {
+			uploadError = apiErrorMessage(error);
+			captureStep = 'submit-error';
+		}
+	}
+
+	function selectTab(next: string): void {
+		const tab: DiagnosisTab = next === 'history' ? 'history' : 'capture';
+		if (tab === activeTab) return;
+		if (tab === 'history') {
+			stopStream();
+			permission = 'idle';
+			activeTab = 'history';
+			return;
+		}
+		activeTab = 'capture';
+		if (captureStep === 'camera') {
+			permission = 'idle';
+			void requestCamera();
+		}
+	}
+
+	function openHistoryCase(caseId: string): void {
+		createdCase = null;
+		activeCaseId = caseId;
+		captureStep = 'case';
+		activeTab = 'capture';
+		permission = 'idle';
+		void queryClient.invalidateQueries({
+			queryKey: diagnosisQueryKeys.case(householdId, caseId),
+		});
+	}
+
+	const analyzingCopy = $derived(
+		captureStep === 'submitting'
+			? submitStage === 'uploading'
+				? diagnosisCopy.processing.uploading
+				: diagnosisCopy.processing.creating
+			: diagnosisCopy.processing.analyzing,
+	);
+</script>
+
+<svelte:head>
+	<title>{diagnosisCopy.metaTitle}</title>
+	<meta name="description" content={diagnosisCopy.metaDescription} />
+</svelte:head>
+
+<div class="app-frame flex min-h-dvh flex-col bg-surface-board">
+	<PageHeader
+		title={diagnosisCopy.headerTitle}
+		backHref={resolve(diagnosisRoutes.home)}
+		backLabel={diagnosisCopy.backLabel}
+	>
+		<SegmentedTabs
+			value={activeTab}
+			items={tabs}
+			ariaLabel={diagnosisCopy.tabsLabel}
+			onchange={selectTab}
+		/>
+	</PageHeader>
+
+	<main class="flex-1 px-4 pt-4 pb-[calc(32px+env(safe-area-inset-bottom,0px))]">
+		<div class="mx-auto flex w-full max-w-[430px] flex-col gap-3.5">
+			{#if activeTab === 'history'}
+				{#if historyQuery.isPending}
+					<div
+						role="status"
+						aria-label={diagnosisCopy.history.loading}
+						class="flex flex-col gap-3"
+					>
+						<p class="m-0 text-14 text-ink-2">{diagnosisCopy.history.loading}</p>
+						<SkeletonRow />
+						<SkeletonRow />
+					</div>
+				{:else if historyQuery.isError}
+					<ErrorState
+						title={diagnosisCopy.history.errorTitle}
+						description={apiErrorMessage(historyQuery.error)}
+						actionLabel={diagnosisCopy.history.retry}
+						onAction={() => void historyQuery.refetch()}
+					/>
+				{:else if historyItems.length === 0}
+					<EmptyState
+						title={diagnosisCopy.history.emptyTitle}
+						description={diagnosisCopy.history.emptyDescription}
+					/>
+				{:else}
+					<div class="flex flex-col gap-2.5">
+						{#each historyItems as item (item.caseId)}
+							<button
+								type="button"
+								class="flex w-full items-start gap-3 rounded-[20px] border-[1.5px] border-card-border bg-white p-3.5 text-left transition-transform active:scale-[0.995]"
+								onclick={() => openHistoryCase(item.caseId)}
+							>
+								<span
+									class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
+									aria-hidden="true"
+								>
+									<Icon name="sau-benh" size={22} strokeWidth={1.75} />
+								</span>
+								<span class="flex min-w-0 flex-1 flex-col gap-1">
+									<span class="flex items-center justify-between gap-2">
+										<span class="min-w-0 truncate text-16 font-semibold text-ink">
+											{item.title}
+										</span>
+										<Badge tone={item.tone} compact>{item.statusLabel}</Badge>
+									</span>
+									<span class="type-caption text-ink-2">{item.subtitle}</span>
+									<span class="text-13 text-ink-2">{item.timeLabel}</span>
+								</span>
+								<Icon
+									name="chevron-right"
+									size={18}
+									strokeWidth={1.75}
+									class="mt-2 shrink-0 text-ink-2"
+								/>
+							</button>
+						{/each}
+					</div>
+				{/if}
+			{:else if captureStep === 'case' && activeCaseId}
+				{#if caseQuery.isPending && !currentCase}
+					<DiagnosisResultCard loading />
+				{:else if caseQuery.isError && !currentCase}
+					<div class="flex flex-col gap-2">
+						<ErrorState
+							title={diagnosisCopy.caseError.title}
+							description={apiErrorMessage(caseQuery.error)}
+							actionLabel={diagnosisCopy.caseError.retry}
+							onAction={() => void caseQuery.refetch()}
+						/>
+						<Button variant="tonal-green" size="m" full onclick={startNewPhoto}>
+							{diagnosisCopy.failed.newPhoto}
+						</Button>
+					</div>
+				{:else if currentCase}
+					{#if currentStatus === 'COMPLETED'}
+						{#if resultVm}
+							<DiagnosisResultCard result={resultVm} onRetake={startNewPhoto} />
+							<DiagnosisSources diagnosisCase={currentCase} />
+							{#key currentCase.caseId}
+								<DiagnosisFeedbackCard caseId={currentCase.caseId} />
+							{/key}
+						{:else}
+							<ErrorState
+								title={diagnosisCopy.failed.title}
+								description={diagnosisCopy.failed.defaultDetail}
+								actionLabel={diagnosisCopy.failed.newPhoto}
+								onAction={startNewPhoto}
+							/>
+						{/if}
+					{:else if currentStatus === 'NEEDS_RETAKE'}
+						<article
+							class="flex flex-col gap-3 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4 text-ink"
+						>
+							<header class="flex items-start gap-3">
+								<span
+									class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-orange-ink shadow-lift-sm"
+									aria-hidden="true"
+								>
+									<Icon name="alert-dot" size={22} strokeWidth={2} />
+								</span>
+								<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+									<h2 class="type-card-title m-0 text-ink">{diagnosisCopy.retake.title}</h2>
+									<Badge tone="warn" compact>{diagnosisCopy.retake.qualityLabel}</Badge>
+								</div>
+							</header>
+							<InlineBanner tone="warn" description={retakeGuidance} />
+							{#if retakeFlags.length > 0}
+								<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+									{#each retakeFlags as flag (flag)}
+										<li
+											class="inline-flex items-center gap-1.5 rounded-pill bg-yellow-50 px-3 py-1.5 text-13 font-medium text-yellow-ink"
+										>
+											<Icon name="alert-dot" size={15} strokeWidth={2.25} class="shrink-0" />
+											{flag}
+										</li>
+									{/each}
+								</ul>
+							{/if}
+							<Button variant="primary" size="l" full onclick={startNewPhoto}>
+								{diagnosisCopy.retake.retakeButton}
+							</Button>
+						</article>
+					{:else if currentStatus === 'FAILED'}
+						<ErrorState
+							title={diagnosisCopy.failed.title}
+							description={failedDetail}
+							actionLabel={diagnosisCopy.failed.newPhoto}
+							onAction={startNewPhoto}
+						/>
+					{:else}
+						<div class="flex flex-col gap-3">
+							<PhotoAnalysisProgress
+								activeStep={1}
+								previewUrl={previewUrl || undefined}
+								previewAlt={diagnosisCopy.camera.previewAlt}
+							/>
+							<p role="status" class="m-0 text-center text-15 text-ink-2">
+								{diagnosisCopy.processing.analyzing}
+							</p>
+						</div>
+					{/if}
+				{:else}
+					<DiagnosisResultCard loading />
+				{/if}
+			{:else if captureStep === 'submitting'}
+				<div class="flex flex-col gap-3">
+					<PhotoAnalysisProgress
+						activeStep={submitStage === 'creating' ? 1 : 0}
+						previewUrl={previewUrl || undefined}
+						previewAlt={diagnosisCopy.camera.previewAlt}
+					/>
+					<p role="status" class="m-0 text-center text-15 text-ink-2">{analyzingCopy}</p>
+				</div>
+			{:else if captureStep === 'submit-error'}
+				<div class="flex flex-col gap-2">
+					<ErrorState
+						title={diagnosisCopy.uploadError.title}
+						description={uploadError}
+						actionLabel={diagnosisCopy.uploadError.retry}
+						onAction={() => void submitSelectedImage()}
+					/>
+					<Button variant="tonal-green" size="m" full onclick={startNewPhoto}>
+						{diagnosisCopy.uploadError.otherPhoto}
+					</Button>
+				</div>
+			{:else if captureStep === 'review' && selectedBlob}
+				<ImageQualityHint
+					previewUrl={previewUrl}
+					previewAlt={diagnosisCopy.camera.previewAlt}
+					issues={[]}
+					disabled={captureBusy}
+					onRetake={startNewPhoto}
+					onConfirm={() => void submitSelectedImage()}
+					onGallery={() => void chooseFromGallery()}
+				/>
+			{:else}
+				<section class="flex flex-col gap-3">
+					<header class="flex flex-col gap-1 px-1">
+						<h2 class="type-section m-0 text-ink">{diagnosisCopy.camera.title}</h2>
+						<p class="m-0 type-caption text-ink-2">{diagnosisCopy.camera.hint}</p>
+					</header>
+					<CameraCaptureOverlay
+						mode="diagnosis"
+						permission={permission}
+						errorMessage={cameraError || undefined}
+						stream={stream}
+						busy={captureBusy}
+						onCapture={() => void capturePhoto()}
+						onGallery={() => void chooseFromGallery()}
+						onRequestPermission={() => void requestCamera()}
+						onRetry={() => void requestCamera()}
+					/>
+				</section>
+			{/if}
+		</div>
+	</main>
+</div>

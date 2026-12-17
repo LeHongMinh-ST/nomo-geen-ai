@@ -1,0 +1,181 @@
+import type { DiagnosisResult, DiagnosisSeverity } from '#lib/features/camera';
+import type {
+	DiagnosisCandidateApi,
+	DiagnosisCaseResponse,
+	DiagnosisQualityApi,
+} from '#lib/kernel/api';
+import { formatTimeLabel } from '#lib/utils/time';
+import { diagnosisCopy, diagnosisErrorMessages } from './constants';
+
+export type DiagnosisTone = 'safe' | 'warn' | 'danger' | 'info';
+
+export interface DiagnosisHistoryItem {
+	caseId: string;
+	status: string;
+	statusLabel: string;
+	title: string;
+	subtitle: string;
+	timeLabel: string;
+	tone: DiagnosisTone;
+}
+
+const TERMINAL_STATUSES = new Set(['COMPLETED', 'NEEDS_RETAKE', 'FAILED']);
+
+export function isTerminalDiagnosisStatus(status: string | null | undefined): boolean {
+	return Boolean(status && TERMINAL_STATUSES.has(status.toUpperCase()));
+}
+
+export function shouldPollDiagnosisCase(status: string | null | undefined): boolean {
+	if (!status) return true;
+	return !isTerminalDiagnosisStatus(status);
+}
+
+export function diagnosisCaseStatusLabel(status: string | null | undefined): string {
+	const normalized = (status ?? '').toUpperCase();
+	const labels = diagnosisCopy.history.status as Record<string, string>;
+	if (normalized && labels[normalized]) return labels[normalized];
+	return diagnosisCopy.history.status.default;
+}
+
+/** Backend candidate confidence is 0–1; UI renders a clamped whole percentage. */
+export function confidencePercent(confidence: number): number {
+	if (!Number.isFinite(confidence)) return 0;
+	return Math.round(Math.min(100, Math.max(0, confidence * 100)));
+}
+
+export function mapDiagnosisSeverity(value: string | null | undefined): DiagnosisSeverity {
+	switch ((value ?? '').trim().toUpperCase()) {
+		case 'HIGH':
+			return 'high';
+		case 'MEDIUM':
+			return 'medium';
+		default:
+			return 'low';
+	}
+}
+
+/** Real source refs returned per candidate (profile + knowledge version + advice refs). */
+export function candidateSourceLabel(candidate: DiagnosisCandidateApi): string {
+	const parts: string[] = [];
+	if (candidate.profileId) parts.push(`hồ sơ ${candidate.profileId}`);
+	if (candidate.knowledgeVersion !== null) {
+		parts.push(`phiên bản ${candidate.knowledgeVersion}`);
+	}
+	if (candidate.adviceRefs.length > 0) {
+		parts.push(`nguồn ${candidate.adviceRefs.join(', ')}`);
+	}
+	return `${diagnosisCopy.result.candidateSource}: ${parts.length > 0 ? parts.join(' · ') : 'hồ sơ đã duyệt'}`;
+}
+
+/** Version metadata of the backend analysis run; never fabricated client-side. */
+export function caseVersionSummary(diagnosisCase: DiagnosisCaseResponse): string {
+	const parts: string[] = [];
+	if (diagnosisCase.modelVersion) parts.push(`Mô hình ${diagnosisCase.modelVersion}`);
+	if (diagnosisCase.kbVersion && diagnosisCase.kbVersion !== 'none') {
+		parts.push(`Tri thức ${diagnosisCase.kbVersion}`);
+	}
+	if (diagnosisCase.policyVersion) parts.push(`Chính sách ${diagnosisCase.policyVersion}`);
+	return parts.join(' · ');
+}
+
+export function sortedCandidates(diagnosisCase: DiagnosisCaseResponse): DiagnosisCandidateApi[] {
+	return [...diagnosisCase.candidates].sort(
+		(a, b) => a.rank - b.rank || b.confidence - a.confidence,
+	);
+}
+
+/** Map backend candidates onto the shared DiagnosisResultCard view model. */
+export function diagnosisResultFromCase(
+	diagnosisCase: DiagnosisCaseResponse,
+): DiagnosisResult | null {
+	const candidates = sortedCandidates(diagnosisCase);
+	const top = candidates[0];
+	if (!top) return null;
+	return {
+		name: top.label || 'Chưa rõ tên',
+		confidence: confidencePercent(top.confidence),
+		severity: mapDiagnosisSeverity(top.severity),
+		symptoms: top.observedSymptoms ?? [],
+		measures: [],
+		possibilities: candidates.slice(1).map((candidate) => ({
+			id: candidate.candidateId,
+			name: candidate.label || 'Chưa rõ tên',
+			confidence: confidencePercent(candidate.confidence),
+			note: candidateSourceLabel(candidate),
+		})),
+		disclaimer: diagnosisCase.disclaimer || undefined,
+	};
+}
+
+export function retakeGuidanceForCase(diagnosisCase: DiagnosisCaseResponse): string {
+	const guidance = diagnosisCase.quality?.retakeGuidance?.trim();
+	return guidance ? guidance : diagnosisCopy.retake.guidanceDefault;
+}
+
+export function qualityFlagLabels(quality: DiagnosisQualityApi | null): string[] {
+	const flags = quality?.flags ?? [];
+	const labels = diagnosisCopy.retake.flags as Record<string, string>;
+	return flags.map((flag) => labels[flag] ?? flag);
+}
+
+export function failureMessageForCase(diagnosisCase: DiagnosisCaseResponse): string {
+	const code = diagnosisCase.errorCode ?? '';
+	return diagnosisErrorMessages[code] ?? diagnosisCopy.failed.defaultDetail;
+}
+
+export function historyItemFromCase(
+	diagnosisCase: DiagnosisCaseResponse,
+	now = new Date(),
+): DiagnosisHistoryItem {
+	const status = (diagnosisCase.status ?? '').toUpperCase();
+	const statusLabel = diagnosisCaseStatusLabel(status);
+	const timeLabel = formatTimeLabel(diagnosisCase.createdAt, now);
+	const candidates = sortedCandidates(diagnosisCase);
+	const top = candidates[0];
+
+	if (status === 'COMPLETED' && top) {
+		return {
+			caseId: diagnosisCase.caseId,
+			status,
+			statusLabel,
+			title: top.label || 'Chưa rõ tên',
+			subtitle: `Tin cậy ${confidencePercent(top.confidence)}%`,
+			timeLabel,
+			tone: 'safe',
+		};
+	}
+
+	if (status === 'NEEDS_RETAKE') {
+		return {
+			caseId: diagnosisCase.caseId,
+			status,
+			statusLabel,
+			title: diagnosisCopy.retake.title,
+			subtitle: diagnosisCopy.history.summary.retake,
+			timeLabel,
+			tone: 'warn',
+		};
+	}
+
+	if (status === 'FAILED') {
+		return {
+			caseId: diagnosisCase.caseId,
+			status,
+			statusLabel,
+			title: diagnosisCopy.failed.title,
+			subtitle: diagnosisCopy.history.summary.failed,
+			timeLabel,
+			tone: 'danger',
+		};
+	}
+
+	return {
+		caseId: diagnosisCase.caseId,
+		status,
+		statusLabel,
+		title: statusLabel,
+		subtitle: diagnosisCopy.history.summary.analyzing,
+		timeLabel,
+		tone: 'info',
+	};
+}

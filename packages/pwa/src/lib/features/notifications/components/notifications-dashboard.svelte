@@ -5,6 +5,7 @@
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { notificationRoutes, notificationsCopy, notificationTabs } from '../constants';
 	import {
@@ -78,8 +79,14 @@
 	}
 
 	function openNotification(item: NotificationItem): void {
-		if (!item.unread || markReadMutation.isPending) return;
-		markReadMutation.mutate(item.id);
+		if (item.unread && !markReadMutation.isPending) {
+			markReadMutation.mutate(item.id);
+		}
+		if (item.caseId) {
+			void goto(
+				`${resolve(notificationRoutes.diagnosis)}?case=${encodeURIComponent(item.caseId)}`,
+			);
+		}
 	}
 </script>
 

@@ -1,0 +1,77 @@
+/**
+ * Browser media helpers for the diagnosis flow: open the native file picker for
+ * the gallery button without rendering a raw file control in feature markup, and grab
+ * a real JPEG frame from the active camera stream.
+ */
+export function pickImageFile(): Promise<File | null> {
+	if (typeof document === 'undefined') return Promise.resolve(null);
+	return new Promise((resolve) => {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = 'image/jpeg,image/png,image/webp';
+		input.addEventListener('change', () => {
+			resolve(input.files?.[0] ?? null);
+		});
+		input.addEventListener('cancel', () => resolve(null));
+		input.click();
+	});
+}
+
+export function previewUrlForBlob(blob: Blob): string {
+	if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+		return URL.createObjectURL(blob);
+	}
+	return '';
+}
+
+export function revokePreviewUrl(url: string): void {
+	if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+		URL.revokeObjectURL(url);
+	}
+}
+
+function waitForVideoFrame(video: HTMLVideoElement): Promise<void> {
+	if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve();
+	return new Promise((resolve) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const done = () => {
+			if (timer) clearTimeout(timer);
+			video.removeEventListener('loadedmetadata', done);
+			video.removeEventListener('playing', done);
+			resolve();
+		};
+		video.addEventListener('loadedmetadata', done);
+		video.addEventListener('playing', done);
+		timer = setTimeout(done, 1500);
+	});
+}
+
+/** Capture the current camera frame as a JPEG blob suitable for POST /media-assets. */
+export async function captureFrameFromStream(stream: MediaStream): Promise<Blob | null> {
+	if (typeof document === 'undefined') return null;
+	const video = document.createElement('video');
+	video.muted = true;
+	video.playsInline = true;
+	video.srcObject = stream;
+	try {
+		await video.play();
+	} catch {
+		// Autoplay may reject without a user gesture; metadata wait below still applies.
+	}
+	await waitForVideoFrame(video);
+	const width = video.videoWidth || 640;
+	const height = video.videoHeight || 480;
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext('2d');
+	if (!context) {
+		video.srcObject = null;
+		return null;
+	}
+	context.drawImage(video, 0, 0, width, height);
+	video.srcObject = null;
+	return new Promise((resolve) => {
+		canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.92);
+	});
+}
