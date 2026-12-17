@@ -219,6 +219,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       modelVersion: structured.response.model ?? this.visionModelName(),
       promptVersion: 'openai-vision.v2',
       provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
       usage: readUsage(structured.response),
     };
   }

@@ -17,6 +17,13 @@ import { SpeechService } from '../speech.service.js';
 import { TtsCacheService } from '../tts-cache.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
+const WAV_AUDIO = Buffer.concat([
+  Buffer.from('RIFF'),
+  Buffer.alloc(4),
+  Buffer.from('WAVE'),
+  Buffer.from('SECRET_TTS_AUDIO'),
+]);
+const WEBM_AUDIO = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
 
 function makeHarness(options?: {
   config?: Record<string, unknown>;
@@ -58,6 +65,9 @@ function makeHarness(options?: {
     async findById(id) {
       return rows.get(id) ?? null;
     },
+    async findExpiredReady() {
+      return [];
+    },
     async setStatus(id, status) {
       const row = rows.get(id);
       if (!row) throw new Error('missing row');
@@ -94,7 +104,7 @@ function makeHarness(options?: {
   } as unknown as AsrPort;
   const tts = {
     synthesize: vi.fn().mockResolvedValue({
-      audio: Buffer.from('RIFF-fake-wav-data'),
+      audio: WAV_AUDIO,
       mime: 'audio/wav',
       modelVersion: 'tts-model',
       promptVersion: 'tts.v1',
@@ -135,7 +145,7 @@ afterEach(() => {
 describe('SpeechService ASR', () => {
   it('transcribes an uploaded audio file via media-assets with audio TTL', async () => {
     const { service, asr } = makeHarness();
-    const audio = Buffer.from('fake-webm-audio');
+    const audio = Buffer.concat([WEBM_AUDIO, Buffer.from('fake-webm-audio')]);
 
     const result = await service.transcribeUpload(
       { householdId: 'household-1' },
@@ -166,7 +176,7 @@ describe('SpeechService ASR', () => {
 
   it('transcribes an existing household mediaAssetId', async () => {
     const { service, media, asr } = makeHarness();
-    const audio = Buffer.from('existing-audio');
+    const audio = Buffer.concat([WAV_AUDIO, Buffer.from('existing-audio')]);
     const uploaded = await media.upload('household-1', 'CAPTURE_AUDIO', {
       data: audio,
       mime: 'audio/wav',
@@ -191,7 +201,7 @@ describe('SpeechService ASR', () => {
   it('rejects another household mediaAssetId with forbidden and does not call ASR', async () => {
     const { service, media, asr } = makeHarness();
     const uploaded = await media.upload('household-1', 'CAPTURE_AUDIO', {
-      data: Buffer.from('private-audio'),
+      data: Buffer.concat([WEBM_AUDIO, Buffer.from('private-audio')]),
       mime: 'audio/webm',
     });
 
@@ -236,7 +246,10 @@ describe('SpeechService ASR', () => {
 
     await service.transcribeUpload(
       { householdId: 'household-1' },
-      { data: Buffer.from('SECRET_RAW_AUDIO_BYTES'), mime: 'audio/wav' },
+      {
+        data: Buffer.concat([WAV_AUDIO, Buffer.from('SECRET_RAW_AUDIO_BYTES')]),
+        mime: 'audio/wav',
+      },
     );
 
     const joined = logs.join('\n');
@@ -364,7 +377,7 @@ describe('SpeechService TTS', () => {
     const { service, tts } = makeHarness({
       ttsResult: {
         providerId: 'backup',
-        audio: Buffer.from('fallback-audio'),
+        audio: Buffer.concat([WAV_AUDIO, Buffer.from('fallback-audio')]),
       },
     });
 
@@ -375,7 +388,7 @@ describe('SpeechService TTS', () => {
     expect(fallback.cached).toBe(false);
 
     tts.mockResolvedValueOnce({
-      audio: Buffer.from('primary-audio'),
+      audio: Buffer.concat([WAV_AUDIO, Buffer.from('primary-audio')]),
       mime: 'audio/wav',
       modelVersion: 'tts-model',
       promptVersion: 'tts.v1',
@@ -415,7 +428,7 @@ describe('SpeechService TTS', () => {
     expect(joined).toContain(`"textChars":${text.length}`);
     expect(joined).not.toContain(text);
     expect(joined).not.toContain('Nguyễn Văn A');
-    expect(joined).not.toContain('RIFF-fake-wav-data');
+    expect(joined).not.toContain('SECRET_TTS_AUDIO');
   });
 
   it('builds cache keys scoped by household, provider, text and options', () => {

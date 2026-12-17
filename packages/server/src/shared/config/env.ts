@@ -40,14 +40,26 @@ export const envSchema = z.object({
   AI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),
   AI_VISION_MODEL: z.string().optional(),
+  AI_VISION_BASE_URL: z.string().url().optional(),
+  AI_VISION_API_KEY: z.string().optional(),
   AI_ASR_MODEL: z.string().optional(),
   AI_TTS_MODEL: z.string().optional(),
   AI_ROUTING_JSON: z.string().optional(),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
-  WEATHER_PROVIDER: z.enum(['open-meteo']).default('open-meteo'),
+  MEDIA_CLEANUP_ENABLED: booleanFromString.default(true),
+  MEDIA_CLEANUP_POLL_SECONDS: z.coerce.number().int().positive().default(300),
+  WEATHER_PROVIDER: z.enum(['open-meteo', 'local']).default('open-meteo'),
   WEATHER_BASE_URL: z.string().url().default('https://api.open-meteo.com'),
+  WEATHER_ALERTS_URL: z.string().url().optional(),
   WEATHER_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
   WEATHER_REFRESH_MINUTES: z.coerce.number().int().positive().default(60),
+  WEATHER_SCHEDULER_ENABLED: booleanFromString.default(true),
+  WEATHER_SCHEDULER_POLL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60),
+  CONFIDENCE_POLICY_JSON: z.string().optional(),
   CAPTURE_SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   SPEECH_TTS_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
   SPEECH_TTS_CACHE_TTL_HOURS: z.coerce.number().int().positive().default(24),

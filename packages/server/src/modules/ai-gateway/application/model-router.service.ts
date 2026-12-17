@@ -38,6 +38,12 @@ const RETRYABLE_ERROR_CODES = new Set([
   'AI_RATE_LIMITED',
 ]);
 
+const FORBIDDEN_LOCAL_FALLBACK_USE_CASES: Partial<Record<AiUseCase, true>> = {
+  'speech.asr': true,
+  'speech.tts': true,
+  'diagnosis.vision': true,
+};
+
 @Injectable()
 export class ModelRouterService {
   private readonly breaker = new ProviderCircuitBreaker();
@@ -63,8 +69,8 @@ export class ModelRouterService {
     const capability = USE_CASE_CAPABILITY[options.useCase];
     const requestId = options.context?.requestId ?? uuidv7();
     const providerIds = [route.primary, ...(route.fallback ?? [])];
-    const speechUseCase =
-      options.useCase === 'speech.asr' || options.useCase === 'speech.tts';
+    const forbidLocalFallback =
+      FORBIDDEN_LOCAL_FALLBACK_USE_CASES[options.useCase] === true;
     let lastError: unknown;
 
     for (const providerId of providerIds) {
@@ -78,7 +84,7 @@ export class ModelRouterService {
       }
       const { profile, adapter } = registered;
       if (
-        speechUseCase &&
+        forbidLocalFallback &&
         providerId !== route.primary &&
         profile.kind === 'local'
       ) {

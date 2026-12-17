@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { WeatherAlert } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
@@ -48,6 +48,8 @@ export interface IngestWeatherInput {
 
 @Injectable()
 export class WeatherService {
+  private readonly logger = new Logger(WeatherService.name);
+
   constructor(
     @Inject(WEATHER_REPOSITORY)
     private readonly repo: WeatherRepository,
@@ -58,6 +60,47 @@ export class WeatherService {
     private readonly households: HouseholdService,
     private readonly catalog: ReferenceCatalogService,
   ) {}
+
+  /**
+   * Refresh every active household location whose snapshot is missing or past
+   * its TTL (`WEATHER_REFRESH_MINUTES`). Provider failures are logged per
+   * location; no deterministic fallback snapshot is written.
+   */
+  async refreshActiveLocations() {
+    const locations = await this.households.findActiveLocations();
+    const now = new Date();
+    const summary = {
+      locations: locations.length,
+      refreshed: 0,
+      fresh: 0,
+      failed: 0,
+    };
+    for (const location of locations) {
+      const provinceCode = location.provinceCode.toUpperCase();
+      const communeCode = location.communeCode.toUpperCase();
+      const fresh = await this.repo.findFreshSnapshot(
+        provinceCode,
+        communeCode,
+        now,
+      );
+      if (fresh) {
+        summary.fresh += 1;
+        continue;
+      }
+      try {
+        await this.refreshFromProvider(provinceCode, communeCode);
+        summary.refreshed += 1;
+      } catch (error) {
+        summary.failed += 1;
+        this.logger.warn(
+          `Weather refresh failed for ${provinceCode}/${communeCode}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    return summary;
+  }
 
   async getCurrent(
     householdId: string,
@@ -186,7 +229,14 @@ export class WeatherService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const result = await this.repo.ingestSnapshot({ snapshot, alerts }, tx);
+      const now = new Date();
       for (const alert of result.createdAlerts) {
+        if (
+          alert.validFrom.getTime() > now.getTime() ||
+          alert.validTo.getTime() <= now.getTime()
+        ) {
+          continue;
+        }
         await this.outbox.add(tx, {
           type: 'weather.alert.raised',
           aggregateId: alert.id,

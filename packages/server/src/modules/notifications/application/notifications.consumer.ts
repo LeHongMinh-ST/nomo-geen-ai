@@ -87,26 +87,23 @@ export class NotificationsConsumer implements OnModuleInit {
         ? event.payload.alertId
         : undefined;
     if (!alertId) return;
+    const now = Date.now();
+    const validFrom =
+      typeof event.payload.validFrom === 'string'
+        ? Date.parse(event.payload.validFrom)
+        : Number.NaN;
+    const validTo =
+      typeof event.payload.validTo === 'string'
+        ? Date.parse(event.payload.validTo)
+        : Number.NaN;
+    if (Number.isFinite(validFrom) && validFrom > now) return;
+    if (Number.isFinite(validTo) && validTo <= now) return;
     const provinceCodes = asStringArray(event.payload.provinceCodes);
     const communeCodes = asStringArray(event.payload.communeCodes);
-    const householdIds = new Set<string>();
-    if (communeCodes.length > 0 && provinceCodes.length > 0) {
-      for (const provinceCode of provinceCodes) {
-        for (const communeCode of communeCodes) {
-          const ids = await this.households.findHouseholdIdsByLocation(
-            provinceCode,
-            communeCode,
-          );
-          for (const id of ids) householdIds.add(id);
-        }
-      }
-    } else if (provinceCodes.length > 0) {
-      for (const provinceCode of provinceCodes) {
-        const ids =
-          await this.households.findHouseholdIdsByLocation(provinceCode);
-        for (const id of ids) householdIds.add(id);
-      }
-    }
+    const householdIds = await this.households.findActiveHouseholdIdsForAlert(
+      provinceCodes,
+      communeCodes,
+    );
     const title =
       typeof event.payload.title === 'string'
         ? event.payload.title

@@ -83,7 +83,11 @@ export class PrismaWeatherRepository implements WeatherRepository {
 
   findActiveAlerts(now: Date) {
     return this.prisma.weatherAlert.findMany({
-      where: { status: 'ACTIVE', validTo: { gt: now } },
+      where: {
+        status: 'ACTIVE',
+        validFrom: { lte: now },
+        validTo: { gt: now },
+      },
       orderBy: [{ severity: 'desc' }, { validTo: 'asc' }],
     });
   }

@@ -115,7 +115,11 @@ export const aiRoutingConfigSchema = z
           });
         }
       }
-      if (useCase === 'speech.asr' || useCase === 'speech.tts') {
+      if (
+        useCase === 'speech.asr' ||
+        useCase === 'speech.tts' ||
+        useCase === 'diagnosis.vision'
+      ) {
         for (const providerId of route.fallback) {
           const provider = providerById.get(providerId);
           if (provider?.kind === 'local') {

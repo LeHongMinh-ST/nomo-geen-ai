@@ -158,8 +158,22 @@ export class MediaService {
     return asset;
   }
 
+  async cleanupExpired(
+    now = new Date(),
+  ): Promise<{ expired: number; mediaIds: string[] }> {
+    const assets = await this.repo.findExpiredReady(now, 200);
+    const mediaIds: string[] = [];
+    for (const asset of assets) {
+      await this.storage.remove(asset.storageKey);
+      await this.repo.setStatus(asset.id, 'EXPIRED');
+      mediaIds.push(asset.id);
+    }
+    return { expired: mediaIds.length, mediaIds };
+  }
+
   private async expireIfNeeded(asset: MediaAsset): Promise<MediaAsset> {
     if (asset.status === 'READY' && asset.ttlAt && asset.ttlAt < new Date()) {
+      await this.storage.remove(asset.storageKey);
       return this.repo.setStatus(asset.id, 'EXPIRED');
     }
     return asset;

@@ -92,7 +92,17 @@ export class HouseholdService {
     return revoked;
   }
 
-  findHouseholdIdsByLocation(provinceCode: string, communeCode?: string) {
-    return this.repo.findHouseholdIdsByLocation(provinceCode, communeCode);
+  findActiveLocations() {
+    return this.repo.listActiveLocations();
+  }
+
+  findActiveHouseholdIdsForAlert(
+    provinceCodes: string[],
+    communeCodes: string[],
+  ) {
+    return this.repo.findActiveHouseholdIdsForAlert(
+      provinceCodes,
+      communeCodes,
+    );
   }
 }

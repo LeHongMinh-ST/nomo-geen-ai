@@ -444,6 +444,8 @@ stateDiagram-v2
 
 **Command / Event:** `RefreshWeatherForLocation`, `IngestSnapshot`, `NormalizeAlerts`, `ExpireOldSnapshots`; `WeatherSnapshotUpdated`, `WeatherAlertRaised`, `WeatherAlertExpired`.
 
+**Triển khai backend (2026-12-17):** `WeatherRefreshScheduler` refresh snapshot cho từng tỉnh/xã có hộ `ACTIVE` theo TTL `WEATHER_REFRESH_MINUTES`; provider `open-meteo` (alert feed `WEATHER_ALERTS_URL` tùy chọn) hoặc `local` tất định chỉ khi được chọn làm primary dev; provider lỗi → trả `available=false`, không ghi dữ liệu giả. Alert từ provider dedupe (`source + externalAlertId + validFrom`) → outbox `weather.alert.raised` → Notifications dedupe theo hộ (`WEATHER_ALERT` + `sourceEventId`), lọc vị trí/preference (trừ `URGENT`). Seed có snapshot + cảnh báo demo cho 4 địa bàn.
+
 ---
 
 ### 3.8 News (`News`)
@@ -497,6 +499,8 @@ stateDiagram-v2
 **Command / Event:** `InitiateUpload`, `CompleteUpload`, `ScanMedia`, `ExpireMedia`; `MediaUploaded`, `MediaRejected`, `MediaExpired`.
 
 **Request/response tối thiểu:** upload URL ký sẵn, metadata trả về `mediaId`; consumer (Diagnosis/Capture/News) chịu trách nhiệm quyền nghiệp vụ theo hộ khi tham chiếu `mediaId`.
+
+**Triển khai backend (2026-12-17):** upload kiểm tra magic bytes + MIME khớp + kích thước theo purpose (ảnh JPEG/PNG/WebP; audio WebM/WAV/MP3/MP4/OGG); signed URL hết hạn trả 403 `MEDIA_SIGNATURE_EXPIRED`; `MediaCleanupScheduler` expire asset quá `ttlAt` và xóa file (lazy expiry cũng xóa file).
 
 #### AiGateway (generic/adapter — không phải domain)
 

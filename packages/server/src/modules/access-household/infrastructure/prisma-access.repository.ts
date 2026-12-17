@@ -95,15 +95,29 @@ export class PrismaAccessRepository implements AccessRepository {
     return this.prisma.household.findUnique({ where: { id: householdId } });
   }
 
-  async findHouseholdIdsByLocation(
-    provinceCode: string,
-    communeCode?: string,
+  async listActiveLocations(): Promise<
+    Array<{ provinceCode: string; communeCode: string }>
+  > {
+    const rows = await this.prisma.household.findMany({
+      where: { status: 'ACTIVE' },
+      distinct: ['provinceCode', 'communeCode'],
+      select: { provinceCode: true, communeCode: true },
+      orderBy: [{ provinceCode: 'asc' }, { communeCode: 'asc' }],
+    });
+    return rows;
+  }
+
+  async findActiveHouseholdIdsForAlert(
+    provinceCodes: string[],
+    communeCodes: string[],
   ): Promise<string[]> {
+    const communes = communeCodes.map((code) => code.toUpperCase());
+    const provinces = provinceCodes.map((code) => code.toUpperCase());
     const rows = await this.prisma.household.findMany({
       where: {
-        provinceCode,
-        ...(communeCode ? { communeCode } : {}),
         status: 'ACTIVE',
+        ...(provinces.length > 0 ? { provinceCode: { in: provinces } } : {}),
+        ...(communes.length > 0 ? { communeCode: { in: communes } } : {}),
       },
       select: { id: true },
     });

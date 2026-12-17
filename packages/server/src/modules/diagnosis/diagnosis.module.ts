@@ -8,6 +8,7 @@ import { DiagnosisAnalysisHandler } from './application/diagnosis-analysis.handl
 import { DIAGNOSIS_REPOSITORY } from './domain/diagnosis.repository.js';
 import { IMAGE_QUALITY_PORT } from './domain/image-quality.port.js';
 import { BasicImageQualityProvider } from './infrastructure/basic-image-quality.provider.js';
+import { ConfidencePolicyConfigService } from './infrastructure/confidence-policy.config.js';
 import { PrismaDiagnosisRepository } from './infrastructure/prisma-diagnosis.repository.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { PrismaDiagnosisRepository } from './infrastructure/prisma-diagnosis.rep
   providers: [
     DiagnosisService,
     DiagnosisAnalysisHandler,
+    ConfidencePolicyConfigService,
     {
       provide: DIAGNOSIS_REPOSITORY,
       useClass: PrismaDiagnosisRepository,

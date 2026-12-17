@@ -13,15 +13,19 @@ async function bootstrap() {
     AppModule,
     new FastifyAdapter(),
   );
+  const config = app.get(ConfigService);
+  const multipartLimit = Math.max(
+    config.get<number>('MEDIA_MAX_IMAGE_BYTES') ?? 5_242_880,
+    config.get<number>('MEDIA_MAX_AUDIO_BYTES') ?? 10_485_760,
+  );
   await app.register(multipart, {
     limits: {
-      fileSize: 10 * 1024 * 1024,
+      fileSize: multipartLimit,
       files: 1,
     },
   });
   configureApp(app);
 
-  const config = app.get(ConfigService);
   const origin = config.get<string>('CORS_ORIGIN') ?? 'http://localhost:5173';
   app.enableCors({
     origin: origin

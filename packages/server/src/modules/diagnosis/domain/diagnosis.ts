@@ -2,7 +2,6 @@ import type { DiagnosisStatus, PestDiseaseProfile } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 
-export const DIAGNOSIS_POLICY_VERSION = 'mvp1.2026-12-17';
 export const DISCLAIMER_VERSION = 'mvp1.disclaimer.1';
 export const DISCLAIMER_TEXT =
   'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.';

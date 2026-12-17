@@ -326,6 +326,112 @@ async function main() {
     update: {},
   });
 
+  const now = new Date();
+  const demoSnapshotValidUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const demoSnapshotLocations = [
+    {
+      id: '01900000-0000-7000-8000-000000000501',
+      provinceCode: '01',
+      communeCode: '00001',
+      current: {
+        temperature_2m: 24.5,
+        relative_humidity_2m: 78,
+        precipitation: 0.2,
+        wind_speed_10m: 6.1,
+      },
+    },
+    {
+      id: '01900000-0000-7000-8000-000000000502',
+      provinceCode: '79',
+      communeCode: '26734',
+      current: {
+        temperature_2m: 30.1,
+        relative_humidity_2m: 72,
+        precipitation: 0,
+        wind_speed_10m: 5.4,
+      },
+    },
+    {
+      id: '01900000-0000-7000-8000-000000000503',
+      provinceCode: '48',
+      communeCode: '20194',
+      current: {
+        temperature_2m: 26.8,
+        relative_humidity_2m: 80,
+        precipitation: 0.6,
+        wind_speed_10m: 7.2,
+      },
+    },
+    {
+      id: '01900000-0000-7000-8000-000000000504',
+      provinceCode: '92',
+      communeCode: '31168',
+      current: {
+        temperature_2m: 29.4,
+        relative_humidity_2m: 76,
+        precipitation: 0,
+        wind_speed_10m: 5.8,
+      },
+    },
+  ];
+  for (const location of demoSnapshotLocations) {
+    await prisma.weatherSnapshot.upsert({
+      where: { id: location.id },
+      create: {
+        id: location.id,
+        provinceCode: location.provinceCode,
+        communeCode: location.communeCode,
+        observedAt: now,
+        validFrom: now,
+        validUntil: demoSnapshotValidUntil,
+        current: location.current,
+        hourly: [],
+        daily: [],
+        source: 'seed-demo',
+        fetchedAt: now,
+      },
+      update: {
+        observedAt: now,
+        validFrom: now,
+        validUntil: demoSnapshotValidUntil,
+        current: location.current,
+        source: 'seed-demo',
+        fetchedAt: now,
+      },
+    });
+  }
+  const demoAlertValidFrom = new Date(
+    Math.floor(now.getTime() / 86_400_000) * 86_400_000,
+  );
+  await prisma.weatherAlert.upsert({
+    where: {
+      source_externalAlertId_validFrom: {
+        source: 'seed-demo',
+        externalAlertId: 'demo-heavy-rain-01',
+        validFrom: demoAlertValidFrom,
+      },
+    },
+    create: {
+      id: '01900000-0000-7000-8000-000000000511',
+      provinceCodes: ['01'],
+      communeCodes: ['00001'],
+      type: 'HEAVY_RAIN',
+      severity: 'WARNING',
+      title: 'Mưa lớn tại Hà Nội',
+      message:
+        'Dự báo mưa lớn trong 24 giờ tới. Kiểm tra rãnh thoát nước và che luống rau non.',
+      validFrom: demoAlertValidFrom,
+      validTo: new Date(demoAlertValidFrom.getTime() + 2 * 86_400_000),
+      source: 'seed-demo',
+      externalAlertId: 'demo-heavy-rain-01',
+      status: 'ACTIVE',
+    },
+    update: {
+      validTo: new Date(demoAlertValidFrom.getTime() + 2 * 86_400_000),
+      status: 'ACTIVE',
+    },
+  });
+
   await prisma.newsArticle.upsert({
     where: { slug: 'du-bao-mua-lon-mien-bac' },
     create: {

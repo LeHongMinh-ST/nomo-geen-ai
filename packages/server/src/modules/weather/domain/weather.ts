@@ -122,15 +122,14 @@ export function alertAppliesToLocation(
   provinceCode: string,
   communeCode: string,
 ): boolean {
+  const provinces = normalizeCodes(alert.provinceCodes);
+  const provinceMatches =
+    provinces.length === 0 || provinces.includes(provinceCode.toUpperCase());
   const communes = normalizeCodes(alert.communeCodes);
   if (communes.length > 0) {
-    return communes.includes(communeCode.toUpperCase());
+    return provinceMatches && communes.includes(communeCode.toUpperCase());
   }
-  const provinces = normalizeCodes(alert.provinceCodes);
-  if (provinces.length > 0) {
-    return provinces.includes(provinceCode.toUpperCase());
-  }
-  return true;
+  return provinceMatches;
 }
 
 function normalizeCodes(value: unknown): string[] {
