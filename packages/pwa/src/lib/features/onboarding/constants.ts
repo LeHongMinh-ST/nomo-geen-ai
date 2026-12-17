@@ -53,6 +53,7 @@ export const onboardingFlowCopy = {
 		next: 'Tiếp tục',
 		finish: 'Bắt đầu',
 		previous: 'Quay lại',
+		sectionLabel: 'Giới thiệu NomoGreen',
 		stepLabel: (current: number, total: number) => `Trang ${current}/${total}`,
 	},
 	phoneLogin: {
@@ -71,6 +72,7 @@ export const onboardingFlowCopy = {
 		phoneRequired: 'Vui lòng nhập số điện thoại.',
 		phoneInvalid: 'Số điện thoại chưa hợp lệ (9–10 chữ số).',
 		otpRequired: 'Vui lòng nhập đủ 6 chữ số.',
+		resendLabel: 'Gửi lại mã',
 		demoNote: 'Bản minh họa: không gửi SMS thật.',
 	},
 	startChoice: {
@@ -107,6 +109,7 @@ export const onboardingFlowCopy = {
 		roundedLabel: (lat: string, lng: string) => `Tọa độ làm tròn: ${lat}, ${lng}`,
 		regionLabel: (region: string) => `Vùng khí hậu & mùa vụ: ${region}`,
 		overrideNote: 'Có thể ghi đè vùng khí hậu ở cấp xã nếu cần.',
+		overrideLabel: 'Ghi đè vùng ở cấp xã',
 		provinceRequired: 'Vui lòng chọn Tỉnh/Thành phố.',
 		communeRequired: 'Vui lòng chọn Xã/Phường.',
 	},
@@ -132,6 +135,8 @@ export const onboardingFlowCopy = {
 		customLabel: 'Cây/con khác',
 		customPlaceholder: 'Nhập tên cây hoặc con vật',
 		addCustom: 'Thêm tên khác',
+		customRequired: 'Vui lòng nhập tên cây hoặc con vật.',
+		retryLabel: 'Thử lại',
 		skip: 'Để sau',
 		empty: 'Chưa có gợi ý phù hợp. Cô có thể nhập tên khác.',
 		selectedLabel: (count: number) => `Đã chọn ${count} loại`,

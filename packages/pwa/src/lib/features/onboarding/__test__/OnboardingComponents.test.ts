@@ -61,6 +61,17 @@ describe('OnboardingCarousel', () => {
 		await fireEvent.click(getByRole('button', { name: 'Bỏ qua' }));
 		expect(onskip).toHaveBeenCalledOnce();
 	});
+
+	it('ẩn bỏ qua và vô hiệu hoàn tất khi thiếu callback', () => {
+		const { queryByRole, getByRole } = render(OnboardingCarousel, {
+			props: {
+				slides: [{ title: 'Chỉ một', description: 'Mô tả một' }],
+				finishLabel: 'Hoàn tất',
+			},
+		});
+		expect(queryByRole('button', { name: 'Bỏ qua' })).toBeNull();
+		expect(getByRole('button', { name: 'Hoàn tất' }).hasAttribute('disabled')).toBe(true);
+	});
 });
 
 describe('PhoneLoginForm', () => {
@@ -106,6 +117,19 @@ describe('PhoneLoginForm', () => {
 		expect(onResend).toHaveBeenCalledWith('912345678');
 	});
 
+	it('vô hiệu nút gửi OTP, xác nhận và gửi lại khi thiếu callback', async () => {
+		const { getByRole, rerender } = render(PhoneLoginForm, {
+			props: { cooldown: 0, cooldownSeconds: 0 },
+		});
+		expect(getByRole('button', { name: 'Nhận mã xác thực' }).hasAttribute('disabled')).toBe(true);
+
+		await rerender({ step: 'otp', phone: '912345678', cooldown: 0, cooldownSeconds: 0 });
+		expect(getByRole('button', { name: 'Xác nhận và đăng nhập' }).hasAttribute('disabled')).toBe(
+			true,
+		);
+		expect(getByRole('button', { name: 'Gửi lại mã' }).hasAttribute('disabled')).toBe(true);
+	});
+
 	it('hiển thị lỗi từ parent và disable khi disabled', async () => {
 		const { getByText, getByRole } = render(PhoneLoginForm, {
 			props: { error: 'Mạng lỗi', disabled: true },
@@ -128,6 +152,13 @@ describe('StartChoiceCard', () => {
 		await rerender({ choice: 'use_now', disabled: true });
 		await fireEvent.click(getByRole('button', { name: /Dùng ngay/ }));
 		expect(onchoose).toHaveBeenCalledTimes(1);
+	});
+
+	it('vô hiệu khi thiếu onchoose', () => {
+		const { getByRole } = render(StartChoiceCard, {
+			props: { choice: 'use_now' },
+		});
+		expect(getByRole('button', { name: /Dùng ngay/ }).hasAttribute('disabled')).toBe(true);
 	});
 });
 
@@ -172,6 +203,30 @@ describe('LocationPicker', () => {
 		expect(getByText(/Chưa có quyền vị trí/)).toBeTruthy();
 		expect(getByRole('button', { name: 'Thử lại vị trí' })).toBeTruthy();
 	});
+
+	it('chỉ hiện nút ghi đè vùng khi có callback', async () => {
+		const onRegionOverride = vi.fn();
+		const { getByRole, queryByRole, rerender } = render(LocationPicker, {
+			props: {
+				provinces: provinceOptions,
+				communes: communeOptions,
+				provinceValue: 'hn',
+				communeValue: 'uy_no',
+				regionLabel: 'Đồng bằng Bắc Bộ',
+			},
+		});
+		expect(queryByRole('button', { name: 'Ghi đè vùng ở cấp xã' })).toBeNull();
+		await rerender({
+			provinces: provinceOptions,
+			communes: communeOptions,
+			provinceValue: 'hn',
+			communeValue: 'uy_no',
+			regionLabel: 'Đồng bằng Bắc Bộ',
+			onRegionOverride,
+		});
+		await fireEvent.click(getByRole('button', { name: 'Ghi đè vùng ở cấp xã' }));
+		expect(onRegionOverride).toHaveBeenCalledOnce();
+	});
 });
 
 describe('ProductionTypeSelector & SpeciesPicker', () => {
@@ -212,6 +267,8 @@ describe('ProductionTypeSelector & SpeciesPicker', () => {
 			target: { value: 'cà chua' },
 		});
 		expect(getByText('Chưa có gợi ý phù hợp. Cô có thể nhập tên khác.')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Thêm tên khác' }));
+		expect(getByText('Vui lòng nhập tên cây hoặc con vật.')).toBeTruthy();
 		await fireEvent.input(getByLabelText('Cây/con khác'), { target: { value: 'Cải rổ' } });
 		await fireEvent.click(getByRole('button', { name: 'Thêm tên khác' }));
 		expect(onAddCustom).toHaveBeenCalledWith('Cải rổ');
@@ -220,5 +277,16 @@ describe('ProductionTypeSelector & SpeciesPicker', () => {
 		expect(onCapture).toHaveBeenCalledOnce();
 		await fireEvent.click(getByRole('button', { name: 'Để sau' }));
 		expect(onSkip).toHaveBeenCalledOnce();
+	});
+
+	it('ẩn thêm tên khác, chụp ảnh, bỏ qua và thử lại khi thiếu callback', () => {
+		const { queryByRole, queryByLabelText } = render(SpeciesPicker, {
+			props: { options: species, error: 'Mất mạng' },
+		});
+		expect(queryByRole('button', { name: 'Thêm tên khác' })).toBeNull();
+		expect(queryByLabelText('Cây/con khác')).toBeNull();
+		expect(queryByRole('button', { name: 'Thử lại' })).toBeNull();
+		expect(queryByRole('button', { name: /Chụp ảnh để AI nhận diện/ })).toBeNull();
+		expect(queryByRole('button', { name: 'Để sau' })).toBeNull();
 	});
 });

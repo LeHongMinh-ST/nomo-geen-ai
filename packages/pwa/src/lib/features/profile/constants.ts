@@ -105,6 +105,7 @@ export const supportCopy = {
 
 export const profileComponentsCopy = {
 	header: {
+		loadingLabel: 'Đang tải hồ sơ',
 		editLabel: 'Sửa thông tin',
 		defaultRole: 'Chủ hộ',
 		noPhone: 'Chưa cập nhật số điện thoại',

@@ -70,7 +70,7 @@
 		'flex min-h-dvh flex-col justify-between bg-gradient-splash px-5',
 		className
 	)}
-	aria-label="Giới thiệu NomoGreen"
+	aria-label={onboardingFlowCopy.carousel.sectionLabel}
 >
 	<div class="safe-top-onboarding flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-2">
@@ -86,7 +86,7 @@
 			{:else}
 				<span class="size-11" aria-hidden="true"></span>
 			{/if}
-			{#if showSkip}
+			{#if showSkip && onskip}
 				<button
 					type="button"
 					disabled={disabled}
@@ -121,7 +121,13 @@
 			current={safeCurrent}
 			onselect={(index) => goTo(index)}
 		/>
-		<Button variant="primary" size="l" full disabled={disabled || slides.length === 0} onclick={next}>
+		<Button
+			variant="primary"
+			size="l"
+			full
+			disabled={disabled || slides.length === 0 || (isLast && !onfinish)}
+			onclick={next}
+		>
 			{isLast ? (slide?.cta ?? finishLabel) : onboardingFlowCopy.carousel.next}
 		</Button>
 	</div>

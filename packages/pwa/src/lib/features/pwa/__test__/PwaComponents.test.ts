@@ -181,6 +181,22 @@ describe('UpdateAvailableBanner & ContextBanner', () => {
 		expect(getAllByText('Đang cập nhật…').length).toBeGreaterThan(0);
 	});
 
+	it('ẩn nút cập nhật và đóng khi thiếu callback', () => {
+		const { queryByRole } = render(UpdateAvailableBanner, {
+			props: { available: true, versionLabel: '1.2.0' },
+		});
+		expect(queryByRole('button', { name: 'Cập nhật ngay' })).toBeNull();
+		expect(queryByRole('button', { name: 'Đóng thông báo' })).toBeNull();
+	});
+
+	it('không hiện nút đóng khi thiếu onDismiss dù dismissible', () => {
+		const { queryByRole, getByRole } = render(UpdateAvailableBanner, {
+			props: { available: true, dismissible: true, onUpdate: vi.fn() },
+		});
+		expect(getByRole('button', { name: 'Cập nhật ngay' })).toBeTruthy();
+		expect(queryByRole('button', { name: 'Đóng thông báo' })).toBeNull();
+	});
+
 	it('context banner hiển thị ngữ cảnh, đổi và đóng', async () => {
 		const onChange = vi.fn();
 		const onDismiss = vi.fn();
@@ -199,5 +215,13 @@ describe('UpdateAvailableBanner & ContextBanner', () => {
 		expect(onChange).toHaveBeenCalledOnce();
 		await fireEvent.click(getByRole('button', { name: 'Đóng thông báo' }));
 		expect(onDismiss).toHaveBeenCalledOnce();
+	});
+
+	it('ẩn đổi ngữ cảnh và đóng khi thiếu callback', () => {
+		const { queryByRole } = render(ContextBanner, {
+			props: { contextName: 'Vườn nhà cô Lan', dismissible: true },
+		});
+		expect(queryByRole('button', { name: 'Đổi ngữ cảnh' })).toBeNull();
+		expect(queryByRole('button', { name: 'Đóng thông báo' })).toBeNull();
 	});
 });

@@ -130,7 +130,7 @@
 			size="l"
 			full
 			loading={loading}
-			disabled={disabled}
+			disabled={disabled || !onRequestOtp}
 			onclick={requestOtp}
 		>
 			{loading ? copy.requestingOtp : copy.requestOtp}
@@ -145,7 +145,9 @@
 				ariaLabel={copy.otpLabel}
 				disabled={disabled || loading}
 				oninput={() => (otpError = '')}
-				oncomplete={() => verify()}
+				oncomplete={() => {
+					if (onVerify) verify();
+				}}
 			/>
 		</div>
 		<Button
@@ -153,7 +155,7 @@
 			size="l"
 			full
 			loading={loading}
-			disabled={disabled}
+			disabled={disabled || !onVerify}
 			onclick={verify}
 		>
 			{loading ? copy.verifying : copy.verify}
@@ -161,8 +163,8 @@
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<ResendTimer
 				cooldown={cooldownSeconds || cooldown}
-				label="Gửi lại mã"
-				disabled={disabled || loading}
+				label={copy.resendLabel}
+				disabled={disabled || loading || !onResend}
 				onResend={resend}
 			/>
 			<button

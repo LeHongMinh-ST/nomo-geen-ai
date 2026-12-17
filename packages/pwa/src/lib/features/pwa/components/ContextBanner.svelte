@@ -39,7 +39,7 @@
 		description={detail ?? copy.detailDefault}
 		actionLabel={onChange && !disabled ? copy.change : undefined}
 		onAction={() => !disabled && onChange?.()}
-		dismissible={dismissible}
-		onDismiss={dismissible ? () => !disabled && onDismiss?.() : undefined}
+		dismissible={dismissible && Boolean(onDismiss) && !disabled}
+		onDismiss={dismissible && onDismiss ? () => !disabled && onDismiss?.() : undefined}
 	/>
 </div>

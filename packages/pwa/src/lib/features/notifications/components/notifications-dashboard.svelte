@@ -79,7 +79,7 @@
 	}
 
 	function openNotification(item: NotificationEntry): void {
-		if (item.unread && !markReadMutation.isPending) {
+		if (item.unread) {
 			markReadMutation.mutate(item.id);
 		}
 		if (item.caseId) {

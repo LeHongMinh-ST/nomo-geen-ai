@@ -60,7 +60,7 @@
 	const busy = $derived(disabled || markingAll || clearing);
 </script>
 
-<section class={cn('flex flex-col gap-3', className)} aria-label="Trung tâm thông báo">
+<section class={cn('flex flex-col gap-3', className)} aria-label={copy.sectionLabel}>
 	{#if tabs.length > 0}
 		<NotificationFilterTabs
 			{tabs}

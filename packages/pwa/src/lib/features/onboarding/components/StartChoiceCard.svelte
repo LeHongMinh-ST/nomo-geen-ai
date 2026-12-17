@@ -39,7 +39,7 @@
 <button
 	type="button"
 	aria-pressed={selected}
-	disabled={disabled}
+	disabled={disabled || !onchoose}
 	class={cn(
 		'flex min-h-[132px] w-full flex-col gap-3 rounded-card border-[1.5px] p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
 		selected

@@ -85,7 +85,7 @@
 		if (disabled || loading) return;
 		const name = customValue.trim();
 		if (!name) {
-			customError = 'Vui lòng nhập tên cây hoặc con vật.';
+			customError = copy.customRequired;
 			return;
 		}
 		customError = '';
@@ -104,7 +104,7 @@
 		<InlineBanner
 			tone="danger"
 			description={error}
-			actionLabel={onRetry ? 'Thử lại' : undefined}
+			actionLabel={onRetry ? copy.retryLabel : undefined}
 			onAction={onRetry}
 		/>
 	{/if}
@@ -146,7 +146,7 @@
 		<p class="m-0 type-caption text-ink-2" role="status">{copy.selectedLabel(selected.length)}</p>
 	{/if}
 
-	{#if allowCustom}
+	{#if allowCustom && onAddCustom}
 		<div class="flex items-end gap-2">
 			<TextField
 				bind:value={customValue}

@@ -37,7 +37,7 @@
 			description={copy.description(versionLabel)}
 			actionLabel={onUpdate && !disabled ? (updating ? copy.updating : copy.update) : undefined}
 			onAction={() => !disabled && !updating && onUpdate?.()}
-			dismissible={dismissible}
+			dismissible={dismissible && Boolean(onDismiss) && !disabled && !updating}
 			onDismiss={() => !disabled && !updating && onDismiss?.()}
 		/>
 		{#if updating}

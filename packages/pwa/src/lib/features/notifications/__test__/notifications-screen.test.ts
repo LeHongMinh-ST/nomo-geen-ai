@@ -155,8 +155,19 @@ describe('NotificationsScreen server data', () => {
 		});
 
 		await findByText('Cảnh báo mưa lớn');
+		expect(getByRole('tab', { name: /Thời tiết/ }).textContent).toContain('chưa đọc');
 		await fireEvent.click(getByRole('button', { name: /Cảnh báo mưa lớn/ }));
 		await waitFor(() => expect(apiMock.markNotificationRead).toHaveBeenCalledWith('noti-weather'));
+		await waitFor(() =>
+			expect(
+				client
+					.getQueryData<NotificationsResponse>(notificationsKey)
+					?.items.find((item) => item.notificationId === 'noti-weather')?.readAt,
+			).not.toBeNull(),
+		);
+		await waitFor(() =>
+			expect(getByRole('tab', { name: /Thời tiết/ }).textContent).not.toContain('chưa đọc'),
+		);
 		await fireEvent.click(getByRole('button', { name: /Có kết quả chẩn đoán/ }));
 		await waitFor(() =>
 			expect(apiMock.markNotificationRead).toHaveBeenCalledWith('noti-diagnosis'),

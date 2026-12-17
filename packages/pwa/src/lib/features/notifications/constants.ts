@@ -35,6 +35,7 @@ export const notificationTabs: { value: NotificationTab; label: string }[] = [
 
 export const notificationComponentsCopy = {
 	center: {
+		sectionLabel: 'Trung tâm thông báo',
 		markAllRead: 'Đọc hết',
 		clearAll: 'Xóa tất cả',
 		loading: 'Đang tải thông báo…',

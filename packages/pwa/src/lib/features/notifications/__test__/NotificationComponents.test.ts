@@ -93,6 +93,7 @@ describe('NotificationCenter', () => {
 				onClear,
 			},
 		});
+		expect(getByRole('region', { name: 'Trung tâm thông báo' })).toBeTruthy();
 		expect(getByText('Mưa lớn chiều nay')).toBeTruthy();
 		await fireEvent.click(getByRole('tab', { name: /Thời tiết/ }));
 		expect(onTabChange).toHaveBeenCalledWith('weather');

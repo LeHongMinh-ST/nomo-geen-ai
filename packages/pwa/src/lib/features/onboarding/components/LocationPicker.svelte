@@ -159,7 +159,7 @@
 					class="min-h-11 self-start text-15 font-medium text-blue-600 disabled:opacity-50"
 					onclick={onRegionOverride}
 				>
-					Ghi đè vùng ở cấp xã
+					{copy.overrideLabel}
 				</button>
 			{/if}
 		</div>
