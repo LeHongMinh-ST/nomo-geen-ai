@@ -202,6 +202,7 @@
 		const timer = setTimeout(() => (saved = false), 3500);
 		return () => clearTimeout(timer);
 	});
+	let lazyAttempt = $state(0);
 </script>
 
 <section class="flex flex-col gap-3">
@@ -302,12 +303,21 @@
 	</div>
 </section>
 
-	{#await import('./component-gallery-charts.svelte')}
-		<p class="m-0 type-caption text-ink-2" role="status">Đang tải biểu đồ…</p>
-	{:then module}
-		{@const GalleryCharts = module.default}
-		<GalleryCharts />
-	{/await}
+	{#key lazyAttempt}
+		{#await import('./component-gallery-charts.svelte')}
+			<p class="m-0 type-caption text-ink-2" role="status">Đang tải biểu đồ…</p>
+		{:then module}
+			{@const GalleryCharts = module.default}
+			<GalleryCharts />
+		{:catch}
+			<InlineBanner
+				tone="warn"
+				description="Không tải được mẫu biểu đồ."
+				actionLabel="Thử lại"
+				onAction={() => (lazyAttempt += 1)}
+			/>
+		{/await}
+	{/key}
 
 	<section class="flex flex-col gap-3">
 		<SectionHeader title="Trạng thái lỗi & disabled" />
@@ -411,36 +421,83 @@
 	</div>
 </section>
 
-{#await import('./component-gallery-camera.svelte')}
-	<section aria-label="Camera, chẩn đoán &amp; đọc nhãn">
-		<p class="m-0 type-caption text-ink-2" role="status">Đang tải mẫu camera, chẩn đoán &amp; đọc nhãn…</p>
-	</section>
-{:then module}
-	{@const GalleryCamera = module.default}
-	<GalleryCamera />
-{/await}
+{#key lazyAttempt}
+	{#await import('./component-gallery-camera.svelte')}
+		<section aria-label="Camera, chẩn đoán &amp; đọc nhãn">
+			<p class="m-0 type-caption text-ink-2" role="status">Đang tải mẫu camera, chẩn đoán &amp; đọc nhãn…</p>
+		</section>
+	{:then module}
+		{@const GalleryCamera = module.default}
+		<GalleryCamera />
+	{:catch}
+		<InlineBanner
+			tone="warn"
+			description="Không tải được mẫu camera, chẩn đoán &amp; đọc nhãn."
+			actionLabel="Thử lại"
+			onAction={() => (lazyAttempt += 1)}
+		/>
+	{/await}
+{/key}
 
-{#await import('./component-gallery-safety.svelte')}
-	<section aria-label="Kiểm tra trước hành động &amp; an toàn thực phẩm">
-		<p class="m-0 type-caption text-ink-2" role="status">
-			Đang tải mẫu kiểm tra trước hành động &amp; an toàn thực phẩm…
-		</p>
-	</section>
-{:then module}
-	{@const GallerySafety = module.default}
-	<GallerySafety />
-{/await}
+{#key lazyAttempt}
+	{#await import('./component-gallery-safety.svelte')}
+		<section aria-label="Kiểm tra trước hành động &amp; an toàn thực phẩm">
+			<p class="m-0 type-caption text-ink-2" role="status">
+				Đang tải mẫu kiểm tra trước hành động &amp; an toàn thực phẩm…
+			</p>
+		</section>
+	{:then module}
+		{@const GallerySafety = module.default}
+		<GallerySafety />
+	{:catch}
+		<InlineBanner
+			tone="warn"
+			description="Không tải được mẫu kiểm tra trước hành động &amp; an toàn thực phẩm."
+			actionLabel="Thử lại"
+			onAction={() => (lazyAttempt += 1)}
+		/>
+	{/await}
+{/key}
 
-{#await import('./component-gallery-farm.svelte')}
-	<section aria-label="Trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà">
-		<p class="m-0 type-caption text-ink-2" role="status">
-			Đang tải mẫu trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà…
-		</p>
-	</section>
-{:then module}
-	{@const GalleryFarm = module.default}
-	<GalleryFarm />
-{/await}
+{#key lazyAttempt}
+	{#await import('./component-gallery-farm.svelte')}
+		<section aria-label="Trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà">
+			<p class="m-0 type-caption text-ink-2" role="status">
+				Đang tải mẫu trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà…
+			</p>
+		</section>
+	{:then module}
+		{@const GalleryFarm = module.default}
+		<GalleryFarm />
+	{:catch}
+		<InlineBanner
+			tone="warn"
+			description="Không tải được mẫu trang trại, nhật ký, lịch, thời tiết &amp; chăn nuôi gà."
+			actionLabel="Thử lại"
+			onAction={() => (lazyAttempt += 1)}
+		/>
+	{/await}
+{/key}
+
+{#key lazyAttempt}
+	{#await import('./component-gallery-pwa.svelte')}
+		<section aria-label="Onboarding, hồ sơ, thông báo &amp; PWA/offline">
+			<p class="m-0 type-caption text-ink-2" role="status">
+				Đang tải mẫu onboarding, hồ sơ, thông báo &amp; PWA/offline…
+			</p>
+		</section>
+	{:then module}
+		{@const GalleryPwa = module.default}
+		<GalleryPwa />
+	{:catch}
+		<InlineBanner
+			tone="warn"
+			description="Không tải được mẫu onboarding, hồ sơ, thông báo &amp; PWA/offline."
+			actionLabel="Thử lại"
+			onAction={() => (lazyAttempt += 1)}
+		/>
+	{/await}
+{/key}
 
 <ActionSheet bind:open={actionOpen} title="Chọn hành động mẫu" items={actionItems} onselect={() => {}} />
 <ShareSheet

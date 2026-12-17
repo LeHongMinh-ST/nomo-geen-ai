@@ -12,6 +12,7 @@
 	import type { ReminderFormValue, ReminderKind, ReminderRepeat } from '../types';
 
 	interface Props {
+		recordId?: string;
 		initial?: Partial<ReminderFormValue>;
 		loading?: boolean;
 		saving?: boolean;
@@ -24,6 +25,7 @@
 	}
 
 	let {
+		recordId,
 		initial,
 		loading = false,
 		saving = false,
@@ -55,6 +57,23 @@
 	let remindHousehold = $state(untrack(() => initial?.remindHousehold ?? false));
 	let note = $state(untrack(() => initial?.note ?? ''));
 	let errors = $state<{ title?: string; time?: string }>({});
+	let activeRecordId = untrack(() => recordId);
+
+	$effect(() => {
+		if (recordId === activeRecordId) return;
+		activeRecordId = recordId;
+		untrack(() => {
+			title = initial?.title ?? '';
+			targetName = initial?.targetName ?? '';
+			kind = initial?.kind ?? 'free';
+			repeat = initial?.repeat ?? 'none';
+			time = initial?.time ?? '';
+			skipWhenRain = initial?.skipWhenRain ?? false;
+			remindHousehold = initial?.remindHousehold ?? false;
+			note = initial?.note ?? '';
+			errors = {};
+		});
+	});
 
 	const busy = $derived(disabled || loading || saving);
 	const kindHint = $derived(

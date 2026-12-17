@@ -45,7 +45,13 @@
 					: 'text-green-700'
 	);
 	const formattedValue = $derived(new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value));
-	const ariaLabel = $derived(`${label}: ${formattedValue}${unit ? ` ${unit}` : ''} trên ${max}`);
+	const ariaLabel = $derived.by(() => {
+		const unitText = unit ? ` ${unit}` : '';
+		const unitHasMax = Boolean(unit?.includes(String(max)));
+		return unitHasMax
+			? `${label}: ${formattedValue}${unitText}`
+			: `${label}: ${formattedValue}${unitText} trên ${max}`;
+	});
 </script>
 
 <div class={cn('flex flex-col items-center gap-1', className)} role="img" aria-label={ariaLabel}>

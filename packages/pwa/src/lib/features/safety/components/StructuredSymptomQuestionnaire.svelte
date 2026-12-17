@@ -119,29 +119,21 @@
 			{#each questions as question (question.id)}
 				{#if question.kind === 'number'}
 					{@const unitLabel = question.unit ?? 'lần'}
-					<div class="flex flex-col gap-1.5">
-						<NumberUnitInput
-							label={question.label}
-							value={numberValue(question.id)}
-							unit={unitLabel}
-							units={[{ value: unitLabel, label: unitLabel, factorToBase: 1 }]}
-							baseUnit={unitLabel}
-							placeholder={safetyCopy.symptom.numberPlaceholder}
-							min={question.min ?? 0}
-							max={question.max}
-							step={1}
-							showNormalized={false}
-							error={errors[question.id]}
-							disabled={disabled || submitting || offline}
-							onchange={(value) => setAnswer(question.id, value)}
-						/>
-						{#if errors[question.id]}
-							<p class="m-0 flex items-center gap-1 type-caption text-red-ink" role="alert">
-								<Icon name="alert-circle" size={16} strokeWidth={2} class="shrink-0" />
-								{errors[question.id]}
-							</p>
-						{/if}
-					</div>
+					<NumberUnitInput
+						label={question.label}
+						value={numberValue(question.id)}
+						unit={unitLabel}
+						units={[{ value: unitLabel, label: unitLabel, factorToBase: 1 }]}
+						baseUnit={unitLabel}
+						placeholder={safetyCopy.symptom.numberPlaceholder}
+						min={question.min ?? 0}
+						max={question.max}
+						step={1}
+						showNormalized={false}
+						error={errors[question.id]}
+						disabled={disabled || submitting || offline}
+						onchange={(value) => setAnswer(question.id, value)}
+					/>
 				{:else}
 					<fieldset class="m-0 flex flex-col gap-2 border-0 p-0" aria-label={question.label}>
 						<legend class="mb-0.5 p-0 text-15 font-medium text-ink">

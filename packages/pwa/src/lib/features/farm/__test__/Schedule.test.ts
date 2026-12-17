@@ -204,6 +204,22 @@ describe('ReminderForm', () => {
 		expect(getByRole('button', { name: 'Hủy' })).toBeTruthy();
 	});
 
+	it('đồng bộ lại form khi recordId đổi dù đã mount', async () => {
+		const { getByLabelText, rerender } = render(ReminderForm, {
+			props: {
+				recordId: 'rem-1',
+				initial: { title: 'Tưới cải', time: '06:30' },
+			},
+		});
+		expect((getByLabelText(/Việc cần nhắc/) as HTMLInputElement).value).toBe('Tưới cải');
+		await rerender({
+			recordId: 'rem-2',
+			initial: { title: 'Bón cà chua', time: '17:00' },
+		});
+		expect((getByLabelText(/Việc cần nhắc/) as HTMLInputElement).value).toBe('Bón cà chua');
+		expect((getByLabelText(/Giờ nhắc/) as HTMLInputElement).value).toBe('17:00');
+	});
+
 	it('có trạng thái lỗi, offline, đang lưu và nút hủy', async () => {
 		const onCancel = vi.fn();
 		const { getByText, getByRole } = render(ReminderForm, {

@@ -123,7 +123,7 @@
 				<Chip
 					variant="filter"
 					selected={selectedDomain === 'all'}
-					{disabled}
+					disabled={disabled || !onDomainSelect}
 					onclick={() => onDomainSelect?.('all')}
 				>
 					{farmCopy.common.domains.all}
@@ -132,7 +132,7 @@
 					<Chip
 						variant="filter"
 						selected={selectedDomain === domain}
-						{disabled}
+						disabled={disabled || !onDomainSelect}
 						onclick={() => onDomainSelect?.(domain)}
 					>
 						{farmCopy.common.domains[domain]}

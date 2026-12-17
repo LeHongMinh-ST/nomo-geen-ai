@@ -12,7 +12,7 @@ describe('HealthScoreGauge', () => {
 				size: 'sm',
 			},
 		});
-		expect(getByRole('img', { name: /Điểm sức khỏe trang trại: 82 \/ 100 trên 100/ })).toBeTruthy();
+		expect(getByRole('img', { name: 'Điểm sức khỏe trang trại: 82 / 100' })).toBeTruthy();
 		expect(getByText('82')).toBeTruthy();
 		expect(getByText('Tổng hợp từ nhật ký')).toBeTruthy();
 	});

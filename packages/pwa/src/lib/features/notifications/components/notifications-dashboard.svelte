@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { notificationRoutes, notificationsCopy, notificationTabs } from '../constants';
 	import {
-		type NotificationItem,
+		type NotificationEntry,
 		type NotificationTab,
 		notificationsForTab,
 		notificationsFromApi,
@@ -36,7 +36,7 @@
 		markAllNotificationsReadMutationOptions(queryClient, householdId),
 	);
 
-	const notifications = $derived<NotificationItem[]>(
+	const notifications = $derived<NotificationEntry[]>(
 		cleared || !notificationsQuery.data ? [] : notificationsFromApi(notificationsQuery.data),
 	);
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
@@ -78,8 +78,8 @@
 		cleared = true;
 	}
 
-	function openNotification(item: NotificationItem): void {
-		if (item.unread) {
+	function openNotification(item: NotificationEntry): void {
+		if (item.unread && !markReadMutation.isPending) {
 			markReadMutation.mutate(item.id);
 		}
 		if (item.caseId) {

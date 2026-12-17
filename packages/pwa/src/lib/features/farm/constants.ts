@@ -460,6 +460,7 @@ export const farmCopy = {
 		rainChartTitle: 'Khả năng mưa (%)',
 		rainChartUnit: '%',
 		rainChartSource: 'Nguồn: dữ liệu dự báo theo xã',
+		rainChartLoadError: 'Không tải được biểu đồ mưa.',
 		sprayTitle: 'Khung giờ phun',
 		sprayEmpty: 'Chưa có khung giờ phun được đề xuất.',
 		sprayQuality: {
@@ -540,6 +541,8 @@ export const farmCopy = {
 			countLabel: 'Số con',
 			countPlaceholder: '0',
 			countRequired: 'Nhập số con lớn hơn 0.',
+			countExceeds: (current: number) =>
+				`Số con giảm không được vượt tồn đàn hiện tại (${current} con).`,
 			typeRequired: 'Chọn loại biến động.',
 			occurredAtLabel: 'Ngày giờ sự kiện',
 			occurredAtPlaceholder: 'Chọn ngày giờ',

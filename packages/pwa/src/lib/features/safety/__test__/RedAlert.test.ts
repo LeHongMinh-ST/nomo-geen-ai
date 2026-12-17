@@ -119,12 +119,13 @@ describe('StructuredSymptomQuestionnaire', () => {
 	it('bắt buộc trả lời câu hỏi rồi gửi đủ câu trả lời có cấu trúc', async () => {
 		const onSubmit = vi.fn();
 		const onChange = vi.fn();
-		const { getByRole, getAllByText } = render(StructuredSymptomQuestionnaire, {
+		const { getByRole, getAllByRole, getAllByText } = render(StructuredSymptomQuestionnaire, {
 			props: { onsubmit: onSubmit, onchange: onChange },
 		});
 
 		await fireEvent.click(getByRole('button', { name: 'Kiểm tra triệu chứng' }));
-		expect(getAllByText('Vui lòng trả lời câu này').length).toBeGreaterThan(0);
+		expect(getAllByText('Vui lòng trả lời câu này')).toHaveLength(8);
+		expect(getAllByRole('alert')).toHaveLength(8);
 		expect(onSubmit).not.toHaveBeenCalled();
 
 		const sickInput = getByRole('spinbutton', { name: 'Số con đang có dấu hiệu bệnh' });

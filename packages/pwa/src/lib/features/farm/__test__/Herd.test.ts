@@ -161,6 +161,26 @@ describe('HerdMovementSheet', () => {
 		expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'add', count: 3 }));
 	});
 
+	it('chặn số con giảm vượt tồn đàn hiện tại', async () => {
+		const onSubmit = vi.fn();
+		const { getByRole, getByLabelText, getAllByText } = render(HerdMovementSheet, {
+			props: {
+				open: true,
+				currentCount: 10,
+				initial: { occurredAt: '2026-12-15T08:00' },
+				onSubmit,
+			},
+		});
+		await fireEvent.click(getByRole('button', { name: /Chết/ }));
+		await fireEvent.input(getByLabelText('Số con'), { target: { value: '12' } });
+		expect(getAllByText(/không được vượt tồn đàn hiện tại \(10 con\)/).length).toBeGreaterThan(0);
+		await fireEvent.click(getByRole('button', { name: 'Lưu biến động' }));
+		expect(
+			getAllByText('Số con giảm không được vượt tồn đàn hiện tại (10 con).').length,
+		).toBeGreaterThan(0);
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
 	it('hiển thị lỗi, offline, ảnh và nút hủy', async () => {
 		const onCancel = vi.fn();
 		const onPickPhoto = vi.fn();

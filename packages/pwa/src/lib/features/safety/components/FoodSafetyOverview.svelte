@@ -79,7 +79,7 @@
 		<ErrorState
 			title={safetyCopy.foodSafety.errorTitle}
 			description={error}
-			actionLabel={safetyCopy.common.retry}
+			actionLabel={onRetry ? safetyCopy.common.retry : undefined}
 			onAction={onRetry}
 		/>
 	{:else}
