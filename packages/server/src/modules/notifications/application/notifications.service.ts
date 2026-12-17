@@ -1,0 +1,91 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { NotificationCategory } from '@prisma/client';
+import { notFound } from '../../../shared/errors/domain-error.js';
+import { HouseholdService } from '../../access-household/application/household.service.js';
+import {
+  assertNotificationContent,
+  defaultPriority,
+  shouldCreateNotification,
+} from '../domain/notification.js';
+import {
+  NOTIFICATION_REPOSITORY,
+  type NotificationRepository,
+} from '../domain/notification.repository.js';
+
+@Injectable()
+export class NotificationsService {
+  constructor(
+    @Inject(NOTIFICATION_REPOSITORY)
+    private readonly repo: NotificationRepository,
+    private readonly households: HouseholdService,
+  ) {}
+
+  async list(householdId: string) {
+    const [items, unreadCount] = await Promise.all([
+      this.repo.list(householdId),
+      this.repo.countUnread(householdId),
+    ]);
+    return {
+      items: items.map((item) => ({
+        notificationId: item.id,
+        category: item.category,
+        priority: item.priority,
+        title: item.title,
+        body: item.body,
+        payloadRefs: item.payloadRefs,
+        readAt: item.readAt,
+        createdAt: item.createdAt,
+      })),
+      unreadCount,
+    };
+  }
+
+  async markRead(householdId: string, id: string) {
+    const notification = await this.repo.findById(id);
+    if (!notification || notification.householdId !== householdId) {
+      throw notFound('NOTIFICATION_NOT_FOUND', 'Không tìm thấy thông báo.');
+    }
+    if (notification.readAt) return notification;
+    return this.repo.markRead(id);
+  }
+
+  async markAllRead(householdId: string) {
+    const count = await this.repo.markAllRead(householdId);
+    return { updated: count };
+  }
+
+  async createForHousehold(input: {
+    householdId: string;
+    category: NotificationCategory;
+    sourceEventId: string;
+    title: string;
+    body: string;
+    payloadRefs: Record<string, unknown>;
+    severity?: string;
+  }) {
+    assertNotificationContent(input.title, input.body);
+    const { household } = await this.households.getHousehold(input.householdId);
+    if (household.status !== 'ACTIVE') return null;
+    const priority = defaultPriority(input.category, input.severity);
+    const allowed = shouldCreateNotification({
+      category: input.category,
+      priority,
+      preferences: {
+        notifyWeather: household.notifyWeather,
+        notifyDiagnosis: household.notifyDiagnosis,
+        notifyCapture: household.notifyCapture,
+      },
+    });
+    if (!allowed) return null;
+    const result = await this.repo.createUnique({
+      householdId: input.householdId,
+      category: input.category,
+      priority,
+      title: input.title,
+      body: input.body,
+      payloadRefs: input.payloadRefs,
+      sourceEventId: input.sourceEventId,
+    });
+    return result.notification;
+  }
+}

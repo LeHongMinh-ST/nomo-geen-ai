@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import {
+  classifyQuestion,
+  validateGroundedAnswer,
+} from '../advisory-policy.js';
+
+describe('Advisory policy', () => {
+  it('classifies action and safety questions', () => {
+    expect(classifyQuestion('Ghi giúp tôi đã tưới luống cải')).toBe('ACTION');
+    expect(classifyQuestion('Phun thuốc liều bao nhiêu cho cải?')).toBe(
+      'SAFETY',
+    );
+    expect(classifyQuestion('Sâu tơ trên cải ngọt xử lý thế nào?')).toBe(
+      'QUESTION',
+    );
+  });
+
+  it('only keeps citations present in retrieved approved knowledge', () => {
+    const result = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Theo tri thức đã duyệt.',
+        steps: ['Bước 1', 'Bước 2', 'Bước 3', 'Bước 4'],
+        citedKnowledgeIds: ['kb-1', 'fake-kb', 'kb-1'],
+      },
+      retrieved: [
+        {
+          id: 'kb-1',
+          version: 2,
+          title: 'Phòng trừ sâu tơ',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'PEST_DISEASE',
+        },
+      ],
+    });
+    expect(result).not.toBeNull();
+    expect(result?.citations).toEqual([
+      { knowledgeItemId: 'kb-1', version: 2, title: 'Phòng trừ sâu tơ' },
+    ]);
+    expect(result?.steps).toHaveLength(3);
+  });
+
+  it('returns null when no valid citation exists', () => {
+    expect(
+      validateGroundedAnswer({
+        llmAnswer: {
+          conclusion: 'Bịa',
+          steps: [],
+          citedKnowledgeIds: ['unknown'],
+        },
+        retrieved: [],
+      }),
+    ).toBeNull();
+  });
+});

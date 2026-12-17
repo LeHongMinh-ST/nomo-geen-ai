@@ -1,0 +1,193 @@
+import type { DiagnosisStatus, PestDiseaseProfile } from '@prisma/client';
+import { badRequest } from '../../../shared/errors/domain-error.js';
+import { normalizeText } from '../../../shared/utils/text.util.js';
+
+export const DIAGNOSIS_POLICY_VERSION = 'mvp1.2026-12-17';
+export const DISCLAIMER_VERSION = 'mvp1.disclaimer.1';
+export const DISCLAIMER_TEXT =
+  'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.';
+
+export interface ConfidencePolicyConfig {
+  version: string;
+  high: number;
+  medium: number;
+}
+
+export const DEFAULT_CONFIDENCE_POLICY: ConfidencePolicyConfig = {
+  version: 'confidence.mvp1.1',
+  high: 0.75,
+  medium: 0.45,
+};
+
+export interface ImageQualityAssessment {
+  score: number;
+  acceptable: boolean;
+  flags: string[];
+  retakeGuidance?: string;
+}
+
+export function assessImageQuality(
+  assets: Array<{ mime: string; sizeBytes: number }>,
+): ImageQualityAssessment {
+  const image = assets.find((asset) => asset.mime.startsWith('image/'));
+  if (!image) {
+    return {
+      score: 0,
+      acceptable: false,
+      flags: ['NO_IMAGE'],
+      retakeGuidance: 'Cần ảnh cây trồng rõ nét.',
+    };
+  }
+  if (image.sizeBytes < 10_000) {
+    return {
+      score: 0.2,
+      acceptable: false,
+      flags: ['TOO_SMALL'],
+      retakeGuidance:
+        'Ảnh quá nhỏ hoặc mờ. Hãy chụp lại gần cây, đủ sáng và giữ máy ổn định.',
+    };
+  }
+  return { score: 0.85, acceptable: true, flags: [] };
+}
+
+export function confidenceLevel(
+  confidence: number,
+  config: ConfidencePolicyConfig = DEFAULT_CONFIDENCE_POLICY,
+): 'HIGH' | 'MEDIUM' | 'LOW' {
+  if (confidence >= config.high) return 'HIGH';
+  if (confidence >= config.medium) return 'MEDIUM';
+  return 'LOW';
+}
+
+export interface MappedCandidate {
+  profile: PestDiseaseProfile;
+  confidence: number;
+  observedSymptoms: string[];
+}
+
+export function mapRawCandidates(
+  rawCandidates: Array<{
+    label: string;
+    confidence: number;
+    observedSymptoms?: string[];
+    profileId?: string;
+  }>,
+  profiles: PestDiseaseProfile[],
+): MappedCandidate[] {
+  const mapped: MappedCandidate[] = [];
+  for (const raw of rawCandidates) {
+    let profile = raw.profileId
+      ? profiles.find((item) => item.id === raw.profileId)
+      : undefined;
+    if (!profile) {
+      const label = normalizeText(raw.label);
+      profile = profiles.find((item) => {
+        const name = normalizeText(item.commonName);
+        return name === label || name.includes(label) || label.includes(name);
+      });
+    }
+    if (!profile) continue;
+    mapped.push({
+      profile,
+      confidence: raw.confidence,
+      observedSymptoms: raw.observedSymptoms ?? [],
+    });
+  }
+  return mapped.sort((a, b) => b.confidence - a.confidence);
+}
+
+export interface DisplayCandidate {
+  profileId: string;
+  knowledgeVersion: number;
+  label: string;
+  confidence: number;
+  severity: string | null;
+  observedSymptoms: string[];
+  adviceRefs: string[];
+  chemicalAllowed: boolean;
+  rank: number;
+}
+
+export interface DiagnosisOutcome {
+  status: Extract<DiagnosisStatus, 'COMPLETED' | 'NEEDS_RETAKE'>;
+  candidates: DisplayCandidate[];
+}
+
+function hasCompleteChemicalStep(profile: PestDiseaseProfile): boolean {
+  if (!Array.isArray(profile.ipmSteps)) return false;
+  return profile.ipmSteps.some((step) => {
+    if (typeof step !== 'object' || step === null) return false;
+    if (!('kind' in step) || step.kind !== 'CHEMICAL') return false;
+    if (!('safety' in step)) return false;
+    const safety = step.safety;
+    if (typeof safety !== 'object' || safety === null) return false;
+    return (
+      'dosage' in safety &&
+      typeof safety.dosage === 'string' &&
+      safety.dosage.trim().length > 0 &&
+      'safeReentryHours' in safety &&
+      typeof safety.safeReentryHours === 'number' &&
+      'preHarvestDays' in safety &&
+      typeof safety.preHarvestDays === 'number'
+    );
+  });
+}
+
+export function decideDiagnosisOutcome(
+  mapped: MappedCandidate[],
+  options: {
+    confidencePolicy?: ConfidencePolicyConfig;
+    harvestWindowKnown?: boolean;
+  } = {},
+): DiagnosisOutcome {
+  const policy = options.confidencePolicy ?? DEFAULT_CONFIDENCE_POLICY;
+  const top = mapped[0];
+  if (!top) {
+    return { status: 'NEEDS_RETAKE', candidates: [] };
+  }
+  const topLevel = confidenceLevel(top.confidence, policy);
+  if (topLevel === 'LOW') {
+    return { status: 'NEEDS_RETAKE', candidates: [] };
+  }
+  const ranked = mapped.slice(0, 3);
+  const candidates: DisplayCandidate[] = ranked.map((candidate, index) => {
+    const level = confidenceLevel(candidate.confidence, policy);
+    const chemicalAllowed =
+      level === 'HIGH' &&
+      options.harvestWindowKnown === true &&
+      hasCompleteChemicalStep(candidate.profile);
+    return {
+      profileId: candidate.profile.id,
+      knowledgeVersion: candidate.profile.version,
+      label: candidate.profile.commonName,
+      confidence: candidate.confidence,
+      severity: candidate.profile.severity ?? null,
+      observedSymptoms: candidate.observedSymptoms,
+      adviceRefs: [candidate.profile.id],
+      chemicalAllowed,
+      rank: index + 1,
+    };
+  });
+  return { status: 'COMPLETED', candidates };
+}
+
+const DIAGNOSIS_TRANSITIONS: Record<DiagnosisStatus, DiagnosisStatus[]> = {
+  DRAFT: ['QUALITY_CHECK', 'ANALYZING', 'NEEDS_RETAKE', 'FAILED'],
+  QUALITY_CHECK: ['ANALYZING', 'NEEDS_RETAKE', 'FAILED'],
+  ANALYZING: ['COMPLETED', 'NEEDS_RETAKE', 'FAILED'],
+  COMPLETED: [],
+  NEEDS_RETAKE: ['ANALYZING'],
+  FAILED: ['ANALYZING'],
+};
+
+export function assertDiagnosisTransition(
+  from: DiagnosisStatus,
+  to: DiagnosisStatus,
+): void {
+  if (!DIAGNOSIS_TRANSITIONS[from].includes(to)) {
+    throw badRequest(
+      'INVALID_DIAGNOSIS_TRANSITION',
+      `Không thể chuyển ca chẩn đoán từ ${from} sang ${to}.`,
+    );
+  }
+}

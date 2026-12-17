@@ -18,7 +18,9 @@
     "format": "biome format --write . && prettier --write --ignore-unknown \"**/*.{md,mdx,yml,yaml}\"",
     "check:structure": "node tools/check-frontend-structure.mjs",
     "typecheck": "pnpm --dir packages/pwa run check && pnpm --dir packages/server exec tsc --noEmit -p tsconfig.build.json",
-    "test": "pnpm --dir packages/pwa run test:unit",
+    "test": "pnpm --dir packages/pwa run test:unit && pnpm --dir packages/server run test",
+    "test:pwa": "pnpm --dir packages/pwa run test:unit",
+    "test:server": "pnpm --dir packages/server run test",
     "commitlint": "commitlint"
   },
   "devDependencies": {

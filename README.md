@@ -2,7 +2,7 @@
 
 NomoGreen AI là nền tảng **PWA-first** hỗ trợ nông hộ Việt Nam quản lý sản xuất nông nghiệp, ghi nhật ký, chăm sóc cây trồng – vật nuôi – thủy sản và kiểm tra an toàn trước hành động. Trọng tâm trải nghiệm là **hội thoại tạo dữ liệu, 0-text-first**: người dùng nói/chọn/chụp ảnh, AI hiểu ý định, hỏi bổ sung tối thiểu, tóm tắt để xác nhận rồi mới lưu.
 
-> **Trạng thái hiện tại:** khung dự án (skeleton). Chưa triển khai nghiệp vụ, cơ sở dữ liệu hay AI. PWA đã có Design System v2 (token, font self-host, base component, trang `/design-system`), luồng start 4 màn (splash + 3 màn giới thiệu) → đăng nhập bằng tài khoản (SĐT hoặc email) & mật khẩu, minh họa WebP + manifest/service worker; server có `GET /health`.
+> **Trạng thái hiện tại:** backend MVP-1 đã dựng modular monolith NestJS + Fastify + Prisma/PostgreSQL theo `docs/phan-tich-ddd.md`, gồm auth/hộ gia đình, tri thức có duyệt, trợ lý AI có trích dẫn, media upload, chẩn đoán ảnh (hàng đợi outbox), hồ sơ trang trại, Capture 0-text, thời tiết/cảnh báo, tin tức, thông báo. PWA đã có Design System v2, luồng start 4 màn → đăng nhập bằng tài khoản (SĐT hoặc email) & mật khẩu; luồng AI trên PWA hiện là mô phỏng cục bộ, chưa nối API backend.
 
 ## Tài liệu dự án
 
@@ -15,13 +15,13 @@ NomoGreen AI là nền tảng **PWA-first** hỗ trợ nông hộ Việt Nam qu�
 
 ## Kiến trúc & công nghệ
 
-| Thành phần                  | Công nghệ                                                                | Ghi chú                                                      |
-| --------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| PWA (`packages/pwa`)        | Svelte 5, SvelteKit 3 SPA, Vite 8, TypeScript                            | `adapter-static` + `ssr = false`; phát hành tĩnh qua CDN     |
-| PWA / offline shell         | `@vite-pwa/sveltekit` (Workbox)                                          | Manifest, icon, service worker auto-update                   |
-| Backend (`packages/server`) | NestJS 12, Fastify, TypeScript ESM                                       | Modular monolith; REST/JSON + OpenAPI theo kế hoạch kỹ thuật |
-| Dữ liệu & hạ tầng (dự kiến) | PostgreSQL 16+, Drizzle ORM, pg-boss, S3-compatible, managed ASR/LLM/TTS | Chưa cài ở skeleton; sẽ bổ sung theo module nghiệp vụ        |
-| Native (dự kiến)            | Capacitor hoặc TWA bọc lại PWA hiện có                                   | Chỉ dùng khi PWA không đáp ứng push/background/store         |
+| Thành phần                  | Công nghệ                                                                              | Ghi chú                                                                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PWA (`packages/pwa`)        | Svelte 5, SvelteKit 3 SPA, Vite 8, TypeScript                                          | `adapter-static` + `ssr = false`; phát hành tĩnh qua CDN                                                                                                          |
+| PWA / offline shell         | `@vite-pwa/sveltekit` (Workbox)                                                        | Manifest, icon, service worker auto-update                                                                                                                        |
+| Backend (`packages/server`) | NestJS 12, Fastify, Prisma 6, TypeScript ESM, JWT + bcrypt, Swagger                    | Modular monolith: `modules/<context>/{domain,application,infrastructure,api}`, `shared/` (config, database, auth, outbox, errors)                                 |
+| Dữ liệu & hạ tầng MVP-1     | PostgreSQL 16+, Prisma Migrate, transactional outbox trong PostgreSQL, lưu media local | Outbox worker chạy cùng process (có thể tách role worker sau); AI/ASR/TTS/Vision qua adapter `local` hoặc `openai-compatible`; S3 và pg-boss để sau khi cần scale |
+| Native (dự kiến)            | Capacitor hoặc TWA bọc lại PWA hiện có                                                 | Chỉ dùng khi PWA không đáp ứng push/background/store                                                                                                              |
 
 Ràng buộc đã chốt trong kế hoạch kỹ thuật:
 
@@ -60,11 +60,15 @@ Ràng buộc đã chốt trong kế hoạch kỹ thuật:
 │   │   ├── static/fonts/         # Be Vietnam Pro woff2 self-host
 │   │   ├── DESIGN.md
 │   │   └── vite.config.ts
-│   ├── server/       # NestJS + Fastify
+│   ├── server/       # NestJS + Fastify + Prisma
+│   │   ├── prisma/            # schema.prisma, migrations, seed.ts
 │   │   └── src/
-│   │       ├── main.ts
-│   │       ├── app.module.ts
-│   │       └── app.controller.ts
+│   │       ├── main.ts / app.module.ts / app.controller.ts
+│   │       ├── shared/        # config, database, auth, outbox, errors, utils
+│   │       └── modules/
+│   │           ├── access-household/ knowledge/ advisory/ ai-gateway/
+│   │           ├── media-assets/ diagnosis/ capture/ farm-records/
+│   │           └── weather/ news/ notifications/
 │   ├── android/      # chỗ dành cho wrapper native (chưa có mã)
 │   └── ios/          # chỗ dành cho wrapper native (chưa có mã)
 └── README.md
@@ -85,7 +89,7 @@ pnpm lint         # Biome (PWA/Server/root) + Prettier Markdown/YAML + check:str
 pnpm lint:fix     # tự sửa format/lint an toàn
 pnpm format       # format toàn repo: Biome cho code, Prettier cho Markdown/YAML
 pnpm typecheck    # svelte-check PWA + tsc server
-pnpm test         # Vitest unit PWA
+pnpm test         # Vitest unit PWA + server (domain policies)
 ```
 
 - **Biome 2.6.11** kiểm tra format + lint cho JS/TS/JSON/CSS/HTML/Svelte; cảnh báo bị coi là lỗi (`--error-on-warnings`). Cấu hình chung ở `biome.jsonc`, phần riêng theo package ở `packages/pwa/biome.jsonc` (tab, single quote, Tailwind directives, Svelte full support) và `packages/server/biome.jsonc` (single quote, tắt `useImportType` cho NestJS).
@@ -138,9 +142,15 @@ pnpm test:pwa     # chạy cả unit + e2e
 
 ```bash
 cd packages/server
+cp .env.example .env        # cấu hình DATABASE_URL, JWT, MEDIA, AI...
 pnpm install
+pnpm prisma:generate
+pnpm prisma:migrate          # tạo/cập nhật schema PostgreSQL
+pnpm prisma:seed             # danh mục mẫu, tri thức đã duyệt, editor/admin dev
 pnpm start:dev
-# GET http://localhost:3000/health  ->  {"status":"ok"}
+# GET http://localhost:3000/health        -> {"status":"ok"}
+# GET http://localhost:3000/health/ready  -> kiểm tra kết nối PostgreSQL
+# Swagger UI: http://localhost:3000/api/docs
 ```
 
 Build và chạy production:
@@ -154,16 +164,30 @@ Kiểm tra chất lượng:
 
 ```bash
 pnpm lint        # biome check --error-on-warnings .
-pnpm lint:fix    # biome check --write --error-on-warnings .
+pnpm typecheck   # tsc --noEmit -p tsconfig.build.json
+pnpm test        # Vitest unit test (domain policies, không cần DB)
 ```
 
-### Biến môi trường
+Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-gateway`, `media-assets`, `diagnosis`, `capture`, `farm-records`, `weather`, `news`, `notifications`. Prefix API `/api/v1` (health ở `/health`, OpenAPI ở `/api/docs`). Luồng chính: `POST /auth/register|login|refresh`, `PATCH /households/me/...`, `POST /advisory/questions`, `POST /media-assets?purpose=...` (multipart), `POST /diagnosis/cases`, `POST /capture/sessions` → `/turns` → `/confirm`, `GET /farm-records/...`, `GET /weather/current`, `GET /news`, `GET /notifications`.
 
-| Biến   | Mặc định | Phạm vi           | Mô tả                        |
-| ------ | -------- | ----------------- | ---------------------------- |
-| `PORT` | `3000`   | `packages/server` | Cổng HTTP của Fastify/NestJS |
+- **AI Gateway:** `AI_PROVIDER=local` dùng adapter tất định (LLM trích xuất từ tri thức đã duyệt, intent parser tiếng Việt cơ bản, vision trả `VISION_PROVIDER_UNAVAILABLE` để ca chẩn đoán chuyển `FAILED` thay vì bịa kết quả). Đặt `AI_PROVIDER=openai-compatible` + `AI_BASE_URL` + `AI_API_KEY` để gọi provider thật.
+- **Seed dev:** tạo sẵn `editor@nomogreen.local` / `NomoGreen@123` và `admin@nomogreen.local` / `NomoGreen@123` (đổi bằng biến `SEED_*`); chỉ dùng cho môi trường dev.
+- **Media:** lưu local tại `MEDIA_DIR`, kiểm tra magic bytes ảnh JPEG/PNG/WebP, signed URL HMAC ngắn hạn, TTL theo purpose.
 
-Hiện server đọc biến môi trường trực tiếp từ shell/CI; chưa có cơ chế nạp `.env` tự động.
+### Biến môi trường backend
+
+Xem đầy đủ ở `packages/server/.env.example`. Nhóm chính:
+
+| Biến                                                                      | Mặc định                                                   | Mô tả                                                  |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
+| `PORT`                                                                    | `3000`                                                     | Cổng HTTP Fastify/NestJS                               |
+| `DATABASE_URL`                                                            | `postgresql://postgres:postgres@localhost:5432/nomo_green` | PostgreSQL cho Prisma                                  |
+| `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`         | secret dev, `900`, `30`                                    | Access token JWT và refresh session                    |
+| `MEDIA_DIR`, `MEDIA_SIGNING_SECRET`, `MEDIA_*_TTL_*`                      | `./storage/media`, secret dev                              | Lưu media local + signed URL + TTL                     |
+| `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | `local`                                                    | Adapter AI; `openai-compatible` cần base URL + API key |
+| `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                 | Nguồn thời tiết và TTL snapshot                        |
+| `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                        | Worker outbox chạy nền trong process                   |
+| `CORS_ORIGIN`                                                             | `http://localhost:5173`                                    | Origin PWA được phép gọi API                           |
 
 ## Quy ước phát triển
 

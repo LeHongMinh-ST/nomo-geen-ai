@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
+import { KnowledgeModule } from '../knowledge/knowledge.module.js';
+import { MediaAssetsModule } from '../media-assets/media-assets.module.js';
+import { DiagnosisController } from './api/diagnosis.controller.js';
+import { DiagnosisService } from './application/diagnosis.service.js';
+import { DiagnosisAnalysisHandler } from './application/diagnosis-analysis.handler.js';
+import { DIAGNOSIS_REPOSITORY } from './domain/diagnosis.repository.js';
+import { PrismaDiagnosisRepository } from './infrastructure/prisma-diagnosis.repository.js';
+
+@Module({
+  imports: [AiGatewayModule, KnowledgeModule, MediaAssetsModule],
+  controllers: [DiagnosisController],
+  providers: [
+    DiagnosisService,
+    DiagnosisAnalysisHandler,
+    {
+      provide: DIAGNOSIS_REPOSITORY,
+      useClass: PrismaDiagnosisRepository,
+    },
+  ],
+  exports: [DiagnosisService],
+})
+export class DiagnosisModule {}

@@ -1,0 +1,141 @@
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { DomainError } from '../../../shared/errors/domain-error.js';
+import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
+import { AiGatewayService } from '../../ai-gateway/application/ai-gateway.service.js';
+import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
+import { MediaService } from '../../media-assets/application/media.service.js';
+import {
+  DEFAULT_CONFIDENCE_POLICY,
+  DIAGNOSIS_POLICY_VERSION,
+  DISCLAIMER_VERSION,
+  decideDiagnosisOutcome,
+  mapRawCandidates,
+} from '../domain/diagnosis.js';
+import {
+  DIAGNOSIS_REPOSITORY,
+  type DiagnosisRepository,
+} from '../domain/diagnosis.repository.js';
+
+export const DIAGNOSIS_REQUESTED_EVENT = 'diagnosis.analysis.requested';
+
+@Injectable()
+export class DiagnosisAnalysisHandler implements OnModuleInit {
+  constructor(
+    @Inject(DIAGNOSIS_REPOSITORY)
+    private readonly repo: DiagnosisRepository,
+    private readonly media: MediaService,
+    private readonly knowledge: PestDiseaseService,
+    private readonly ai: AiGatewayService,
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxService,
+    private readonly handlers: OutboxHandlers,
+  ) {}
+
+  onModuleInit(): void {
+    this.handlers.register(DIAGNOSIS_REQUESTED_EVENT, (event) =>
+      this.handle(event),
+    );
+  }
+
+  async handle(event: {
+    aggregateId: string;
+    householdId: string | null;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
+    const caseId = event.aggregateId;
+    const diagnosisCase = await this.repo.findCaseById(caseId);
+    if (diagnosisCase?.status !== 'ANALYZING') return;
+
+    try {
+      const mediaIds = asStringArray(diagnosisCase.mediaIds);
+      const images = [];
+      for (const mediaId of mediaIds) {
+        const loaded = await this.media.readForHousehold(
+          diagnosisCase.householdId,
+          mediaId,
+        );
+        images.push({
+          mediaId,
+          mime: loaded.asset.mime,
+          data: loaded.data,
+        });
+      }
+      const subjectRef = asRecord(diagnosisCase.subjectRef);
+      const speciesId =
+        typeof subjectRef.speciesId === 'string'
+          ? subjectRef.speciesId
+          : undefined;
+      const vision = await this.ai.analyze({
+        images,
+        speciesId,
+      });
+
+      if (!vision.providerAvailable) {
+        await this.repo.setStatus(
+          caseId,
+          'FAILED',
+          'VISION_PROVIDER_UNAVAILABLE',
+        );
+        return;
+      }
+
+      const profiles = await this.knowledge.listApprovedProfiles();
+      const mapped = mapRawCandidates(vision.candidates, profiles);
+      const outcome = decideDiagnosisOutcome(mapped, {
+        confidencePolicy: DEFAULT_CONFIDENCE_POLICY,
+        harvestWindowKnown: false,
+      });
+      const kbVersion =
+        mapped.length > 0
+          ? mapped
+              .map((item) => `${item.profile.id}@${item.profile.version}`)
+              .join('|')
+          : 'none';
+
+      await this.prisma.$transaction(async (tx) => {
+        await this.repo.completeCase(
+          caseId,
+          {
+            status: outcome.status,
+            disclaimerVersion: DISCLAIMER_VERSION,
+            modelVersion: vision.modelVersion,
+            kbVersion,
+            policyVersion: DIAGNOSIS_POLICY_VERSION,
+            candidates: outcome.candidates,
+          },
+          tx,
+        );
+        await this.outbox.add(tx, {
+          type: 'diagnosis.completed',
+          aggregateId: caseId,
+          householdId: diagnosisCase.householdId,
+          payload: {
+            caseId,
+            householdId: diagnosisCase.householdId,
+            status: outcome.status,
+            topCandidate: outcome.candidates[0]?.label ?? null,
+            candidateCount: outcome.candidates.length,
+          },
+        });
+      });
+    } catch (error) {
+      const code =
+        error instanceof DomainError ? error.code : 'DIAGNOSIS_ANALYSIS_FAILED';
+      await this.repo.setStatus(caseId, 'FAILED', code);
+    }
+  }
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}

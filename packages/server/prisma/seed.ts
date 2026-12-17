@@ -1,0 +1,369 @@
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcrypt';
+import { normalizeText } from '../src/shared/utils/text.util.js';
+
+const prisma = new PrismaClient();
+
+const EDITOR_ID = '01900000-0000-7000-8000-000000000101';
+const ADMIN_ID = '01900000-0000-7000-8000-000000000102';
+const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
+const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
+const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
+const PROFILE_MILDEW_ID = '01900000-0000-7000-8000-000000000302';
+const NEWS_ARTICLE_ID = '01900000-0000-7000-8000-000000000401';
+
+const referenceEntries = [
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_CABBAGE_SWEET',
+    name: 'Cải ngọt',
+    aliases: ['cải ngọt', 'cải xanh', 'cải thìa'],
+  },
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_TOMATO',
+    name: 'Cà chua',
+    aliases: ['cà chua', 'cà chua bi'],
+  },
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_WATER_SPINACH',
+    name: 'Rau muống',
+    aliases: ['rau muống', 'rau muống nước'],
+  },
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_CUCUMBER',
+    name: 'Dưa leo',
+    aliases: ['dưa leo', 'dưa chuột'],
+  },
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_CHILI',
+    name: 'Ớt',
+    aliases: ['ớt', 'ớt cay'],
+  },
+  {
+    kind: 'SPECIES' as const,
+    code: 'CROP_GENERIC_LEAFY',
+    name: 'Rau cải',
+    aliases: ['rau cải', 'rau xanh'],
+    isGeneric: true,
+  },
+  {
+    kind: 'PROVINCE' as const,
+    code: '01',
+    name: 'Hà Nội',
+    metadata: { lat: 21.0278, lon: 105.8342 },
+  },
+  {
+    kind: 'COMMUNE' as const,
+    code: '00001',
+    name: 'Phúc Xá',
+    parentCode: '01',
+    metadata: { lat: 21.046, lon: 105.844 },
+  },
+  {
+    kind: 'PROVINCE' as const,
+    code: '79',
+    name: 'Hồ Chí Minh',
+    metadata: { lat: 10.8231, lon: 106.6297 },
+  },
+  {
+    kind: 'COMMUNE' as const,
+    code: '26734',
+    name: 'Bến Thành',
+    parentCode: '79',
+    metadata: { lat: 10.7725, lon: 106.698 },
+  },
+  {
+    kind: 'PROVINCE' as const,
+    code: '48',
+    name: 'Đà Nẵng',
+    metadata: { lat: 16.0544, lon: 108.2022 },
+  },
+  {
+    kind: 'COMMUNE' as const,
+    code: '20194',
+    name: 'Hải Châu',
+    parentCode: '48',
+    metadata: { lat: 16.047, lon: 108.219 },
+  },
+  {
+    kind: 'PROVINCE' as const,
+    code: '92',
+    name: 'Cần Thơ',
+    metadata: { lat: 10.0452, lon: 105.7469 },
+  },
+  {
+    kind: 'COMMUNE' as const,
+    code: '31168',
+    name: 'Ninh Kiều',
+    parentCode: '92',
+    metadata: { lat: 10.033, lon: 105.788 },
+  },
+];
+
+async function seedStaff(
+  id: string,
+  loginIdentifier: string,
+  role: 'EDITOR' | 'ADMIN',
+  displayName: string,
+  password: string,
+) {
+  const passwordHash = await bcrypt.hash(password, 10);
+  const account = await prisma.account.upsert({
+    where: { loginIdentifier },
+    create: {
+      id,
+      loginIdentifier,
+      passwordHash,
+      role,
+      status: 'ACTIVE',
+    },
+    update: { passwordHash, role, status: 'ACTIVE' },
+  });
+  await prisma.household.upsert({
+    where: { ownerAccountId: account.id },
+    create: {
+      id:
+        role === 'EDITOR'
+          ? '01900000-0000-7000-8000-000000000111'
+          : '01900000-0000-7000-8000-000000000112',
+      ownerAccountId: account.id,
+      displayName,
+      provinceCode: '01',
+      communeCode: '00001',
+    },
+    update: {},
+  });
+  return account;
+}
+
+async function main() {
+  const editor = await seedStaff(
+    EDITOR_ID,
+    process.env.SEED_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
+    'EDITOR',
+    'Biên tập NomoGreen',
+    process.env.SEED_EDITOR_PASSWORD ?? 'NomoGreen@123',
+  );
+  const admin = await seedStaff(
+    ADMIN_ID,
+    process.env.SEED_ADMIN_IDENTIFIER ?? 'admin@nomogreen.local',
+    'ADMIN',
+    'Quản trị NomoGreen',
+    process.env.SEED_ADMIN_PASSWORD ?? 'NomoGreen@123',
+  );
+
+  for (const entry of referenceEntries) {
+    await prisma.referenceEntry.upsert({
+      where: { code: entry.code },
+      create: {
+        id: crypto.randomUUID(),
+        kind: entry.kind,
+        code: entry.code,
+        name: entry.name,
+        normalizedName: normalizeText(entry.name),
+        parentCode: entry.parentCode ?? null,
+        aliases: entry.aliases ?? [],
+        isGeneric: entry.isGeneric ?? false,
+        metadata: entry.metadata ?? undefined,
+      },
+      update: {
+        name: entry.name,
+        normalizedName: normalizeText(entry.name),
+        parentCode: entry.parentCode ?? null,
+        aliases: entry.aliases ?? [],
+        isGeneric: entry.isGeneric ?? false,
+        metadata: entry.metadata ?? undefined,
+        status: 'ACTIVE',
+      },
+    });
+  }
+
+  await prisma.knowledgeItem.upsert({
+    where: { id: KNOWLEDGE_CABBAGE_ID },
+    create: {
+      id: KNOWLEDGE_CABBAGE_ID,
+      kind: 'PEST_DISEASE',
+      title: 'Phòng trừ sâu tơ trên cải ngọt',
+      summary:
+        'Sâu tơ gây lỗ trên lá cải. Ưu tiên bắt sâu thủ công, vệ sinh đồng ruộng và chỉ dùng biện pháp hóa học khi có hướng dẫn an toàn đầy đủ.',
+      content: [
+        {
+          type: 'paragraph',
+          text: 'Kiểm tra mặt dưới lá vào sáng sớm để phát hiện sâu non.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Bắt sâu thủ công và thu gom lá bị hại để giảm mật độ sâu.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Luân canh cây khác họ và giữ vườn thông thoáng.',
+        },
+      ],
+      scope: { speciesIds: ['CROP_CABBAGE_SWEET'] },
+      sources: [
+        {
+          title: 'Hướng dẫn IPM rau ăn lá',
+          publisher: 'Tài liệu nội bộ mẫu MVP',
+        },
+      ],
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.knowledgeItem.upsert({
+    where: { id: KNOWLEDGE_WATER_ID },
+    create: {
+      id: KNOWLEDGE_WATER_ID,
+      kind: 'CARE_NOTE',
+      title: 'Tưới nước cho rau ăn lá',
+      summary:
+        'Rau ăn lá cần đất ẩm đều, tưới sáng sớm hoặc chiều mát và tránh đọng nước trên lá.',
+      content: [
+        {
+          type: 'paragraph',
+          text: 'Tưới gốc vào sáng sớm để lá khô trước tối.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Kiểm tra độ ẩm đất bằng tay trước khi tưới thêm.',
+        },
+      ],
+      scope: { all: true },
+      sources: [
+        {
+          title: 'Kỹ thuật tưới rau an toàn',
+          publisher: 'Tài liệu nội bộ mẫu MVP',
+        },
+      ],
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_PEST_ID },
+    create: {
+      id: PROFILE_PEST_ID,
+      speciesIds: ['CROP_CABBAGE_SWEET'],
+      commonName: 'Sâu tơ',
+      scientificName: 'Plutella xylostella',
+      symptomTags: ['lỗ trên lá', 'sâu xanh', 'phân sâu', 'lá bị ăn'],
+      severity: 'MEDIUM',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CULTURAL',
+          instruction: 'Luân canh và vệ sinh tàn dư cây.',
+        },
+        {
+          order: 2,
+          kind: 'MANUAL',
+          instruction: 'Bắt sâu thủ công vào sáng sớm.',
+        },
+        {
+          order: 3,
+          kind: 'BIOLOGICAL',
+          instruction:
+            'Bảo vệ thiên địch và dùng chế phẩm sinh học theo hướng dẫn.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ sâu tơ mẫu MVP' }],
+      scope: { speciesIds: ['CROP_CABBAGE_SWEET'] },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_MILDEW_ID },
+    create: {
+      id: PROFILE_MILDEW_ID,
+      speciesIds: ['CROP_TOMATO', 'CROP_CUCUMBER'],
+      commonName: 'Bệnh sương mai',
+      scientificName: 'Pseudoperonospora cubensis',
+      symptomTags: ['đốm vàng', 'lá đốm vàng', 'nấm mốc'],
+      severity: 'HIGH',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CULTURAL',
+          instruction: 'Tỉa lá già, giảm mật độ để thông thoáng.',
+        },
+        {
+          order: 2,
+          kind: 'MANUAL',
+          instruction: 'Loại bỏ lá bệnh nặng khỏi ruộng.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ sương mai mẫu MVP' }],
+      scope: { speciesIds: ['CROP_TOMATO', 'CROP_CUCUMBER'] },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.newsArticle.upsert({
+    where: { slug: 'du-bao-mua-lon-mien-bac' },
+    create: {
+      id: NEWS_ARTICLE_ID,
+      slug: 'du-bao-mua-lon-mien-bac',
+      title: 'Dự báo mưa lớn tại miền Bắc',
+      summary:
+        'Theo dõi dự báo mưa lớn và chuẩn bị thoát nước cho vườn rau trong 24 giờ tới.',
+      bodyBlocks: [
+        {
+          type: 'paragraph',
+          text: 'Nông hộ cần kiểm tra rãnh thoát nước trước mưa lớn.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Che phủ luống rau non và thu hoạch sớm rau đến kỳ.',
+        },
+      ],
+      category: 'THOI_TIET',
+      tags: ['mưa lớn', 'miền Bắc'],
+      regionCodes: ['01'],
+      sources: [{ title: 'Bản tin thời tiết mẫu MVP', publisher: 'NomoGreen' }],
+      author: 'Biên tập NomoGreen',
+      status: 'PUBLISHED',
+      publishedAt: new Date(),
+      createdBy: editor.id,
+    },
+    update: {},
+  });
+
+  console.log('Seed MVP-1 hoàn tất.');
+}
+
+await main()
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
