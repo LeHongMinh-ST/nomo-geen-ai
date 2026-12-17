@@ -5,7 +5,6 @@ export const TTS_DEFAULT_SPEED = 1;
 export const TTS_MIN_SPEED = 0.5;
 export const TTS_MAX_SPEED = 2;
 const VOICE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
-const LANG_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 
 export interface NormalizedTtsRequest {
   text: string;
@@ -13,7 +12,7 @@ export interface NormalizedTtsRequest {
 }
 
 export function normalizeTtsRequest(
-  input: { text: string; voice?: string; speed?: number; lang?: string },
+  input: { text: string; voice?: string; speed?: number },
   maxChars: number,
 ): NormalizedTtsRequest {
   const text = input.text.trim();
@@ -46,17 +45,11 @@ export function normalizeTtsRequest(
     );
   }
 
-  const lang = input.lang?.trim();
-  if (lang !== undefined && !LANG_PATTERN.test(lang)) {
-    throw badRequest('SPEECH_TTS_LANG_INVALID', 'Mã ngôn ngữ không hợp lệ.');
-  }
-
   return {
     text,
     options: {
       ...(voice ? { voice } : {}),
       ...(speed !== undefined ? { speed } : {}),
-      ...(lang ? { lang } : {}),
     },
   };
 }
@@ -82,6 +75,5 @@ export function ttsCacheKey(input: {
     input.text,
     input.options.voice ?? 'alloy',
     input.options.speed ?? TTS_DEFAULT_SPEED,
-    input.options.lang ?? '',
   ]);
 }

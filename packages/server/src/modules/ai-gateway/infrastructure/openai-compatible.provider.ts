@@ -328,6 +328,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         typeof body.model === 'string' ? body.model : this.asrModelName(),
       promptVersion: 'openai-asr.v1',
       provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 
@@ -373,6 +374,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       modelVersion: this.ttsModelName(),
       promptVersion: 'openai-tts.v1',
       provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 

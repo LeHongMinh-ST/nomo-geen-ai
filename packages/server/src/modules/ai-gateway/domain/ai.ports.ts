@@ -17,6 +17,7 @@ export interface LlmUsage {
 
 export interface ModelMeta {
   provider?: string;
+  providerId?: string;
   modelVersion: string;
   promptVersion: string;
   usage?: LlmUsage;
@@ -98,7 +99,6 @@ export interface AsrResult extends ModelMeta {
 export interface TtsOptions {
   voice?: string;
   speed?: number;
-  lang?: string;
 }
 
 export interface TtsResult extends ModelMeta {

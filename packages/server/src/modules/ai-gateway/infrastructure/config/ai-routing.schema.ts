@@ -115,6 +115,18 @@ export const aiRoutingConfigSchema = z
           });
         }
       }
+      if (useCase === 'speech.asr' || useCase === 'speech.tts') {
+        for (const providerId of route.fallback) {
+          const provider = providerById.get(providerId);
+          if (provider?.kind === 'local') {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['routes', useCase, 'fallback'],
+              message: `Route ${useCase} không được fallback sang provider local (${providerId}); local chỉ dùng làm primary ở chế độ dev.`,
+            });
+          }
+        }
+      }
     }
   });
 

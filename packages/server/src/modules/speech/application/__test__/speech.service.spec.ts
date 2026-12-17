@@ -88,6 +88,7 @@ function makeHarness(options?: {
       modelVersion: 'asr-model',
       promptVersion: 'asr.v1',
       provider: 'test-provider',
+      providerId: 'primary',
       ...options?.asrResult,
     }),
   } as unknown as AsrPort;
@@ -98,6 +99,7 @@ function makeHarness(options?: {
       modelVersion: 'tts-model',
       promptVersion: 'tts.v1',
       provider: 'test-provider',
+      providerId: 'primary',
       ...options?.ttsResult,
     }),
   } as unknown as TtsPort;
@@ -355,16 +357,45 @@ describe('SpeechService TTS', () => {
       code: 'SPEECH_TTS_VOICE_INVALID',
       httpStatus: 400,
     });
-    await expect(
-      service.synthesize(
-        { householdId: 'h1' },
-        { text: 'ok', lang: 'not a lang' },
-      ),
-    ).rejects.toMatchObject({
-      code: 'SPEECH_TTS_LANG_INVALID',
-      httpStatus: 400,
-    });
     expect(tts).not.toHaveBeenCalled();
+  });
+
+  it('does not cache fallback audio under the primary provider key', async () => {
+    const { service, tts } = makeHarness({
+      ttsResult: {
+        providerId: 'backup',
+        audio: Buffer.from('fallback-audio'),
+      },
+    });
+
+    const fallback = await service.synthesize(
+      { householdId: 'household-1' },
+      { text: 'Câu trả lời' },
+    );
+    expect(fallback.cached).toBe(false);
+
+    tts.mockResolvedValueOnce({
+      audio: Buffer.from('primary-audio'),
+      mime: 'audio/wav',
+      modelVersion: 'tts-model',
+      promptVersion: 'tts.v1',
+      provider: 'test-provider',
+      providerId: 'primary',
+    });
+    const primary = await service.synthesize(
+      { householdId: 'household-1' },
+      { text: 'Câu trả lời' },
+    );
+    expect(primary.cached).toBe(false);
+    expect(primary.audio.mediaId).not.toBe(fallback.audio.mediaId);
+
+    const cachedPrimary = await service.synthesize(
+      { householdId: 'household-1' },
+      { text: 'Câu trả lời' },
+    );
+    expect(cachedPrimary.cached).toBe(true);
+    expect(cachedPrimary.audio.mediaId).toBe(primary.audio.mediaId);
+    expect(tts).toHaveBeenCalledTimes(2);
   });
 
   it('does not log text content, only metadata', async () => {
@@ -392,7 +423,7 @@ describe('SpeechService TTS', () => {
       householdId: 'h1',
       providerScope: 'p1:model',
       text: 'câu',
-      options: { voice: 'alloy', speed: 1, lang: 'vi' },
+      options: { voice: 'alloy', speed: 1 },
     };
     expect(ttsCacheKey(base)).toBe(ttsCacheKey({ ...base }));
     expect(ttsCacheKey(base)).not.toBe(

@@ -145,6 +145,7 @@ export class LocalAiProvider implements AiProvider {
       modelVersion: 'local-asr-v1',
       promptVersion: 'local-asr.v1',
       provider: 'local',
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 
@@ -159,6 +160,7 @@ export class LocalAiProvider implements AiProvider {
       modelVersion: 'local-tts-v1',
       promptVersion: 'local-tts.v1',
       provider: 'local',
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
     };
   }
 

@@ -28,9 +28,4 @@ export class SynthesizeSpeechDto {
   @IsOptional()
   @IsNumber()
   speed?: number;
-
-  @ApiPropertyOptional({ example: 'vi' })
-  @IsOptional()
-  @IsString()
-  lang?: string;
 }

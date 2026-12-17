@@ -92,13 +92,15 @@ export class SpeechService {
 
   async synthesize(
     actor: Actor,
-    input: { text: string; voice?: string; speed?: number; lang?: string },
+    input: { text: string; voice?: string; speed?: number },
   ) {
     const startedAt = Date.now();
     const requestId = uuidv7();
     const maxChars =
       this.config.get<number>('SPEECH_TTS_MAX_CHARS') ?? DEFAULT_TTS_MAX_CHARS;
     const { text, options } = normalizeTtsRequest(input, maxChars);
+    const primaryProviderId =
+      this.routing.routing.routes['speech.tts']?.primary;
     const cacheKey = sha256Hex(
       ttsCacheKey({
         householdId: actor.householdId,
@@ -161,11 +163,15 @@ export class SpeechService {
     const mediaRemainingMs = asset.ttlAt
       ? asset.ttlAt.getTime() - this.clock.now().getTime()
       : cacheTtlMs;
-    this.cache.set(
-      cacheKey,
-      { mediaId: asset.mediaId, meta },
-      Math.min(cacheTtlMs, mediaRemainingMs),
-    );
+    // Only cache audio served by the route's primary provider; fallback audio
+    // must never be served later under the primary key after it recovers.
+    if (primaryProviderId && result.providerId === primaryProviderId) {
+      this.cache.set(
+        cacheKey,
+        { mediaId: asset.mediaId, meta },
+        Math.min(cacheTtlMs, mediaRemainingMs),
+      );
+    }
 
     this.logTts(actor.householdId, requestId, startedAt, {
       mediaId: asset.mediaId,
