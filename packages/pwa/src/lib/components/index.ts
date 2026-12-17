@@ -71,6 +71,7 @@ export type {
 	UnitOption,
 	VerdictCriterion,
 	VerdictCriterionState,
+	VerdictLevel,
 	VerdictTone,
 	WizardStep,
 } from './types';

@@ -217,7 +217,7 @@ test.describe('Design System interactions', () => {
 		await page.getByRole('button', { name: 'Mở hộp thoại' }).click();
 		const confirm = page.getByRole('alertdialog');
 		await expect(confirm).toBeVisible();
-		await page.getByRole('button', { name: 'Xác nhận' }).click();
+		await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
 		await expect(confirm).toBeHidden();
 		await expect(page.getByRole('status').filter({ hasText: 'Đã lưu vào nhật ký' })).toBeVisible();
 	});

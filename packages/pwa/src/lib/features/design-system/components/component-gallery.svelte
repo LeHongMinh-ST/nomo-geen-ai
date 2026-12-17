@@ -420,6 +420,17 @@
 	<GalleryCamera />
 {/await}
 
+{#await import('./component-gallery-safety.svelte')}
+	<section aria-label="Kiểm tra trước hành động &amp; an toàn thực phẩm">
+		<p class="m-0 type-caption text-ink-2" role="status">
+			Đang tải mẫu kiểm tra trước hành động &amp; an toàn thực phẩm…
+		</p>
+	</section>
+{:then module}
+	{@const GallerySafety = module.default}
+	<GallerySafety />
+{/await}
+
 <ActionSheet bind:open={actionOpen} title="Chọn hành động mẫu" items={actionItems} onselect={() => {}} />
 <ShareSheet
 	bind:open={shareOpen}
