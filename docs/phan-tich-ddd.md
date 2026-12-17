@@ -486,6 +486,8 @@ stateDiagram-v2
 
 ### 3.10 Media Assets (`MediaAssets`) & AI Gateway (`AiGateway`)
 
+> Chi tiết thiết kế core AI, routing động theo capability, RAG/embedding contract và lộ trình adapter: [Kiến trúc AI Core linh hoạt theo Ports & Adapters](ai-core-kien-truc.md).
+
 #### MediaAssets (generic)
 
 | Aggregate    | Thành phần / VO                                                                                                                                                                                               | Invariant bắt buộc                                                                                                                                                                                          |

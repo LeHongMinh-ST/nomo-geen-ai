@@ -1,0 +1,672 @@
+# NomoGreen AI — Kiến trúc AI Core linh hoạt theo Ports & Adapters
+
+> Phiên bản: 0.1 (đề xuất) · Ngày: 2026-12-17
+>
+> **Tài liệu nền:** [Phân tích DDD cho MVP giai đoạn 1](phan-tich-ddd.md) (§3.3–§3.5, §3.10) và [Kế hoạch kỹ thuật](ke-hoach-ky-thuat.md) (§3.6, §3.8–§3.10).
+>
+> **Phạm vi:** thiết kế kỹ thuật cho core AI của NomoGreen AI: cổng provider, routing động, RAG, trợ lý AI, chẩn đoán ảnh, intent/ASR/TTS và các thực hành vận hành đi kèm. Tài liệu này **không chốt cứng nhà cung cấp nào**. DeepSeek, Voyage, Gemini, OpenAI, BGE-M3 hoặc model self-host chỉ là các adapter/profile cấu hình ví dụ; domain và use case không phụ thuộc tên nhà cung cấp.
+
+---
+
+## 1. Mục tiêu và nguyên tắc thiết kế
+
+### 1.1. Mục tiêu
+
+Core AI phải đạt đồng thời:
+
+1. **Đúng nghiệp vụ:** AI chỉ tạo candidate/transcript/câu trả lời có cấu trúc; policy tất định và domain quyết định dữ liệu nào được dùng, được lưu, được hiển thị.
+2. **Linh hoạt theo năng lực (capability), không theo vendor:** mỗi use case yêu cầu loại năng lực (`llm`, `vision`, `embedding`, `rerank`, `asr`, `tts`, `intent`), không yêu cầu tên model.
+3. **Thay provider không sửa domain:** thêm/đổi nhà cung cấp chỉ thêm adapter, đăng ký profile và cập nhật routing config.
+4. **Truy vết được:** mọi câu trả lời/chẩn đoán/bản nháp lưu `provider`, `model`, `promptVersion`, `policyVersion`, `kbVersion`, `embeddingDescriptor` khi có.
+5. **Fail closed:** thiếu dữ liệu, thiếu citation, output sai schema hoặc provider không có capability thì trả lỗi/fallback an toàn, không bịa và không ghi DB.
+6. **Có bằng chứng:** thay đổi model, prompt, embedding hoặc retrieval phải đi qua bộ eval trên dữ liệu tiếng Việt trước khi bật production.
+
+### 1.2. Nguyên tắc kiến trúc
+
+- **Ports & Adapters (Hexagonal):** domain/application khai báo port; adapter vendor nằm ở `infrastructure`; `AiGateway` là ACL mỏng giữa domain và nhà cung cấp.
+- **Capability-based routing:** route theo capability + use case + policy, không `if provider === 'deepseek'` trong domain.
+- **Dynamic ở thời điểm cấu hình:** thêm provider mới = thêm adapter + khai báo capability + routing; không sửa use case. Hot reload runtime (không cần restart) có thể bật sau bằng config watcher/DB; MVP có thể validate lúc khởi động và đổi bằng deploy/config.
+- **Structured output là hợp đồng:** mọi output AI phải validate schema; output tự do chỉ được dùng làm gợi ý nội bộ, không làm giá trị an toàn.
+- **Provider-agnostic data:** domain chỉ thấy value object/DTO nội bộ (`LlmAnswer`, `VisionCandidate`, `EmbeddingVector`, ...), không thấy SDK type của vendor.
+- **Version everything:** prompt, model, policy, schema, knowledge item, embedding model/dimension, vector index. Mọi thay đổi tạo phiên bản mới, không ghi đè im lặng.
+
+### 1.3. Từ điển thuật ngữ
+
+| Thuật ngữ             | Ý nghĩa                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Capability`          | Năng lực cần cho use case: `llm.answer`, `intent.extract`, `vision.analyze`, `embedding.batch`, `rerank.search`, `asr.transcribe`, `tts.synthesize` |
+| `ProviderProfile`     | Một nhà cung cấp/model cụ thể được cấu hình: `kind`, `baseUrl`, `model`, `capabilities`, `limits`, `secretsRef`                                     |
+| `Route`               | Quy tắc chọn provider cho một use case: primary, fallback, timeout, retry, budget, feature flag                                                     |
+| `EmbeddingDescriptor` | Bộ mô tả vector: `provider`, `model`, `dimension`, `inputType`, `normalized`, `version`                                                             |
+| `KnowledgeSearchPort` | Port do `Knowledge` cung cấp cho consumer (`Advisory`, `Diagnosis`)                                                                                 |
+| `ChunkIndexPort`      | Port hạ tầng của `Knowledge` để lưu/tìm chunk; adapter có thể là pgvector hoặc vector DB khác                                                       |
+
+---
+
+## 2. Bức tranh tổng thể
+
+```mermaid
+flowchart LR
+  subgraph UseCases["Domain / Application"]
+    ADV[Advisory]
+    DIAG[Diagnosis]
+    CAP[Capture]
+    KB[Knowledge]
+  end
+
+  subgraph Ports["Ports"]
+    KSP[KnowledgeSearchPort]
+    CIDX[ChunkIndexPort]
+    LLM[LlmPort]
+    INTENT[IntentExtractionPort]
+    VISION[VisionAnalyzerPort]
+    EMB[EmbeddingPort]
+    RERANK[RerankerPort]
+    ASR[AsrPort]
+    TTS[TtsPort]
+  end
+
+  subgraph Gateway["AI Gateway / ACL"]
+    ROUTER[Model Router]
+    REG[Provider Registry]
+    GUARD[Schema Validator + Redaction + Retry/Timeout]
+    LOG[AiCallLog]
+  end
+
+  subgraph Adapters["Adapters"]
+    OA["openai-compatible: DeepSeek / OpenAI / vLLM"]
+    GM[google-gemini]
+    VOY[voyage]
+    BGE[bge-m3 / reranker local]
+    LOCAL[local / stub test]
+  end
+
+  ADV --> KSP
+  DIAG --> KSP
+  KB --> CIDX
+  KSP --> CIDX
+
+  ADV --> LLM
+  DIAG --> VISION
+  CAP --> INTENT
+  CAP --> ASR
+  ADV --> TTS
+
+  KSP --> RERANK
+  CIDX --> EMB
+  LLM --> ROUTER
+  INTENT --> ROUTER
+  VISION --> ROUTER
+  EMB --> ROUTER
+  RERANK --> ROUTER
+  ASR --> ROUTER
+  TTS --> ROUTER
+
+  ROUTER --> REG
+  ROUTER --> GUARD
+  GUARD --> LOG
+  REG --> OA
+  REG --> GM
+  REG --> VOY
+  REG --> BGE
+  REG --> LOCAL
+```
+
+**Ranh giới trách nhiệm:**
+
+- `Knowledge` sở hữu dữ liệu tri thức, chunk, embedding descriptor, index và `KnowledgeSearchPort`; `Advisory`/`Diagnosis` không tự truy vấn DB vector.
+- `Advisory`, `Diagnosis`, `Capture` sở hữu prompt use-case, schema output, policy an toàn và audit nghiệp vụ.
+- `AiGateway` chỉ làm adapter kỹ thuật: chọn provider, gọi API, retry/timeout, validate schema, chuẩn hóa lỗi, ghi log sử dụng. Không chứa luật nghiệp vụ.
+- `pgvector` là adapter mặc định của `ChunkIndexPort`, không phải hợp đồng domain. Khi quy mô lớn có thể thêm adapter Qdrant/Weaviate mà không đổi `KnowledgeSearchPort`.
+
+---
+
+## 3. Ports và hợp đồng dữ liệu
+
+### 3.1. Danh sách port
+
+| Port                   | Chủ sở hữu khai báo       | Consumer                             | Input → Output                                                     |
+| ---------------------- | ------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `LlmPort`              | `AiGateway`               | `Advisory`, `Diagnosis` (giải thích) | Prompt/context + JSON schema → `LlmResult<Answer>`                 |
+| `IntentExtractionPort` | `AiGateway`               | `Capture`                            | Transcript/text + danh sách intent/slot → `IntentExtractionResult` |
+| `VisionAnalyzerPort`   | `AiGateway`               | `Diagnosis`                          | Ảnh đã preprocess + catalog nhãn → `VisionAnalysisResult`          |
+| `EmbeddingPort`        | `AiGateway`               | `Knowledge`                          | Nội dung/câu hỏi + `purpose=query                                  | document`→ vector +`EmbeddingDescriptor` |
+| `RerankerPort`         | `AiGateway`               | `Knowledge`/`Advisory`               | Query + danh sách đoạn ứng viên → điểm xếp hạng                    |
+| `AsrPort`              | `AiGateway`               | `Capture`, `Advisory`                | Audio + mime + ngôn ngữ → transcript + confidence                  |
+| `TtsPort`              | `AiGateway`               | `Advisory`, `Capture`                | Text + voice/speed → audio                                         |
+| `ImageQualityPort`     | `MediaAssets`/`Diagnosis` | `Diagnosis`                          | Ảnh → `ImageQualityAssessment`                                     |
+| `KnowledgeSearchPort`  | `Knowledge`               | `Advisory`, `Diagnosis`              | Query + filter (loài/vùng/loại) → `RetrievedChunk[]`               |
+| `ChunkIndexPort`       | `Knowledge`               | `Knowledge` application              | Upsert chunk/vector; vector/lexical search; deactivate version     |
+
+### 3.2. Hợp đồng TypeScript gợi ý
+
+Đặt tại `packages/server/src/modules/ai-gateway/domain/ai.ports.ts` (tách khỏi adapter vendor):
+
+```ts
+export type EmbeddingPurpose = "query" | "document";
+
+export interface EmbeddingDescriptor {
+  provider: string;
+  model: string;
+  dimension: number;
+  inputType: EmbeddingPurpose | "none";
+  normalized: boolean;
+  version: string;
+}
+
+export interface EmbeddingResult {
+  vectors: number[][];
+  descriptor: EmbeddingDescriptor;
+  usage?: { tokens?: number; latencyMs?: number };
+}
+
+export interface EmbeddingPort {
+  embed(input: {
+    texts: string[];
+    purpose: EmbeddingPurpose;
+  }): Promise<EmbeddingResult>;
+}
+
+export interface ModelRef {
+  provider: string;
+  model: string;
+  promptVersion?: string;
+}
+
+export interface LlmAnswerInput {
+  question: string;
+  context: Array<{
+    chunkId: string;
+    knowledgeItemId: string;
+    version: number;
+    title: string;
+    text: string;
+  }>;
+  location?: { provinceCode?: string; communeCode?: string };
+}
+
+export interface LlmAnswer {
+  conclusion: string;
+  steps: string[];
+  citations: Array<{
+    knowledgeItemId: string;
+    version: number;
+    chunkId: string;
+  }>;
+  answerKind: "GROUNDED" | "FALLBACK" | "ESCALATE" | "REFUSED";
+  confidence: number;
+  meta: ModelRef & { usage?: { inputTokens?: number; outputTokens?: number } };
+}
+```
+
+**Quy ước hợp đồng:**
+
+- Port trả DTO nội bộ; không lộ field thô đặc thù của vendor (`choices`, `candidates`, `content.parts`, ...).
+- Mọi lời gọi AI đều có thể trả metadata `provider`, `model`, `promptVersion`, `latencyMs`, `usage`, `finishReason`, `errorCode`.
+- JSON schema được validate ở **cả hai lớp**: gateway kiểm tra cấu trúc tối thiểu; consumer/domain kiểm tra semantic/safety. Sai schema → `AI_INVALID_OUTPUT`.
+- Prompt template thuộc use case (không nằm trong adapter), được version hóa trong code hoặc prompt registry; adapter chỉ nhận message/instructions đã biên dịch.
+- Không cho LLM gọi trực tiếp repository, DB, storage hoặc tool ngoài whitelist.
+
+### 3.3. Hợp đồng lỗi
+
+Thống nhất mã lỗi ở `ai-gateway/domain/ai-errors.ts`:
+
+| Mã                          | Khi nào                                                | Hành vi                                                        |
+| --------------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
+| `AI_PROVIDER_UNAVAILABLE`   | Không có provider/không cấu hình/không kết nối được    | Fallback nếu có; hết fallback → 503 và không tạo kết quả giả   |
+| `AI_TIMEOUT`                | Vượt `timeoutMs` của route                             | Retry theo route nếu an toàn, rồi fallback                     |
+| `AI_RATE_LIMITED`           | Provider trả rate limit                                | Backoff/queue hoặc fallback                                    |
+| `AI_CAPABILITY_UNSUPPORTED` | Provider không khai báo capability                     | Fail fast khi khởi động hoặc chọn provider kế tiếp             |
+| `AI_INVALID_OUTPUT`         | JSON/schema không hợp lệ sau 1 lần repair tối đa       | Không dùng output; log redacted                                |
+| `EMBEDDING_SPACE_MISMATCH`  | Model/dimension/inputType không khớp descriptor đã lưu | Không trộn vector; yêu cầu re-index hoặc fallback lexical      |
+| `RETRIEVAL_NO_GROUNDING`    | Không có chunk đủ ngưỡng/citation hợp lệ               | Trả `FALLBACK`/`REFUSED`, tạo `UnansweredQuestion` nếu phù hợp |
+| `VISION_LOW_QUALITY`        | Ảnh không đạt quality gate                             | `NEEDS_RETAKE` kèm hướng dẫn                                   |
+| `VISION_UNKNOWN_LABEL`      | Candidate không map được profile đã duyệt              | Loại candidate, không bịa bệnh                                 |
+
+---
+
+## 4. Dynamic provider: cấu hình, registry và routing
+
+### 4.1. Mô hình ProviderProfile
+
+Không hard-code model trong domain. Mỗi provider/model là một profile dữ liệu, validate bằng Zod lúc khởi động:
+
+```json
+{
+  "providers": [
+    {
+      "id": "deepseek-main",
+      "kind": "openai-compatible",
+      "baseUrlEnv": "AI_DEEPSEEK_BASE_URL",
+      "apiKeyEnv": "AI_DEEPSEEK_API_KEY",
+      "model": "deepseek-flash",
+      "capabilities": ["llm.answer", "intent.extract", "vision.analyze"],
+      "limits": {
+        "timeoutMs": 12000,
+        "maxRetries": 1,
+        "maxImages": 4,
+        "maxInputTokens": 64000
+      },
+      "dataRegion": "external",
+      "supportsJsonSchema": true
+    },
+    {
+      "id": "gemini-backup",
+      "kind": "google-gemini",
+      "apiKeyEnv": "AI_GEMINI_API_KEY",
+      "model": "gemini-flash",
+      "capabilities": ["llm.answer", "intent.extract", "vision.analyze"],
+      "limits": { "timeoutMs": 12000, "maxRetries": 1, "maxImages": 4 },
+      "supportsJsonSchema": true
+    },
+    {
+      "id": "voyage-embed",
+      "kind": "voyage",
+      "baseUrlEnv": "AI_VOYAGE_BASE_URL",
+      "apiKeyEnv": "AI_VOYAGE_API_KEY",
+      "model": "voyage-4",
+      "capabilities": ["embedding.document", "embedding.query"],
+      "embedding": {
+        "dimension": 1024,
+        "normalized": true,
+        "inputTypeAware": true
+      },
+      "limits": { "timeoutMs": 15000, "maxBatchSize": 128, "maxRetries": 1 }
+    },
+    {
+      "id": "bge-local",
+      "kind": "local-openai-compatible",
+      "baseUrlEnv": "AI_BGE_BASE_URL",
+      "apiKeyEnv": "AI_BGE_API_KEY",
+      "model": "bge-m3",
+      "capabilities": [
+        "embedding.document",
+        "embedding.query",
+        "rerank.search"
+      ],
+      "embedding": {
+        "dimension": 1024,
+        "normalized": true,
+        "inputTypeAware": false
+      },
+      "dataRegion": "internal"
+    }
+  ],
+  "routes": {
+    "assistant.answer": {
+      "primary": "deepseek-main",
+      "fallback": ["gemini-backup"],
+      "promptVersion": "advisory.v1",
+      "maxContextChunks": 5
+    },
+    "diagnosis.vision": {
+      "primary": "deepseek-main",
+      "fallback": ["gemini-backup"],
+      "promptVersion": "diagnosis.vision.v1"
+    },
+    "capture.intent": {
+      "primary": "deepseek-main",
+      "fallback": ["gemini-backup"]
+    },
+    "rag.embed.documents": {
+      "primary": "voyage-embed",
+      "fallback": ["bge-local"]
+    },
+    "rag.embed.queries": {
+      "primary": "voyage-embed",
+      "fallback": ["bge-local"]
+    },
+    "rag.rerank": {
+      "primary": "bge-local",
+      "fallback": []
+    },
+    "speech.asr": {
+      "primary": "whisper-local",
+      "fallback": ["deepseek-asr"]
+    },
+    "speech.tts": {
+      "primary": "tts-vi",
+      "fallback": ["deepseek-tts"]
+    }
+  }
+}
+```
+
+**Ghi chú:**
+
+- Trên đây là **ví dụ profile**, không phải danh sách bắt buộc. Provider nào cũng có thể là primary/fallback nếu cùng capability.
+- Secret không nằm trong file routing; lấy từ biến môi trường/secret manager theo `apiKeyEnv`.
+- Với provider tự host (vLLM, Ollama, sidecar BGE), dùng `kind: "local-openai-compatible"` hoặc adapter riêng; domain không biết khác biệt.
+- `embedding.dimension` phải là cố định của profile; nếu đổi dimension/model, tạo `embeddingDescriptor` mới và chạy re-index, không ghi lẫn vector cũ.
+
+### 4.2. Provider Registry
+
+- Adapter đăng ký theo `kind` + `capabilities`; ví dụ `openai-compatible`, `google-gemini`, `voyage`, `local`, `whisper-local`.
+- Khi khởi động: kiểm tra mọi route có primary tồn tại và primary/fallback đều khai báo capability tương ứng; thiếu → fail fast rõ ràng.
+- Adapter có thể implement nhiều capability nếu endpoint thực sự hỗ trợ; không bắt buộc một class cho tất cả capability.
+- `ProviderRegistry` không gọi network lúc khởi động; health check/chậm có circuit breaker ở runtime.
+
+### 4.3. Model Router
+
+Thứ tự xử lý một yêu cầu:
+
+1. **Route lookup:** tìm route theo `useCase` (ví dụ `assistant.answer`, `diagnosis.vision`, `capture.intent`).
+2. **Eligibility filter:** loại provider không có capability, vượt budget/hạn mức, không đáp ứng data policy (ví dụ route có `requireInternal=true` thì chỉ chọn provider `dataRegion=internal`), hoặc đang mở circuit.
+3. **Điều phối JSON schema/context:** biên dịch prompt + schema phù hợp với provider (`responseSchema`, `response_format`, hoặc prompt JSON với adapter yếu hơn).
+4. **Gọi primary:** áp timeout, retry idempotent theo policy; đo latency/token/cost.
+5. **Fallback:** chỉ chuyển khi lỗi kỹ thuật (`AI_TIMEOUT`, `AI_PROVIDER_UNAVAILABLE`, `AI_RATE_LIMITED`, `AI_INVALID_OUTPUT` sau repair); **không** tự chuyển sang provider khác chỉ vì kết quả nghiệp vụ không mong muốn.
+6. **Chuẩn hóa:** validate output tối thiểu, gắn `meta` provider/model/prompt/usage; ghi `AiCallLog`.
+7. **Fail closed:** hết fallback → lỗi chuẩn hóa cho consumer; không có câu trả lời giả.
+
+**Routing động theo policy:**
+
+- `route` có thể chọn provider theo `task`, `qualityTier`, `budgetTier`, `dataRegion`, `featureFlag`, thời điểm chạy eval.
+- Không đặt tên model trong `AdvisoryService`, `DiagnosisService`, `CaptureService`; chỉ truyền `useCase` hoặc inject port capability.
+- Muốn bật provider mới: thêm adapter + thêm profile + thêm route/fallback; không sửa domain.
+- Muốn đổi model trong production: đổi profile/route, chạy lại golden eval, canary theo tỷ lệ hộ nếu cần.
+
+### 4.4. Quy ước adapter
+
+- Không import SDK vendor trong `domain/` hoặc `application/` (trừ `infrastructure/`). Với SDK nặng, ưu tiên `fetch` hoặc SDK chính thức đặt sau adapter.
+- Không log raw prompt/ảnh/audio mặc định; log metadata đã redact.
+- `baseUrl`/endpoint phải hỗ trợ URL linh hoạt để dùng chung adapter cho provider tương thích OpenAI.
+- Adapter phải báo rõ capability/limit thực tế: hỗ trợ ảnh, JSON schema, batch embedding, kích thước ảnh, max token, max batch.
+- Một adapter không được tự ý fallback sang provider khác; fallback là chính sách của router.
+
+---
+
+## 5. RAG và Knowledge Retrieval Core
+
+### 5.1. Phân tách trách nhiệm
+
+- `Knowledge` sở hữu `KnowledgeItem`, `KnowledgeChunk`, `EmbeddingDescriptor`, `ChunkIndexPort`, job ingestion/re-embedding.
+- `Knowledge` công bố `KnowledgeSearchPort` cho `Advisory`/`Diagnosis`: chỉ trả chunk từ tài liệu `APPROVED`, còn hiệu lực, có version và metadata.
+- `AiGateway` chỉ cung cấp `EmbeddingPort`; không biết `KnowledgeItem` hay citation.
+- `Advisory` tổng hợp câu trả lời và validate citation; `Diagnosis` map candidate sang `PestDiseaseProfile` đã duyệt.
+
+```mermaid
+sequenceDiagram
+  actor U as Người dùng
+  participant ADV as Advisory
+  participant KSP as KnowledgeSearchPort
+  participant EMB as EmbeddingPort
+  participant IDX as ChunkIndexPort (pgvector/lexical)
+  participant LLM as LlmPort
+
+  U->>ADV: AskQuestion(text)
+  ADV->>ADV: Chuẩn hóa + safety classify
+  ADV->>KSP: search(query, filters)
+  KSP->>EMB: embed(query, purpose=query)
+  EMB-->>KSP: vector + descriptor
+  KSP->>IDX: vector search + lexical search (filter APPROVED/version)
+  IDX-->>KSP: chunks + scores
+  KSP->>KSP: RRF + optional rerank + context budget
+  KSP-->>ADV: RetrievedChunk[]
+  ADV->>LLM: answer(question, context, schema)
+  LLM-->>ADV: structured answer + citations
+  ADV->>ADV: validate citation subset + safety policy
+  ADV-->>U: GROUNDED / FALLBACK / ESCALATE / REFUSED
+```
+
+### 5.2. Embedding descriptor và contract ingestion
+
+Vector chỉ có nghĩa trong cùng một `EmbeddingDescriptor`. Mọi bản ghi chunk phải lưu:
+
+```ts
+interface EmbeddingDescriptor {
+  provider: string; // ví dụ: voyage, bge-local, external-provided
+  model: string; // ví dụ: voyage-4, bge-m3
+  dimension: number; // ví dụ: 1024
+  inputType: "query" | "document" | "none";
+  normalized: boolean;
+  version: string; // phiên bản model/config embedding
+}
+```
+
+**Hợp đồng ingestion khi bên ngoài cung cấp embedding:**
+
+```json
+{
+  "knowledgeItemId": "kb-...",
+  "knowledgeVersion": 3,
+  "embedding": {
+    "provider": "external",
+    "model": "model-name",
+    "dimension": 1024,
+    "inputType": "document",
+    "normalized": true,
+    "version": "1"
+  },
+  "chunks": [
+    {
+      "chunkIndex": 0,
+      "text": "...",
+      "contentHash": "sha256:...",
+      "vector": [0.012, -0.034],
+      "metadata": {
+        "speciesIds": ["cai-bap"],
+        "provinceCodes": ["01"],
+        "kind": "pest_disease"
+      }
+    }
+  ]
+}
+```
+
+Quy tắc bắt buộc:
+
+- Chỉ ingest chunk cho tài liệu `APPROVED`, đúng `knowledgeVersion`, còn hiệu lực.
+- Kiểm tra vector đúng dimension, hữu hạn, đúng model/descriptor; `contentHash` trùng thì idempotent.
+- Query embedding phải dùng **cùng descriptor** với document embedding (cùng model, dimension, `inputType` tương ứng).
+- Nếu không có query embedding provider khớp descriptor: fallback lexical search (BM25/FTS) hoặc trả lỗi cấu hình; **không trộn vector khác model**.
+- Version cũ/đổi tài liệu: deactivate/deleted chunk cũ, không xóa cứng nếu cần audit.
+- Nếu dữ liệu embedding do bên ngoài cung cấp từ model không có API query: bên cung cấp phải cung cấp endpoint embed query hoặc chấp nhận pipeline chỉ dùng lexical/không vector.
+
+### 5.3. Retrieval pipeline
+
+1. **Query normalization:** chuẩn hóa Unicode, viết tắt, dấu tiếng Việt; giữ cả bản có dấu và không dấu cho lexical.
+2. **Filter metadata:** `APPROVED`, `validFrom/validTo`, `speciesIds`, `provinceCodes`, `kind`; không lọc được thì search rộng và ghi nhận.
+3. **Hybrid candidate:** vector top K (ví dụ 20) + lexical top K (ví dụ 20); hợp nhất bằng RRF; adapter tự quyết chiến lược nội bộ.
+4. **Optional rerank:** `RerankerPort` top 20 → top 5; nếu không có reranker thì dùng score threshold + diversity.
+5. **Context builder:** chọn chunk trong budget token, tạo block có định danh `[chunkId knowledgeItemId@version]`, tách biệt dữ liệu người dùng và dữ liệu KB.
+6. **Generate:** gọi `LlmPort` với schema câu trả lời và danh sách chunk hợp lệ.
+7. **Citation validator:** `citations` phải là tập con của chunk đã retrieve, có citation tối thiểu cho `GROUNDED`; nếu không → `FALLBACK`/`REFUSED` + `UnansweredQuestion` (nếu phù hợp).
+8. **Safety policy:** câu hỏi thuốc/liều/hóa chất, vùng chưa có dữ liệu, câu trả lời ngoài phạm vi → route riêng, không bịa.
+
+### 5.4. Store mặc định và khả năng thay thế
+
+MVP dùng PostgreSQL + `pgvector` + full-text search vì đã có PostgreSQL và outbox:
+
+- `knowledge_chunks`: `id`, `knowledge_item_id`, `knowledge_version`, `chunk_index`, `content`, `content_hash`, `embedding`, `embedding_descriptor JSONB`, `metadata JSONB`, `search_vector`, `is_active`, `created_at`, `deleted_at`.
+- Index `HNSW` cho vector cosine; `GIN` cho `search_vector`; `pg_trgm`/`unaccent` cho tiếng Việt không dấu.
+- Đây là chi tiết adapter `ChunkIndexPort`. Khi cần chuyển Qdrant/Weaviate/Elastic chỉ thay adapter + giữ contract `RetrievedChunk[]`.
+
+### 5.5. Lưu vết và audit
+
+- `ai_call_logs`: `requestId`, `useCase`, `routeId`, `provider`, `model`, `promptVersion`, `householdId?`, `conversationId?`, `diagnosisCaseId?`, `inputTokens`, `outputTokens`, `latencyMs`, `costUsd`, `status`, `errorCode`, `createdAt`.
+- Không log raw ảnh/audio/transcript đầy đủ/PII mặc định; nếu cần debug thì dùng redaction + cờ môi trường dev.
+- `AiAnswerLog` lưu citation (knowledgeItemId + version + chunkId), `answerKind`, `modelVersion`, `promptVersion`, `kbVersion`.
+
+---
+
+## 6. Diagnosis Vision Core
+
+### 6.1. Pipeline provider-agnostic
+
+1. Upload media qua `MediaAssets` (magic bytes, kích thước, TTL, signed URL).
+2. `ImageQualityPort` kiểm tra kích thước, blur, sáng, coverage; không đạt → `NEEDS_RETAKE`.
+3. Preprocess adapter (ví dụ `sharp`): resize, format chuẩn, strip EXIF.
+4. Lấy danh sách `PestDiseaseProfile` `APPROVED` phù hợp loài/vùng/catalog; đưa danh sách nhãn cho `VisionAnalyzerPort`.
+5. `VisionAnalyzerPort` gọi provider theo route `diagnosis.vision`, trả `VisionCandidate[]` đã chuẩn hóa (không phụ thuộc schema vendor).
+6. `Diagnosis` map `profileId` về profile đã duyệt; candidate không map được bị loại; tối đa 3 candidate.
+7. `ConfidencePolicy` (versioned config) quyết định `COMPLETED`/`NEEDS_RETAKE`/kết quả thận trọng.
+8. `DiagnosisSafetyPolicy` chỉ lấy khuyến cáo từ profile đã duyệt, không trả liều thuốc/đơn thuốc từ model, luôn có disclaimer.
+9. Chạy async qua outbox/queue, idempotent theo `caseId + attempt`; lưu `provider/model/promptVersion/kbVersion/policyVersion`.
+
+### 6.2. Hợp đồng vision
+
+```ts
+export interface VisionCandidate {
+  profileId?: string;
+  label: string;
+  confidence: number;
+  observedSymptoms?: string[];
+  severity?: "low" | "medium" | "high";
+  qualityFlags?: string[];
+}
+
+export interface VisionAnalysisResult {
+  candidates: VisionCandidate[];
+  needsRetake: boolean;
+  retakeReason?: string;
+  meta: ModelRef & { usage?: { images?: number } };
+}
+```
+
+Quy tắc:
+
+- Model chỉ nhận danh sách nhãn/ID profile hợp lệ; prompt nói rõ không bịa profile ngoài danh sách.
+- Adapter không quyết định bệnh cuối cùng; `Diagnosis` domain quyết định.
+- Ảnh/PDF/EXIF được xử lý theo chính sách riêng tư; không gửi ảnh gốc vượt quá kích thước/limit provider nếu có thể resize trước.
+- Nếu provider không hỗ trợ vision hoặc ảnh lỗi: fallback provider khác nếu cùng capability; nếu không có → `FAILED`/`NEEDS_RETAKE`, không bịa.
+- Chuyển provider vision không sửa `DiagnosisService`; chỉ thêm adapter + route.
+
+---
+
+## 7. Capture 0-text, ASR/TTS
+
+- `Capture` gọi `IntentExtractionPort` hoặc `AsrPort` → transcript → intent extraction; sau đó parser/resolver/validator/state machine tất định.
+- LLM/intent chỉ trả `intent`, `slots`, `confidence`, `rawQuote`; không ghi DB, không chọn tool.
+- Allowlist intent ở domain; slot an toàn chỉ nhận từ catalog đã duyệt hoặc người dùng xác nhận; `fieldProvenance` ghi nguồn.
+- `AsrPort`/`TtsPort` là capability riêng trong routing; provider ASR/TTS không bắt buộc trùng provider LLM.
+- Audio thô có TTL ngắn; không ghi raw audio vào log; transcript hiển thị để người dùng sửa trước khi lưu.
+- Retry/offline queue idempotent theo `clientTurnId`; không auto-commit khi mất mạng.
+
+---
+
+## 8. Vận hành, bảo mật và chi phí
+
+### 8.1. Observability
+
+- Correlation `requestId` xuyên API → use case → AI call → outbox job.
+- Metrics: latency p50/p95, lỗi theo `provider/useCase/errorCode`, token/cost theo hộ/ngày, tỷ lệ fallback, tỷ lệ `AI_INVALID_OUTPUT`, tỷ lệ `REFUSED/FALLBACK`.
+- Log cấu trúc (pino/Fastify) + OpenTelemetry là tùy chọn; `ai_call_logs` là nguồn audit nghiệp vụ.
+- Dashboard tách theo provider để phát hiện provider suy giảm trước khi ảnh hưởng người dùng.
+
+### 8.2. Bảo mật & riêng tư
+
+- API key chỉ ở server/secret manager; PWA không bao giờ gọi provider trực tiếp.
+- Không đưa DB credentials/storage credentials vào prompt; không cấp tool tự do cho LLM.
+- Mọi nội dung người dùng và tài liệu retrieve được coi là dữ liệu không tin cậy: đặt trong delimiter, system instruction tách biệt, chặn prompt injection.
+- Xác định rõ `dataRegion` và điều khoản provider (có dùng dữ liệu để train không, lưu log bao lâu); nếu yêu cầu nội địa/riêng tư, route `requireInternal=true` sang self-host.
+- Strip EXIF/ảnh; TTL media; redact PII trong log; chỉ lưu transcript theo chính sách.
+
+### 8.3. Chi phí và giới hạn
+
+- Giới hạn token context theo route, số chunk tối đa, số ảnh tối đa/ảnh tối đa.
+- Chọn model theo `qualityTier`: model nhỏ/nhanh cho intent, query rewrite, phân loại; model mạnh hơn cho câu trả lời phức tạp nếu eval chứng minh cần.
+- Cache được phép cho TTS template tĩnh, câu trả lời lặp lại nếu hợp đồng cho phép; không cache dữ liệu hộ khác.
+- Quota/rate limit theo hộ/ngày; backoff/fallback khi provider lỗi; theo dõi cost log.
+
+---
+
+## 9. Kiểm thử và đánh giá
+
+### 9.1. Theo tầng
+
+| Tầng    | Kiểm thử                                                                                            | Công cụ gợi ý                      |
+| ------- | --------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Domain  | Policy thuần, citation validation, confidence/safety, intent whitelist                              | Vitest                             |
+| Gateway | Router chọn đúng capability, timeout/retry/fallback, fail-closed                                    | Vitest + stub adapter              |
+| Adapter | Map request/response provider, parse JSON, lỗi HTTP/rate limit                                      | Vitest + fixture; contract test    |
+| RAG     | Ingest idempotent, filter APPROVED/version, hybrid trả citation hợp lệ, descriptor mismatch bị chặn | Vitest + PostgreSQL test container |
+| E2E/UI  | Luồng hỏi đáp, chẩn đoán, capture với provider stub                                                 | Playwright/contract test           |
+
+### 9.2. Golden evaluation
+
+- **RAG:** 100–300 câu tiếng Việt: câu có nguồn, câu ngoài phạm vi, câu hỏi liều thuốc, câu hỏi vùng khác, câu viết không dấu. Đo `recall@k`, citation precision, grounded rate, refusal đúng, latency, cost.
+- **Vision:** 50–200 ảnh có nhãn chuyên gia, gồm ảnh mờ/thiếu sáng/nhiều bệnh. Đo top-1/top-3, abstention rate, false-safe rate.
+- **Intent:** 100–300 câu nói/viết; đo intent accuracy, slot F1, unsafe refusal phải tuyệt đối.
+- **ASR:** 50–100 mẫu giọng địa phương, ồn nền; đo WER/CER/độ hiểu.
+- Mỗi thay đổi provider/model/prompt/embedding/policy phải chạy lại golden set; ghi kết quả vào PR/decision log. Mock provider dùng trong CI; provider thật chạy theo lịch trước release.
+
+---
+
+## 10. Lộ trình áp dụng vào code hiện tại
+
+### 10.1. Trạng thái hiện tại
+
+- `packages/server/src/modules/ai-gateway/domain/ai.ports.ts`: đang có interface `AiProvider` gộp nhiều capability; cần tách dần thành port theo capability.
+- `.../infrastructure/openai-compatible.provider.ts`: adapter dùng chung thương lượng OpenAI-compatible; phù hợp làm adapter nền cho provider tương thích.
+- `.../infrastructure/local-ai.provider.ts`: dùng cho test/stub, không bịa vision.
+- `AdvisoryService`, `DiagnosisAnalysisHandler`, `CaptureService` gọi gateway qua interface; khi tách port cần giữ wrapper tương thích trong một chu kỳ để không vỡ caller.
+
+### 10.2. Thứ tự triển khai
+
+1. **Tách port:** khai báo `LlmPort`, `IntentExtractionPort`, `VisionAnalyzerPort`, `EmbeddingPort`, `RerankerPort`, `AsrPort`, `TtsPort`; adapter hiện tại implement các capability tương ứng.
+2. **Provider profile + routing config:** thêm schema Zod cho config provider/route; validate capability lúc bootstrap; thêm `ModelRouter`.
+3. **Structured output & call log:** schema validation, repair 1 lần, lỗi chuẩn hóa, bảng `ai_call_logs`, redaction.
+4. **RAG core:** `EmbeddingPort`, `ChunkIndexPort` (pgvector adapter), `KnowledgeSearchPort`; API/CLI ingest embedding; adapter vector search + lexical + RRF; citation validator; thêm eval.
+5. **Diagnosis:** `ImageQualityPort`, `VisionAnalyzerPort` adapter, catalog nhãn, confidence policy, async job.
+6. **Capture/voice:** `IntentExtractionPort`, `AsrPort`, `TtsPort`; giữ deterministic validator/state machine.
+7. **Fallback & cost:** fallback chain, circuit breaker, quota, budget, dashboard.
+
+### 10.3. Cấu trúc thư mục gợi ý
+
+```text
+packages/server/src/modules/ai-gateway/
+├── domain/
+│   ├── ai.ports.ts
+│   ├── ai-capabilities.ts
+│   ├── ai-errors.ts
+│   └── ai-routing.types.ts
+├── application/
+│   ├── ai-gateway.service.ts
+│   ├── model-router.service.ts
+│   └── ai-call-log.service.ts
+└── infrastructure/
+    ├── providers/
+    │   ├── openai-compatible.provider.ts
+    │   ├── google-gemini.provider.ts
+    │   ├── voyage-embedding.provider.ts
+    │   └── local.provider.ts
+    ├── config/
+    │   └── ai-routing.schema.ts
+    └── index.ts
+```
+
+`Knowledge` sở hữu `ChunkIndexPort`/adapter pgvector; `Diagnosis` sở hữu `ImageQualityPort`/`VisionAnalyzer` use case; domain không import SDK vendor.
+
+---
+
+## 11. Checklist chống khóa cứng vào một công nghệ
+
+### Nên
+
+- Khai báo use case theo capability (`llm.answer`, `vision.analyze`, `embedding.query`) và route qua config.
+- Lưu `EmbeddingDescriptor` cho mọi vector; kiểm tra mismatch trước khi search.
+- Giữ adapter vendor trong `infrastructure`; domain chỉ thấy DTO nội bộ.
+- Validate schema hai lớp; repair tối đa 1 lần; fail-closed.
+- Lưu version model/prompt/policy/kb/embedding; chạy eval trước mọi thay đổi.
+- Có fallback chain và circuit breaker; log provider/latency/cost.
+- Có phương án self-host cho ít nhất embedding hoặc vision nếu yêu cầu dữ liệu nội bộ đổi.
+
+### Không nên
+
+- Không viết `if (provider === 'deepseek')` hoặc tên model trong domain/application.
+- Không gọi SDK nhà cung cấp trong controller/domain; không để API key ở client.
+- Không trộn vector tạo từ hai model/dimension trong cùng index.
+- Không lưu output LLM thô làm trường an toàn hay commit trực tiếp vào DB.
+- Không fallback im lặng sang provider khác khi kết quả nghiệp vụ sai — chỉ fallback khi lỗi hạ tầng/schema và phải log rõ.
+- Không giả định mọi provider “OpenAI-compatible” giống hệt nhau về vision, JSON schema, batch size, giới hạn ảnh; khai báo capability/limit trong profile.
+
+---
+
+## 12. Quyết định cần chốt
+
+1. **Embedding contract:** ai cung cấp embedding, model/dimension nào; có endpoint query embedding cùng descriptor không; nếu không thì fallback lexical/không dùng vector đến mức nào.
+2. **Data policy:** có cho phép gửi ảnh/transcript ra provider ngoài không; vùng dữ liệu; TTL log/media; có bắt buộc self-host cho một capability nào không.
+3. **Routing ban đầu:** profile primary/fallback cho từng route; provider nào được dùng thử eval trước khi chốt.
+4. **Ngưỡng policy:** confidence vision, citation threshold, số chunk context tối đa, rate limit/quota theo hộ.
+5. **Mức độ dynamic:** cấu hình đổi bằng deploy/config file ở MVP hay cần hot reload/DB; có cần canary theo hộ/giai đoạn không.
+6. **Golden set:** ai cung cấp dữ liệu chuẩn tiếng Việt và ảnh chuyên gia; ai phê duyệt policy/version.
