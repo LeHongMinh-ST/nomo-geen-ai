@@ -16,7 +16,6 @@ export const expertCopy = {
 	metaDescription:
 		'Gửi câu hỏi cho kỹ sư bảo vệ thực vật, bác sĩ thú y và chuyên gia trồng trọt, nhận câu trả lời trong ngày.',
 	headerTitle: 'Hỏi đáp chuyên gia',
-	headerSubtitle: 'Kỹ sư, bác sĩ thú y trả lời trong ngày',
 	composerLabel: 'Câu hỏi gửi chuyên gia',
 	composerPlaceholder: 'Cô muốn hỏi gì? Ví dụ: “Lá bắp cải có lỗ thủng, sâu xanh nhỏ, phun gì?”',
 	addPhotoLabel: 'Thêm ảnh',

@@ -20,6 +20,8 @@
 	import { homeCopy, homeRoutes, type NewsCategory } from '../constants';
 
 	let newsFilter = $state<'all' | NewsCategory>('all');
+	let newsDirection = $state<'next' | 'prev'>('next');
+	let hasSwitchedNews = $state(false);
 	let assistantOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
@@ -38,6 +40,15 @@
 	function notify(message: string): void {
 		toastMessage = message;
 		toastOpen = true;
+	}
+
+	function selectNewsFilter(next: 'all' | NewsCategory): void {
+		if (next === newsFilter) return;
+		const fromIndex = homeCopy.newsFilters.findIndex((filter) => filter.value === newsFilter);
+		const toIndex = homeCopy.newsFilters.findIndex((filter) => filter.value === next);
+		newsDirection = toIndex < fromIndex ? 'prev' : 'next';
+		hasSwitchedNews = true;
+		newsFilter = next;
 	}
 
 	function handleNavigate(value: NavValue): void {
@@ -128,17 +139,18 @@
 		</header>
 
 		<section
-			class="mt-[18px] rounded-t-[28px] bg-[linear-gradient(180deg,#C9EEFA_0%,#DDF4EC_55%,#E4F5E8_100%)] px-2.5 pb-3.5"
+			class="mt-[18px] rounded-[28px] bg-[linear-gradient(180deg,#C9EEFA_0%,#DDF4EC_55%,#E4F5E8_100%)] px-5 pb-4"
 		>
-			<div class="relative h-[76px]">
-				<h2 class="absolute top-[22px] left-[22px] m-0 text-22 leading-[30px] font-semibold text-ink">
+			<div>
+				<div class="relative h-[76px]">
+					<h2 class="absolute top-[22px] left-[12px] m-0 text-22 leading-[30px] font-semibold text-ink">
 					{homeCopy.weatherTitle}
 				</h2>
 				<svg
 					width="96"
 					height="76"
 					viewBox="0 0 104 84"
-					class="absolute right-[22px] bottom-0"
+						class="absolute right-[12px] bottom-0"
 					aria-hidden="true"
 					focusable="false"
 				>
@@ -227,7 +239,7 @@
 					<span class="w-[60px] text-center leading-[17px] whitespace-pre-line">{homeCopy.weatherAlertAction.replace(' ', '\n')}</span>
 				</a>
 			</div>
-		</section>
+			</div>
 
 		{#if installManager.canInstall}
 			<div class="mx-5 mt-4">
@@ -247,9 +259,9 @@
 			<p class="type-caption mx-5 mt-3 text-ink-2">{homeCopy.iosInstallHint}</p>
 		{/if}
 
-		<section
-			class="mx-5 mt-[18px] flex flex-col items-center gap-3 rounded-[24px] border border-divider bg-white px-5 pt-5 pb-6 text-center shadow-lift-1"
-		>
+			<section
+				class="mt-4 flex flex-col items-center gap-3 rounded-[24px] border border-divider bg-white px-5 pt-5 pb-6 text-center shadow-lift-1"
+			>
 			<div class="flex w-full items-center justify-between">
 				<h2 class="m-0 text-21 leading-7 font-semibold text-ink">{homeCopy.scanTitle}</h2>
 				<button
@@ -272,6 +284,7 @@
 				<Icon name="camera" size={24} strokeWidth={1.75} />
 				{homeCopy.scanCamera}
 			</Button>
+		</section>
 		</section>
 
 		<section id="hoi-dap" class="scroll-mt-4 px-5 pt-[22px] pb-1">
@@ -306,20 +319,32 @@
 					onAction={() => notify(homeCopy.toasts.newsAllPending)}
 				/>
 			</div>
-			<div class="mt-2 flex gap-2.5 overflow-x-auto px-5">
+			<div
+				class="mt-2 flex snap-x snap-proximity gap-2.5 scroll-px-5 scroll-smooth overflow-x-auto overscroll-x-contain px-5"
+			>
 				{#each homeCopy.newsFilters as filter (filter.value)}
 					<Chip
 						variant="filter"
 						selected={newsFilter === filter.value}
-						class="h-[46px] shrink-0 px-[22px]"
-						onclick={() => (newsFilter = filter.value)}
+						class="h-[46px] snap-start shrink-0 px-[22px]"
+						onclick={() => selectNewsFilter(filter.value)}
 					>
 						{filter.label}
 					</Chip>
 				{/each}
 			</div>
-			<div class="mt-3.5 flex flex-col gap-3 px-5">
-				{#each filteredNews as article (article.id)}
+			<div class="mt-3.5 px-5">
+				{#key newsFilter}
+					<div
+						class={cn(
+							'flex flex-col gap-3',
+							hasSwitchedNews &&
+								(newsDirection === 'next'
+									? 'animate-tab-in-next'
+									: 'animate-tab-in-prev')
+						)}
+					>
+						{#each filteredNews as article (article.id)}
 					<button
 						type="button"
 						class="flex w-full gap-3.5 rounded-card border-[1.5px] border-card-border bg-white p-2.5 text-left text-ink"
@@ -339,7 +364,9 @@
 							</span>
 						</span>
 					</button>
-				{/each}
+						{/each}
+					</div>
+				{/key}
 			</div>
 		</section>
 	</main>

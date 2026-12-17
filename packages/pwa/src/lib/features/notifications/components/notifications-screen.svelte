@@ -14,12 +14,30 @@
 	} from '../model';
 
 	let activeTab = $state<NotificationTab>('all');
+	let tabDirection = $state<'next' | 'prev'>('next');
+	let hasSwitchedTabs = $state(false);
 	let notifications = $state<NotificationItem[]>(
 		initialNotifications.map((item) => ({ ...item }))
 	);
 
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
 	const hasUnread = $derived(notifications.some((item) => item.unread));
+	const activeTabIndex = $derived(
+		Math.max(
+			0,
+			notificationTabs.findIndex((tab) => tab.value === activeTab)
+		)
+	);
+	const tabIndicatorWidth = $derived(`${100 / Math.max(1, notificationTabs.length)}%`);
+
+	function selectTab(next: NotificationTab): void {
+		if (next === activeTab) return;
+		const fromIndex = notificationTabs.findIndex((tab) => tab.value === activeTab);
+		const toIndex = notificationTabs.findIndex((tab) => tab.value === next);
+		tabDirection = toIndex < fromIndex ? 'prev' : 'next';
+		hasSwitchedTabs = true;
+		activeTab = next;
+	}
 
 	function tabUnread(tab: NotificationTab): number {
 		return unreadCountForTab(notifications, tab);
@@ -62,7 +80,11 @@
 			<span class="size-11" aria-hidden="true"></span>
 		</div>
 
-		<div role="tablist" aria-label={notificationsCopy.tabsLabel} class="mt-1 flex items-end">
+		<div
+			role="tablist"
+			aria-label={notificationsCopy.tabsLabel}
+			class="relative mt-1 flex items-end"
+		>
 			{#each notificationTabs as tab (tab.value)}
 				{@const count = tabUnread(tab.value)}
 				<button
@@ -70,12 +92,12 @@
 					role="tab"
 					aria-selected={activeTab === tab.value}
 					class={cn(
-						'relative flex min-h-11 flex-1 items-center justify-center gap-1.5 px-1 pb-2.5 text-15 transition-colors duration-150',
+						'relative flex min-h-11 flex-1 items-center justify-center gap-1.5 px-1 pb-2.5 text-15 transition-colors duration-200',
 						activeTab === tab.value
 							? 'font-semibold text-green-700'
-							: 'font-normal text-ink-2'
+							: 'font-normal text-ink-2 active:text-ink'
 					)}
-					onclick={() => (activeTab = tab.value)}
+					onclick={() => selectTab(tab.value)}
 				>
 					<span>{tab.label}</span>
 					{#if tab.value !== 'all' && count > 0}
@@ -85,14 +107,20 @@
 							{count}<span class="sr-only"> chưa đọc</span>
 						</span>
 					{/if}
-					{#if activeTab === tab.value}
-						<span
-							class="absolute inset-x-3 bottom-0 h-[3px] rounded-t-pill bg-green-action"
-							aria-hidden="true"
-						></span>
-					{/if}
 				</button>
 			{/each}
+			<span
+				class="pointer-events-none absolute inset-x-0 bottom-0 block h-[3px]"
+				aria-hidden="true"
+			>
+				<span
+					class="tab-indicator block h-[3px]"
+					style:width={tabIndicatorWidth}
+					style:transform={`translate3d(${activeTabIndex * 100}%, 0, 0)`}
+				>
+					<span class="mx-3 block h-[3px] rounded-t-pill bg-green-action"></span>
+				</span>
+			</span>
 		</div>
 	</header>
 
@@ -124,9 +152,17 @@
 		<div
 			role="tabpanel"
 			aria-label={notificationTabs.find((tab) => tab.value === activeTab)?.label ?? ''}
-			class="mt-2.5 flex flex-col gap-3 px-4"
+			class="mt-2.5 px-4"
 		>
-			{#each visibleNotifications as item (item.id)}
+			{#key activeTab}
+				<div
+					class={cn(
+						'flex flex-col gap-3',
+						hasSwitchedTabs &&
+							(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev')
+					)}
+				>
+					{#each visibleNotifications as item (item.id)}
 				<button
 					type="button"
 					class={cn(
@@ -166,6 +202,8 @@
 					class="mt-2"
 				/>
 			{/each}
+				</div>
+			{/key}
 		</div>
 	</main>
 </div>

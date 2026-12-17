@@ -4,7 +4,10 @@
 		font-size: 16px;
 		color-scheme: light;
 		background: var(--color-surface-board);
+		overflow-x: clip;
 		overscroll-behavior: none;
+		scroll-behavior: smooth;
+		-webkit-overflow-scrolling: touch;
 		touch-action: manipulation;
 		-webkit-text-size-adjust: 100%;
 		-webkit-tap-highlight-color: transparent;
@@ -24,6 +27,7 @@
 		margin: 0;
 		min-height: 100dvh;
 		background: var(--color-surface-board);
+		overflow-x: clip;
 		color: var(--color-ink);
 		font-size: var(--text-15);
 		line-height: var(--text-15--line-height);

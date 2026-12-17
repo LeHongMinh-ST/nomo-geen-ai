@@ -110,9 +110,9 @@
 	--color-white: #ffffff;
 	--color-black: #000000;
 
-	/* ---------- Typography (Be Vietnam Pro self-host) ---------- */
+	/* ---------- Typography (SF Pro Display primary, Be Vietnam Pro backup) ---------- */
 	--font-*: initial;
-	--font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+	--font-sans: "SF Pro Display", "Be Vietnam Pro", system-ui, sans-serif;
 	--font-mono: ui-monospace, Menlo, monospace;
 
 	/* Thang cỡ chữ gốc (rem) — Chữ lớn ×1,15 chỉ đổi root font-size, mọi text tự giãn */

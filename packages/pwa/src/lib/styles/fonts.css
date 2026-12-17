@@ -1,3 +1,34 @@
+/* SF Pro Display — primary UI font (self-host, subset latin + tiếng Việt) */
+@font-face {
+	font-family: "SF Pro Display";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/sf-pro-display/sf-pro-display-400.woff2") format("woff2");
+}
+@font-face {
+	font-family: "SF Pro Display";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url("/fonts/sf-pro-display/sf-pro-display-500.woff2") format("woff2");
+}
+@font-face {
+	font-family: "SF Pro Display";
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url("/fonts/sf-pro-display/sf-pro-display-600.woff2") format("woff2");
+}
+@font-face {
+	font-family: "SF Pro Display";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url("/fonts/sf-pro-display/sf-pro-display-700.woff2") format("woff2");
+}
+
+/* Be Vietnam Pro — fallback backup, giữ nguyên bộ subset self-host */
 /* Be Vietnam Pro 400 — vietnamese (self-host, subset từ mock DS v2) */
 @font-face {
 	font-family: "Be Vietnam Pro";

@@ -22,7 +22,7 @@
 
 <DialogPrimitive.Root bind:open>
 	<DialogPrimitive.Portal>
-		<DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-overlay-soft" />
+		<DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-overlay-soft animate-overlay-in" />
 		<DialogPrimitive.Content
 			class={cn(
 				'safe-pb-sheet fixed bottom-0 left-1/2 z-50 flex w-full max-w-[430px] -translate-x-1/2 flex-col gap-2.5 rounded-t-[28px] bg-white px-5 pt-[22px] text-ink shadow-capsule animate-sheet-in focus:outline-none',

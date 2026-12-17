@@ -17,12 +17,52 @@
 	}
 }
 
+@keyframes ng-sheet-out {
+	from {
+		transform: translateY(0);
+	}
+	to {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes ng-overlay-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
 @keyframes ng-fade-in {
 	from {
 		opacity: 0;
 	}
 	to {
 		opacity: 1;
+	}
+}
+
+@keyframes ng-tab-pane-in-next {
+	from {
+		opacity: 0;
+		transform: translate3d(28px, 0, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes ng-tab-pane-in-prev {
+	from {
+		opacity: 0;
+		transform: translate3d(-28px, 0, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
 	}
 }
 
@@ -247,9 +287,31 @@
 	}
 	.animate-sheet-in {
 		animation: ng-sheet-in var(--duration-sheet) var(--ease-screen) both;
+		will-change: transform;
+	}
+	.animate-sheet-in[data-state="closed"] {
+		animation-name: ng-sheet-out;
+	}
+	.animate-overlay-in {
+		animation: ng-fade-in var(--duration-sheet) ease-out both;
+	}
+	.animate-overlay-in[data-state="closed"] {
+		animation: ng-overlay-out var(--duration-sheet) ease-in both;
 	}
 	.animate-fade-in {
 		animation: ng-fade-in var(--duration-fade) ease-out both;
+	}
+	.animate-tab-in-next {
+		animation: ng-tab-pane-in-next var(--duration-push) var(--ease-screen) both;
+		will-change: transform, opacity;
+	}
+	.animate-tab-in-prev {
+		animation: ng-tab-pane-in-prev var(--duration-push) var(--ease-screen) both;
+		will-change: transform, opacity;
+	}
+	.tab-indicator {
+		transition: transform var(--duration-push) var(--ease-route);
+		will-change: transform;
 	}
 	.animate-splash-tile {
 		animation: ng-splash-tile-in 780ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;

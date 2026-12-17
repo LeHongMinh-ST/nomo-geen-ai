@@ -19,6 +19,20 @@ test.describe('Home assistant, bottom navigation and expert contact', () => {
 		await expect(page.getByText('Hỏi về cây trồng, vật nuôi')).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Nói', exact: true })).toBeVisible();
 
+		const alignedBoxes = await page.evaluate(() => {
+			const weather = [...document.querySelectorAll('section a')].find((el) =>
+				el.textContent?.includes('28°C'),
+			);
+			const scan = [...document.querySelectorAll('section')].find(
+				(el) => el.className.includes('mt-4') && el.textContent?.includes('Quét sâu bệnh'),
+			);
+			if (!weather || !scan) throw new Error('Missing home feature cards');
+			const w = weather.getBoundingClientRect();
+			const s = scan.getBoundingClientRect();
+			return { weather: [w.left, w.right], scan: [s.left, s.right] };
+		});
+		expect(alignedBoxes.weather).toEqual(alignedBoxes.scan);
+
 		await page.locator('button[aria-label="Trợ lý AI"]').click();
 		const sheet = page.getByRole('dialog');
 		await expect(sheet).toBeVisible();
@@ -33,6 +47,28 @@ test.describe('Home assistant, bottom navigation and expert contact', () => {
 
 		await page.keyboard.press('Escape');
 		await expect(sheet).toBeHidden();
+	});
+
+	test('đóng Trợ lý AI trượt xuống và fade overlay như lúc mở lên', async ({ page }) => {
+		await page.goto('/home');
+		await page.locator('button[aria-label="Trợ lý AI"]').click();
+		const sheet = page.getByRole('dialog');
+		const overlay = page.locator('.bg-overlay-soft');
+		await expect(sheet).toBeVisible();
+		await expect
+			.poll(() => sheet.evaluate((el) => getComputedStyle(el).animationName))
+			.toBe('ng-sheet-in');
+
+		await page.getByRole('button', { name: 'Đóng trợ lý' }).click();
+		await expect(sheet).toHaveAttribute('data-state', 'closed');
+		await expect
+			.poll(() => sheet.evaluate((el) => getComputedStyle(el).animationName))
+			.toBe('ng-sheet-out');
+		await expect
+			.poll(() => overlay.evaluate((el) => getComputedStyle(el).animationName))
+			.toBe('ng-overlay-out');
+		await expect(sheet).toBeHidden();
+		await expect(overlay).toHaveCount(0);
 	});
 
 	test('Hỏi AI, câu hỏi gần đây và Chụp chẩn đoán hoạt động từ sheet', async ({ page }) => {
@@ -70,7 +106,6 @@ test.describe('Home assistant, bottom navigation and expert contact', () => {
 
 		await expect(page).toHaveURL(/\/expert$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Hỏi đáp chuyên gia' })).toBeVisible();
-		await expect(page.getByText('Kỹ sư, bác sĩ thú y trả lời trong ngày')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Chuyên gia' })).toHaveAttribute(
 			'aria-current',
 			'page',

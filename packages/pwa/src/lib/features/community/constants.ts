@@ -24,7 +24,6 @@ export const communityCopy = {
 	metaDescription:
 		'Bà con chia sẻ kinh nghiệm trồng trọt, chăn nuôi, thủy sản và cập nhật tin mới nhà nông.',
 	headerTitle: 'Cộng đồng',
-	headerSubtitle: 'Bà con chia sẻ kinh nghiệm, tin mới nhà nông',
 	tabsLabel: 'Nội dung cộng đồng',
 	composerLabel: 'Viết bài chia sẻ',
 	composerPlaceholder: 'Cô muốn chia sẻ hay hỏi gì?',

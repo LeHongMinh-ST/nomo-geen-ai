@@ -93,7 +93,6 @@
 		class="safe-top-header sticky top-0 z-30 bg-gradient-panel px-5 pb-5 shadow-lift-1"
 	>
 		<h1 class="m-0 text-28 leading-8 font-semibold text-ink">{expertCopy.headerTitle}</h1>
-		<p class="m-0 mt-1 text-15 leading-[22px] text-ink-2">{expertCopy.headerSubtitle}</p>
 	</header>
 
 	<main class="flex-1 pb-[calc(124px+env(safe-area-inset-bottom,0px))]">
@@ -142,12 +141,14 @@
 					onAction={() => notify(expertCopy.toasts.allExperts)}
 				/>
 			</div>
-			<div class="mt-3 flex gap-3 overflow-x-auto px-5 pb-1">
+			<div
+				class="mt-3 flex snap-x snap-proximity gap-3 scroll-px-5 scroll-smooth overflow-x-auto overscroll-x-contain px-5 pb-1"
+			>
 				{#each expertList as expert (expert.id)}
 					<a
 						href={`tel:${expert.phone}`}
 						aria-label={`${expertCopy.callExpertLabel} ${expert.name}`}
-						class="flex w-[164px] shrink-0 flex-col items-center rounded-[22px] border border-card-border-soft bg-white px-3 pt-4 pb-3.5 text-center text-ink no-underline shadow-lift-1 transition-transform active:scale-[0.98]"
+						class="flex w-[164px] snap-start shrink-0 flex-col items-center rounded-[22px] border border-card-border-soft bg-white px-3 pt-4 pb-3.5 text-center text-ink no-underline shadow-lift-1 transition-transform active:scale-[0.98]"
 					>
 						<span class="relative inline-flex">
 							<span

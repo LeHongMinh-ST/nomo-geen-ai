@@ -34,6 +34,8 @@
 	} from '../model';
 
 	let activeTab = $state<CommunityTab>('dien-dan');
+	let tabDirection = $state<'next' | 'prev'>('next');
+	let hasSwitchedTabs = $state(false);
 	let activeFilter = $state<CommunityFilter>('all');
 	let posts = $state<CommunityPost[]>(
 		communityPosts.map((post) => ({ ...post, tags: [...post.tags] }))
@@ -45,6 +47,16 @@
 	let toastMessage = $state('');
 
 	const filteredPosts = $derived(filterCommunityPosts(posts, activeFilter));
+
+	function selectTab(value: string): void {
+		const next: CommunityTab = value === 'tin-tuc' ? 'tin-tuc' : 'dien-dan';
+		if (next === activeTab) return;
+		const fromIndex = communityTabs.findIndex((tab) => tab.value === activeTab);
+		const toIndex = communityTabs.findIndex((tab) => tab.value === next);
+		tabDirection = toIndex < fromIndex ? 'prev' : 'next';
+		hasSwitchedTabs = true;
+		activeTab = next;
+	}
 
 	function notify(message: string): void {
 		toastMessage = message;
@@ -118,9 +130,6 @@
 		class="safe-top-header sticky top-0 z-30 bg-gradient-panel px-5 pb-5 shadow-lift-1"
 	>
 		<h1 class="m-0 text-28 leading-8 font-semibold text-ink">{communityCopy.headerTitle}</h1>
-		<p class="m-0 mt-1 text-15 leading-[22px] text-ink-2">
-			{communityCopy.headerSubtitle}
-		</p>
 	</header>
 
 	<main class="flex-1 pb-[calc(124px+env(safe-area-inset-bottom,0px))]">
@@ -129,10 +138,19 @@
 				items={communityTabs}
 				value={activeTab}
 				ariaLabel={communityCopy.tabsLabel}
-				onchange={(value) => (activeTab = value === 'tin-tuc' ? 'tin-tuc' : 'dien-dan')}
+				onchange={selectTab}
 			/>
 		</div>
 
+		{#key activeTab}
+			<div
+				role="tabpanel"
+				aria-label={communityTabs.find((tab) => tab.value === activeTab)?.label ?? ''}
+				class={cn(
+					hasSwitchedTabs &&
+						(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev')
+				)}
+			>
 		{#if activeTab === 'dien-dan'}
 			<div
 				class="mx-4 mt-4 flex items-center gap-2 rounded-[22px] border border-card-border-soft bg-white p-2 pl-3 shadow-lift-1"
@@ -162,13 +180,14 @@
 			</div>
 
 			<section
-				class="mt-3 flex gap-2 overflow-x-auto px-4"
+				class="mt-3 flex snap-x snap-proximity gap-2 scroll-px-4 scroll-smooth overflow-x-auto overscroll-x-contain px-4"
 				aria-label={communityCopy.filtersLabel}
 			>
 				{#each communityFilters as filter (filter.value)}
 					<Chip
 						variant="filter"
 						selected={activeFilter === filter.value}
+						class="snap-start"
 						onclick={() => (activeFilter = filter.value)}
 					>
 						{filter.label}
@@ -263,6 +282,8 @@
 				{/each}
 			</div>
 		{/if}
+			</div>
+		{/key}
 	</main>
 
 	<BottomNav fixed active="cong-dong" onNavigate={handleNavigate} />

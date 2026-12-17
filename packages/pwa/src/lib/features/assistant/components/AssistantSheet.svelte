@@ -46,7 +46,7 @@
 
 <DialogPrimitive.Root bind:open>
 	<DialogPrimitive.Portal>
-		<DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-overlay-soft" />
+		<DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-overlay-soft animate-overlay-in" />
 		<DialogPrimitive.Content
 			class="fixed bottom-0 left-1/2 z-50 flex max-h-[92dvh] w-full max-w-[430px] -translate-x-1/2 flex-col overflow-hidden rounded-t-[30px] bg-white text-ink shadow-capsule animate-sheet-in focus:outline-none"
 		>
