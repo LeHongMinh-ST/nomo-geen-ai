@@ -1,6 +1,10 @@
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { isPrescriptionRequest } from '../../../shared/utils/safety-text.js';
 import {
+  isValidDateString,
+  isValidTimeString,
+} from '../../../shared/utils/vietnam-time.js';
+import {
   assertFarmLocation,
   FARM_PROFILE_FIELDS,
   FARM_PROFILE_META_KEYS,
@@ -106,6 +110,30 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
         }
       }
     }
+    if (intent === 'request_care_plan' && draft.entityType === 'CARE_PLAN') {
+      const hasUnit =
+        typeof payload.unitId === 'string' && payload.unitId.trim().length > 0;
+      if (!hasUnit) {
+        missing.push('target');
+      } else {
+        if (
+          typeof payload.templateId !== 'string' ||
+          !payload.templateId.trim() ||
+          typeof payload.templateVersion !== 'number'
+        ) {
+          missing.push('template');
+        }
+        if (!Array.isArray(payload.tasks) || payload.tasks.length === 0) {
+          if (!missing.includes('template')) missing.push('template');
+        }
+        if (
+          typeof payload.startDate !== 'string' ||
+          !isValidDateString(payload.startDate)
+        ) {
+          missing.push('startDate');
+        }
+      }
+    }
     draft.missingRequired = missing;
   }
 }
@@ -157,6 +185,19 @@ export function askForMissingSlot(
       options,
     };
   }
+  if (slot === 'template') {
+    return {
+      question:
+        'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Bạn muốn chọn loại cây khác không?',
+      options,
+    };
+  }
+  if (slot === 'startDate') {
+    return {
+      question: 'Bạn muốn bắt đầu kế hoạch chăm sóc từ ngày nào?',
+      options,
+    };
+  }
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }
 
@@ -197,6 +238,8 @@ export function assertValidDrafts(
       intent === 'update_farm_profile'
     ) {
       validateFarmProfileDraft(draft, intent);
+    } else if (intent === 'request_care_plan') {
+      validateCarePlanDraft(draft);
     }
   }
 }
@@ -325,6 +368,117 @@ function validateCareDraft(draft: CaptureDraftInput): void {
       'TARGET_REQUIRED',
       'Cần chọn khu vực hoặc cây để ghi sự kiện.',
     );
+  }
+}
+
+function validateCarePlanDraft(draft: CaptureDraftInput): void {
+  if (draft.entityType !== 'CARE_PLAN') {
+    throw badRequest(
+      'ENTITY_TYPE_MISMATCH',
+      'Kế hoạch chăm sóc cần loại thực thể CARE_PLAN.',
+    );
+  }
+  if (draft.operation !== 'CREATE') {
+    throw badRequest(
+      'OPERATION_MISMATCH',
+      'Kế hoạch chăm sóc chỉ hỗ trợ thao tác tạo mới.',
+    );
+  }
+  const payload = draft.payload;
+  if (typeof payload.unitId !== 'string' || !payload.unitId.trim()) {
+    throw badRequest(
+      'CARE_PLAN_UNIT_REQUIRED',
+      'Kế hoạch chăm sóc cần đơn vị sản xuất.',
+    );
+  }
+  if (
+    typeof payload.templateId !== 'string' ||
+    !payload.templateId.trim() ||
+    typeof payload.templateVersion !== 'number' ||
+    !Number.isInteger(payload.templateVersion) ||
+    payload.templateVersion < 1
+  ) {
+    throw badRequest(
+      'CARE_PLAN_TEMPLATE_REQUIRED',
+      'Kế hoạch chăm sóc cần mẫu đã duyệt và phiên bản.',
+    );
+  }
+  if (
+    typeof payload.startDate !== 'string' ||
+    !isValidDateString(payload.startDate)
+  ) {
+    throw badRequest(
+      'INVALID_CARE_PLAN_START_DATE',
+      'Ngày bắt đầu kế hoạch chăm sóc không hợp lệ.',
+    );
+  }
+  if (!Array.isArray(payload.tasks) || payload.tasks.length === 0) {
+    throw badRequest(
+      'CARE_PLAN_TASKS_REQUIRED',
+      'Kế hoạch chăm sóc cần danh sách việc.',
+    );
+  }
+  for (const rawTask of payload.tasks) {
+    if (
+      typeof rawTask !== 'object' ||
+      rawTask === null ||
+      Array.isArray(rawTask)
+    ) {
+      throw badRequest('INVALID_CARE_TASK', 'Việc chăm sóc không hợp lệ.');
+    }
+    const task = rawTask as Record<string, unknown>;
+    if (
+      typeof task.title !== 'string' ||
+      !task.title.trim() ||
+      task.title.length > 240
+    ) {
+      throw badRequest(
+        'INVALID_CARE_TASK_TITLE',
+        'Tiêu đề việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (
+      typeof task.taskType !== 'string' ||
+      !task.taskType.trim() ||
+      task.taskType.length > 40
+    ) {
+      throw badRequest(
+        'INVALID_CARE_TASK_TYPE',
+        'Loại việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (!isValidDateString(task.dueDate)) {
+      throw badRequest(
+        'INVALID_CARE_TASK_DUE_DATE',
+        'Ngày đến hạn của việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (
+      task.dueTime !== undefined &&
+      task.dueTime !== null &&
+      !isValidTimeString(task.dueTime)
+    ) {
+      throw badRequest(
+        'INVALID_CARE_TASK_DUE_TIME',
+        'Giờ đến hạn của việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (typeof task.safetyRequired !== 'boolean') {
+      throw badRequest(
+        'INVALID_CARE_TASK_SAFETY',
+        'Cờ an toàn của việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (
+      task.instructions !== undefined &&
+      task.instructions !== null &&
+      (typeof task.instructions !== 'string' || task.instructions.length > 2000)
+    ) {
+      throw badRequest(
+        'INVALID_CARE_TASK_INSTRUCTIONS',
+        'Hướng dẫn việc chăm sóc không hợp lệ.',
+      );
+    }
   }
 }
 

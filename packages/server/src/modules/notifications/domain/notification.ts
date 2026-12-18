@@ -8,6 +8,7 @@ export interface NotificationPreferences {
   notifyWeather: boolean;
   notifyDiagnosis: boolean;
   notifyCapture: boolean;
+  notifyReminder?: boolean;
 }
 
 export function defaultPriority(
@@ -20,6 +21,9 @@ export function defaultPriority(
     return 'NORMAL';
   }
   if (category === 'DIAGNOSIS_RESULT') return 'HIGH';
+  if (category === 'SAFETY_ALERT') {
+    return severity === 'SEVERE' ? 'URGENT' : 'HIGH';
+  }
   if (category === 'SYSTEM') return 'NORMAL';
   return 'NORMAL';
 }
@@ -30,6 +34,10 @@ export function shouldCreateNotification(input: {
   preferences: NotificationPreferences;
 }): boolean {
   if (input.priority === 'URGENT') return true;
+  if (input.category === 'SAFETY_ALERT') return true;
+  if (input.category === 'CARE_REMINDER') {
+    return input.preferences.notifyReminder !== false;
+  }
   if (input.category === 'WEATHER_ALERT')
     return input.preferences.notifyWeather;
   if (input.category === 'DIAGNOSIS_RESULT') {

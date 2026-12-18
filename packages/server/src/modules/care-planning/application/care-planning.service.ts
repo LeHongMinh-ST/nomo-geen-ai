@@ -1,0 +1,1377 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  CarePlan,
+  CareTask,
+  CareTemplate,
+  Prisma,
+  ProductionUnit,
+  Site,
+} from '@prisma/client';
+import { isUUID } from 'class-validator';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
+import {
+  badRequest,
+  conflict,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
+import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { normalizeText } from '../../../shared/utils/text.util.js';
+import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import {
+  addDaysToDateString,
+  dateStringToUtcDate,
+  isValidDateString,
+  isValidTimeString,
+  toVietnamDateString,
+  utcDateToDateString,
+  VIETNAM_TIMEZONE,
+  vietnamDayRangeUtc,
+} from '../../../shared/utils/vietnam-time.js';
+import { HouseholdService } from '../../access-household/application/household.service.js';
+import type { CaptureDraftInput } from '../../capture/domain/capture.types.js';
+import {
+  CARE_POLICY_VERSION,
+  type CareForecastDay,
+  careTaskActions,
+  eventTypeForCareTask,
+  generateCareTasks,
+  parseCareTemplateScope,
+  parseCareTemplateStages,
+  parseDailyForecast,
+  templateScopeMatchesLocation,
+  templateScopeMatchesUnit,
+} from '../domain/care-planning.js';
+import { matchCareUnitByText } from '../domain/care-unit-match.js';
+
+interface BuildCareDraftInput {
+  householdId: string;
+  text?: string;
+  requestedUnitId?: string;
+  speciesLabel?: string;
+  source: CaptureDraftInput['fieldProvenance'][number]['source'];
+  confidence?: number;
+  now?: Date;
+}
+
+interface CarePlanContextDto {
+  policyVersion: string;
+  templateId: string;
+  templateVersion: number;
+  templateCode?: string;
+  startDate: string;
+  unit: {
+    id: string;
+    speciesId: string | null;
+    speciesLabel: string;
+    siteId: string;
+    siteName: string;
+  };
+  weather: Record<string, unknown>;
+  plantingSkipped: boolean;
+  captureSessionId?: string;
+}
+
+interface CareDraftTaskPayload {
+  title: string;
+  taskType: string;
+  dueDate: string;
+  dueTime?: string;
+  safetyRequired: boolean;
+  instructions?: string;
+}
+
+const PLAN_CONFIRMED_EVENT_TYPE = 'care.plan.confirmed';
+
+@Injectable()
+export class CarePlanningService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: OutboxService,
+    private readonly households: HouseholdService,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /**
+   * Deterministically builds a CARE_PLAN Capture draft from an APPROVED
+   * template, the production unit start date (Vietnam business date) and the
+   * latest weather snapshot. Never writes CarePlan/CareTask rows.
+   */
+  async buildCaptureDraft(
+    input: BuildCareDraftInput,
+  ): Promise<CaptureDraftInput> {
+    const now = input.now ?? this.clock.now();
+    const { household } = await this.households.getHousehold(input.householdId);
+    const units = await this.loadHouseholdUnits(input.householdId);
+    const unit = this.selectUnit(units, input);
+    if (!unit) {
+      return {
+        operation: 'CREATE',
+        entityType: 'CARE_PLAN',
+        payload: { intent: 'request_care_plan' },
+        fieldProvenance: [],
+        missingRequired: ['target'],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      };
+    }
+    const startDate = toVietnamDateString(unit.startDate);
+    const { weather, forecast } = await this.loadWeatherContext(
+      household.provinceCode,
+      household.communeCode,
+      now,
+    );
+    const templates = await this.loadApprovedTemplates(
+      household.provinceCode,
+      now,
+    );
+    const template = templates.find((candidate) =>
+      templateScopeMatchesUnit(
+        {
+          name: candidate.name,
+          code: candidate.code,
+          scope: parseCareTemplateScope(candidate.scope),
+        },
+        { speciesId: unit.speciesId, speciesLabel: unit.speciesLabel },
+      ),
+    );
+    const contextSnapshot = this.buildContextSnapshot({
+      template: template ?? null,
+      unit,
+      startDate,
+      weather,
+      plantingSkipped: false,
+    });
+    if (!template) {
+      return {
+        operation: 'CREATE',
+        entityType: 'CARE_PLAN',
+        payload: {
+          intent: 'request_care_plan',
+          unitId: unit.id,
+          speciesLabel: unit.speciesLabel,
+          startDate,
+          contextSnapshot,
+          tasks: [],
+        },
+        fieldProvenance: [
+          {
+            path: 'unitId',
+            value: unit.id,
+            source: input.requestedUnitId ? 'context' : input.source,
+            status: input.requestedUnitId ? 'auto' : 'confirmed',
+          },
+          {
+            path: 'startDate',
+            value: startDate,
+            source: 'context',
+            status: 'auto',
+          },
+        ],
+        missingRequired: ['template'],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      };
+    }
+    const existingPlanting = await this.hasPlantingOnStartDate(
+      this.prisma,
+      input.householdId,
+      unit.id,
+      startDate,
+    );
+    const generated = generateCareTasks({
+      stages: parseCareTemplateStages(template.stages),
+      startDate,
+      existingPlantingOnStart: existingPlanting,
+      forecast,
+    });
+    const tasks: CareDraftTaskPayload[] = generated.tasks;
+    const missingRequired = tasks.length === 0 ? ['template'] : [];
+    if (!missingRequired.length) {
+      contextSnapshot.plantingSkipped = existingPlanting;
+    }
+    return {
+      operation: 'CREATE',
+      entityType: 'CARE_PLAN',
+      payload: {
+        intent: 'request_care_plan',
+        unitId: unit.id,
+        unit: {
+          id: unit.id,
+          speciesId: unit.speciesId,
+          speciesLabel: unit.speciesLabel,
+          siteId: unit.siteId,
+          siteName: unit.site.name,
+        },
+        speciesLabel: unit.speciesLabel,
+        templateId: template.id,
+        templateVersion: template.version,
+        templateCode: template.code,
+        startDate,
+        contextSnapshot,
+        plantingSkipped: existingPlanting,
+        tasks,
+      },
+      fieldProvenance: [
+        {
+          path: 'unitId',
+          value: unit.id,
+          source: input.requestedUnitId ? 'context' : input.source,
+          status: input.requestedUnitId ? 'auto' : 'confirmed',
+        },
+        {
+          path: 'templateId',
+          value: template.id,
+          source: 'context',
+          status: 'auto',
+        },
+        {
+          path: 'templateVersion',
+          value: template.version,
+          source: 'context',
+          status: 'auto',
+        },
+        {
+          path: 'startDate',
+          value: startDate,
+          source: 'context',
+          status: 'auto',
+        },
+        {
+          path: 'tasks',
+          value: tasks.length,
+          source: 'context',
+          status: 'auto',
+        },
+      ],
+      missingRequired,
+      missingRecommended: [],
+      warnings: generated.warnings,
+      status: 'DRAFT',
+    };
+  }
+
+  /**
+   * Commits a confirm-time CARE_PLAN draft inside the caller's transaction.
+   * Re-verifies the APPROVED template, regenerates canonical tasks (never
+   * trusts client safety flags), supersedes any ACTIVE plan for the unit and
+   * emits `care.plan.confirmed`.
+   */
+  async commitCaptureDraft(
+    tx: Prisma.TransactionClient,
+    input: {
+      householdId: string;
+      actorId: string;
+      captureSessionId: string;
+      draft: CaptureDraftInput;
+    },
+  ): Promise<Record<string, unknown>> {
+    const payload = asRecord(input.draft.payload);
+    const unitId = requireString(payload.unitId, 'unitId');
+    const templateId = requireString(payload.templateId, 'templateId');
+    const templateVersion = requirePositiveInt(
+      payload.templateVersion,
+      'templateVersion',
+    );
+    if (!isUUID(unitId)) {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Đơn vị sản xuất trong bản nháp không hợp lệ.',
+        { field: 'unitId', value: unitId },
+      );
+    }
+    if (!isUUID(templateId)) {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Mẫu kế hoạch chăm sóc trong bản nháp không hợp lệ.',
+        { field: 'templateId', value: templateId },
+      );
+    }
+    const payloadStartDate =
+      typeof payload.startDate === 'string' &&
+      isValidDateString(payload.startDate)
+        ? payload.startDate
+        : undefined;
+    if (input.draft.entityType !== 'CARE_PLAN') {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Bản nháp kế hoạch chăm sóc cần loại thực thể CARE_PLAN.',
+      );
+    }
+    if (payload.intent !== 'request_care_plan') {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Ỷ định bản nháp kế hoạch chăm sóc không hợp lệ.',
+      );
+    }
+    const template = await tx.careTemplate.findUnique({
+      where: { id: templateId },
+    });
+    if (
+      !(template?.status === 'APPROVED' && template.version === templateVersion)
+    ) {
+      throw conflict(
+        'CARE_TEMPLATE_UNAVAILABLE',
+        'Mẫu kế hoạch chăm sóc không còn hiệu lực. Vui lòng tạo lại đề xuất.',
+        {
+          templateId,
+          templateVersion,
+          currentStatus: template?.status ?? null,
+          currentVersion: template?.version ?? null,
+        },
+      );
+    }
+    const unit = await tx.productionUnit.findFirst({
+      where: {
+        id: unitId,
+        site: { farm: { householdId: input.householdId } },
+      },
+      include: { site: true },
+    });
+    if (!unit) {
+      throw notFound(
+        'PRODUCTION_UNIT_NOT_FOUND',
+        'Không tìm thấy đơn vị sản xuất của hộ.',
+      );
+    }
+    if (unit.status !== 'ACTIVE') {
+      throw conflict(
+        'PRODUCTION_UNIT_INACTIVE',
+        'Đơn vị sản xuất không còn hoạt động để lập kế hoạch.',
+      );
+    }
+    const confirmedAt = this.clock.now();
+    const household = await tx.household.findUnique({
+      where: { id: input.householdId },
+      select: { provinceCode: true },
+    });
+    const scope = parseCareTemplateScope(template.scope);
+    const month = Number(toVietnamDateString(confirmedAt).slice(5, 7));
+    if (
+      !household ||
+      !templateScopeMatchesUnit(
+        { name: template.name, code: template.code, scope },
+        { speciesId: unit.speciesId, speciesLabel: unit.speciesLabel },
+      ) ||
+      !templateScopeMatchesLocation(scope, {
+        provinceCode: household.provinceCode,
+        month,
+      })
+    ) {
+      throw conflict(
+        'CARE_TEMPLATE_SCOPE_MISMATCH',
+        'Mẫu kế hoạch không còn phù hợp với loại cây hoặc khu vực của hộ.',
+        {
+          templateId,
+          templateVersion,
+          unitId: unit.id,
+          householdId: input.householdId,
+        },
+      );
+    }
+    const startDate = toVietnamDateString(unit.startDate);
+    if (payloadStartDate && payloadStartDate !== startDate) {
+      throw conflict(
+        'CARE_PLAN_STALE',
+        'Ngày bắt đầu của đơn vị đã thay đổi. Vui lòng tạo lại đề xuất kế hoạch.',
+        { expectedStartDate: startDate, draftStartDate: payloadStartDate },
+      );
+    }
+    const payloadContext = asRecord(payload.contextSnapshot);
+    const forecast = collectForecast(payloadContext);
+    const plantingExists = await this.hasPlantingOnStartDate(
+      tx,
+      input.householdId,
+      unit.id,
+      startDate,
+    );
+    const generated = generateCareTasks({
+      stages: parseCareTemplateStages(template.stages),
+      startDate,
+      existingPlantingOnStart: plantingExists,
+      forecast,
+    });
+    if (generated.tasks.length === 0) {
+      throw conflict(
+        'CARE_TEMPLATE_EMPTY',
+        'Mẫu kế hoạch chăm sóc không còn việc nào để tạo.',
+      );
+    }
+    const active = await tx.carePlan.findFirst({
+      where: { unitId: unit.id, status: 'ACTIVE' },
+    });
+    let supersededPlanId: string | null = null;
+    if (active) {
+      await tx.carePlan.update({
+        where: { id: active.id },
+        data: { status: 'SUPERSEDED' },
+      });
+      await tx.careTask.updateMany({
+        where: {
+          planId: active.id,
+          status: { in: ['PENDING', 'OVERDUE'] },
+        },
+        data: { status: 'CANCELLED' },
+      });
+      supersededPlanId = active.id;
+    }
+    const now = confirmedAt;
+    const contextSnapshot: CarePlanContextDto = {
+      policyVersion: CARE_POLICY_VERSION,
+      templateId: template.id,
+      templateVersion: template.version,
+      templateCode: template.code,
+      startDate,
+      unit: {
+        id: unit.id,
+        speciesId: unit.speciesId,
+        speciesLabel: unit.speciesLabel,
+        siteId: unit.siteId,
+        siteName: unit.site.name,
+      },
+      weather: asRecord(payloadContext.weather),
+      plantingSkipped: plantingExists,
+      captureSessionId: input.captureSessionId,
+    };
+    const planId = uuidv7();
+    let plan: CarePlan;
+    try {
+      plan = await tx.carePlan.create({
+        data: {
+          id: planId,
+          householdId: input.householdId,
+          unitId: unit.id,
+          templateId: template.id,
+          templateVersion: template.version,
+          status: 'ACTIVE',
+          startDate: dateStringToUtcDate(startDate),
+          contextSnapshot: contextSnapshot as unknown as Prisma.InputJsonValue,
+          confirmedAt: now,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw conflict(
+          'CARE_PLAN_ALREADY_ACTIVE',
+          'Đơn vị đã có kế hoạch chăm sóc đang hiệu lực. Vui lòng thử lại.',
+          { unitId: unit.id },
+        );
+      }
+      throw error;
+    }
+    const taskIds: string[] = [];
+    for (const task of generated.tasks) {
+      const taskId = uuidv7();
+      await tx.careTask.create({
+        data: {
+          id: taskId,
+          planId: plan.id,
+          unitId: unit.id,
+          title: task.title,
+          taskType: task.taskType,
+          instructions: task.instructions ?? null,
+          dueDate: dateStringToUtcDate(task.dueDate),
+          dueTime: task.dueTime ?? null,
+          status: 'PENDING',
+          safetyRequired: task.safetyRequired,
+        },
+      });
+      taskIds.push(taskId);
+    }
+    await this.outbox.add(tx, {
+      type: PLAN_CONFIRMED_EVENT_TYPE,
+      aggregateId: plan.id,
+      householdId: input.householdId,
+      payload: {
+        planId: plan.id,
+        unitId: unit.id,
+        templateId: template.id,
+        templateVersion: template.version,
+        startDate,
+        taskIds,
+        taskCount: taskIds.length,
+        supersededPlanId,
+        captureSessionId: input.captureSessionId,
+      },
+    });
+    return {
+      draftId: input.draft.id ?? null,
+      entityType: 'CARE_PLAN',
+      id: plan.id,
+      planId: plan.id,
+      unitId: unit.id,
+      templateId: template.id,
+      templateVersion: template.version,
+      taskIds,
+      supersededPlanId,
+    };
+  }
+
+  async proposePlan(input: {
+    householdId: string;
+    text: string;
+    speciesLabel?: string;
+    unitId?: string;
+  }) {
+    const draft = await this.buildCaptureDraft({
+      householdId: input.householdId,
+      text: input.text,
+      ...(input.speciesLabel ? { speciesLabel: input.speciesLabel } : {}),
+      ...(input.unitId ? { requestedUnitId: input.unitId } : {}),
+      source: 'user_text',
+      confidence: 1,
+    });
+    if (draft.missingRequired.length > 0) {
+      const missing = draft.missingRequired;
+      return {
+        available: true as const,
+        proposal: {
+          summary: missing.includes('target')
+            ? 'Cần chọn khu vực hoặc đơn vị sản xuất để lập kế hoạch chăm sóc.'
+            : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Vui lòng bổ sung thông tin để tiếp tục.',
+          tasks: [],
+        },
+        draft: { drafts: [draft] },
+      };
+    }
+    const payload = asRecord(draft.payload);
+    const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+    const templateId = String(payload.templateId ?? '');
+    const templateVersion = Number(payload.templateVersion ?? 1);
+    const speciesLabel = String(payload.speciesLabel ?? 'cây');
+    return {
+      available: true as const,
+      proposal: {
+        summary: `Kế hoạch chăm sóc ${speciesLabel}: ${tasks.length} việc từ ${String(payload.startDate ?? '')}.`,
+        tasks: tasks.map((task) => {
+          const item = asRecord(task);
+          return {
+            title: String(item.title ?? ''),
+            taskType: String(item.taskType ?? ''),
+            dueDate: String(item.dueDate ?? ''),
+            ...(typeof item.dueTime === 'string'
+              ? { dueTime: item.dueTime }
+              : {}),
+            safetyRequired: item.safetyRequired === true,
+          };
+        }),
+        templateRef: { templateId, version: templateVersion },
+      },
+      draft: { drafts: [draft] },
+    };
+  }
+
+  async getActivePlanContext(householdId: string, unitIds: string[]) {
+    if (unitIds.length === 0) {
+      return {
+        available: true,
+        policyVersion: CARE_POLICY_VERSION,
+        activePlan: null,
+        upcomingTasks: [],
+      };
+    }
+    const plan = await this.prisma.carePlan.findFirst({
+      where: {
+        householdId,
+        unitId: { in: unitIds },
+        status: 'ACTIVE',
+      },
+      include: {
+        tasks: {
+          where: { status: { in: ['PENDING', 'OVERDUE'] } },
+          orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }],
+          take: 20,
+        },
+      },
+      orderBy: { confirmedAt: 'desc' },
+    });
+    if (!plan) {
+      return {
+        available: true,
+        policyVersion: CARE_POLICY_VERSION,
+        activePlan: null,
+        upcomingTasks: [],
+      };
+    }
+    return {
+      available: true,
+      policyVersion: CARE_POLICY_VERSION,
+      activePlan: {
+        id: plan.id,
+        unitId: plan.unitId,
+        templateId: plan.templateId,
+        templateVersion: plan.templateVersion,
+        startDate: utcDateToDateString(plan.startDate),
+        status: plan.status,
+      },
+      upcomingTasks: plan.tasks.map((task) => ({
+        id: task.id,
+        planId: task.planId,
+        unitId: task.unitId,
+        title: task.title,
+        taskType: task.taskType,
+        dueDate: utcDateToDateString(task.dueDate),
+        dueTime: task.dueTime,
+        status: task.status,
+        safetyRequired: task.safetyRequired,
+      })),
+    };
+  }
+
+  async today(householdId: string) {
+    const now = this.clock.now();
+    const today = toVietnamDateString(now);
+    const tomorrow = addDaysToDateString(today, 1);
+    const tasks = await this.prisma.careTask.findMany({
+      where: {
+        plan: { householdId, status: 'ACTIVE' },
+        status: { in: ['PENDING', 'OVERDUE'] },
+      },
+      include: { plan: true },
+      orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
+    });
+    const unitIds = [...new Set(tasks.map((task) => task.unitId))];
+    const units = unitIds.length
+      ? await this.prisma.productionUnit.findMany({
+          where: { id: { in: unitIds } },
+          include: { site: true },
+        })
+      : [];
+    const unitById = new Map(units.map((unit) => [unit.id, unit]));
+    const buckets = {
+      today: [] as Array<Record<string, unknown>>,
+      tomorrow: [] as Array<Record<string, unknown>>,
+      overdue: [] as Array<Record<string, unknown>>,
+    };
+    for (const task of tasks) {
+      const dueDate = utcDateToDateString(task.dueDate);
+      const view = this.presentTask(task, task.plan, unitById.get(task.unitId));
+      if (dueDate < today) buckets.overdue.push(view);
+      else if (dueDate === today) buckets.today.push(view);
+      else if (dueDate === tomorrow) buckets.tomorrow.push(view);
+    }
+    return {
+      timezone: VIETNAM_TIMEZONE,
+      date: today,
+      today: buckets.today,
+      tomorrow: buckets.tomorrow,
+      overdue: buckets.overdue,
+    };
+  }
+
+  async listPlans(householdId: string) {
+    const plans = await this.prisma.carePlan.findMany({
+      where: { householdId },
+      include: {
+        tasks: {
+          orderBy: [
+            { dueDate: 'asc' },
+            { dueTime: 'asc' },
+            { createdAt: 'asc' },
+          ],
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return { items: plans.map((plan) => this.presentPlan(plan, plan.tasks)) };
+  }
+
+  async getPlan(householdId: string, planId: string) {
+    const plan = await this.prisma.carePlan.findFirst({
+      where: { id: planId, householdId },
+      include: {
+        tasks: {
+          orderBy: [
+            { dueDate: 'asc' },
+            { dueTime: 'asc' },
+            { createdAt: 'asc' },
+          ],
+        },
+      },
+    });
+    if (!plan) {
+      throw notFound(
+        'CARE_PLAN_NOT_FOUND',
+        'Không tìm thấy kế hoạch chăm sóc.',
+      );
+    }
+    return this.presentPlan(plan, plan.tasks);
+  }
+
+  /**
+   * Completes a normal care task and records exactly one linked EventLog in
+   * the same transaction. Safety-required tasks (fertilize/spray/harvest) are
+   * rejected with guidance to the safety/record_input_application flow.
+   */
+  async completeTask(
+    householdId: string,
+    actorId: string,
+    taskId: string,
+    input: { idempotencyKey?: string },
+  ) {
+    const task = await this.findOwnedTask(householdId, taskId);
+    if (task.safetyRequired) {
+      throw conflict(
+        'CARE_TASK_SAFETY_REQUIRED',
+        'Việc bón phân/phun thuốc/thu hoạch cần xử lý qua luồng an toàn trước khi hoàn thành.',
+        {
+          taskId: task.id,
+          action: 'OPEN_SAFETY_FLOW',
+          intent: 'record_input_application',
+          safetyRequired: true,
+        },
+      );
+    }
+    const key = input.idempotencyKey?.trim() || `care.task.complete:${task.id}`;
+    if (task.status === 'DONE') {
+      if (!input.idempotencyKey || task.idempotencyKey === key) {
+        return this.completionResult(task, task.plan, true);
+      }
+      throw conflict(
+        'CARE_TASK_ALREADY_COMPLETED',
+        'Việc chăm sóc đã hoàn thành với mã idempotency khác.',
+        { taskId: task.id, completedEventId: task.completedEventId },
+      );
+    }
+    if (task.status === 'SKIPPED' || task.status === 'CANCELLED') {
+      throw conflict(
+        'CARE_TASK_NOT_COMPLETABLE',
+        'Việc chăm sóc đã bỏ qua hoặc bị hủy.',
+        { status: task.status },
+      );
+    }
+    if (task.plan.status !== 'ACTIVE') {
+      throw conflict(
+        'CARE_PLAN_CLOSED',
+        'Kế hoạch chăm sóc không còn hiệu lực.',
+        { planStatus: task.plan.status },
+      );
+    }
+    const keyOwner = await this.prisma.careTask.findFirst({
+      where: { idempotencyKey: key },
+    });
+    if (keyOwner && keyOwner.id !== task.id) {
+      throw conflict(
+        'IDEMPOTENCY_KEY_REUSED',
+        'Idempotency key đã được dùng cho việc khác.',
+      );
+    }
+    if (keyOwner?.id === task.id && keyOwner.status === 'DONE') {
+      const plan = await this.prisma.carePlan.findUniqueOrThrow({
+        where: { id: keyOwner.planId },
+      });
+      return this.completionResult(keyOwner, plan, true);
+    }
+    const unit = await this.loadUnit(task.unitId, householdId);
+    const now = this.clock.now();
+    let outcome: {
+      task: CareTask & { plan: CarePlan };
+      event: {
+        id: string;
+        eventType: string;
+        occurredAt: Date;
+        unitId: string;
+        siteId: string | null;
+      } | null;
+      replayed: boolean;
+    };
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.careTask.updateMany({
+          where: {
+            id: task.id,
+            status: { in: ['PENDING', 'OVERDUE'] },
+            version: task.version,
+            completedEventId: null,
+          },
+          data: {
+            status: 'DONE',
+            completedAt: now,
+            idempotencyKey: key,
+            version: { increment: 1 },
+          },
+        });
+        if (updated.count === 0) {
+          const current = await tx.careTask.findUniqueOrThrow({
+            where: { id: task.id },
+            include: { plan: true },
+          });
+          if (current.status === 'DONE' && current.idempotencyKey === key) {
+            const event = current.completedEventId
+              ? await tx.eventLog.findUnique({
+                  where: { id: current.completedEventId },
+                })
+              : null;
+            return {
+              task: current,
+              event: careEventSummary(event, current.unitId),
+              replayed: true,
+            };
+          }
+          throw conflict(
+            'CARE_TASK_NOT_COMPLETABLE',
+            'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
+            { status: current.status, version: current.version },
+          );
+        }
+        const eventId = uuidv7();
+        const dueDate = utcDateToDateString(task.dueDate);
+        const eventType = eventTypeForCareTask(task.taskType);
+        const note = `Hoàn thành việc: ${task.title}`;
+        await tx.eventLog.create({
+          data: {
+            id: eventId,
+            householdId,
+            unitId: task.unitId,
+            siteId: unit?.siteId ?? null,
+            eventType,
+            occurredAt: now,
+            timePrecision: 'EXACT',
+            source: 'MANUAL',
+            payload: {
+              note,
+              taskId: task.id,
+              planId: task.planId,
+              taskType: task.taskType,
+              dueDate,
+              careTaskId: task.id,
+            },
+            createdBy: actorId,
+          },
+        });
+        await tx.careTask.update({
+          where: { id: task.id },
+          data: { completedEventId: eventId },
+        });
+        const fresh = await tx.careTask.findUniqueOrThrow({
+          where: { id: task.id },
+          include: { plan: true },
+        });
+        return {
+          task: fresh,
+          event: {
+            id: eventId,
+            eventId,
+            eventType,
+            occurredAt: now,
+            unitId: task.unitId,
+            siteId: unit?.siteId ?? null,
+          },
+          replayed: false,
+        };
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const raced = await this.prisma.careTask.findFirst({
+          where: { idempotencyKey: key },
+          include: { plan: true },
+        });
+        if (raced?.id === task.id && raced.status === 'DONE') {
+          return this.completionResult(raced, raced.plan, true);
+        }
+        throw conflict(
+          'IDEMPOTENCY_KEY_REUSED',
+          'Idempotency key đã được dùng cho việc khác.',
+        );
+      }
+      throw error;
+    }
+    const unitView = unit ? this.unitSummary(unit) : null;
+    return {
+      task: this.presentTask(outcome.task, outcome.task.plan, unit, unitView),
+      event: outcome.event,
+      replayed: outcome.replayed,
+    };
+  }
+
+  async skipTask(
+    householdId: string,
+    taskId: string,
+    input: { reason?: string },
+  ) {
+    const task = await this.findOwnedTask(householdId, taskId);
+    if (task.plan.status !== 'ACTIVE') {
+      throw conflict(
+        'CARE_PLAN_CLOSED',
+        'Kế hoạch chăm sóc không còn hiệu lực.',
+        { planStatus: task.plan.status },
+      );
+    }
+    if (task.status === 'DONE') {
+      throw conflict(
+        'CARE_TASK_ALREADY_COMPLETED',
+        'Việc chăm sóc đã hoàn thành, không thể bỏ qua.',
+      );
+    }
+    if (task.status === 'CANCELLED') {
+      throw conflict('CARE_TASK_CANCELLED', 'Việc chăm sóc đã bị hủy.');
+    }
+    const reason = input.reason?.trim() ? input.reason.trim() : null;
+    if (task.status === 'SKIPPED') {
+      const unit = await this.loadUnit(task.unitId, householdId);
+      return this.presentTask(task, task.plan, unit);
+    }
+    const changed = await this.prisma.careTask.updateMany({
+      where: {
+        id: task.id,
+        status: { in: ['PENDING', 'OVERDUE'] },
+        plan: { status: 'ACTIVE' },
+      },
+      data: {
+        status: 'SKIPPED',
+        skippedReason: reason,
+        version: { increment: 1 },
+      },
+    });
+    const current = await this.prisma.careTask.findUniqueOrThrow({
+      where: { id: task.id },
+      include: { plan: true },
+    });
+    if (changed.count === 0) {
+      if (current.plan.status !== 'ACTIVE') {
+        throw conflict(
+          'CARE_PLAN_CLOSED',
+          'Kế hoạch chăm sóc không còn hiệu lực.',
+          { planStatus: current.plan.status },
+        );
+      }
+      if (current.status === 'SKIPPED') {
+        const unit = await this.loadUnit(current.unitId, householdId);
+        return this.presentTask(current, current.plan, unit);
+      }
+      if (current.status === 'DONE') {
+        throw conflict(
+          'CARE_TASK_ALREADY_COMPLETED',
+          'Việc chăm sóc đã hoàn thành, không thể bỏ qua.',
+          { status: current.status },
+        );
+      }
+      throw conflict(
+        'CARE_TASK_NOT_SKIPPABLE',
+        'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
+        { status: current.status, version: current.version },
+      );
+    }
+    const unit = await this.loadUnit(current.unitId, householdId);
+    return this.presentTask(current, current.plan, unit);
+  }
+
+  async rescheduleTask(
+    householdId: string,
+    taskId: string,
+    input: {
+      dueDate: string;
+      dueTime?: string | null;
+      expectedVersion: number;
+    },
+  ) {
+    if (!isValidDateString(input.dueDate)) {
+      throw badRequest(
+        'INVALID_DUE_DATE',
+        'Ngày đến hạn cần theo định dạng YYYY-MM-DD.',
+      );
+    }
+    if (
+      input.dueTime !== undefined &&
+      input.dueTime !== null &&
+      !isValidTimeString(input.dueTime)
+    ) {
+      throw badRequest(
+        'INVALID_DUE_TIME',
+        'Giờ đến hạn cần theo định dạng HH:MM.',
+      );
+    }
+    const task = await this.findOwnedTask(householdId, taskId);
+    if (task.plan.status !== 'ACTIVE') {
+      throw conflict(
+        'CARE_PLAN_CLOSED',
+        'Kế hoạch chăm sóc không còn hiệu lực.',
+        { planStatus: task.plan.status },
+      );
+    }
+    if (
+      task.status === 'DONE' ||
+      task.status === 'SKIPPED' ||
+      task.status === 'CANCELLED'
+    ) {
+      throw conflict(
+        'CARE_TASK_NOT_RESCHEDULABLE',
+        'Việc chăm sóc đã đóng, không thể dời lịch.',
+        { status: task.status },
+      );
+    }
+    if (task.version !== input.expectedVersion) {
+      throw conflict(
+        'CARE_TASK_VERSION_CONFLICT',
+        'Việc chăm sóc đã thay đổi. Vui lòng tải lại trước khi dời lịch.',
+        {
+          currentVersion: task.version,
+          expectedVersion: input.expectedVersion,
+        },
+      );
+    }
+    const today = toVietnamDateString(this.clock.now());
+    const dueTime =
+      input.dueTime === undefined
+        ? task.dueTime
+        : input.dueTime === null || input.dueTime === ''
+          ? null
+          : input.dueTime;
+    const changed = await this.prisma.careTask.updateMany({
+      where: { id: task.id, version: input.expectedVersion },
+      data: {
+        dueDate: dateStringToUtcDate(input.dueDate),
+        dueTime,
+        status:
+          task.status === 'OVERDUE' && input.dueDate >= today
+            ? 'PENDING'
+            : task.status,
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count === 0) {
+      const current = await this.findOwnedTask(householdId, taskId);
+      throw conflict(
+        'CARE_TASK_VERSION_CONFLICT',
+        'Việc chăm sóc đã thay đổi. Vui lòng tải lại trước khi dời lịch.',
+        { currentVersion: current.version },
+      );
+    }
+    const updated = await this.prisma.careTask.findUniqueOrThrow({
+      where: { id: task.id },
+      include: { plan: true },
+    });
+    const unit = await this.loadUnit(updated.unitId, householdId);
+    return this.presentTask(updated, updated.plan, unit);
+  }
+
+  private async completionResult(
+    task: CareTask,
+    plan: CarePlan,
+    replayed: boolean,
+  ) {
+    const event = task.completedEventId
+      ? await this.prisma.eventLog.findUnique({
+          where: { id: task.completedEventId },
+        })
+      : null;
+    const unit = await this.loadUnit(task.unitId, plan.householdId);
+    return {
+      task: this.presentTask(task, plan, unit),
+      event: careEventSummary(event, task.unitId),
+      replayed,
+    };
+  }
+
+  private presentPlan(plan: CarePlan, tasks: CareTask[]) {
+    return {
+      id: plan.id,
+      planId: plan.id,
+      householdId: plan.householdId,
+      unitId: plan.unitId,
+      templateId: plan.templateId,
+      templateVersion: plan.templateVersion,
+      status: plan.status,
+      startDate: utcDateToDateString(plan.startDate),
+      contextSnapshot: asRecord(plan.contextSnapshot),
+      confirmedAt: plan.confirmedAt,
+      createdAt: plan.createdAt,
+      updatedAt: plan.updatedAt,
+      tasks: tasks.map((task) => this.presentTask(task, plan, null)),
+    };
+  }
+
+  private presentTask(
+    task: CareTask,
+    plan: CarePlan,
+    unit: (ProductionUnit & { site?: Site | null }) | null | undefined,
+    unitView?: {
+      id: string;
+      speciesId: string | null;
+      speciesLabel: string;
+      siteId: string;
+      siteName: string | null;
+    } | null,
+  ) {
+    return {
+      id: task.id,
+      taskId: task.id,
+      planId: task.planId,
+      unitId: task.unitId,
+      title: task.title,
+      taskType: task.taskType,
+      instructions: task.instructions,
+      dueDate: utcDateToDateString(task.dueDate),
+      dueTime: task.dueTime,
+      status: task.status,
+      safetyRequired: task.safetyRequired,
+      completedEventId: task.completedEventId,
+      completedAt: task.completedAt,
+      skippedReason: task.skippedReason,
+      version: task.version,
+      actions: careTaskActions(task.status, task.safetyRequired),
+      unit: unitView ?? (unit ? this.unitSummary(unit) : null),
+      plan: {
+        id: plan.id,
+        status: plan.status,
+        unitId: plan.unitId,
+        templateId: plan.templateId,
+        templateVersion: plan.templateVersion,
+        startDate: utcDateToDateString(plan.startDate),
+      },
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+    };
+  }
+
+  private unitSummary(unit: ProductionUnit & { site?: Site | null }) {
+    return {
+      id: unit.id,
+      speciesId: unit.speciesId,
+      speciesLabel: unit.speciesLabel,
+      siteId: unit.siteId,
+      siteName: unit.site?.name ?? null,
+    };
+  }
+
+  private async findOwnedTask(householdId: string, taskId: string) {
+    const task = await this.prisma.careTask.findFirst({
+      where: { id: taskId, plan: { householdId } },
+      include: { plan: true },
+    });
+    if (!task) {
+      throw notFound('CARE_TASK_NOT_FOUND', 'Không tìm thấy việc chăm sóc.');
+    }
+    return task;
+  }
+
+  private loadUnit(unitId: string, householdId: string) {
+    return this.prisma.productionUnit.findFirst({
+      where: { id: unitId, site: { farm: { householdId } } },
+      include: { site: true },
+    });
+  }
+
+  private async loadHouseholdUnits(householdId: string) {
+    const units = await this.prisma.productionUnit.findMany({
+      where: { site: { farm: { householdId } } },
+      include: { site: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return units;
+  }
+
+  private selectUnit(
+    units: Array<ProductionUnit & { site: Site }>,
+    input: Pick<
+      BuildCareDraftInput,
+      'requestedUnitId' | 'speciesLabel' | 'text'
+    >,
+  ): (ProductionUnit & { site: Site }) | null {
+    const active = units.filter((unit) => unit.status === 'ACTIVE');
+    if (active.length === 0) return null;
+    // New user text wins over a stale requested/context unit (e.g. a
+    // clarification reply that switches from chili to leafy greens).
+    if (input.text?.trim()) {
+      const byText = matchCareUnitByText(active, input.text);
+      if (byText) return byText;
+    }
+    if (input.requestedUnitId) {
+      const requested = active.find(
+        (unit) => unit.id === input.requestedUnitId,
+      );
+      if (requested) return requested;
+    }
+    if (input.speciesLabel?.trim()) {
+      const species = normalizeText(input.speciesLabel);
+      const matches = active.filter((unit) => {
+        const label = normalizeText(unit.speciesLabel);
+        return (
+          unit.speciesId === input.speciesLabel?.trim() ||
+          label.includes(species) ||
+          species.includes(label)
+        );
+      });
+      if (matches.length === 1) return matches[0] ?? null;
+    }
+    return null;
+  }
+
+  private async loadApprovedTemplates(provinceCode: string, now: Date) {
+    const templates = await this.prisma.careTemplate.findMany({
+      where: { status: 'APPROVED' },
+      orderBy: [{ version: 'desc' }, { code: 'asc' }],
+    });
+    const month = Number(toVietnamDateString(now).slice(5, 7));
+    return templates.filter((template) =>
+      templateScopeMatchesLocation(parseCareTemplateScope(template.scope), {
+        provinceCode,
+        month,
+      }),
+    );
+  }
+
+  private async loadWeatherContext(
+    provinceCode: string,
+    communeCode: string,
+    now: Date,
+  ): Promise<{
+    weather: Record<string, unknown>;
+    forecast: CareForecastDay[];
+  }> {
+    const snapshot = await this.prisma.weatherSnapshot.findFirst({
+      where: {
+        provinceCode: provinceCode.trim().toUpperCase(),
+        communeCode: communeCode.trim().toUpperCase(),
+        validUntil: { gt: now },
+      },
+      orderBy: { fetchedAt: 'desc' },
+    });
+    if (!snapshot) {
+      return {
+        weather: {
+          available: false,
+          reason: 'WEATHER_SNAPSHOT_UNAVAILABLE',
+        },
+        forecast: [],
+      };
+    }
+    const forecast = parseDailyForecast(snapshot.daily);
+    const current = asRecord(snapshot.current);
+    const weather = {
+      available: true,
+      snapshotId: snapshot.id,
+      observedAt: snapshot.observedAt.toISOString(),
+      validFrom: snapshot.validFrom.toISOString(),
+      validUntil: snapshot.validUntil.toISOString(),
+      source: snapshot.source,
+      current: {
+        ...(typeof current.temperature_2m === 'number'
+          ? { temperature_2m: current.temperature_2m }
+          : {}),
+        ...(typeof current.relative_humidity_2m === 'number'
+          ? { relative_humidity_2m: current.relative_humidity_2m }
+          : {}),
+        ...(typeof current.precipitation === 'number'
+          ? { precipitation: current.precipitation }
+          : {}),
+        ...(typeof current.wind_speed_10m === 'number'
+          ? { wind_speed_10m: current.wind_speed_10m }
+          : {}),
+      },
+      forecast: forecast.slice(0, 10),
+    };
+    return { weather, forecast };
+  }
+
+  private buildContextSnapshot(input: {
+    template: CareTemplate | null;
+    unit: ProductionUnit & { site: Site };
+    startDate: string;
+    weather: Record<string, unknown>;
+    plantingSkipped: boolean;
+  }): CarePlanContextDto {
+    return {
+      policyVersion: CARE_POLICY_VERSION,
+      templateId: input.template?.id ?? '',
+      templateVersion: input.template?.version ?? 0,
+      ...(input.template?.code ? { templateCode: input.template.code } : {}),
+      startDate: input.startDate,
+      unit: {
+        id: input.unit.id,
+        speciesId: input.unit.speciesId,
+        speciesLabel: input.unit.speciesLabel,
+        siteId: input.unit.siteId,
+        siteName: input.unit.site.name,
+      },
+      weather: input.weather,
+      plantingSkipped: input.plantingSkipped,
+    };
+  }
+
+  private async hasPlantingOnStartDate(
+    db: PrismaService | Prisma.TransactionClient,
+    householdId: string,
+    unitId: string,
+    startDate: string,
+  ): Promise<boolean> {
+    const range = vietnamDayRangeUtc(startDate);
+    const count = await db.eventLog.count({
+      where: {
+        householdId,
+        unitId,
+        eventType: 'PLANTING',
+        occurredAt: { gte: range.start, lt: range.end },
+      },
+    });
+    return count > 0;
+  }
+}
+
+function careEventSummary(
+  event: {
+    id: string;
+    eventType: string;
+    occurredAt: Date;
+    unitId: string | null;
+    siteId: string | null;
+  } | null,
+  fallbackUnitId: string,
+) {
+  if (!event) return null;
+  return {
+    id: event.id,
+    eventId: event.id,
+    eventType: event.eventType,
+    occurredAt: event.occurredAt,
+    unitId: event.unitId ?? fallbackUnitId,
+    siteId: event.siteId,
+  };
+}
+
+function collectForecast(
+  payloadContext: Record<string, unknown>,
+): CareForecastDay[] {
+  const weather = asRecord(payloadContext.weather);
+  return parseDailyForecast(weather.forecast);
+}
+
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw badRequest(
+      'INVALID_CARE_PLAN_DRAFT',
+      `Bản nháp kế hoạch chăm sóc thiếu ${field}.`,
+      { field },
+    );
+  }
+  return value.trim();
+}
+
+function requirePositiveInt(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw badRequest(
+      'INVALID_CARE_PLAN_DRAFT',
+      `Bản nháp kế hoạch chăm sóc thiếu ${field}.`,
+      { field },
+    );
+  }
+  return value;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P2002'
+  );
+}

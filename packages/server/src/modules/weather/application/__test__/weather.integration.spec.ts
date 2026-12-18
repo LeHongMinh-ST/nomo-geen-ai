@@ -164,6 +164,17 @@ describeDb('Weather scheduler/alerts integration', () => {
     config = quietConfig();
     const accessRepo = new PrismaAccessRepository(prisma);
     households = new HouseholdService(accessRepo);
+    // Ignore households from the shared seeded database; this file only owns
+    // the synthetic locations/provinces created for the current run.
+    const listActiveLocations = households.findActiveLocations.bind(households);
+    vi.spyOn(households, 'findActiveLocations').mockImplementation(async () => {
+      const locations = await listActiveLocations();
+      return locations.filter(
+        (location) =>
+          location.provinceCode === codes.provinceA ||
+          location.provinceCode === codes.provinceB,
+      );
+    });
     weatherRepo = new PrismaWeatherRepository(prisma);
     outbox = new OutboxService();
     const catalog = {
@@ -217,10 +228,39 @@ describeDb('Weather scheduler/alerts integration', () => {
       notifications,
       households,
     ).onModuleInit();
-    dispatcher = new OutboxDispatcher(prisma, handlers, config);
+    // Other integration files clean their outbox rows in parallel; process
+    // only this file's weather alert events so a concurrently deleted row
+    // cannot fail the shared dispatcher.
+    const scopedPrisma: PrismaService = new Proxy(prisma, {
+      get(target, prop, receiver) {
+        if (prop !== 'outboxEvent') {
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        }
+        return new Proxy(target.outboxEvent, {
+          get(delegate, method, delegateReceiver) {
+            const value = Reflect.get(delegate, method, delegateReceiver);
+            if (method === 'findMany') {
+              return (args?: Record<string, unknown>) =>
+                delegate.findMany({
+                  ...(args ?? {}),
+                  where: {
+                    ...((args?.where as Record<string, unknown> | undefined) ??
+                      {}),
+                    type: 'weather.alert.raised',
+                  },
+                } as never);
+            }
+            return typeof value === 'function' ? value.bind(delegate) : value;
+          },
+        });
+      },
+    });
+    dispatcher = new OutboxDispatcher(scopedPrisma, handlers, config);
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     const alerts = await prisma.weatherAlert.findMany({
       where: { externalAlertId: { startsWith: `alert-${run}` } },

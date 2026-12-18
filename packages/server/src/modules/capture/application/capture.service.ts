@@ -23,6 +23,8 @@ import type {
   IntentExtractionResult,
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
+import { matchCareUnitByText } from '../../care-planning/domain/care-unit-match.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
@@ -96,6 +98,7 @@ export class CaptureService {
     private readonly catalog: ReferenceCatalogService,
     private readonly households: HouseholdService,
     private readonly records: FarmRecordsService,
+    private readonly carePlanning: CarePlanningService,
   ) {}
 
   async createSession(
@@ -155,7 +158,11 @@ export class CaptureService {
       });
       const prompt = askForMissingSlot(
         missing,
-        await this.optionsForMissing(actor.householdId, missing),
+        await this.optionsForMissing(
+          actor.householdId,
+          missing,
+          carePlanUnitId(input.drafts),
+        ),
       );
       await this.appendAssistant(
         session.id,
@@ -378,6 +385,7 @@ export class CaptureService {
           source,
           units,
           extraction.items,
+          actor.householdId,
         );
       }
 
@@ -422,7 +430,11 @@ export class CaptureService {
     }
     const missing = computeMissingRequired(nextDrafts);
     if (nextDrafts.length > 0 && missing.length > 0) {
-      options = await this.optionsForMissing(actor.householdId, missing);
+      options = await this.optionsForMissing(
+        actor.householdId,
+        missing,
+        carePlanUnitId(nextDrafts),
+      );
     }
 
     if (nextDrafts.length > 0 && missing.length === 0) {
@@ -576,7 +588,11 @@ export class CaptureService {
     if (missing.length > 0) {
       const prompt = askForMissingSlot(
         missing,
-        await this.optionsForMissing(actor.householdId, missing),
+        await this.optionsForMissing(
+          actor.householdId,
+          missing,
+          carePlanUnitId(inputs),
+        ),
       );
       question = prompt.question;
       options = prompt.options;
@@ -655,28 +671,48 @@ export class CaptureService {
             'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
           );
         }
-        const bundle: BundleDraft[] = drafts.map((draft) => ({
-          id: draft.id ?? '',
-          entityType: draft.entityType,
-          operation: draft.operation,
-          ...(draft.targetId ? { targetId: draft.targetId } : {}),
-          ...(typeof draft.baseVersion === 'number'
-            ? { baseVersion: draft.baseVersion }
-            : {}),
-          payload: draft.payload,
-          fieldProvenance: draft.fieldProvenance,
-        }));
-        const createdRefs = await this.records.commitCaptureBundle(tx, {
-          sessionId,
-          householdId: actor.householdId,
-          actorId: actor.accountId,
-          source: 'VOICE_CAPTURE',
-          location: {
-            provinceCode: household.provinceCode,
-            communeCode: household.communeCode,
-          },
-          drafts: bundle,
-        });
+        const createdRefs: unknown[] = [];
+        const farmDrafts = drafts.filter(
+          (draft) => draft.entityType !== 'CARE_PLAN',
+        );
+        const careDrafts = drafts.filter(
+          (draft) => draft.entityType === 'CARE_PLAN',
+        );
+        if (farmDrafts.length > 0) {
+          const bundle: BundleDraft[] = farmDrafts.map((draft) => ({
+            id: draft.id ?? '',
+            entityType: draft.entityType as BundleDraft['entityType'],
+            operation: draft.operation,
+            ...(draft.targetId ? { targetId: draft.targetId } : {}),
+            ...(typeof draft.baseVersion === 'number'
+              ? { baseVersion: draft.baseVersion }
+              : {}),
+            payload: draft.payload,
+            fieldProvenance: draft.fieldProvenance,
+          }));
+          const farmRefs = await this.records.commitCaptureBundle(tx, {
+            sessionId,
+            householdId: actor.householdId,
+            actorId: actor.accountId,
+            source: 'VOICE_CAPTURE',
+            location: {
+              provinceCode: household.provinceCode,
+              communeCode: household.communeCode,
+            },
+            drafts: bundle,
+          });
+          createdRefs.push(...farmRefs);
+        }
+        for (const careDraft of careDrafts) {
+          createdRefs.push(
+            await this.carePlanning.commitCaptureDraft(tx, {
+              householdId: actor.householdId,
+              actorId: actor.accountId,
+              captureSessionId: sessionId,
+              draft: careDraft,
+            }),
+          );
+        }
         const createdCommit = await tx.captureCommit.create({
           data: {
             id: commitId,
@@ -685,7 +721,7 @@ export class CaptureService {
             draftVersion: input.draftVersion,
             idempotencyKey: input.idempotencyKey,
             status: 'COMMITTED',
-            createdRefs: createdRefs as unknown as Prisma.InputJsonValue,
+            createdRefs: createdRefs as Prisma.InputJsonValue,
             rulePackVersion: 'mvp1',
             validatorVersion: 'v1',
             schemaVersion: 1,
@@ -757,6 +793,23 @@ export class CaptureService {
       return this.buildFarmProfileDrafts(ctx);
     }
     const slots = ctx.item.slots ?? {};
+    if (ctx.intent === 'request_care_plan') {
+      return [
+        await this.carePlanning.buildCaptureDraft({
+          householdId: ctx.householdId,
+          text: ctx.text,
+          ...(typeof ctx.sessionContext.unitId === 'string'
+            ? { requestedUnitId: ctx.sessionContext.unitId }
+            : {}),
+          ...(typeof slots.speciesLabel === 'string' &&
+          slots.speciesLabel.trim()
+            ? { speciesLabel: slots.speciesLabel }
+            : {}),
+          source: ctx.source,
+          confidence: ctx.confidence,
+        }),
+      ];
+    }
     if (ctx.intent === 'create_crop_planting') {
       const candidates = await this.catalog.resolveSpeciesText(ctx.text);
       const catalogSpecies =
@@ -916,7 +969,7 @@ export class CaptureService {
         : undefined;
     let targetSource: FieldProvenance['source'] = 'context';
     if (!unitId && !siteId) {
-      const matched = matchUnitFromText(ctx.units, ctx.text);
+      const matched = matchCareUnitByText(ctx.units, ctx.text);
       if (matched) {
         unitId = matched.id;
         siteId = matched.siteId;
@@ -1139,9 +1192,45 @@ export class CaptureService {
     source: 'user_voice' | 'user_text' | 'user_chip',
     units: BuildContext['units'],
     extractedItems: ExtractedIntent[] = [],
+    householdId?: string,
   ): Promise<boolean> {
     const missing = computeMissingRequired(drafts);
     let changed = false;
+    const careDraft = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+    if (
+      careDraft &&
+      householdId &&
+      (missing.includes('target') ||
+        missing.includes('template') ||
+        missing.includes('startDate'))
+    ) {
+      const matched = matchCareUnitByText(units, text);
+      const existingUnitId =
+        typeof careDraft.payload.unitId === 'string' &&
+        careDraft.payload.unitId.trim()
+          ? careDraft.payload.unitId
+          : undefined;
+      const requestedUnitId = matched?.id ?? existingUnitId;
+      const before = JSON.stringify(careDraft.payload);
+      const rebuilt = await this.carePlanning.buildCaptureDraft({
+        householdId,
+        text,
+        ...(requestedUnitId ? { requestedUnitId } : {}),
+        source,
+        confidence: 1,
+      });
+      careDraft.payload = rebuilt.payload;
+      careDraft.fieldProvenance = rebuilt.fieldProvenance;
+      careDraft.missingRequired = rebuilt.missingRequired;
+      careDraft.missingRecommended = rebuilt.missingRecommended;
+      careDraft.warnings = rebuilt.warnings;
+      if (
+        before !== JSON.stringify(careDraft.payload) ||
+        rebuilt.missingRequired.length !== missing.length
+      ) {
+        changed = true;
+      }
+    }
     if (missing.includes('species')) {
       const candidates = await this.catalog.resolveSpeciesText(text);
       if (candidates.length === 1 && !candidates[0].isGeneric) {
@@ -1184,7 +1273,7 @@ export class CaptureService {
       const eventDraft = drafts.find(
         (draft) => draft.entityType === 'EVENT_LOG',
       );
-      const matched = matchUnitFromText(units, text);
+      const matched = matchCareUnitByText(units, text);
       if (eventDraft && matched) {
         eventDraft.payload.unitId = matched.id;
         eventDraft.payload.siteId = matched.siteId;
@@ -1346,6 +1435,22 @@ export class CaptureService {
     chip: { slot: string; value: unknown; label?: string },
     householdId: string,
   ): Promise<boolean> {
+    // Options for a missing CARE_PLAN template carry unit ids as values, even
+    // when a client cannot derive a specific chip slot. Prefer an exact unit
+    // id over slot/label interpretation.
+    const careDraft = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+    if (careDraft && typeof chip.value === 'string' && chip.value.trim()) {
+      const units = await this.loadUnits(householdId);
+      const unit = units.find((item) => item.id === chip.value);
+      if (unit) {
+        return this.applyCarePlanUnitChip(
+          drafts,
+          careDraft,
+          unit.id,
+          householdId,
+        );
+      }
+    }
     if (chip.slot === 'species') {
       const entry = await this.catalog.resolveAlias(String(chip.value));
       const speciesEntry = entry.find((e) => e.kind === 'SPECIES');
@@ -1355,16 +1460,26 @@ export class CaptureService {
         speciesEntry.name,
         'user_chip',
         await this.loadUnits(householdId),
+        [],
+        householdId,
       );
     }
     if (chip.slot === 'target') {
+      const units = await this.loadUnits(householdId);
+      const unit = units.find((item) => item.id === chip.value);
+      if (!unit) return false;
+      if (careDraft) {
+        return this.applyCarePlanUnitChip(
+          drafts,
+          careDraft,
+          unit.id,
+          householdId,
+        );
+      }
       const eventDraft = drafts.find(
         (draft) => draft.entityType === 'EVENT_LOG',
       );
       if (!eventDraft) return false;
-      const units = await this.loadUnits(householdId);
-      const unit = units.find((item) => item.id === chip.value);
-      if (!unit) return false;
       eventDraft.payload.unitId = unit.id;
       eventDraft.payload.siteId = unit.siteId;
       eventDraft.fieldProvenance.push(
@@ -1402,9 +1517,31 @@ export class CaptureService {
     return false;
   }
 
+  private async applyCarePlanUnitChip(
+    drafts: CaptureDraftInput[],
+    careDraft: CaptureDraftInput,
+    unitId: string,
+    householdId: string,
+  ): Promise<boolean> {
+    const rebuilt = await this.carePlanning.buildCaptureDraft({
+      householdId,
+      requestedUnitId: unitId,
+      source: 'user_chip',
+      confidence: 1,
+    });
+    careDraft.payload = rebuilt.payload;
+    careDraft.fieldProvenance = rebuilt.fieldProvenance;
+    careDraft.missingRequired = rebuilt.missingRequired;
+    careDraft.missingRecommended = rebuilt.missingRecommended;
+    careDraft.warnings = rebuilt.warnings;
+    recomputeMissingRequired(drafts);
+    return true;
+  }
+
   private async optionsForMissing(
     householdId: string,
     missing: string[],
+    excludeUnitId?: string,
   ): Promise<Array<{ value: string; label: string }>> {
     if (missing.includes('species')) {
       const species = await this.catalog.listSpecies(false);
@@ -1415,6 +1552,15 @@ export class CaptureService {
     }
     if (missing.includes('target')) {
       const units = await this.loadUnits(householdId);
+      return units.slice(0, 5).map((item) => ({
+        value: item.id,
+        label: `${item.speciesLabel} - ${item.site.name}`,
+      }));
+    }
+    if (missing.includes('template')) {
+      const units = (await this.loadUnits(householdId)).filter(
+        (item) => item.id !== excludeUnitId,
+      );
       return units.slice(0, 5).map((item) => ({
         value: item.id,
         label: `${item.speciesLabel} - ${item.site.name}`,
@@ -1642,6 +1788,21 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
           ? `Cập nhật hồ sơ vườn${details.length ? `: ${details.join(', ')}` : ''}.`
           : `Lưu hồ sơ vườn ${name}${details.length ? ` (${details.join(', ')})` : ''}.`,
       );
+    } else if (draft.entityType === 'CARE_PLAN') {
+      const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+      const species =
+        typeof payload.speciesLabel === 'string' ? payload.speciesLabel : 'cây';
+      const first = tasks.length
+        ? String(asRecord(tasks[0]).dueDate ?? '')
+        : '';
+      const last = tasks.length
+        ? String(asRecord(tasks[tasks.length - 1]).dueDate ?? '')
+        : '';
+      lines.push(
+        `Kế hoạch chăm sóc ${species}: ${tasks.length} việc${
+          first && last ? ` (${first} → ${last})` : ''
+        }.`,
+      );
     } else if (draft.entityType === 'EVENT_LOG') {
       const eventType = String(payload.eventType ?? '');
       lines.push(
@@ -1654,23 +1815,10 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
     : 'Bạn xác nhận lưu bản nháp này?';
 }
 
-function matchUnitFromText(
-  units: BuildContext['units'],
-  text: string,
-): BuildContext['units'][number] | null {
-  const normalized = normalizeText(text);
-  const matches = units.filter((unit) => {
-    const label = normalizeText(unit.speciesLabel);
-    const siteName = normalizeText(unit.site.name);
-    return (
-      normalized.includes(label) ||
-      normalized.includes(siteName) ||
-      label.includes(normalized) ||
-      siteName.includes(normalized)
-    );
-  });
-  const only = matches.length === 1 ? matches.at(0) : undefined;
-  return only ?? null;
+function carePlanUnitId(drafts: CaptureDraftInput[]): string | undefined {
+  const care = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+  const unitId = care?.payload.unitId;
+  return typeof unitId === 'string' && unitId.trim() ? unitId : undefined;
 }
 
 function isAffirmativeReply(text: string): boolean {

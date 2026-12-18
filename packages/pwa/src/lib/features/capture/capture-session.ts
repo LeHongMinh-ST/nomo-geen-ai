@@ -85,14 +85,16 @@ export function mapCaptureSessionToDraft(
 }
 
 /**
- * The backend asks for missing slots via draft.missingRequired using the same
- * slot names accepted by the chip endpoint (species | target | eventType).
+ * The backend asks for missing slots via draft.missingRequired. Map them to
+ * chip slots accepted by the endpoint; a missing care template offers unit
+ * ids as options and therefore uses the target chip slot.
  */
 export function missingSlotForSession(session: CaptureSessionResponse | null): string | undefined {
 	if (!session) return undefined;
 	for (const draft of session.drafts) {
 		for (const slot of draft.missingRequired ?? []) {
 			if (slot === 'species' || slot === 'target' || slot === 'eventType') return slot;
+			if (slot === 'template') return 'target';
 		}
 	}
 	return undefined;

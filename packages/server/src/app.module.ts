@@ -8,6 +8,7 @@ import { AdvisoryModule } from './modules/advisory/advisory.module.js';
 import { AiGatewayModule } from './modules/ai-gateway/ai-gateway.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { CaptureModule } from './modules/capture/capture.module.js';
+import { CarePlanningModule } from './modules/care-planning/care-planning.module.js';
 import { DiagnosisModule } from './modules/diagnosis/diagnosis.module.js';
 import { FarmRecordsModule } from './modules/farm-records/farm-records.module.js';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module.js';
@@ -48,6 +49,7 @@ import { OutboxModule } from './shared/outbox/outbox.module.js';
     MediaAssetsModule,
     DiagnosisModule,
     FarmRecordsModule,
+    CarePlanningModule,
     CaptureModule,
     SpeechModule,
     WeatherModule,

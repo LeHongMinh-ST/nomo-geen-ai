@@ -74,6 +74,7 @@ export class NotificationsService {
         notifyWeather: household.notifyWeather,
         notifyDiagnosis: household.notifyDiagnosis,
         notifyCapture: household.notifyCapture,
+        notifyReminder: household.reminderEnabled,
       },
     });
     if (!allowed) return null;

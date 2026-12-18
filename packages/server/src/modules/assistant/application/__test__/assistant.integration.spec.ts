@@ -33,6 +33,7 @@ import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.pro
 import { CaptureService } from '../../../capture/application/capture.service.js';
 import type { CaptureDraftInput } from '../../../capture/domain/capture.types.js';
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
+import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
@@ -185,6 +186,12 @@ function createHarness(prisma: PrismaService): Harness {
   const outbox = {
     add: vi.fn(async () => undefined),
   } as unknown as OutboxService;
+  const carePlanningService = new CarePlanningService(
+    prisma,
+    outbox,
+    households,
+    { now: () => new Date() },
+  );
   const capture = new CaptureService(
     captureRepo,
     prisma,
@@ -194,6 +201,7 @@ function createHarness(prisma: PrismaService): Harness {
     catalog,
     households,
     records,
+    carePlanningService,
   );
   const contextBuilder = new ContextBuilder(
     prisma,
@@ -333,6 +341,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
   }) {
     const accountId = uuidv7();
     const householdId = uuidv7();
+    const suffix = uuidv7().replace(/-/g, '').slice(-6).toUpperCase();
     await prisma.account.create({
       data: {
         id: accountId,
@@ -347,8 +356,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         id: householdId,
         ownerAccountId: accountId,
         displayName: input.displayName,
-        provinceCode: input.provinceCode ?? '01',
-        communeCode: input.communeCode ?? '00001',
+        // Unique locations keep weather snapshots isolated from seeded data.
+        provinceCode: input.provinceCode ?? `P${suffix}`,
+        communeCode: input.communeCode ?? `C${suffix}`,
         // Archived so parallel weather integration location counts stay isolated.
         status: 'ARCHIVED',
       },

@@ -1,0 +1,300 @@
+import type { EventType } from '@prisma/client';
+import { normalizeText } from '../../../shared/utils/text.util.js';
+import {
+  addDaysToDateString,
+  isValidTimeString,
+  vietnamSeason,
+} from '../../../shared/utils/vietnam-time.js';
+
+export const CARE_POLICY_VERSION = 'care.mvp1.v1';
+export const HEAVY_RAIN_MM = 20;
+
+export interface CareTemplateTaskDef {
+  taskType: string;
+  offsetDays: number;
+  title: string;
+  dueTime?: string;
+  safetyRequired: boolean;
+  instructions?: string;
+}
+
+export interface CareTemplateStageDef {
+  name?: string;
+  tasks: CareTemplateTaskDef[];
+}
+
+export interface CareTemplateScope {
+  speciesIds: string[];
+  speciesLabels: string[];
+  regionCodes: string[];
+  seasons: string[];
+}
+
+export interface CareForecastDay {
+  date: string;
+  precipitationMm: number;
+}
+
+export interface GeneratedCareTask {
+  title: string;
+  taskType: string;
+  dueDate: string;
+  dueTime?: string;
+  safetyRequired: boolean;
+  instructions?: string;
+}
+
+export interface CareTaskActionState {
+  action: 'NONE' | 'COMPLETE' | 'SAFETY_FLOW';
+  canComplete: boolean;
+  canSkip: boolean;
+  canReschedule: boolean;
+  safetyFlowRequired: boolean;
+  safetyFlowIntent: 'record_input_application' | null;
+}
+
+const TASK_EVENT_TYPES: Record<string, EventType> = {
+  planting: 'PLANTING',
+  sowing: 'PLANTING',
+  watering: 'WATERING',
+  weeding: 'WEEDING',
+  pruning: 'PRUNING',
+  manual_pest_removal: 'MANUAL_PEST_REMOVAL',
+  observation: 'OBSERVATION',
+  check: 'OBSERVATION',
+  fertilize: 'OBSERVATION',
+  spray: 'OBSERVATION',
+  harvest: 'OBSERVATION',
+};
+
+const PLANTING_TASK_TYPES: Record<string, true> = {
+  planting: true,
+  sowing: true,
+};
+
+export function eventTypeForCareTask(taskType: string): EventType {
+  return TASK_EVENT_TYPES[taskType.toLowerCase()] ?? 'OBSERVATION';
+}
+
+export function isPlantingTask(task: {
+  taskType: string;
+  offsetDays?: number;
+  dueDate?: string;
+}): boolean {
+  if (!PLANTING_TASK_TYPES[task.taskType.toLowerCase()]) return false;
+  if (typeof task.offsetDays === 'number') return task.offsetDays === 0;
+  return task.dueDate !== undefined;
+}
+
+export function parseCareTemplateScope(raw: unknown): CareTemplateScope {
+  const obj = asRecord(raw);
+  return {
+    speciesIds: stringArray(obj.speciesIds),
+    speciesLabels: stringArray(obj.speciesLabels),
+    regionCodes: stringArray(obj.regionCodes).map((code) => code.toUpperCase()),
+    seasons: stringArray(obj.seasons).map((season) => season.toLowerCase()),
+  };
+}
+
+export function parseCareTemplateStages(raw: unknown): CareTemplateStageDef[] {
+  if (!Array.isArray(raw)) return [];
+  const stages: CareTemplateStageDef[] = [];
+  for (const rawStage of raw) {
+    const stage = asRecord(rawStage);
+    const rawTasks = Array.isArray(stage.tasks) ? stage.tasks : [];
+    const tasks: CareTemplateTaskDef[] = [];
+    for (const rawTask of rawTasks) {
+      const task = asRecord(rawTask);
+      const title = typeof task.title === 'string' ? task.title.trim() : '';
+      const taskType =
+        typeof task.taskType === 'string' ? task.taskType.trim() : '';
+      const offsetDays = task.offsetDays;
+      if (
+        !title ||
+        !taskType ||
+        typeof offsetDays !== 'number' ||
+        !Number.isInteger(offsetDays) ||
+        offsetDays < 0
+      ) {
+        continue;
+      }
+      const dueTime = isValidTimeString(task.dueTime)
+        ? task.dueTime
+        : undefined;
+      const instructions =
+        typeof task.instructions === 'string' && task.instructions.trim()
+          ? task.instructions.trim()
+          : undefined;
+      tasks.push({
+        taskType,
+        offsetDays,
+        title,
+        ...(dueTime ? { dueTime } : {}),
+        safetyRequired: task.safetyRequired === true,
+        ...(instructions ? { instructions } : {}),
+      });
+    }
+    if (tasks.length > 0) {
+      stages.push({
+        ...(typeof stage.name === 'string' && stage.name.trim()
+          ? { name: stage.name.trim() }
+          : {}),
+        tasks,
+      });
+    }
+  }
+  return stages;
+}
+
+export function templateScopeMatchesUnit(
+  template: {
+    name: string;
+    code: string;
+    scope: CareTemplateScope;
+  },
+  unit: { speciesId?: string | null; speciesLabel?: string | null },
+): boolean {
+  const speciesId = unit.speciesId?.trim();
+  if (speciesId && template.scope.speciesIds.includes(speciesId)) return true;
+  const label = normalizeText(unit.speciesLabel ?? '');
+  if (!label) return false;
+  const candidates = [
+    template.name,
+    ...template.scope.speciesLabels,
+    template.code.replace(/[._-]+/g, ' '),
+  ];
+  return candidates.some((candidate) => {
+    const normalized = normalizeText(candidate);
+    return normalized.length >= 2 && label.includes(normalized);
+  });
+}
+
+export function templateScopeMatchesLocation(
+  scope: CareTemplateScope,
+  input: { provinceCode?: string | null; month: number },
+): boolean {
+  if (scope.regionCodes.length > 0) {
+    const province = input.provinceCode?.trim().toUpperCase();
+    if (!province || !scope.regionCodes.includes(province)) return false;
+  }
+  if (scope.seasons.length > 0) {
+    const season = vietnamSeason(input.month);
+    if (!scope.seasons.includes('all') && !scope.seasons.includes(season)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function parseDailyForecast(raw: unknown): CareForecastDay[] {
+  if (!Array.isArray(raw)) return [];
+  const days: CareForecastDay[] = [];
+  for (const item of raw) {
+    const obj = asRecord(item);
+    const dateRaw =
+      typeof obj.time === 'string'
+        ? obj.time
+        : typeof obj.date === 'string'
+          ? obj.date
+          : '';
+    const date = dateRaw.slice(0, 10);
+    const precipitation = obj.precipitation_sum ?? obj.precipitationMm;
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      typeof precipitation === 'number' &&
+      Number.isFinite(precipitation)
+    ) {
+      days.push({ date, precipitationMm: precipitation });
+    }
+  }
+  return days;
+}
+
+/**
+ * Deterministic task generation from an APPROVED template, unit start date
+ * (Vietnam business date) and optional weather forecast. Never moves dates
+ * automatically; heavy-rain watering tasks only get a deterministic note.
+ */
+export function generateCareTasks(input: {
+  stages: CareTemplateStageDef[];
+  startDate: string;
+  existingPlantingOnStart: boolean;
+  forecast?: CareForecastDay[];
+}): { tasks: GeneratedCareTask[]; warnings: string[] } {
+  const forecastByDate = new Map(
+    (input.forecast ?? []).map((day) => [day.date, day.precipitationMm]),
+  );
+  const tasks: Array<GeneratedCareTask & { order: number }> = [];
+  const warnings = new Set<string>();
+  let order = 0;
+  for (const stage of input.stages) {
+    for (const task of stage.tasks) {
+      const dueDate = addDaysToDateString(input.startDate, task.offsetDays);
+      if (
+        input.existingPlantingOnStart &&
+        isPlantingTask({ taskType: task.taskType, offsetDays: task.offsetDays })
+      ) {
+        continue;
+      }
+      let instructions = task.instructions;
+      const precipitation = forecastByDate.get(dueDate);
+      if (
+        task.taskType === 'watering' &&
+        precipitation !== undefined &&
+        precipitation >= HEAVY_RAIN_MM
+      ) {
+        const note = `Dự báo mưa lớn ${precipitation} mm ngày ${dueDate}; kiểm tra độ ẩm trước khi tưới.`;
+        warnings.add(note);
+        instructions = instructions ? `${instructions} ${note}` : note;
+      }
+      tasks.push({
+        title: task.title,
+        taskType: task.taskType,
+        dueDate,
+        ...(task.dueTime ? { dueTime: task.dueTime } : {}),
+        safetyRequired: task.safetyRequired,
+        ...(instructions ? { instructions } : {}),
+        order: order++,
+      });
+    }
+  }
+  tasks.sort((a, b) => {
+    if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
+    const aTime = a.dueTime ?? '99:99';
+    const bTime = b.dueTime ?? '99:99';
+    if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+    return a.order - b.order;
+  });
+  return {
+    tasks: tasks.map(({ order: _order, ...task }) => task),
+    warnings: [...warnings],
+  };
+}
+
+export function careTaskActions(
+  status: string,
+  safetyRequired: boolean,
+): CareTaskActionState {
+  const open = status === 'PENDING' || status === 'OVERDUE';
+  const safetyFlowRequired = open && safetyRequired;
+  return {
+    action: !open ? 'NONE' : safetyRequired ? 'SAFETY_FLOW' : 'COMPLETE',
+    canComplete: open && !safetyRequired,
+    canSkip: open,
+    canReschedule: open,
+    safetyFlowRequired,
+    safetyFlowIntent: safetyRequired ? 'record_input_application' : null,
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
