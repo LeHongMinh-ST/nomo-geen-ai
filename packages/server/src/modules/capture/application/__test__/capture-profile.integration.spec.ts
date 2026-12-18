@@ -17,6 +17,7 @@ import { integrationDatabaseUrl } from '../../../../shared/testing/integration-d
 import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
+import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
@@ -90,7 +91,10 @@ describeDb('Capture farm profile + memory integration', () => {
     accountIds = [];
     householdIds = [];
     extractMock = vi.fn();
-    records = new FarmRecordsService(new PrismaFarmRecordsRepository(prisma));
+    records = new FarmRecordsService(
+      new PrismaFarmRecordsRepository(prisma),
+      new PrismaDiagnosisHealthReader(prisma),
+    );
     const households = new HouseholdService(new PrismaAccessRepository(prisma));
     const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
     const productCatalog = new ProductCatalogService(knowledgeRepo);
@@ -361,7 +365,18 @@ describeDb('Capture farm profile + memory integration', () => {
     expect(profile.sites).toEqual([]);
     expect(profile.care).toEqual([]);
     expect(profile.plan).toMatchObject({ available: false, items: [] });
-    expect(profile.health).toMatchObject({ available: false, items: [] });
+    expect(profile.health).toMatchObject({
+      available: true,
+      summary: {
+        totalCases: 0,
+        recentCaseCount: 0,
+        latestCaseId: null,
+        latestStatus: null,
+        riskLevel: 'NONE',
+        warnings: [],
+      },
+      cases: [],
+    });
     expect(profile.safety).toMatchObject({
       available: false,
       profile: null,

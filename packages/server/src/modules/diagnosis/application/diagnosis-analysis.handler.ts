@@ -105,7 +105,10 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
       const kbVersion =
         mapped.length > 0
           ? mapped
-              .map((item) => `${item.profile.id}@${item.profile.version}`)
+              .map(
+                (item) =>
+                  `${item.profile.knowledgeItemId ?? item.profile.id}@${item.profile.knowledgeVersion ?? item.profile.version}`,
+              )
               .join('|')
           : 'none';
 

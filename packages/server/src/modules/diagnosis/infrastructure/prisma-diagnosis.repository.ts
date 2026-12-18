@@ -21,6 +21,10 @@ export class PrismaDiagnosisRepository implements DiagnosisRepository {
       data: {
         id: uuidv7(),
         householdId: input.householdId,
+        unitId: input.unitId ?? null,
+        siteId: input.siteId ?? null,
+        originConversationId: input.originConversationId ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
         subjectDomain: input.subjectDomain,
         subjectRef: input.subjectRef ? json(input.subjectRef) : undefined,
         mediaIds: json(input.mediaIds),
@@ -34,6 +38,15 @@ export class PrismaDiagnosisRepository implements DiagnosisRepository {
   findCaseById(id: string) {
     return this.prisma.diagnosisCase.findUnique({
       where: { id },
+      include: { candidates: { orderBy: { rank: 'asc' } }, feedback: true },
+    });
+  }
+
+  findCaseByIdempotencyKey(householdId: string, idempotencyKey: string) {
+    return this.prisma.diagnosisCase.findUnique({
+      where: {
+        householdId_idempotencyKey: { householdId, idempotencyKey },
+      },
       include: { candidates: { orderBy: { rank: 'asc' } }, feedback: true },
     });
   }
@@ -110,21 +123,42 @@ export class PrismaDiagnosisRepository implements DiagnosisRepository {
     });
   }
 
-  createFeedback(input: {
+  setSelectedCandidate(caseId: string, selectedCandidateId: string) {
+    return this.prisma.diagnosisCase.update({
+      where: { id: caseId },
+      data: { selectedCandidateId },
+      include: { candidates: { orderBy: { rank: 'asc' } }, feedback: true },
+    });
+  }
+
+  upsertFeedback(input: {
     caseId: string;
     householdId: string;
     rating: 'HELPFUL' | 'NOT_HELPFUL';
     actualResult?: string;
     note?: string;
   }) {
-    return this.prisma.diagnosisFeedback.create({
-      data: {
+    return this.prisma.diagnosisFeedback.upsert({
+      where: {
+        caseId_householdId: {
+          caseId: input.caseId,
+          householdId: input.householdId,
+        },
+      },
+      create: {
         id: uuidv7(),
         caseId: input.caseId,
         householdId: input.householdId,
         rating: input.rating,
         actualResult: input.actualResult,
         note: input.note,
+      },
+      update: {
+        rating: input.rating,
+        ...(input.actualResult !== undefined
+          ? { actualResult: input.actualResult }
+          : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
       },
     });
   }

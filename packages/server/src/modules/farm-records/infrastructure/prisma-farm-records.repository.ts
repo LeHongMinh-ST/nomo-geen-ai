@@ -663,7 +663,6 @@ export class PrismaFarmRecordsRepository {
       sites,
       care,
       plan: { available: false, items: [] },
-      health: { available: false, items: [] },
       safety: {
         available: false,
         profile: household?.safetyProfile ?? null,

@@ -157,7 +157,8 @@ export function decideDiagnosisOutcome(
       hasCompleteChemicalStep(candidate.profile);
     return {
       profileId: candidate.profile.id,
-      knowledgeVersion: candidate.profile.version,
+      knowledgeVersion:
+        candidate.profile.knowledgeVersion ?? candidate.profile.version,
       label: candidate.profile.commonName,
       confidence: candidate.confidence,
       severity: candidate.profile.severity ?? null,

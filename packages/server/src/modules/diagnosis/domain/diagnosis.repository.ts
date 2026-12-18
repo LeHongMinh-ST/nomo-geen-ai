@@ -12,6 +12,10 @@ export const DIAGNOSIS_REPOSITORY = Symbol('DIAGNOSIS_REPOSITORY');
 
 export interface CreateDiagnosisCaseInput {
   householdId: string;
+  unitId?: string | null;
+  siteId?: string | null;
+  originConversationId?: string | null;
+  idempotencyKey?: string | null;
   subjectDomain: DiagnosisDomain;
   subjectRef?: Record<string, unknown> | null;
   mediaIds: string[];
@@ -52,6 +56,16 @@ export interface DiagnosisRepository {
       })
     | null
   >;
+  findCaseByIdempotencyKey(
+    householdId: string,
+    idempotencyKey: string,
+  ): Promise<
+    | (DiagnosisCase & {
+        candidates: DiagnosisCandidate[];
+        feedback: DiagnosisFeedback[];
+      })
+    | null
+  >;
   listCases(householdId: string): Promise<DiagnosisCase[]>;
   completeCase(
     id: string,
@@ -63,7 +77,16 @@ export interface DiagnosisRepository {
     status: DiagnosisStatus,
     errorCode?: string,
   ): Promise<DiagnosisCase>;
-  createFeedback(input: {
+  setSelectedCandidate(
+    caseId: string,
+    selectedCandidateId: string,
+  ): Promise<
+    DiagnosisCase & {
+      candidates: DiagnosisCandidate[];
+      feedback: DiagnosisFeedback[];
+    }
+  >;
+  upsertFeedback(input: {
     caseId: string;
     householdId: string;
     rating: DiagnosisRating;

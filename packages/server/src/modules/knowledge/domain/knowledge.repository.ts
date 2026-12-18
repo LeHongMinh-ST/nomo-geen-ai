@@ -42,6 +42,8 @@ export interface UpdateKnowledgeItemInput {
 }
 
 export interface CreateProfileInput {
+  knowledgeItemId?: string | null;
+  knowledgeVersion?: number | null;
   speciesIds: string[];
   commonName: string;
   scientificName?: string;

@@ -15,6 +15,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -129,6 +130,23 @@ export class IngestKnowledgeChunksDto {
 }
 
 export class CreatePestDiseaseProfileDto {
+  @ApiPropertyOptional({
+    description:
+      'KnowledgeItem PEST_DISEASE liên kết (bare id cross-context). Bỏ trống để giữ tương thích profile độc lập.',
+  })
+  @IsOptional()
+  @IsUUID()
+  knowledgeItemId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Phiên bản KnowledgeItem tại thời điểm liên kết; nếu gửi phải khớp version hiện tại của item.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  knowledgeVersion?: number;
+
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayMinSize(1)
