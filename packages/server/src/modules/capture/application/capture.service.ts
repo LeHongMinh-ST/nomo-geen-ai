@@ -336,7 +336,11 @@ export class CaptureService {
     }
 
     const units = await this.loadUnits(actor.householdId);
-    const context = asRecord(session.context) as CaptureSessionContext;
+    const context = await this.sanitizeSessionContext(
+      actor.householdId,
+      asRecord(session.context) as CaptureSessionContext,
+      units,
+    );
     const source = modality === 'VOICE' ? 'user_voice' : 'user_text';
     let nextDrafts: CaptureDraftInput[] = draftsToInputs(currentDrafts);
     let warnings: string[] = [];
@@ -2117,6 +2121,39 @@ export class CaptureService {
       return askForMissingSlot(['outputType']).options;
     }
     return [];
+  }
+
+  /** Never trust client-sent screen context ids without household ownership. */
+  private async sanitizeSessionContext(
+    householdId: string,
+    context: CaptureSessionContext,
+    units: Array<{ id: string; siteId: string }>,
+  ): Promise<CaptureSessionContext> {
+    const cleaned: CaptureSessionContext = { ...context };
+    if (cleaned.unitId && !units.some((unit) => unit.id === cleaned.unitId)) {
+      delete cleaned.unitId;
+    }
+    if (cleaned.siteId) {
+      const ownedByUnit = units.some((unit) => unit.siteId === cleaned.siteId);
+      const owned =
+        ownedByUnit ||
+        Boolean(
+          await this.prisma.site.findFirst({
+            where: {
+              id: cleaned.siteId,
+              farm: { householdId },
+            },
+          }),
+        );
+      if (!owned) delete cleaned.siteId;
+    }
+    if (cleaned.farmId) {
+      const owned = await this.prisma.farm.findFirst({
+        where: { id: cleaned.farmId, householdId },
+      });
+      if (!owned) delete cleaned.farmId;
+    }
+    return cleaned;
   }
 
   private async loadUnits(householdId: string) {

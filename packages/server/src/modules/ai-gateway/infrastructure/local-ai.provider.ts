@@ -86,7 +86,9 @@ export class LocalAiProvider implements AiProvider {
     const hasProfileAttribute =
       /\b(dien tich|nguon nuoc|muc dich|loai dat|chat dat|dat trong|mat do|so luong cay)\b/.test(
         normalized,
-      );
+      ) ||
+      /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized) ||
+      /\b(tu cung tu cap|gia dinh an)\b/.test(normalized);
     const hasProfileWord = /\b(ho so|khu vuon|vuon nha|vuon)\b/.test(
       normalized,
     );

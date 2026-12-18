@@ -19,6 +19,7 @@
     "check:structure": "node tools/check-frontend-structure.mjs",
     "typecheck": "pnpm --dir packages/pwa run check && pnpm --dir packages/server exec tsc --noEmit -p tsconfig.build.json",
     "test": "pnpm --dir packages/pwa run test:unit && pnpm --dir packages/server run test",
+    "test:eval": "pnpm --dir packages/server run test:eval",
     "test:pwa": "pnpm --dir packages/pwa run test:unit",
     "test:server": "pnpm --dir packages/server run test",
     "commitlint": "commitlint"
