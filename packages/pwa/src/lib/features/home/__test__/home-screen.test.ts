@@ -309,6 +309,64 @@ describe('HomeScreen server data', () => {
 		expect(apiMock.getCareToday).toHaveBeenCalledOnce();
 	});
 
+	it('renders generic and per-unit weather impacts with recommendations', async () => {
+		mockSuccess();
+		apiMock.currentWeather.mockResolvedValue({
+			...weatherResponse,
+			policyVersion: 'weather-impact.v1',
+			affectedUnitIds: ['unit-1'],
+			impacts: [
+				{
+					code: 'HEAVY_RAIN.GENERIC',
+					severity: 'WARNING',
+					signal: 'HEAVY_RAIN',
+					description: 'Mưa lớn có thể gây ngập úng cục bộ.',
+					recommendation: 'Kiểm tra rãnh thoát nước và lùi hoạt động ngoài trời.',
+					action: 'POSTPONE_OUTDOOR',
+					policyVersion: 'weather-impact.v1',
+					unitId: null,
+				},
+				{
+					code: 'HEAVY_RAIN.CROP.LEAFY',
+					severity: 'WARNING',
+					signal: 'HEAVY_RAIN',
+					description: 'Mưa lớn dễ làm dập lá rau ăn lá.',
+					recommendation: 'Che phủ luống và tạm hoãn tưới/bón phân.',
+					action: 'COVER_PLANTS',
+					policyVersion: 'weather-impact.v1',
+					unitId: 'unit-1',
+					domain: 'CROP',
+					speciesId: 'CROP_CABBAGE_SWEET',
+					speciesLabel: 'Cải ngọt',
+					lifecycle: 'SEEDLING',
+				},
+			],
+		});
+		const { findByText, queryByText } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect(await findByText('Tác động & khuyến nghị')).toBeTruthy();
+		expect(await findByText('Toàn hộ')).toBeTruthy();
+		expect(await findByText('Cải ngọt')).toBeTruthy();
+		expect(await findByText('Mưa lớn có thể gây ngập úng cục bộ.')).toBeTruthy();
+		expect(await findByText(/Khuyến nghị: Kiểm tra rãnh thoát nước/)).toBeTruthy();
+		expect(await findByText('Mưa lớn dễ làm dập lá rau ăn lá.')).toBeTruthy();
+		expect(await findByText(/Che phủ luống và tạm hoãn tưới\/bón phân/)).toBeTruthy();
+		expect(queryByText('Hiện không có cảnh báo thời tiết.')).toBeNull();
+	});
+
+	it('hides weather impacts when none are returned', async () => {
+		mockSuccess();
+		const { findByText, queryByText } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect(await findByText('Hộ Dữ Liệu Thật')).toBeTruthy();
+		expect(await findByText(/Mưa lớn tại Hà Nội/)).toBeTruthy();
+		expect(queryByText('Tác động & khuyến nghị')).toBeNull();
+	});
+
 	it('fetches GET /news/:slug when an article opens and shows its detail blocks', async () => {
 		mockSuccess();
 		const { findByText, findByRole } = render(HomeScreenHarness, {

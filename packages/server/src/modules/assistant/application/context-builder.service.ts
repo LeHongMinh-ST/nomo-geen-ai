@@ -15,6 +15,7 @@ import {
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { notFound } from '../../../shared/errors/domain-error.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
+import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
 import {
   CARE_PLANNING_PORT,
   type CarePlanningPort,
@@ -234,6 +235,7 @@ export class ContextBuilder {
       household.provinceCode,
       household.communeCode,
       now,
+      unitRows.filter((unit) => unit.status === 'ACTIVE'),
     );
     if (weather.snapshotId) {
       refs.push({ type: 'WEATHER_SNAPSHOT', id: weather.snapshotId });
@@ -297,6 +299,14 @@ export class ContextBuilder {
     provinceCode: string,
     communeCode: string,
     now: Date,
+    activeUnits: Array<{
+      id: string;
+      domain: string | null;
+      speciesId: string | null;
+      speciesLabel: string;
+      status: string;
+      startDate: Date;
+    }>,
   ): Promise<ContextWeather> {
     const province = provinceCode.toUpperCase();
     const commune = communeCode.toUpperCase();
@@ -332,11 +342,34 @@ export class ContextBuilder {
         title: alert.title,
         validUntil: alert.validTo.toISOString(),
       }));
+    const impact = evaluateWeatherImpact({
+      now,
+      snapshot,
+      alerts: alertRows.filter((alert) =>
+        alertAppliesToLocation(alert, province, commune),
+      ),
+      units: activeUnits,
+    });
+    const impactSummary = {
+      impactPolicyVersion: impact.policyVersion,
+      affectedUnitIds: impact.affectedUnitIds,
+      impacts: impact.impacts.map((item) => ({
+        code: item.code,
+        severity: item.severity,
+        signal: item.signal,
+        unitId: item.unitId,
+        description: item.description,
+        recommendation: item.recommendation,
+        action: item.action,
+        policyVersion: item.policyVersion,
+      })),
+    };
     if (!snapshot) {
       return {
         available: false,
         reason: 'WEATHER_SNAPSHOT_UNAVAILABLE',
         alerts,
+        ...impactSummary,
       };
     }
     return {
@@ -348,6 +381,7 @@ export class ContextBuilder {
       current: asRecord(snapshot.current),
       source: snapshot.source,
       alerts,
+      ...impactSummary,
     };
   }
 
@@ -487,6 +521,18 @@ export class ContextBuilder {
         ...current,
         weather: { ...current.weather, alerts: [] },
         refs: current.refs.filter((ref) => ref.type !== 'WEATHER_ALERT'),
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (
+      overBudget(current) &&
+      current.weather.impacts &&
+      current.weather.impacts.length > 0
+    ) {
+      truncated = true;
+      current = {
+        ...current,
+        weather: { ...current.weather, impacts: [], affectedUnitIds: [] },
         limits: { ...current.limits, truncated },
       };
     }

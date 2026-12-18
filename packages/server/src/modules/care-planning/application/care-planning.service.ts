@@ -30,6 +30,8 @@ import {
 } from '../../../shared/utils/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type { CaptureDraftInput } from '../../capture/domain/capture.types.js';
+import { alertAppliesToLocation } from '../../weather/domain/weather.js';
+import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
 import {
   CARE_POLICY_VERSION,
   type CareForecastDay,
@@ -43,6 +45,7 @@ import {
   templateScopeMatchesUnit,
 } from '../domain/care-planning.js';
 import { matchCareUnitByText } from '../domain/care-unit-match.js';
+import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
 
 interface BuildCareDraftInput {
   householdId: string;
@@ -617,6 +620,84 @@ export class CarePlanningService {
         status: task.status,
         safetyRequired: task.safetyRequired,
       })),
+    };
+  }
+
+  /**
+   * Proposal-only weather adjustments for upcoming/open care tasks. Reads
+   * impact policy output; never changes task/plan rows or safetyRequired.
+   */
+  async weatherSuggestions(householdId: string) {
+    const now = this.clock.now();
+    const today = toVietnamDateString(now);
+    const [tasks, units, { household }] = await Promise.all([
+      this.prisma.careTask.findMany({
+        where: {
+          plan: { householdId, status: 'ACTIVE' },
+          status: { in: ['PENDING', 'OVERDUE'] },
+        },
+        orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
+        take: 100,
+      }),
+      this.prisma.productionUnit.findMany({
+        where: { status: 'ACTIVE', site: { farm: { householdId } } },
+        select: {
+          id: true,
+          domain: true,
+          speciesId: true,
+          speciesLabel: true,
+          status: true,
+          startDate: true,
+        },
+        orderBy: { id: 'asc' },
+      }),
+      this.households.getHousehold(householdId),
+    ]);
+    const provinceCode = household.provinceCode.trim().toUpperCase();
+    const communeCode = household.communeCode.trim().toUpperCase();
+    const [snapshot, alertRows] = await Promise.all([
+      this.prisma.weatherSnapshot.findFirst({
+        where: {
+          provinceCode,
+          communeCode,
+          validUntil: { gt: now },
+        },
+        orderBy: { fetchedAt: 'desc' },
+      }),
+      this.prisma.weatherAlert.findMany({
+        where: {
+          status: 'ACTIVE',
+          validFrom: { lte: now },
+          validTo: { gt: now },
+        },
+        orderBy: [{ severity: 'desc' }, { validTo: 'asc' }],
+      }),
+    ]);
+    const alerts = alertRows.filter((alert) =>
+      alertAppliesToLocation(alert, provinceCode, communeCode),
+    );
+    const impact = evaluateWeatherImpact({ now, snapshot, alerts, units });
+    const activeUnitIds = new Set(units.map((unit) => unit.id));
+    const openTasks = tasks
+      .filter((task) => activeUnitIds.has(task.unitId))
+      .map((task) => ({
+        taskId: task.id,
+        planId: task.planId,
+        unitId: task.unitId,
+        title: task.title,
+        taskType: task.taskType,
+        dueDate: utcDateToDateString(task.dueDate),
+        dueTime: task.dueTime,
+        status: task.status,
+      }));
+    return {
+      policyVersion: impact.policyVersion,
+      timezone: VIETNAM_TIMEZONE,
+      date: today,
+      generatedAt: now.toISOString(),
+      proposalOnly: true,
+      affectedUnitIds: impact.affectedUnitIds,
+      suggestions: suggestCareTaskAdjustments(openTasks, impact.impacts),
     };
   }
 

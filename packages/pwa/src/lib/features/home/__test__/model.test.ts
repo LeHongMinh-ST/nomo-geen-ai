@@ -15,6 +15,7 @@ import {
 	newsCardFromApi,
 	newsDetailViewModel,
 	resolveLocationLabel,
+	weatherImpactSeverityLabel,
 	weatherViewModel,
 } from '../model';
 
@@ -119,6 +120,81 @@ describe('home model', () => {
 		expect(view.forecast).toHaveLength(2);
 		expect(view.forecast[0]).toMatchObject({ temp: '27°/20°', kind: 'rain' });
 		expect(view.forecast[1].kind).toBe('cold');
+	});
+
+	it('maps weather impacts generic and per-unit groups with fallback labels', () => {
+		const view = weatherViewModel({
+			...weatherSeed,
+			policyVersion: 'weather-impact.v1',
+			affectedUnitIds: ['unit-1', 'unit-2'],
+			impacts: [
+				{
+					code: 'HEAVY_RAIN.GENERIC',
+					severity: 'WARNING',
+					signal: 'HEAVY_RAIN',
+					description: 'Mưa lớn có thể gây ngập úng cục bộ.',
+					recommendation: 'Kiểm tra rãnh thoát nước và lùi hoạt động ngoài trời.',
+					action: 'POSTPONE_OUTDOOR',
+					policyVersion: 'weather-impact.v1',
+					unitId: null,
+				},
+				{
+					code: 'HEAVY_RAIN.CROP.LEAFY',
+					severity: 'SEVERE',
+					signal: 'HEAVY_RAIN',
+					description: 'Mưa lớn dễ làm dập lá rau ăn lá.',
+					recommendation: 'Che phủ luống và tạm hoãn tưới/bón phân.',
+					action: 'COVER_PLANTS',
+					policyVersion: 'weather-impact.v1',
+					unitId: 'unit-1',
+					domain: 'CROP',
+					speciesId: 'CROP_CABBAGE_SWEET',
+					speciesLabel: 'Cải ngọt',
+					lifecycle: 'SEEDLING',
+				},
+				{
+					code: 'HEAVY_RAIN.CROP.GENERIC',
+					severity: 'WARNING',
+					signal: 'HEAVY_RAIN',
+					description: 'Mưa lớn có thể gây ngập úng cây trồng.',
+					recommendation: 'Kiểm tra thoát nước vườn.',
+					action: 'CHECK_DRAINAGE',
+					policyVersion: 'weather-impact.v1',
+					unitId: 'unit-2',
+					domain: 'CROP',
+				},
+			],
+			missingData: [{ unitId: 'unit-2', fields: ['speciesId'] }],
+		});
+		expect(view.impacts).toHaveLength(3);
+		expect(view.impactPolicyVersion).toBe('weather-impact.v1');
+		expect(view.affectedUnitCount).toBe(2);
+		expect(view.genericImpacts).toHaveLength(1);
+		expect(view.genericImpacts[0]).toMatchObject({
+			unitLabel: 'Toàn hộ',
+			severityLabel: 'Cảnh báo',
+		});
+		expect(view.unitImpactGroups).toHaveLength(2);
+		expect(view.unitImpactGroups[0]).toMatchObject({
+			unitId: 'unit-1',
+			unitLabel: 'Cải ngọt',
+			impacts: [{ severityLabel: 'Nghiêm trọng' }],
+		});
+		expect(view.unitImpactGroups[1]).toMatchObject({
+			unitId: 'unit-2',
+			unitLabel: 'Đơn vị chưa rõ loài',
+		});
+		expect(view.missingDataNote).toBe('Thiếu dữ liệu loài cho 1 đơn vị.');
+		expect(weatherImpactSeverityLabel('SEVERE')).toBe('Nghiêm trọng');
+	});
+
+	it('defaults impacts to empty when the API omits additive fields', () => {
+		const view = weatherViewModel(weatherSeed);
+		expect(view.impacts).toEqual([]);
+		expect(view.genericImpacts).toEqual([]);
+		expect(view.unitImpactGroups).toEqual([]);
+		expect(view.impactPolicyVersion).toBeNull();
+		expect(view.missingDataNote).toBeNull();
 	});
 
 	it('maps unavailable weather to an explicit empty view but keeps alerts', () => {

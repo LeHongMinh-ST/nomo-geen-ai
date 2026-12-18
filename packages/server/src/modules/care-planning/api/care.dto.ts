@@ -9,6 +9,76 @@ import {
   MinLength,
 } from 'class-validator';
 
+export class CareWeatherSuggestionDto {
+  @ApiProperty()
+  taskId!: string;
+
+  @ApiProperty()
+  planId!: string;
+
+  @ApiProperty()
+  unitId!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty()
+  taskType!: string;
+
+  @ApiProperty({ example: '2026-12-18' })
+  dueDate!: string;
+
+  @ApiProperty({ nullable: true, example: '07:00' })
+  dueTime!: string | null;
+
+  @ApiProperty({ enum: ['DELAY', 'SKIP', 'ADJUST_CONTENT'] })
+  action!: string;
+
+  @ApiProperty({ example: 'HEAVY_RAIN.CROP.LEAFY' })
+  impactCode!: string;
+
+  @ApiProperty({ enum: ['INFO', 'WATCH', 'WARNING', 'SEVERE'] })
+  impactSeverity!: string;
+
+  @ApiProperty({ example: 'HEAVY_RAIN' })
+  signal!: string;
+
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty()
+  recommendation!: string;
+
+  @ApiProperty({ example: 'weather-impact.v1' })
+  policyVersion!: string;
+
+  @ApiProperty({ example: true })
+  proposalOnly!: boolean;
+}
+
+export class CareWeatherSuggestionsResponseDto {
+  @ApiProperty({ example: 'weather-impact.v1' })
+  policyVersion!: string;
+
+  @ApiProperty({ example: 'Asia/Ho_Chi_Minh' })
+  timezone!: string;
+
+  @ApiProperty({ example: '2026-12-18' })
+  date!: string;
+
+  @ApiProperty()
+  generatedAt!: string;
+
+  @ApiProperty({ example: true })
+  proposalOnly!: boolean;
+
+  @ApiProperty({ type: [String] })
+  affectedUnitIds!: string[];
+
+  @ApiProperty({ type: [CareWeatherSuggestionDto] })
+  suggestions!: CareWeatherSuggestionDto[];
+}
+
 export class CompleteCareTaskDto {
   @ApiPropertyOptional({
     example: 'care-task-complete-2026-12-18-001',

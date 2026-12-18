@@ -183,6 +183,21 @@
 		{/if}
 
 		{#if weatherView?.primaryAlert}
+			{#if weatherView.alerts.length > 1}
+				<ul class="mt-3 mb-0 flex list-none flex-col gap-2 p-0">
+					{#each weatherView.alerts.slice(1) as alert (alert.alertId)}
+						<li
+							class="flex items-start gap-2 rounded-[16px] bg-yellow-50 px-3 py-2 text-14 leading-[20px] text-ink"
+						>
+							<Icon name="alert-dot" size={16} strokeWidth={2.2} class="mt-0.5 shrink-0 text-yellow-ink" />
+							<span>
+								<strong class="font-semibold text-yellow-ink">{alert.title}.</strong>
+								{' '}{alert.message}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<div class="mt-3 flex items-center gap-3 rounded-[20px] bg-yellow-50 py-3 pr-3 pl-4">
 				<span class="flex-1 text-15 leading-[21px] text-ink">
 					<strong class="font-semibold text-yellow-ink">{weatherView.primaryAlert.title}.</strong>
@@ -208,6 +223,57 @@
 			>
 				<Icon name="check" size={18} strokeWidth={2} class="shrink-0 text-green-700" />
 				<span>{homeCopy.weatherNoAlert}</span>
+			</div>
+		{/if}
+
+		{#if weatherView && weatherView.impacts.length > 0}
+			<div class="mt-3 rounded-[20px] bg-white px-4 py-3">
+				<h3 class="m-0 text-15 leading-[21px] font-semibold text-ink">
+					{homeCopy.weatherImpactsTitle}
+				</h3>
+				{#if weatherView.missingDataNote}
+					<p class="mt-1 mb-0 text-13 leading-[18px] text-ink-2">
+						{weatherView.missingDataNote}
+					</p>
+				{/if}
+				<ul class="mt-2 mb-0 flex list-none flex-col gap-2.5 p-0">
+					{#each weatherView.genericImpacts as impact (impact.code)}
+						<li class="rounded-[16px] bg-[#F4F8F2] px-3 py-2.5">
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-13 font-medium text-ink-2">{impact.unitLabel}</span>
+								<span
+									class="rounded-pill bg-yellow-50 px-2 py-0.5 text-13 leading-[18px] font-medium text-yellow-ink"
+								>
+									{impact.severityLabel}
+								</span>
+							</div>
+							<p class="mt-1 mb-0 text-14 leading-[20px] text-ink">{impact.description}</p>
+							<p class="mt-1 mb-0 text-13 leading-[18px] text-ink-2">
+								{homeCopy.weatherImpactRecommendationLabel}: {impact.recommendation}
+							</p>
+						</li>
+					{/each}
+					{#each weatherView.unitImpactGroups as group (group.unitId)}
+						<li class="rounded-[16px] bg-mint-50 px-3 py-2.5">
+							<span class="text-14 leading-[20px] font-semibold text-ink">{group.unitLabel}</span>
+							<ul class="mt-1.5 mb-0 flex list-none flex-col gap-2 p-0">
+								{#each group.impacts as impact (impact.code)}
+									<li>
+										<span class="text-13 leading-[18px] font-medium text-ink-2">
+											{impact.severityLabel}
+										</span>
+										<p class="mt-0.5 mb-0 text-14 leading-[20px] text-ink">
+											{impact.description}
+										</p>
+										<p class="mt-1 mb-0 text-13 leading-[18px] text-ink-2">
+											{homeCopy.weatherImpactRecommendationLabel}: {impact.recommendation}
+										</p>
+									</li>
+								{/each}
+							</ul>
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	</div>

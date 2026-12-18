@@ -7,11 +7,12 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount } from '../../../shared/auth/decorators.js';
 import { CarePlanningService } from '../application/care-planning.service.js';
 import {
+  CareWeatherSuggestionsResponseDto,
   CompleteCareTaskDto,
   RescheduleCareTaskDto,
   SkipCareTaskDto,
@@ -26,6 +27,12 @@ export class CareController {
   @Get('today')
   today(@CurrentAccount() actor: AuthenticatedActor) {
     return this.care.today(actor.householdId);
+  }
+
+  @Get('suggestions')
+  @ApiOkResponse({ type: CareWeatherSuggestionsResponseDto })
+  suggestions(@CurrentAccount() actor: AuthenticatedActor) {
+    return this.care.weatherSuggestions(actor.householdId);
   }
 
   @Get('plans')

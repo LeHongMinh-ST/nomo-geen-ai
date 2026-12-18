@@ -9,7 +9,7 @@ import type {
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
 import { formatDateLabel, formatTimeLabel, formatWeekdayLabel } from '#lib/utils/time';
-import { homeCopy, locationCatalog } from './constants';
+import { homeCopy, locationCatalog, weatherImpactSeverityLabels } from './constants';
 
 export interface WeatherMetric {
 	label: string;
@@ -24,9 +24,28 @@ export interface WeatherForecastItem {
 }
 
 export interface WeatherAlertView {
+	alertId: string;
 	title: string;
 	message: string;
 	severity: string;
+}
+
+export interface WeatherImpactView {
+	code: string;
+	severity: string;
+	severityLabel: string;
+	description: string;
+	recommendation: string;
+	unitId: string | null;
+	unitLabel: string;
+	speciesLabel: string | null;
+	policyVersion: string;
+}
+
+export interface WeatherUnitImpactGroup {
+	unitId: string;
+	unitLabel: string;
+	impacts: WeatherImpactView[];
 }
 
 export interface WeatherView {
@@ -39,6 +58,12 @@ export interface WeatherView {
 	metrics: WeatherMetric[];
 	alerts: WeatherAlertView[];
 	primaryAlert: WeatherAlertView | null;
+	impactPolicyVersion: string | null;
+	impacts: WeatherImpactView[];
+	genericImpacts: WeatherImpactView[];
+	unitImpactGroups: WeatherUnitImpactGroup[];
+	affectedUnitCount: number;
+	missingDataNote: string | null;
 }
 
 export interface NewsCardView {
@@ -122,12 +147,72 @@ export function householdLocationLabel(
 	return resolveLocationLabel(household.provinceCode, household.communeCode);
 }
 
+export function weatherImpactSeverityLabel(severity: string): string {
+	const normalized = severity.trim().toUpperCase();
+	return weatherImpactSeverityLabels[normalized] ?? severity;
+}
+
+function weatherImpactViews(response: WeatherCurrentResponse): {
+	impacts: WeatherImpactView[];
+	genericImpacts: WeatherImpactView[];
+	unitImpactGroups: WeatherUnitImpactGroup[];
+	affectedUnitCount: number;
+	impactPolicyVersion: string | null;
+	missingDataNote: string | null;
+} {
+	const impacts: WeatherImpactView[] = (response.impacts ?? []).map((impact) => {
+		const speciesLabel = impact.speciesLabel?.trim() || null;
+		const unitId = impact.unitId ?? null;
+		return {
+			code: impact.code,
+			severity: impact.severity,
+			severityLabel: weatherImpactSeverityLabel(impact.severity),
+			description: impact.description,
+			recommendation: impact.recommendation,
+			unitId,
+			unitLabel:
+				unitId === null
+					? homeCopy.weatherImpactGenericLabel
+					: (speciesLabel ?? homeCopy.weatherImpactUnitFallback),
+			speciesLabel,
+			policyVersion: impact.policyVersion,
+		};
+	});
+	const genericImpacts = impacts.filter((impact) => impact.unitId === null);
+	const groupById = new Map<string, WeatherUnitImpactGroup>();
+	for (const impact of impacts) {
+		if (!impact.unitId) continue;
+		const existing = groupById.get(impact.unitId);
+		if (existing) {
+			existing.impacts.push(impact);
+		} else {
+			groupById.set(impact.unitId, {
+				unitId: impact.unitId,
+				unitLabel: impact.unitLabel,
+				impacts: [impact],
+			});
+		}
+	}
+	const unitImpactGroups = [...groupById.values()];
+	const missingCount = Array.isArray(response.missingData) ? response.missingData.length : 0;
+	return {
+		impacts,
+		genericImpacts,
+		unitImpactGroups,
+		affectedUnitCount: response.affectedUnitIds?.length ?? unitImpactGroups.length,
+		impactPolicyVersion: response.policyVersion ?? impacts[0]?.policyVersion ?? null,
+		missingDataNote: missingCount > 0 ? homeCopy.weatherImpactMissingData(missingCount) : null,
+	};
+}
+
 export function weatherViewModel(response: WeatherCurrentResponse): WeatherView {
 	const alerts: WeatherAlertView[] = (response.alerts ?? []).map((alert) => ({
+		alertId: alert.alertId,
 		title: alert.title,
 		message: alert.message,
 		severity: alert.severity,
 	}));
+	const impactView = weatherImpactViews(response);
 	const locationLabel = resolveLocationLabel(
 		response.location?.provinceCode,
 		response.location?.communeCode,
@@ -144,6 +229,7 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 			metrics: [],
 			alerts,
 			primaryAlert: alerts[0] ?? null,
+			...impactView,
 		};
 	}
 
@@ -207,6 +293,7 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 		metrics: metrics.slice(0, 3),
 		alerts,
 		primaryAlert: alerts[0] ?? null,
+		...impactView,
 	};
 }
 

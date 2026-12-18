@@ -115,6 +115,11 @@ export const homeCopy = {
 	weatherAlertAction: 'Xem chi tiết',
 	weatherAlertQuestion: 'Cảnh báo thời tiết hôm nay thế nào?',
 	weatherQuestion: 'Thời tiết hôm nay thế nào?',
+	weatherImpactsTitle: 'Tác động & khuyến nghị',
+	weatherImpactGenericLabel: 'Toàn hộ',
+	weatherImpactUnitFallback: 'Đơn vị chưa rõ loài',
+	weatherImpactMissingData: (count: number) => `Thiếu dữ liệu loài cho ${count} đơn vị.`,
+	weatherImpactRecommendationLabel: 'Khuyến nghị',
 	weatherMetrics: {
 		humidity: 'Độ ẩm',
 		wind: 'Gió',
@@ -161,5 +166,12 @@ export const homeCopy = {
 		weatherDefault: 'Chưa có cảnh báo mới.',
 	},
 } as const;
+
+export const weatherImpactSeverityLabels: Record<string, string> = {
+	INFO: 'Thông tin',
+	WATCH: 'Theo dõi',
+	WARNING: 'Cảnh báo',
+	SEVERE: 'Nghiêm trọng',
+};
 
 export type NewsFilter = 'all' | 'price' | 'technique' | 'weather';

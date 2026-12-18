@@ -269,6 +269,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     captureSessions: [] as string[],
     events: [] as string[],
     weatherSnapshots: [] as string[],
+    weatherAlerts: [] as string[],
   };
 
   beforeAll(async () => {
@@ -332,6 +333,11 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       await prisma.weatherSnapshot.deleteMany({
         where: { id: { in: created.weatherSnapshots } },
       });
+      if (created.weatherAlerts.length > 0) {
+        await prisma.weatherAlert.deleteMany({
+          where: { id: { in: created.weatherAlerts } },
+        });
+      }
       await prisma.household.deleteMany({
         where: { id: { in: created.households } },
       });
@@ -345,6 +351,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     created.captureSessions = [];
     created.events = [];
     created.weatherSnapshots = [];
+    created.weatherAlerts = [];
   });
 
   async function seedHousehold(input: {
@@ -466,6 +473,24 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     });
     created.events.push(eventId);
     created.weatherSnapshots.push(snapshotId);
+    const alertId = uuidv7();
+    created.weatherAlerts.push(alertId);
+    await prisma.weatherAlert.create({
+      data: {
+        id: alertId,
+        provinceCodes: [account.provinceCode],
+        communeCodes: [account.communeCode],
+        type: 'HEAVY_RAIN',
+        severity: 'WARNING',
+        title: 'Mưa lớn thử nghiệm context',
+        message: 'Mưa lớn khu vực thử nghiệm context.',
+        validFrom: new Date(Date.now() - 60_000),
+        validTo: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        source: 'test-weather',
+        externalAlertId: `context-alert-${householdId}`,
+        status: 'ACTIVE',
+      },
+    });
     return { farmId, siteId, unitId, eventId, snapshotId };
   }
 
@@ -587,6 +612,22 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(context.events.some((event) => event.id === oldEventId)).toBe(false);
     expect(context.limits.truncated).toBe(true);
     expect(context.weather.snapshotId).toBe(gardenA.snapshotId);
+    expect(context.weather.impactPolicyVersion).toBe('weather-impact.v1');
+    expect(context.weather.affectedUnitIds).toContain(gardenA.unitId);
+    expect(context.weather.impacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'HEAVY_RAIN.GENERIC',
+          unitId: null,
+          policyVersion: 'weather-impact.v1',
+        }),
+        expect.objectContaining({
+          code: 'HEAVY_RAIN.CROP.LEAFY',
+          unitId: gardenA.unitId,
+          policyVersion: 'weather-impact.v1',
+        }),
+      ]),
+    );
     expect(context.carePlan.activePlan?.id).toBe('plan-a');
     expect(context.carePlan.upcomingTasks[0]?.id).toBe('task-a');
     expect(context.safety.windows[0]?.id).toBe('window-a');

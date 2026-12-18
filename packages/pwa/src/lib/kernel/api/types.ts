@@ -247,6 +247,27 @@ export interface WeatherSnapshot {
 	fetchedAt: string;
 }
 
+export interface WeatherImpact {
+	code: string;
+	severity: string;
+	signal: string;
+	description: string;
+	recommendation: string;
+	action: string;
+	policyVersion: string;
+	unitId: string | null;
+	domain?: string | null;
+	speciesId?: string | null;
+	speciesLabel?: string | null;
+	lifecycle?: string;
+	missingData?: string[];
+}
+
+export interface WeatherImpactMissingData {
+	unitId: string;
+	fields: string[];
+}
+
 export interface WeatherCurrentResponse {
 	available: boolean;
 	reason?: string;
@@ -254,6 +275,10 @@ export interface WeatherCurrentResponse {
 	snapshot?: WeatherSnapshot;
 	alerts: WeatherAlert[];
 	stale?: boolean;
+	policyVersion?: string;
+	affectedUnitIds?: string[];
+	impacts?: WeatherImpact[];
+	missingData?: WeatherImpactMissingData[];
 }
 
 export interface NewsArticleSummary {
