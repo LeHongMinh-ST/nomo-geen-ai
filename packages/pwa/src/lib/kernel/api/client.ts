@@ -13,6 +13,10 @@ import type {
 	AuthTokens,
 	CaptureCommitResponse,
 	CaptureSessionResponse,
+	CareTaskApiItem,
+	CareTodayResponse,
+	CompleteCareTaskRequest,
+	CompleteCareTaskResponse,
 	ConfirmCaptureRequest,
 	CorrectCaptureFieldRequest,
 	CreateCaptureSessionRequest,
@@ -31,7 +35,9 @@ import type {
 	NotificationsResponse,
 	paths,
 	RegisterRequest,
+	RescheduleCareTaskRequest,
 	SendAssistantMessageRequest,
+	SkipCareTaskRequest,
 	SpeechSynthesisRequest,
 	SpeechSynthesisResponse,
 	SpeechTranscriptionResponse,
@@ -96,6 +102,13 @@ export interface ApiClient {
 	listNotifications(): Promise<NotificationsResponse>;
 	markNotificationRead(id: string): Promise<NotificationRecord>;
 	markAllNotificationsRead(): Promise<{ updated: number }>;
+	getCareToday(): Promise<CareTodayResponse>;
+	completeCareTask(
+		taskId: string,
+		body?: CompleteCareTaskRequest,
+	): Promise<CompleteCareTaskResponse>;
+	skipCareTask(taskId: string, body?: SkipCareTaskRequest): Promise<CareTaskApiItem>;
+	rescheduleCareTask(taskId: string, body: RescheduleCareTaskRequest): Promise<CareTaskApiItem>;
 	uploadMediaAsset(
 		file: Blob,
 		filename?: string,
@@ -384,6 +397,36 @@ export function createApiClient({
 		},
 		markAllNotificationsRead(): Promise<{ updated: number }> {
 			return unwrap(client.POST('/notifications/read-all'));
+		},
+		getCareToday(): Promise<CareTodayResponse> {
+			return unwrap(client.GET('/care/today'));
+		},
+		completeCareTask(
+			taskId: string,
+			body: CompleteCareTaskRequest = {},
+		): Promise<CompleteCareTaskResponse> {
+			return unwrap(
+				client.POST('/care/tasks/{id}/complete', {
+					params: { path: { id: taskId } },
+					body,
+				}),
+			);
+		},
+		skipCareTask(taskId: string, body: SkipCareTaskRequest = {}): Promise<CareTaskApiItem> {
+			return unwrap(
+				client.POST('/care/tasks/{id}/skip', {
+					params: { path: { id: taskId } },
+					body,
+				}),
+			);
+		},
+		rescheduleCareTask(taskId: string, body: RescheduleCareTaskRequest): Promise<CareTaskApiItem> {
+			return unwrap(
+				client.POST('/care/tasks/{id}/reschedule', {
+					params: { path: { id: taskId } },
+					body,
+				}),
+			);
 		},
 		async synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse> {
 			return unwrap(client.POST('/speech/tts', { body }));

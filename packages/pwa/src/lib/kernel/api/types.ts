@@ -310,6 +310,92 @@ export interface NotificationsResponse {
 	unreadCount: number;
 }
 
+export type CareTaskStatus = 'PENDING' | 'OVERDUE' | 'DONE' | 'SKIPPED' | 'CANCELLED' | string;
+
+export interface CareTaskActionState {
+	action: 'NONE' | 'COMPLETE' | 'SAFETY_FLOW';
+	canComplete: boolean;
+	canSkip: boolean;
+	canReschedule: boolean;
+	safetyFlowRequired: boolean;
+	safetyFlowIntent: 'record_input_application' | null;
+}
+
+export interface CareTaskUnitSummary {
+	id: string;
+	speciesId: string | null;
+	speciesLabel: string;
+	siteId: string;
+	siteName: string | null;
+}
+
+export interface CareTaskPlanSummary {
+	id: string;
+	status: string;
+	unitId: string;
+	templateId: string;
+	templateVersion: number;
+	startDate: string;
+}
+
+export interface CareTaskApiItem {
+	id: string;
+	taskId: string;
+	planId: string;
+	unitId: string;
+	title: string;
+	taskType: string;
+	instructions: string | null;
+	dueDate: string;
+	dueTime: string | null;
+	status: CareTaskStatus;
+	safetyRequired: boolean;
+	completedEventId: string | null;
+	completedAt: string | null;
+	skippedReason: string | null;
+	version: number;
+	actions: CareTaskActionState;
+	unit: CareTaskUnitSummary | null;
+	plan: CareTaskPlanSummary;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface CareTodayResponse {
+	timezone: string;
+	date: string;
+	today: CareTaskApiItem[];
+	tomorrow: CareTaskApiItem[];
+	overdue: CareTaskApiItem[];
+}
+
+export interface CompleteCareTaskRequest {
+	idempotencyKey?: string;
+}
+
+export interface CompleteCareTaskResponse {
+	task: CareTaskApiItem;
+	event: {
+		id: string;
+		eventId: string;
+		eventType: string;
+		occurredAt: string;
+		unitId: string;
+		siteId: string | null;
+	} | null;
+	replayed: boolean;
+}
+
+export interface SkipCareTaskRequest {
+	reason?: string;
+}
+
+export interface RescheduleCareTaskRequest {
+	dueDate: string;
+	dueTime?: string | null;
+	expectedVersion: number;
+}
+
 export interface MediaAssetResponse {
 	mediaId: string;
 	purpose: string;
@@ -758,6 +844,53 @@ export interface paths {
 			responses: {
 				200: JsonResponse<{ updated: number }>;
 				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/care/today': {
+		get: {
+			responses: {
+				200: JsonResponse<CareTodayResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/care/tasks/{id}/complete': {
+		post: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<CompleteCareTaskRequest>;
+			responses: {
+				200: JsonResponse<CompleteCareTaskResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/care/tasks/{id}/skip': {
+		post: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<SkipCareTaskRequest>;
+			responses: {
+				200: JsonResponse<CareTaskApiItem>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/care/tasks/{id}/reschedule': {
+		post: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<RescheduleCareTaskRequest>;
+			responses: {
+				200: JsonResponse<CareTaskApiItem>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

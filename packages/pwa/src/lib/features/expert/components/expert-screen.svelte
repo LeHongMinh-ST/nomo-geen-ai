@@ -8,7 +8,6 @@
 		TextAreaField,
 		Toast,
 	} from '#lib/components';
-	import { AssistantSheet } from '#lib/features/assistant';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -20,7 +19,6 @@
 		expertRoutes,
 	} from '../constants';
 
-	let assistantOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
 	let question = $state('');
@@ -72,7 +70,7 @@
 			return;
 		}
 		if (value === 'ai') {
-			assistantOpen = true;
+			navigatePrimaryPage('/ai');
 			return;
 		}
 		if (value === 'cong-dong') {
@@ -227,13 +225,6 @@
 	</main>
 
 	<BottomNav fixed active="chuyen-gia" onNavigate={handleNavigate} />
-	<AssistantSheet
-		bind:open={assistantOpen}
-		onAsk={() => void goto(voiceHref())}
-		onDiagnose={() => notify(expertCopy.toasts.cameraPending)}
-		onRecent={(recentQuestion) => void goto(voiceHref(recentQuestion))}
-		onHistory={() => notify(expertCopy.toasts.historyEmpty)}
-	/>
 	<Toast
 		bind:open={toastOpen}
 		message={toastMessage}

@@ -11,6 +11,7 @@ export const homeQueryKeys = {
 		['news', householdId ?? 'anonymous', 'list', filter, regionCode] as const,
 	newsDetail: (householdId: string | null, slug: string) =>
 		['news', householdId ?? 'anonymous', 'detail', slug] as const,
+	careToday: (householdId: string | null) => ['care', householdId ?? 'anonymous', 'today'] as const,
 };
 
 /** Home profile query: display name + province/commune codes from GET /households/me. */
@@ -53,5 +54,13 @@ export function newsDetailQueryOptions(householdId: string | null, slug: string)
 		queryKey: homeQueryKeys.newsDetail(householdId, slug),
 		queryFn: () => api.getNews(slug),
 		enabled: slug.length > 0,
+	});
+}
+
+/** GET /care/today with Vietnam-date buckets computed by the backend. */
+export function careTodayQueryOptions(householdId: string | null) {
+	return queryOptions({
+		queryKey: homeQueryKeys.careToday(householdId),
+		queryFn: () => api.getCareToday(),
 	});
 }

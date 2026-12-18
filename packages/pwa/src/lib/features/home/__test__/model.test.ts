@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type {
+	CareTaskApiItem,
+	CareTodayResponse,
 	NewsArticleDetail,
 	NewsArticleSummary,
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
 import {
+	careStatusLabel,
+	careTaskViewModel,
+	careTodayViewModel,
+	formatCareDate,
 	householdLocationLabel,
 	newsCardFromApi,
 	newsDetailViewModel,
@@ -151,5 +157,154 @@ describe('home model', () => {
 		]);
 		expect(view.sources).toEqual(['Bản tin thời tiết — NomoGreen']);
 		expect(view.categoryLabel).toBe('Thời tiết');
+	});
+});
+
+describe('home care model', () => {
+	const taskBase: CareTaskApiItem = {
+		id: 'task-1',
+		taskId: 'task-1',
+		planId: 'plan-1',
+		unitId: 'unit-1',
+		title: 'Tưới nước',
+		taskType: 'watering',
+		instructions: 'Tưới đều mặt luống.',
+		dueDate: '2026-12-18',
+		dueTime: '07:00',
+		status: 'PENDING',
+		safetyRequired: false,
+		completedEventId: null,
+		completedAt: null,
+		skippedReason: null,
+		version: 1,
+		actions: {
+			action: 'COMPLETE',
+			canComplete: true,
+			canSkip: true,
+			canReschedule: true,
+			safetyFlowRequired: false,
+			safetyFlowIntent: null,
+		},
+		unit: {
+			id: 'unit-1',
+			speciesId: 'CROP_CABBAGE_SWEET',
+			speciesLabel: 'Cải ngọt',
+			siteId: 'site-1',
+			siteName: 'Luống 1',
+		},
+		plan: {
+			id: 'plan-1',
+			status: 'ACTIVE',
+			unitId: 'unit-1',
+			templateId: 'tpl-1',
+			templateVersion: 1,
+			startDate: '2026-12-18',
+		},
+		createdAt: '2026-12-18T00:00:00.000Z',
+		updatedAt: '2026-12-18T00:00:00.000Z',
+	};
+
+	it('groups tasks into Hôm nay / Ngày mai / Quá hạn using backend VN buckets', () => {
+		const overdue: CareTaskApiItem = {
+			...taskBase,
+			id: 'task-overdue',
+			title: 'Phun phòng sâu bệnh',
+			taskType: 'spray',
+			dueDate: '2026-12-17',
+			dueTime: null,
+			status: 'OVERDUE',
+			safetyRequired: true,
+			actions: {
+				action: 'SAFETY_FLOW',
+				canComplete: false,
+				canSkip: true,
+				canReschedule: true,
+				safetyFlowRequired: true,
+				safetyFlowIntent: 'record_input_application',
+			},
+		};
+		const tomorrow: CareTaskApiItem = {
+			...taskBase,
+			id: 'task-tomorrow',
+			title: 'Kiểm tra cây sau trồng',
+			taskType: 'check',
+			dueDate: '2026-12-19',
+		};
+		const response: CareTodayResponse = {
+			timezone: 'Asia/Ho_Chi_Minh',
+			date: '2026-12-18',
+			today: [taskBase],
+			tomorrow: [tomorrow],
+			overdue: [overdue],
+		};
+
+		const view = careTodayViewModel(response);
+		expect(view.dateLabel).toBe('18/12/2026');
+		expect(view.total).toBe(3);
+		expect(view.groups.map((group) => [group.key, group.title, group.tasks.length])).toEqual([
+			['today', 'Hôm nay', 1],
+			['tomorrow', 'Ngày mai', 1],
+			['overdue', 'Quá hạn', 1],
+		]);
+		const todayTask = view.tasksById['task-1'];
+		expect(todayTask).toMatchObject({
+			timeLabel: '07:00',
+			action: 'water',
+			targetName: 'Cải ngọt · Luống 1',
+			status: 'pending',
+			requiresAiCheck: false,
+			dueTime: '07:00',
+		});
+		const overdueTask = view.tasksById['task-overdue'];
+		expect(overdueTask).toMatchObject({
+			timeLabel: '17/12/2026 · Cả ngày',
+			action: 'spray',
+			status: 'overdue',
+			safetyRequired: true,
+			requiresAiCheck: true,
+		});
+		expect(overdueTask?.actions.canComplete).toBe(false);
+		expect(view.tasksById['task-tomorrow']?.action).toBeUndefined();
+	});
+
+	it('maps status/action states and never allows generic complete for safety tasks', () => {
+		const safety = careTaskViewModel(
+			{
+				...taskBase,
+				taskType: 'fertilize',
+				safetyRequired: true,
+				actions: {
+					action: 'SAFETY_FLOW',
+					canComplete: true,
+					canSkip: true,
+					canReschedule: true,
+					safetyFlowRequired: true,
+					safetyFlowIntent: 'record_input_application',
+				},
+			},
+			'today',
+		);
+		expect(safety.requiresAiCheck).toBe(true);
+		expect(safety.actions.canComplete).toBe(false);
+		expect(safety.actions.action).toBe('SAFETY_FLOW');
+		expect(careStatusLabel('done')).toBe('Đã làm');
+		expect(careStatusLabel('skipped')).toBe('Đã bỏ qua');
+		expect(careStatusLabel('overdue')).toBe('Quá hạn');
+		expect(careStatusLabel('pending')).toBe('Chưa làm');
+		expect(formatCareDate('2026-12-08')).toBe('08/12/2026');
+		expect(formatCareDate('not-a-date')).toBe('not-a-date');
+	});
+
+	it('returns empty groups and zero total for an empty care response', () => {
+		const view = careTodayViewModel({
+			timezone: 'Asia/Ho_Chi_Minh',
+			date: '2026-12-18',
+			today: [],
+			tomorrow: [],
+			overdue: [],
+		});
+		expect(view.total).toBe(0);
+		expect(view.groups.every((group) => group.tasks.length === 0)).toBe(true);
+		expect(view.tasksById).toEqual({});
 	});
 });

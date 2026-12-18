@@ -63,6 +63,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		await expect(page.getByText('Phúc Xá, Hà Nội').first()).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
+		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
 		await expect(page.getByText('Dự báo mưa lớn tại miền Bắc')).toBeVisible();
 		await expect(page.getByText('28°C', { exact: true })).toHaveCount(0);
 
@@ -167,6 +168,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 
 		await expect(page.getByText('31.2°C')).toBeVisible();
 		await expect(page.getByText(/Cảnh báo từ API đổi/)).toBeVisible();
+		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
 		await expect(page.getByText(altTitle)).toBeVisible();
 		await expect(page.getByText('Dự báo mưa lớn tại miền Bắc')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Thông báo, 3 tin mới' })).toBeVisible();
