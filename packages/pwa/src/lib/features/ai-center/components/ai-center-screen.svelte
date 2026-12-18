@@ -497,6 +497,7 @@
 			placeholder={aiCenterCopy.composerPlaceholder}
 			onSend={(text) => void sendText(text, 'TEXT')}
 			onCamera={openPhotoSheet}
+			cameraDisabled={controller.scanningPhoto}
 			onVoice={toggleVoice}
 		/>
 	</footer>

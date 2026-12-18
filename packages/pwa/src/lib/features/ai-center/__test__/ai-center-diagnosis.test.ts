@@ -6,7 +6,14 @@ import type {
 	DiagnosisCaseResponse,
 	MediaAssetResponse,
 } from '#lib/kernel/api';
-import type { OutboxEvent, OutboxItem, OutboxService } from '#lib/offline';
+import { ApiError } from '#lib/kernel/api/errors';
+import {
+	createAppOutbox,
+	createMemoryOutboxStore,
+	type OutboxEvent,
+	type OutboxItem,
+	type OutboxService,
+} from '#lib/offline';
 import { createAiCenterController } from '../ai-center-controller.svelte';
 import {
 	diagnosisTurnFromOutboxItem,
@@ -399,6 +406,231 @@ describe('AI Center controller photo diagnosis', () => {
 			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
 		);
 		expect(client.getDiagnosisCase).toHaveBeenCalledWith('case-1');
+		controller.dispose();
+	});
+
+	it('queues two offline photos in the real app outbox without duplicating turns and resolves both on drain', async () => {
+		let online = true;
+		let caseSeq = 0;
+		const createDiagnosisCase = vi.fn(
+			async (request: { mediaIds: string[]; originConversationId?: string }) => {
+				caseSeq += 1;
+				return makeCase({
+					caseId: `case-${caseSeq}`,
+					status: 'ANALYZING',
+					mediaIds: request.mediaIds,
+					originConversationId: request.originConversationId ?? null,
+					candidates: [],
+					completedAt: null,
+				});
+			},
+		);
+		const uploadMediaAsset = vi
+			.fn()
+			.mockImplementationOnce(async () => ({ ...mediaAsset, mediaId: 'media-1' }))
+			.mockImplementationOnce(async () => ({ ...mediaAsset, mediaId: 'media-2' }));
+		const getDiagnosisCase = vi.fn(async (caseId: string) =>
+			makeCase({
+				caseId,
+				status: 'COMPLETED',
+				mediaIds: ['media-1'],
+				originConversationId: 'conv-1',
+			}),
+		);
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			uploadMediaAsset,
+			createDiagnosisCase,
+			getDiagnosisCase,
+		});
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => online,
+			autoDrain: false,
+		});
+		const subscribe = vi.spyOn(outbox, 'subscribe');
+		const controller = createAiCenterController(client, {
+			isOnline: () => online,
+			pollIntervalMs: 1,
+			loadOutbox: async () => outbox,
+		});
+		await vi.waitFor(() => expect(subscribe).toHaveBeenCalled());
+
+		await controller.sendMessage('Xin chào');
+		online = false;
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf-1.png' });
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf-2.png' });
+
+		expect(outbox.list()).toHaveLength(2);
+		let diagnosisTurns = controller.turns.filter((turn) => turn.diagnosis);
+		expect(diagnosisTurns).toHaveLength(2);
+		expect(new Set(diagnosisTurns.map((turn) => turn.diagnosis?.outboxKey)).size).toBe(2);
+		expect(diagnosisTurns.every((turn) => turn.diagnosis?.phase === 'QUEUED')).toBe(true);
+
+		online = true;
+		await outbox.drain();
+
+		await vi.waitFor(() => {
+			diagnosisTurns = controller.turns.filter((turn) => turn.diagnosis);
+			expect(diagnosisTurns).toHaveLength(2);
+			expect(diagnosisTurns.every((turn) => turn.diagnosis?.phase === 'COMPLETED')).toBe(true);
+		});
+		expect(controller.turns).toHaveLength(6);
+		expect(controller.turns.some((turn) => turn.id.startsWith('diagnosis-outbox-'))).toBe(false);
+		outbox.dispose();
+		controller.dispose();
+	});
+
+	it('ignores old queued conversation after startNewConversation when retrying the real app outbox', async () => {
+		let online = true;
+		let conversationSeq = 0;
+		const sendAssistantMessage = vi.fn(async () => ({
+			...answer,
+			conversationId: `conv-${++conversationSeq}`,
+		}));
+		let caseSeq = 0;
+		const createDiagnosisCase = vi.fn(
+			async (request: { mediaIds: string[]; originConversationId?: string }) => {
+				caseSeq += 1;
+				return makeCase({
+					caseId: `case-${caseSeq}`,
+					status: 'ANALYZING',
+					mediaIds: request.mediaIds,
+					originConversationId: request.originConversationId ?? null,
+					candidates: [],
+					completedAt: null,
+				});
+			},
+		);
+		const client = fakeClient({
+			sendAssistantMessage,
+			uploadMediaAsset: vi.fn().mockResolvedValue(mediaAsset),
+			createDiagnosisCase,
+			getDiagnosisCase: vi.fn().mockResolvedValue(makeCase()),
+		});
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => online,
+			autoDrain: false,
+		});
+		const subscribe = vi.spyOn(outbox, 'subscribe');
+		const controller = createAiCenterController(client, {
+			isOnline: () => online,
+			pollIntervalMs: 1,
+			loadOutbox: async () => outbox,
+		});
+		await vi.waitFor(() => expect(subscribe).toHaveBeenCalled());
+
+		await controller.sendMessage('Hội thoại cũ');
+		expect(controller.conversationId).toBe('conv-1');
+		online = false;
+		await controller.scanPhoto({ file: photoFile, filename: 'old-1.png' });
+		await controller.scanPhoto({ file: photoFile, filename: 'old-2.png' });
+		const queued = outbox.list();
+		expect(queued).toHaveLength(2);
+		const [firstItem, secondItem] = queued;
+		expect(firstItem?.id).toBeTypeOf('number');
+		expect(secondItem?.id).toBeTypeOf('number');
+
+		controller.startNewConversation();
+		expect(controller.conversationId).toBeNull();
+		expect(controller.turns).toHaveLength(0);
+
+		online = true;
+		await outbox.retry(firstItem?.id ?? 0);
+		expect(controller.conversationId).toBeNull();
+		expect(controller.turns).toHaveLength(0);
+
+		await controller.sendMessage('Hội thoại mới');
+		expect(controller.conversationId).toBe('conv-2');
+		expect(controller.turns).toHaveLength(2);
+
+		await outbox.retry(secondItem?.id ?? 0);
+		expect(controller.conversationId).toBe('conv-2');
+		expect(controller.turns).toHaveLength(2);
+		expect(controller.turns.every((turn) => !turn.diagnosis)).toBe(true);
+		expect(createDiagnosisCase).toHaveBeenCalledTimes(2);
+		expect(createDiagnosisCase).toHaveBeenCalledWith(
+			expect.objectContaining({ originConversationId: 'conv-1' }),
+		);
+		outbox.dispose();
+		controller.dispose();
+	});
+
+	it('queues a second photo submitted while scanning instead of dropping it', async () => {
+		const uploadGate = Promise.withResolvers<void>();
+		const uploadMediaAsset = vi
+			.fn()
+			.mockImplementationOnce(async () => {
+				await uploadGate.promise;
+				return { ...mediaAsset, mediaId: 'media-1' };
+			})
+			.mockImplementationOnce(async () => ({ ...mediaAsset, mediaId: 'media-2' }));
+		const createDiagnosisCase = vi.fn().mockResolvedValue(makeCase({ status: 'COMPLETED' }));
+		const client = fakeClient({
+			createAdvisoryConversation: vi.fn().mockResolvedValue({
+				id: 'conv-1',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE',
+				createdAt: '2026-12-18T02:59:00.000Z',
+				updatedAt: '2026-12-18T02:59:00.000Z',
+			}),
+			uploadMediaAsset,
+			createDiagnosisCase,
+			getDiagnosisCase: vi.fn().mockResolvedValue(makeCase()),
+		});
+		const controller = createAiCenterController(client, { pollIntervalMs: 1 });
+
+		const first = controller.scanPhoto({ file: photoFile, filename: 'first.png' });
+		expect(controller.scanningPhoto).toBe(true);
+		const second = controller.scanPhoto({ file: photoFile, filename: 'second.png' });
+		await Promise.resolve();
+		expect(controller.turns).toHaveLength(2);
+
+		uploadGate.resolve();
+		await Promise.all([first, second]);
+
+		expect(controller.scanningPhoto).toBe(false);
+		expect(controller.turns).toHaveLength(4);
+		expect(controller.turns.filter((turn) => turn.diagnosis)).toHaveLength(2);
+		expect(uploadMediaAsset).toHaveBeenCalledTimes(2);
+		expect(createDiagnosisCase).toHaveBeenCalledTimes(2);
+		controller.dispose();
+	});
+
+	it('classifies a non-network poll error as request and retries polling the same case', async () => {
+		const getDiagnosisCase = vi
+			.fn()
+			.mockRejectedValueOnce(new ApiError('HTTP_500', 'Máy chủ lỗi', 500))
+			.mockResolvedValue(makeCase({ status: 'COMPLETED' }));
+		const createDiagnosisCase = vi
+			.fn()
+			.mockResolvedValue(makeCase({ status: 'ANALYZING', candidates: [], completedAt: null }));
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			uploadMediaAsset: vi.fn().mockResolvedValue(mediaAsset),
+			createDiagnosisCase,
+			getDiagnosisCase,
+		});
+		const controller = createAiCenterController(client, { pollIntervalMs: 1 });
+		await controller.sendMessage('Xin chào');
+
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png' });
+		const diagnosisTurn = controller.turns.find((turn) => turn.diagnosis);
+		await vi.waitFor(() =>
+			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('ERROR'),
+		);
+		expect(diagnosisTurn?.diagnosis?.errorKind).toBe('request');
+		expect(diagnosisTurn?.diagnosis?.caseId).toBe('case-1');
+		expect(getDiagnosisCase).toHaveBeenCalledTimes(1);
+
+		await controller.retryDiagnosis(diagnosisTurn?.id ?? '');
+		await vi.waitFor(() =>
+			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
+		);
+		expect(createDiagnosisCase).toHaveBeenCalledTimes(1);
+		expect(getDiagnosisCase).toHaveBeenCalledTimes(2);
 		controller.dispose();
 	});
 

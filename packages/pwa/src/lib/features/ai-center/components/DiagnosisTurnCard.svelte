@@ -194,10 +194,10 @@
 		>
 			<InlineBanner
 				tone="danger"
-				title={state.errorKind === 'network'
-					? copy.loadErrorTitle
-					: state.phase === 'COMPLETED'
-						? diagnosisCopy.failed.title
+				title={state.phase === 'COMPLETED'
+					? diagnosisCopy.failed.title
+					: state.caseId
+						? copy.loadErrorTitle
 						: copy.uploadErrorTitle}
 				description={state.phase === 'COMPLETED'
 					? diagnosisCopy.failed.defaultDetail

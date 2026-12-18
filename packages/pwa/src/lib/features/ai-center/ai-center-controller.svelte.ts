@@ -107,8 +107,9 @@ export function createAiCenterController(
 	let conversationId = $state<string | null>(null);
 	let turns = $state<AssistantTurn[]>([]);
 	let sending = $state(false);
-	let scanningPhoto = $state(false);
+	let activeScans = $state(0);
 	let error = $state('');
+	let scanQueue: Promise<void> = Promise.resolve();
 	let history = $state<AdvisoryConversation[]>([]);
 	let historyLoading = $state(false);
 	let historyError = $state('');
@@ -265,7 +266,7 @@ export function createAiCenterController(
 					phase: 'ERROR',
 					caseId,
 					error: apiErrorMessage(cause),
-					errorKind: 'network',
+					errorKind: isNetworkFailure(cause) ? 'network' : 'request',
 					retryable: true,
 				});
 			}
@@ -325,14 +326,6 @@ export function createAiCenterController(
 	function restoreQueuedDiagnosisTurns(): void {
 		if (!outbox) return;
 		const items = outbox.list().filter((item) => isAiDiagnosisPhotoPayload(item.payload));
-		if (!conversationId) {
-			const owned = items.find(
-				(item) => (item.payload as DiagnosisPhotoPayload).originConversationId,
-			);
-			if (owned) {
-				conversationId = (owned.payload as DiagnosisPhotoPayload).originConversationId ?? null;
-			}
-		}
 		for (const item of items) {
 			const payload = item.payload as DiagnosisPhotoPayload;
 			if (payload.originConversationId && payload.originConversationId !== conversationId) continue;
@@ -380,13 +373,16 @@ export function createAiCenterController(
 		) {
 			return;
 		}
-		if (!conversationId && payload.originConversationId) {
-			conversationId = payload.originConversationId;
-		}
 		let match = turns.find(
 			(turn) =>
 				turn.diagnosis?.outboxKey === item.idempotencyKey || turn.diagnosis?.caseId === caseId,
 		);
+		if (!conversationId && payload.originConversationId) {
+			// An item linked to an old conversation must not pull the active screen back to it
+			// (e.g. after "new conversation"). Only adopt when its queued turn is on screen.
+			if (!match) return;
+			conversationId = payload.originConversationId;
+		}
 		if (!match) {
 			const turnId = `diagnosis-outbox-${item.idempotencyKey}`;
 			diagnosisAttempts.set(turnId, {
@@ -430,7 +426,12 @@ export function createAiCenterController(
 			});
 			return;
 		}
-		updateDiagnosisTurn(turnId, { phase: 'QUEUED', queued: true });
+		updateDiagnosisTurn(turnId, {
+			phase: 'QUEUED',
+			queued: true,
+			outboxKey: attempt.idempotencyKey,
+			retryable: true,
+		});
 		try {
 			const payload: DiagnosisPhotoPayload = {
 				kind: 'diagnosis_photo',
@@ -521,51 +522,65 @@ export function createAiCenterController(
 		}
 	}
 
-	async function scanPhoto(input: {
+	async function runPhotoScan(input: {
 		file: Blob;
 		filename?: string;
 		unitId?: string;
 	}): Promise<void> {
-		if (disposed || scanningPhoto) return;
-		scanningPhoto = true;
-		try {
-			const photoId = createLocalId('photo');
-			const idempotencyKey = `key-${photoId}`;
-			const turnId = `diagnosis-${photoId}`;
-			const attempt: DiagnosisAttempt = {
-				photoId,
-				idempotencyKey,
-				file: input.file,
-				filename: input.filename || 'diagnosis-photo.jpg',
-				...(input.unitId ? { unitId: input.unitId } : {}),
-				...(conversationId ? { originConversationId: conversationId } : {}),
-			};
-			diagnosisAttempts.set(turnId, attempt);
-			const userTurn: AssistantTurn = {
-				id: `diagnosis-user-${photoId}`,
-				role: 'user',
-				text: aiCenterCopy.diagnosis.photoMessage,
-				modality: 'IMAGE',
-				createdAt: new Date().toISOString(),
-			};
-			const diagnosisTurn: AssistantTurn = {
-				id: turnId,
-				role: 'assistant',
-				text: '',
-				diagnosis: isOnline()
-					? { phase: 'UPLOADING', retryable: true }
-					: { phase: 'QUEUED', queued: true, retryable: true },
-				createdAt: new Date().toISOString(),
-			};
-			turns = [...turns, userTurn, diagnosisTurn];
-			if (!isOnline()) {
-				await queueDiagnosisTurn(turnId, attempt);
-				return;
-			}
-			await submitDiagnosisAttempt(turnId, attempt);
-		} finally {
-			scanningPhoto = false;
+		if (disposed) return;
+		const photoId = createLocalId('photo');
+		const idempotencyKey = `key-${photoId}`;
+		const turnId = `diagnosis-${photoId}`;
+		const attempt: DiagnosisAttempt = {
+			photoId,
+			idempotencyKey,
+			file: input.file,
+			filename: input.filename || 'diagnosis-photo.jpg',
+			...(input.unitId ? { unitId: input.unitId } : {}),
+			...(conversationId ? { originConversationId: conversationId } : {}),
+		};
+		diagnosisAttempts.set(turnId, attempt);
+		const userTurn: AssistantTurn = {
+			id: `diagnosis-user-${photoId}`,
+			role: 'user',
+			text: aiCenterCopy.diagnosis.photoMessage,
+			modality: 'IMAGE',
+			createdAt: new Date().toISOString(),
+		};
+		const diagnosisTurn: AssistantTurn = {
+			id: turnId,
+			role: 'assistant',
+			text: '',
+			diagnosis: isOnline()
+				? { phase: 'UPLOADING', retryable: true }
+				: {
+						phase: 'QUEUED',
+						queued: true,
+						outboxKey: idempotencyKey,
+						retryable: true,
+					},
+			createdAt: new Date().toISOString(),
+		};
+		turns = [...turns, userTurn, diagnosisTurn];
+		if (!isOnline()) {
+			await queueDiagnosisTurn(turnId, attempt);
+			return;
 		}
+		await submitDiagnosisAttempt(turnId, attempt);
+	}
+
+	function scanPhoto(input: { file: Blob; filename?: string; unitId?: string }): Promise<void> {
+		activeScans += 1;
+		const task = scanQueue
+			.then(
+				() => runPhotoScan(input),
+				() => runPhotoScan(input),
+			)
+			.finally(() => {
+				activeScans -= 1;
+			});
+		scanQueue = task.catch(() => undefined);
+		return task;
 	}
 
 	async function retryDiagnosis(turnId: string): Promise<void> {
@@ -577,7 +592,7 @@ export function createAiCenterController(
 			await outboxService?.retry(state.outboxId);
 			return;
 		}
-		if (state.errorKind === 'network' && state.caseId) {
+		if (state.phase === 'ERROR' && state.caseId) {
 			updateDiagnosisTurn(turnId, {
 				phase: 'ANALYZING',
 				caseId: state.caseId,
@@ -707,7 +722,7 @@ export function createAiCenterController(
 			return sending;
 		},
 		get scanningPhoto() {
-			return scanningPhoto;
+			return activeScans > 0;
 		},
 		get error() {
 			return error;

@@ -7,6 +7,7 @@
 		placeholder?: string;
 		onSend?: (text: string) => void;
 		onCamera?: () => void;
+		cameraDisabled?: boolean;
 		onVoice?: () => void;
 		class?: string;
 	}
@@ -16,6 +17,7 @@
 		placeholder = 'Hỏi NomoGreen…',
 		onSend,
 		onCamera,
+		cameraDisabled = false,
 		onVoice,
 		class: className = ''
 	}: Props = $props();
@@ -36,7 +38,8 @@
 	<button
 		type="button"
 		aria-label="Chụp ảnh"
-		class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-green-700 shadow-inset-ring"
+		disabled={cameraDisabled}
+		class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-green-700 shadow-inset-ring disabled:opacity-40"
 		onclick={onCamera}
 	>
 		<Icon name="camera" size={22} strokeWidth={1.75} />
