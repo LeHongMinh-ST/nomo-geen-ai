@@ -106,6 +106,8 @@ export type {
 	UpdatePreferencesRequest,
 	WeatherAlert,
 	WeatherCurrentResponse,
+	WeatherImpact,
+	WeatherImpactMissingData,
 	WeatherLocation,
 	WeatherSnapshot,
 } from './types';

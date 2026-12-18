@@ -133,6 +133,17 @@ export interface ContextWeatherAlert {
   validUntil: string;
 }
 
+export interface ContextWeatherImpact {
+  code: string;
+  severity: string;
+  signal: string;
+  unitId: string | null;
+  description: string;
+  recommendation: string;
+  action: string;
+  policyVersion: string;
+}
+
 export interface ContextWeather {
   available: boolean;
   reason?: string;
@@ -143,6 +154,9 @@ export interface ContextWeather {
   current?: Record<string, unknown>;
   source?: string;
   alerts: ContextWeatherAlert[];
+  impactPolicyVersion?: string;
+  affectedUnitIds?: string[];
+  impacts?: ContextWeatherImpact[];
 }
 
 export interface ContextSnapshot {

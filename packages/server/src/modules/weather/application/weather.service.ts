@@ -17,6 +17,7 @@ import {
   WEATHER_REPOSITORY,
   type WeatherRepository,
 } from '../domain/weather.repository.js';
+import { evaluateWeatherImpact } from '../domain/weather-impact.js';
 import {
   WEATHER_PROVIDER,
   type WeatherProviderPort,
@@ -141,21 +142,54 @@ export class WeatherService {
             : 'WEATHER_PROVIDER_UNAVAILABLE';
       }
     }
-    const alerts = await this.alertsFor(provinceCode, communeCode, now);
-    if (!snapshot || !assertSnapshotFresh(snapshot, now)) {
+    const [alerts, units] = await Promise.all([
+      this.alertsFor(provinceCode, communeCode, now),
+      this.prisma.productionUnit.findMany({
+        where: {
+          status: 'ACTIVE',
+          site: { farm: { householdId } },
+        },
+        select: {
+          id: true,
+          domain: true,
+          speciesId: true,
+          speciesLabel: true,
+          status: true,
+          startDate: true,
+        },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    const freshSnapshot =
+      snapshot && assertSnapshotFresh(snapshot, now) ? snapshot : null;
+    const impact = evaluateWeatherImpact({
+      now,
+      snapshot: freshSnapshot,
+      alerts,
+      units,
+    });
+    const impactView = {
+      policyVersion: impact.policyVersion,
+      affectedUnitIds: impact.affectedUnitIds,
+      impacts: impact.impacts,
+      missingData: impact.missingData,
+    };
+    if (!freshSnapshot) {
       return {
         available: false,
         reason: unavailableReason ?? 'WEATHER_UNAVAILABLE',
         location,
         alerts: alerts.map(presentAlert),
+        ...impactView,
       };
     }
     return {
       available: true,
       location,
-      snapshot: presentSnapshot(snapshot),
+      snapshot: presentSnapshot(freshSnapshot),
       alerts: alerts.map(presentAlert),
       stale: false,
+      ...impactView,
     };
   }
 

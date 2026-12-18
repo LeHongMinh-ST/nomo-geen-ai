@@ -10,6 +10,90 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+export class WeatherImpactDto {
+  @ApiProperty({ example: 'HEAVY_RAIN.CROP.LEAFY' })
+  code!: string;
+
+  @ApiProperty({
+    enum: ['INFO', 'WATCH', 'WARNING', 'SEVERE'],
+    example: 'WARNING',
+  })
+  severity!: string;
+
+  @ApiProperty({ example: 'HEAVY_RAIN' })
+  signal!: string;
+
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty()
+  recommendation!: string;
+
+  @ApiProperty({ example: 'COVER_PLANTS' })
+  action!: string;
+
+  @ApiProperty({ example: 'weather-impact.v1' })
+  policyVersion!: string;
+
+  @ApiProperty({ nullable: true })
+  unitId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  domain?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  speciesId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  speciesLabel?: string | null;
+
+  @ApiPropertyOptional({ example: 'SEEDLING' })
+  lifecycle?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  missingData?: string[];
+}
+
+export class WeatherImpactMissingDataDto {
+  @ApiProperty()
+  unitId!: string;
+
+  @ApiProperty({ type: [String] })
+  fields!: string[];
+}
+
+export class WeatherCurrentResponseDto {
+  @ApiProperty()
+  available!: boolean;
+
+  @ApiPropertyOptional()
+  reason?: string;
+
+  @ApiProperty({ type: Object })
+  location!: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: Object })
+  snapshot?: Record<string, unknown>;
+
+  @ApiProperty({ type: [Object] })
+  alerts!: Array<Record<string, unknown>>;
+
+  @ApiPropertyOptional()
+  stale?: boolean;
+
+  @ApiProperty({ example: 'weather-impact.v1' })
+  policyVersion!: string;
+
+  @ApiProperty({ type: [String] })
+  affectedUnitIds!: string[];
+
+  @ApiProperty({ type: [WeatherImpactDto] })
+  impacts!: WeatherImpactDto[];
+
+  @ApiProperty({ type: [WeatherImpactMissingDataDto] })
+  missingData!: WeatherImpactMissingDataDto[];
+}
+
 export class CurrentWeatherQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
