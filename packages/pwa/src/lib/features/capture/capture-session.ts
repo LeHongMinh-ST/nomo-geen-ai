@@ -56,6 +56,28 @@ export function mapCaptureSessionToDraft(
 			: catalogStatus === 'VERIFIED'
 				? 'VERIFIED'
 				: undefined;
+	const careDraft = session.drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+	const rawTasks = Array.isArray(careDraft?.payload.tasks) ? careDraft.payload.tasks : [];
+	const schedulePreview = rawTasks
+		.map((task) => {
+			if (!task || typeof task !== 'object') return null;
+			const record = task as Record<string, unknown>;
+			const label = typeof record.title === 'string' ? record.title.trim() : '';
+			if (!label) return null;
+			const date = typeof record.dueDate === 'string' ? record.dueDate : undefined;
+			const note =
+				typeof record.dueTime === 'string'
+					? record.dueTime
+					: typeof record.instructions === 'string'
+						? record.instructions
+						: undefined;
+			return {
+				label,
+				...(date ? { date } : {}),
+				...(note ? { note } : {}),
+			};
+		})
+		.filter((item): item is { label: string; date?: string; note?: string } => item !== null);
 	return {
 		draft_version: session.draftVersion,
 		intent:
@@ -74,6 +96,7 @@ export function mapCaptureSessionToDraft(
 		warnings: uniqueStrings(session.drafts.flatMap((draft) => draft.warnings ?? [])),
 		requires_confirmation: true,
 		...(speciesStatus ? { species_status: speciesStatus } : {}),
+		...(schedulePreview.length ? { schedule_preview: schedulePreview } : {}),
 		validation_errors: session.drafts.flatMap((draft, bundleIndex) =>
 			(draft.missingRequired ?? []).map((slot) => ({
 				slot_code: slot,

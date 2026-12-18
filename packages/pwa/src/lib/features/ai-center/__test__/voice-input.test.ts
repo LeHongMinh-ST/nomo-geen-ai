@@ -1,0 +1,198 @@
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import type { ApiClient } from '#lib/kernel/api';
+import { createAiCenterController } from '../ai-center-controller.svelte';
+import { createVoiceInput } from '../voice-input.svelte';
+
+class FakeMediaRecorder {
+	state = 'inactive';
+	ondataavailable: ((event: BlobEvent) => void) | null = null;
+	onstop: (() => void) | null = null;
+	mimeType = 'audio/webm';
+	stopCalls = 0;
+	start() {
+		this.state = 'recording';
+		this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) } as BlobEvent);
+	}
+	stop() {
+		this.stopCalls += 1;
+		this.state = 'inactive';
+		this.onstop?.();
+	}
+}
+
+function stubUserMedia(getUserMedia: Mock) {
+	Object.defineProperty(navigator, 'mediaDevices', {
+		value: { getUserMedia },
+		configurable: true,
+	});
+}
+
+describe('AI Center voice input', () => {
+	const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		if (originalMediaDevices) {
+			Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices);
+		} else {
+			Reflect.deleteProperty(navigator, 'mediaDevices');
+		}
+	});
+
+	it('falls back to text input when microphone permission is denied', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')));
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({
+			transcribe: vi.fn(),
+			onTranscript,
+		});
+
+		await voice.start();
+
+		expect(voice.status).toBe('idle');
+		expect(voice.error).toMatch(/Chưa được cấp quyền mic/);
+		expect(onTranscript).not.toHaveBeenCalled();
+
+		const send = vi.fn().mockResolvedValue({
+			kind: 'ANSWER',
+			conversationId: 'conv-1',
+			messageId: 'm1',
+			answer: { text: 'Trả lời bằng chữ', answerKind: 'FALLBACK', citations: [] },
+		});
+		const controller = createAiCenterController({
+			sendAssistantMessage: send,
+		} as unknown as ApiClient);
+		const turn = await controller.sendMessage('Gõ chữ thay vì nói');
+		expect(turn?.answer?.conclusion).toBe('Trả lời bằng chữ');
+		expect(send).toHaveBeenCalledOnce();
+	});
+
+	it('records, uploads through ASR and forwards the transcript', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		const stopTrack = vi.fn();
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }));
+		const transcribe = vi.fn().mockResolvedValue({ transcript: 'Sâu tơ trên cải ngọt' });
+		const onTranscript = vi.fn().mockResolvedValue(undefined);
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		await voice.start();
+		expect(voice.status).toBe('recording');
+		expect(voice.error).toBe('');
+
+		voice.stop();
+		await vi.waitFor(() => expect(onTranscript).toHaveBeenCalledWith('Sâu tơ trên cải ngọt'));
+
+		expect(transcribe).toHaveBeenCalledOnce();
+		expect(transcribe.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
+		expect(stopTrack).toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('shows an ASR error and returns to idle instead of getting stuck', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({
+			transcribe: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+			onTranscript,
+		});
+
+		await voice.start();
+		voice.stop();
+
+		await vi.waitFor(() => expect(voice.error).toMatch(/Không thể kết nối|Chưa chuyển lời/));
+		expect(voice.status).toBe('idle');
+		expect(onTranscript).not.toHaveBeenCalled();
+	});
+
+	it('ignores a late getUserMedia resolution after cancel while requesting', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		const mediaGate = Promise.withResolvers<{ getTracks: () => Array<{ stop: Mock }> }>();
+		const stopTrack = vi.fn();
+		stubUserMedia(vi.fn(() => mediaGate.promise));
+		const transcribe = vi.fn();
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		const pendingStart = voice.start();
+		expect(voice.status).toBe('requesting');
+
+		voice.cancel();
+		expect(voice.status).toBe('idle');
+
+		mediaGate.resolve({ getTracks: () => [{ stop: stopTrack }] });
+		await pendingStart;
+		await Promise.resolve();
+
+		expect(stopTrack).toHaveBeenCalledOnce();
+		expect(transcribe).not.toHaveBeenCalled();
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('stops the active recorder on cancel and ignores its onstop blob', async () => {
+		const created: FakeMediaRecorder[] = [];
+		class TrackingRecorder extends FakeMediaRecorder {
+			constructor() {
+				super();
+				created.push(this);
+			}
+		}
+		vi.stubGlobal('MediaRecorder', TrackingRecorder);
+		const stopTrack = vi.fn();
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }));
+		const transcribe = vi.fn();
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		await voice.start();
+		expect(voice.status).toBe('recording');
+
+		voice.cancel();
+		await Promise.resolve();
+
+		expect(created[0]?.stopCalls).toBe(1);
+		expect(stopTrack).toHaveBeenCalled();
+		expect(transcribe).not.toHaveBeenCalled();
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('ignores a late transcription result after cancel while transcribing', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));
+		const transcriptionGate = Promise.withResolvers<{ transcript: string }>();
+		const transcribe = vi.fn(() => transcriptionGate.promise);
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		await voice.start();
+		voice.stop();
+		expect(voice.status).toBe('transcribing');
+
+		voice.cancel();
+		expect(voice.status).toBe('idle');
+		transcriptionGate.resolve({ transcript: 'Nội dung đã hủy' });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('surfaces a clear message for an empty transcript', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));
+		const voice = createVoiceInput({
+			transcribe: vi.fn().mockResolvedValue({ transcript: '   ' }),
+			onTranscript: vi.fn(),
+		});
+
+		await voice.start();
+		voice.stop();
+
+		await vi.waitFor(() => expect(voice.error).toMatch(/Em chưa nghe rõ/));
+		expect(voice.status).toBe('idle');
+	});
+});

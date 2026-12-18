@@ -6,6 +6,7 @@ import type {
 	CaptureSessionResponse,
 	ConfirmCaptureRequest,
 } from '#lib/kernel/api/types';
+import { createMemoryOutboxStore, createOutbox, type OutboxItem } from '#lib/offline';
 import { createCaptureStore } from '../capture-store.svelte';
 
 const session: CaptureSessionResponse = {
@@ -151,5 +152,76 @@ describe('capture store', () => {
 		const staleKey = confirmCapture.mock.calls[0][1] as ConfirmCaptureRequest;
 		expect(nextKey.draftVersion).toBe(3);
 		expect(nextKey.idempotencyKey).not.toBe(staleKey.idempotencyKey);
+	});
+
+	function queuedConfirm(id: number, sessionId: string): OutboxItem {
+		return {
+			id,
+			clientTurnId: `turn-${id}`,
+			idempotencyKey: `key-${id}`,
+			sessionId,
+			modality: 'confirm',
+			payload: { kind: 'capture_confirm', draftVersion: 2 },
+			status: 'pending',
+			attempts: 0,
+			createdAt: id,
+		};
+	}
+
+	it('adopts only outbox items for the bound session and ignores other sessions', async () => {
+		const outbox = createOutbox({
+			store: createMemoryOutboxStore([queuedConfirm(1, 'sess-1'), queuedConfirm(2, 'sess-2')]),
+			autoDrain: false,
+			handlers: {
+				confirm: async (item) =>
+					item.sessionId === 'sess-1'
+						? commit
+						: { ...commit, commitId: 'commit-2', sessionId: 'sess-2' },
+			},
+		});
+		const store = createCaptureStore(fakeClient(), { outbox, sessionId: 'sess-1' });
+		await outbox.ready();
+		await vi.waitFor(() => expect(store.queued).toBe(true));
+
+		await outbox.drain();
+
+		expect(store.commit?.commitId).toBe('commit-1');
+		expect(store.queued).toBe(false);
+		outbox.dispose();
+	});
+
+	it('does not adopt another session outbox when the bound session has no items', async () => {
+		const outbox = createOutbox({
+			store: createMemoryOutboxStore([queuedConfirm(2, 'sess-2')]),
+			autoDrain: false,
+			handlers: {
+				confirm: async () => ({ ...commit, commitId: 'commit-2', sessionId: 'sess-2' }),
+			},
+		});
+		const store = createCaptureStore(fakeClient(), { outbox, sessionId: 'sess-1' });
+		await outbox.ready();
+		await Promise.resolve();
+		expect(store.queued).toBe(false);
+
+		await outbox.drain();
+
+		expect(store.commit).toBeNull();
+		outbox.dispose();
+	});
+
+	it('loads an existing assistant proposal session without creating or committing anything', async () => {
+		const client = fakeClient({
+			getCaptureSession: vi.fn().mockResolvedValue(session),
+		});
+		const store = createCaptureStore(client);
+
+		const loaded = await store.load('sess-1');
+
+		expect(loaded?.sessionId).toBe('sess-1');
+		expect(client.getCaptureSession).toHaveBeenCalledWith('sess-1');
+		expect(client.createCaptureSession).not.toHaveBeenCalled();
+		expect(client.confirmCapture).not.toHaveBeenCalled();
+		expect(store.draft?.draft_version).toBe(2);
+		expect(store.commit).toBeNull();
 	});
 });

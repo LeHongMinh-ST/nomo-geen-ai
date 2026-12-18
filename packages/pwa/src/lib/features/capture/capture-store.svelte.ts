@@ -33,6 +33,8 @@ interface PendingConfirmation {
 export interface CaptureStoreOptions {
 	outbox?: OutboxService;
 	isOnline?: () => boolean;
+	/** Restrict adopted outbox items to this capture session (loaded assistant proposals). */
+	sessionId?: string;
 }
 
 export interface CaptureStore {
@@ -44,6 +46,8 @@ export interface CaptureStore {
 	readonly queued: boolean;
 	readonly commit: CaptureCommitResponse | null;
 	start(context?: CreateCaptureSessionRequest): Promise<CaptureSessionResponse>;
+	/** Adopt an existing proposal session (e.g. captureSessionId from the Assistant). */
+	load(sessionId: string): Promise<CaptureSessionResponse | null>;
 	submitTurn(input: SubmitCaptureTurnRequest): Promise<CaptureSessionResponse | null>;
 	submitVoiceAudio(audio: Blob): Promise<void>;
 	correctField(input: CorrectCaptureFieldRequest): Promise<CaptureSessionResponse | null>;
@@ -98,6 +102,7 @@ export function createCaptureStore(
 	let lastContext: CreateCaptureSessionRequest = { screen: 'voice' };
 	let pendingSessionId: string | null = null;
 	let pendingClientSessionId: string | null = null;
+	let boundSessionId: string | null = options.sessionId ?? null;
 	let disposed = false;
 	const outbox = options.outbox;
 	const isOnline = options.isOnline ?? isNavigatorOnline;
@@ -106,6 +111,7 @@ export function createCaptureStore(
 	function setSession(next: CaptureSessionResponse | null): void {
 		session = next;
 		draft = mapCaptureSessionToDraft(next);
+		adoptQueuedItems();
 	}
 
 	function refreshQueued(): void {
@@ -119,11 +125,32 @@ export function createCaptureStore(
 
 	function adoptQueuedItems(): void {
 		if (!outbox || disposed) return;
-		const items = outbox
+		const candidates = outbox
 			.list()
 			.filter((item) => item.id !== undefined && isCaptureOutboxPayload(item.payload));
+		const sessionId = boundSessionId ?? session?.sessionId ?? pendingSessionId;
+		let items: OutboxItem[];
+		if (sessionId) {
+			items = candidates.filter((item) => item.sessionId === sessionId);
+		} else {
+			const unbound = candidates.filter((item) => !item.sessionId);
+			if (unbound.length > 0) {
+				const group = pendingClientSessionId ?? unbound[0]?.clientSessionId ?? null;
+				items = group ? unbound.filter((item) => item.clientSessionId === group) : unbound;
+			} else {
+				const firstSessionId = candidates[0]?.sessionId ?? null;
+				items = firstSessionId
+					? candidates.filter((item) => item.sessionId === firstSessionId)
+					: [];
+			}
+		}
+		const matchingIds = new Set(items.map((item) => item.id));
+		for (const ownedId of [...ownedOutboxIds]) {
+			if (!matchingIds.has(ownedId)) ownedOutboxIds.delete(ownedId);
+		}
 		for (const item of items) {
-			if (item.id !== undefined) ownedOutboxIds.add(item.id);
+			if (item.id === undefined) continue;
+			ownedOutboxIds.add(item.id);
 			if (!session) {
 				if (!pendingSessionId && item.sessionId) pendingSessionId = item.sessionId;
 				if (!pendingClientSessionId && item.clientSessionId) {
@@ -282,6 +309,7 @@ export function createCaptureStore(
 
 	async function start(context: CreateCaptureSessionRequest = { screen: 'voice' }) {
 		lastContext = context;
+		boundSessionId = null;
 		loading = true;
 		try {
 			const next = await client.createCaptureSession(context);
@@ -292,6 +320,26 @@ export function createCaptureStore(
 			commit = null;
 			pendingSessionId = null;
 			pendingClientSessionId = null;
+			return next;
+		} catch (cause) {
+			error = apiErrorMessage(cause);
+			throw cause;
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function load(sessionId: string): Promise<CaptureSessionResponse | null> {
+		boundSessionId = sessionId;
+		adoptQueuedItems();
+		loading = true;
+		try {
+			const next = await client.getCaptureSession(sessionId);
+			setSession(next);
+			error = '';
+			stale = false;
+			commit = null;
+			pendingConfirmation = null;
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
@@ -461,6 +509,7 @@ export function createCaptureStore(
 		const ids = [...ownedOutboxIds];
 		session = null;
 		draft = null;
+		boundSessionId = null;
 		loading = false;
 		error = '';
 		stale = false;
@@ -509,7 +558,9 @@ export function createCaptureStore(
 			return commit;
 		},
 		start,
+		load,
 		submitTurn,
+
 		submitVoiceAudio: queueVoiceAudio,
 		correctField,
 		confirm,

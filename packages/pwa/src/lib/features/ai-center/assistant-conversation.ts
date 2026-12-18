@@ -1,0 +1,281 @@
+import {
+	type AiAnswerData,
+	type AiSourceItem,
+	advisoryCopy,
+	type ChatHistoryItem,
+	formatConversationTime,
+	mapAdvisoryCitations,
+	parseAnswerKind,
+	parseAnswerText,
+	toConversationAnswerData,
+} from '#lib/features/assistant';
+import type {
+	AdvisoryConversation,
+	AdvisoryConversationDetail,
+	AdvisoryConversationMessage,
+	AssistantAnswer,
+	AssistantAnswerKind,
+	AssistantClarificationOption,
+	AssistantKind,
+	AssistantResponse,
+} from '#lib/kernel/api';
+import { aiCenterCopy } from './ai-center-constants';
+
+export interface AssistantTurn {
+	id: string;
+	role: 'user' | 'assistant';
+	text: string;
+	modality?: string;
+	kind?: AssistantKind;
+	answer?: AiAnswerData;
+	clarification?: { question: string; options: AssistantClarificationOption[] };
+	captureSessionId?: string;
+	draftVersion?: number;
+	blockedReason?: string;
+	answerId?: string;
+	createdAt?: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+}
+
+export function parseAssistantKind(value: unknown): AssistantKind | undefined {
+	return value === 'ANSWER' || value === 'CLARIFY' || value === 'PROPOSAL' || value === 'BLOCKED'
+		? value
+		: undefined;
+}
+
+/**
+ * Map Assistant citations: approved knowledge chunks keep title/chunkId, while
+ * safety evidence refs (`{ source, type, id }`) render as factual provenance.
+ */
+export function mapAssistantCitations(raw: unknown): AiSourceItem[] {
+	const sources = mapAdvisoryCitations(raw);
+	if (!Array.isArray(raw)) return sources;
+	for (const entry of raw) {
+		const record = asRecord(entry);
+		if (!record) continue;
+		if (typeof record.title === 'string' && record.title.trim()) continue;
+		const type = typeof record.type === 'string' ? record.type.trim() : '';
+		const source = typeof record.source === 'string' ? record.source.trim() : '';
+		if (!type && !source) continue;
+		const id = typeof record.id === 'string' ? record.id : undefined;
+		sources.push({
+			title: `Nguồn ${type || source}`.trim(),
+			...(id ? { subtitle: `Hồ sơ ${id}` } : {}),
+		});
+	}
+	return sources;
+}
+
+function answerDataFromParts(
+	text: string,
+	answerKind: AssistantAnswerKind,
+	citations: unknown,
+	question?: string,
+): AiAnswerData {
+	const { conclusion, details } = parseAnswerText(text);
+	const sources = mapAssistantCitations(citations);
+	return {
+		...(question ? { question } : {}),
+		answerKind,
+		conclusion,
+		...(answerKind === 'GROUNDED' && details.length ? { details } : {}),
+		...(sources.length ? { sources } : {}),
+		disclaimer: advisoryCopy.disclaimers[answerKind],
+	};
+}
+
+export function answerDataFromAssistant(answer: AssistantAnswer, question?: string): AiAnswerData {
+	const kind = parseAnswerKind(answer.answerKind) ?? 'FALLBACK';
+	return answerDataFromParts(answer.text, kind, answer.citations, question);
+}
+
+export function turnFromAssistantResponse(
+	response: AssistantResponse,
+	question?: string,
+): AssistantTurn {
+	const blockedFallback = response.blockedReason
+		? (aiCenterCopy.blocked.reasons[response.blockedReason] ?? aiCenterCopy.blocked.fallback)
+		: aiCenterCopy.blocked.fallback;
+	const text =
+		response.answer?.text ??
+		response.clarification?.question ??
+		(response.kind === 'BLOCKED' ? blockedFallback : '');
+	return {
+		id: response.messageId ?? `assistant-${Math.random().toString(36).slice(2, 10)}`,
+		role: 'assistant',
+		text,
+		kind: response.kind,
+		...(response.answer ? { answer: answerDataFromAssistant(response.answer, question) } : {}),
+		...(response.clarification
+			? {
+					clarification: {
+						question: response.clarification.question,
+						options: response.clarification.options.map((option) => ({
+							value: option.value,
+							label: option.label,
+						})),
+					},
+				}
+			: {}),
+		...(response.captureSessionId ? { captureSessionId: response.captureSessionId } : {}),
+		...(response.draftVersion !== undefined ? { draftVersion: response.draftVersion } : {}),
+		...(response.blockedReason ? { blockedReason: response.blockedReason } : {}),
+		...(response.answerId ? { answerId: response.answerId } : {}),
+	};
+}
+
+function clarificationFrom(value: unknown): AssistantTurn['clarification'] | undefined {
+	const record = asRecord(value);
+	if (!record || typeof record.question !== 'string') return undefined;
+	const options = Array.isArray(record.options)
+		? record.options
+				.map((option) => asRecord(option))
+				.filter((option): option is Record<string, unknown> => option !== null)
+				.map((option) => ({
+					value: typeof option.value === 'string' ? option.value : String(option.label ?? ''),
+					label: typeof option.label === 'string' ? option.label : String(option.value ?? ''),
+				}))
+				.filter((option) => option.label.trim().length > 0)
+		: [];
+	return { question: record.question, options };
+}
+
+function storedAnswerData(
+	stored: Record<string, unknown>,
+	message: AdvisoryConversationMessage,
+	question?: string,
+): AiAnswerData | undefined {
+	const answer = asRecord(stored.answer);
+	const rawText =
+		typeof answer?.text === 'string'
+			? answer.text
+			: typeof stored.text === 'string'
+				? stored.text
+				: message.content;
+	if (!rawText?.trim()) return undefined;
+	const kind =
+		parseAnswerKind(answer?.answerKind) ??
+		parseAnswerKind(asRecord(message.metadata)?.answerKind) ??
+		'FALLBACK';
+	const citations = Array.isArray(answer?.citations) ? answer.citations : message.citations;
+	return answerDataFromParts(rawText, kind, citations, question);
+}
+
+function storedTurn(
+	message: AdvisoryConversationMessage,
+	question: string | undefined,
+	metadata: Record<string, unknown> | null,
+	stored: Record<string, unknown>,
+	kind: AssistantKind,
+): AssistantTurn {
+	const answer = storedAnswerData(stored, message, question);
+	const clarification = clarificationFrom(stored.clarification);
+	const text =
+		typeof asRecord(stored.answer)?.text === 'string'
+			? (asRecord(stored.answer)?.text as string)
+			: typeof asRecord(stored.clarification)?.question === 'string'
+				? (asRecord(stored.clarification)?.question as string)
+				: message.content;
+	const captureSessionId =
+		typeof stored.captureSessionId === 'string' ? stored.captureSessionId : undefined;
+	const draftVersion = typeof stored.draftVersion === 'number' ? stored.draftVersion : undefined;
+	const blockedReason =
+		typeof stored.blockedReason === 'string'
+			? stored.blockedReason
+			: typeof metadata?.blockedReason === 'string'
+				? metadata.blockedReason
+				: undefined;
+	const answerId =
+		(typeof stored.answerId === 'string' ? stored.answerId : undefined) ??
+		message.answerLogId ??
+		undefined;
+	return {
+		id: message.id,
+		role: 'assistant',
+		text,
+		kind,
+		...(answer ? { answer } : {}),
+		...(clarification ? { clarification } : {}),
+		...(captureSessionId ? { captureSessionId } : {}),
+		...(draftVersion !== undefined ? { draftVersion } : {}),
+		...(blockedReason ? { blockedReason } : {}),
+		...(answerId ? { answerId } : {}),
+		createdAt: message.createdAt,
+	};
+}
+
+export function turnsFromConversation(detail: AdvisoryConversationDetail): AssistantTurn[] {
+	const turns: AssistantTurn[] = [];
+	let lastQuestion: string | undefined;
+	for (const message of detail.messages) {
+		if (message.role === 'USER') {
+			lastQuestion = message.content;
+			turns.push({
+				id: message.id,
+				role: 'user',
+				text: message.content,
+				modality: message.modality,
+				createdAt: message.createdAt,
+			});
+			continue;
+		}
+		if (message.role !== 'ASSISTANT') continue;
+		const metadata = asRecord(message.metadata);
+		const stored = asRecord(metadata?.assistantResponse);
+		const storedKind = parseAssistantKind(stored?.kind);
+		if (stored && storedKind) {
+			turns.push(storedTurn(message, lastQuestion, metadata, stored, storedKind));
+			continue;
+		}
+		const kind = parseAssistantKind(metadata?.kind) ?? 'ANSWER';
+		const data = toConversationAnswerData(message, lastQuestion);
+		const clarification = clarificationFrom(metadata?.clarification);
+		const blockedReason =
+			typeof metadata?.blockedReason === 'string' ? metadata.blockedReason : undefined;
+		turns.push({
+			id: message.id,
+			role: 'assistant',
+			text: message.content,
+			kind,
+			...(kind === 'ANSWER' || kind === 'BLOCKED' || kind === 'PROPOSAL' ? { answer: data } : {}),
+			...(clarification ? { clarification } : {}),
+			...(blockedReason ? { blockedReason } : {}),
+			...(message.answerLogId ? { answerId: message.answerLogId } : {}),
+			createdAt: message.createdAt,
+		});
+	}
+	return turns;
+}
+
+export function historyItemFromConversation(conversation: AdvisoryConversation): ChatHistoryItem {
+	const timestamp = formatConversationTime(conversation.updatedAt);
+	return {
+		id: conversation.id,
+		title: `${aiCenterCopy.history.conversationFallbackTitle} ${timestamp}`.trim(),
+		timestamp,
+		contextLabel:
+			conversation.status === 'CLOSED'
+				? aiCenterCopy.history.closedLabel
+				: aiCenterCopy.history.activeLabel,
+	};
+}
+
+export function blockedDescription(turn: AssistantTurn): string {
+	const reason = turn.blockedReason;
+	const mapped = reason ? aiCenterCopy.blocked.reasons[reason] : undefined;
+	const text = turn.text.trim();
+	if (!text || text === reason || /^[A-Z][A-Z0-9_]+$/.test(text)) {
+		return mapped ?? aiCenterCopy.blocked.fallback;
+	}
+	return text;
+}
+
+export function blockedReasonLabel(reason?: string): string | undefined {
+	if (!reason) return undefined;
+	return aiCenterCopy.blocked.reasons[reason];
+}

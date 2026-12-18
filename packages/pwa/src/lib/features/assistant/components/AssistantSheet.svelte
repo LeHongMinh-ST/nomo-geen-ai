@@ -5,11 +5,12 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import SkeletonRow from '#lib/components/SkeletonRow.svelte';
-	import type {
-		AdvisoryConversation,
-		AdvisoryConversationDetail,
-		AdvisoryConversationMessage,
-		ApiClient,
+	import {
+		type AdvisoryConversation,
+		type AdvisoryConversationDetail,
+		type AdvisoryConversationMessage,
+		type ApiClient,
+		api,
 	} from '#lib/kernel/api';
 	import { cn } from '#lib/utils/cn';
 	import {
@@ -57,20 +58,8 @@
 	let closingConversation = $state(false);
 	let closeError = $state('');
 	let conversationRequestSeq = 0;
+	const resolveClient = (): ApiClient => client ?? api;
 	const readAloud = createReadAloud(resolveClient);
-
-	const toneClasses: Record<'green' | 'blue' | 'orange' | 'red', string> = {
-		green: 'bg-green-600',
-		blue: 'bg-blue-600',
-		orange: 'bg-orange-600',
-		red: 'bg-red-500',
-	};
-
-	const visibleActions = $derived(
-		assistantCopy.actions.filter(
-			(action) => !('temporarilyHidden' in action && action.temporarilyHidden),
-		),
-	);
 
 	const historyItems = $derived<ChatHistoryItem[]>(
 		historyEntries.map((entry) => ({
@@ -114,12 +103,6 @@
 
 	onDestroy(() => readAloud.stop());
 
-	async function resolveClient(): Promise<ApiClient> {
-		if (client) return client;
-		const mod = await import('#lib/kernel/api');
-		return mod.api;
-	}
-
 	function errorMessage(error: unknown, fallback: string): string {
 		return error instanceof Error && error.message ? error.message : fallback;
 	}
@@ -147,7 +130,7 @@
 		historyLoading = true;
 		historyError = '';
 		try {
-			const apiClient = await resolveClient();
+			const apiClient = resolveClient();
 			const conversations = await apiClient.listAdvisoryConversations();
 			historyEntries = conversations.map((conversation) => ({
 				id: conversation.id,
@@ -179,7 +162,7 @@
 		closeError = '';
 		activeConversationLoading = true;
 		try {
-			const apiClient = await resolveClient();
+			const apiClient = resolveClient();
 			const detail = await apiClient.getAdvisoryConversation(id);
 			if (requestSeq !== conversationRequestSeq) return;
 			activeConversation = detail;
@@ -204,7 +187,7 @@
 		closingConversation = true;
 		closeError = '';
 		try {
-			const apiClient = await resolveClient();
+			const apiClient = resolveClient();
 			const updated = await apiClient.closeAdvisoryConversation(conversationId);
 			historyEntries = historyEntries.map((entry) =>
 				entry.id === updated.id ? { ...entry, status: updated.status } : entry,
@@ -226,7 +209,7 @@
 		value: 'useful' | 'not-useful',
 	): Promise<void> {
 		if (!message.answerLogId) throw new Error(advisoryCopy.feedback.error);
-		const apiClient = await resolveClient();
+		const apiClient = resolveClient();
 		await apiClient.submitAdvisoryFeedback(message.answerLogId, {
 			rating: value === 'useful' ? 'USEFUL' : 'NOT_USEFUL',
 		});
@@ -252,31 +235,6 @@
 		>
 			<header class="relative shrink-0 overflow-hidden bg-gradient-panel px-5 pt-2.5 pb-4">
 				<span class="mx-auto mb-1 block h-[5px] w-10 rounded-pill bg-handle" aria-hidden="true"></span>
-				<svg
-					width="68"
-					height="72"
-					viewBox="0 0 72 80"
-					class="pointer-events-none absolute top-[22px] right-[68px]"
-					aria-hidden="true"
-					focusable="false"
-				>
-					<path
-						d="M36 76C34 58 30 40 24 18"
-						fill="none"
-						class="stroke-green-leaf"
-						stroke-width="3"
-						stroke-linecap="round"
-					/>
-					<path
-						d="M27 34C13 33 6 23 4 8 18 9 27 19 27 34Z"
-						class="fill-green-300"
-					/>
-					<path d="M32 53C17 54 9 46 6 34 20 33 30 40 32 53Z" class="fill-green-leaf" />
-					<path
-						d="M46 24C53 19 60 20 65 26 58 30 51 29 46 24Z"
-						class="fill-yellow-500"
-					/>
-				</svg>
 				<div class="relative flex items-start justify-between gap-3 pt-1.5">
 					<div class="min-w-0">
 						<DialogPrimitive.Title
@@ -303,12 +261,12 @@
 			>
 				{#if view === 'home'}
 					<div class="grid grid-cols-2 gap-3">
-						{#each visibleActions as action (action.id)}
+						{#each assistantCopy.actions as action (action.id)}
 							<button
 								type="button"
 								class={cn(
 									'flex min-h-[132px] flex-col items-start justify-between rounded-[20px] p-3.5 text-left text-white shadow-lift-1 transition-transform active:scale-[0.99] active:brightness-95',
-									toneClasses[action.tone],
+									action.id === 'ask' ? 'bg-green-600' : 'bg-blue-600',
 								)}
 								onclick={() => choose(action.id)}
 							>

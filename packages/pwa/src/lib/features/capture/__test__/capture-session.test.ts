@@ -210,4 +210,61 @@ describe('capture session adapter', () => {
 		expect(isStaleConflict(new ApiError('SESSION_EXPIRED', 'Hết hạn.', 409))).toBe(false);
 		expect(isStaleConflict(new Error('network'))).toBe(false);
 	});
+
+	it('maps CARE_PLAN tasks to schedule preview and shows garden profile labels', () => {
+		const careSession: CaptureSessionResponse = {
+			...session,
+			drafts: [
+				{
+					draftId: 'draft-care',
+					operation: 'CREATE',
+					entityType: 'CARE_PLAN',
+					payload: {
+						intent: 'request_care_plan',
+						unitId: 'unit-1',
+						speciesLabel: 'Cải ngọt',
+						startDate: '2026-12-18',
+						contextSnapshot: { secret: true },
+						tasks: [{ title: 'Tưới nước', dueDate: '2026-12-18', dueTime: '07:00' }],
+					},
+					fieldProvenance: [
+						{ path: 'startDate', value: '2026-12-18', source: 'context', status: 'auto' },
+					],
+					missingRequired: [],
+					missingRecommended: [],
+					warnings: [],
+					status: 'AWAITING_CONFIRM',
+				},
+			],
+		};
+		const draft = mapCaptureSessionToDraft(careSession);
+		if (!draft) throw new Error('Expected draft');
+		expect(draft.schedule_preview).toEqual([
+			{ label: 'Tưới nước', date: '2026-12-18', note: '07:00' },
+		]);
+		const rows = formatDraftRows(draft);
+		expect(rows[0]?.entityLabel).toBe('Kế hoạch chăm sóc');
+		expect(rows[0]?.lines).toContain('Ngày bắt đầu: 18/12/2026');
+		expect(rows[0]?.lines.some((line) => line.includes('contextSnapshot'))).toBe(false);
+
+		const siteDraft = session.drafts[0];
+		if (!siteDraft) throw new Error('Expected site draft');
+		const profileSession: CaptureSessionResponse = {
+			...session,
+			drafts: [
+				{
+					...siteDraft,
+					entityType: 'FARM_PROFILE',
+					payload: { meant: true, displayName: 'Vườn nhà Lan', areaM2: 50, soilType: 'đất thịt' },
+				},
+			],
+		};
+		const profileDraft = mapCaptureSessionToDraft(profileSession);
+		if (!profileDraft) throw new Error('Expected profile draft');
+		const profileRows = formatDraftRows(profileDraft);
+		expect(profileRows[0]?.entityLabel).toBe('Hồ sơ vườn');
+		expect(profileRows[0]?.lines).toEqual(
+			expect.arrayContaining(['Tên vườn: Vườn nhà Lan', 'Diện tích: 50 m²', 'Loại đất: đất thịt']),
+		);
+	});
 });
