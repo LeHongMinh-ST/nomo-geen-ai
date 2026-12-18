@@ -7,6 +7,7 @@ import { assertTransition, canTransition } from '../capture-state-machine.js';
 import {
   assertValidDrafts,
   computeMissingRequired,
+  isSafetyBlocked,
   recomputeMissingRequired,
 } from '../draft-validator.js';
 
@@ -217,6 +218,14 @@ describe('Capture domain', () => {
     expect(() => assertValidDrafts([falselyVerified])).toThrow(
       /thiếu thông tin|danh mục/,
     );
+  });
+
+  it('only blocks prescription requests, not recorded-application questions', () => {
+    expect(
+      isSafetyBlocked('Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?'),
+    ).toBe(false);
+    expect(isSafetyBlocked('Phun thuốc liều bao nhiêu cho cải?')).toBe(true);
+    expect(isSafetyBlocked('Hướng dẫn dùng thuốc trừ sâu')).toBe(true);
   });
 
   it('rejects unsafe chemical payload', () => {

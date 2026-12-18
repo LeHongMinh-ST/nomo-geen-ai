@@ -22,6 +22,29 @@ export interface AppendExchangeInput {
   kbVersion: string;
   modelVersion: string;
   promptVersion: string;
+  clientMessageId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface AppendTurnInput {
+  conversationId: string;
+  householdId: string;
+  question: string;
+  modality: MessageModality;
+  clientMessageId?: string;
+  answerText: string;
+  answerKind?: AnswerKind | null;
+  citations: unknown[];
+  kbVersion: string;
+  modelVersion: string;
+  promptVersion: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface AppendTurnResult {
+  answerLog: AiAnswerLog | null;
+  userMessage: ConversationMessage;
+  assistantMessage: ConversationMessage;
 }
 
 export interface AdvisoryRepository {
@@ -38,6 +61,15 @@ export interface AdvisoryRepository {
     userMessage: ConversationMessage;
     assistantMessage: ConversationMessage;
   }>;
+  appendTurn(input: AppendTurnInput): Promise<AppendTurnResult>;
+  findMessageByClientMessageId(
+    conversationId: string,
+    clientMessageId: string,
+  ): Promise<ConversationMessage | null>;
+  findAssistantReply(
+    conversationId: string,
+    userMessageId: string,
+  ): Promise<ConversationMessage | null>;
   findAnswerLogById(id: string): Promise<AiAnswerLog | null>;
   upsertFeedback(input: {
     answerId: string;

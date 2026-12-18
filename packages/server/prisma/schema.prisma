@@ -491,9 +491,10 @@ model Conversation {
 }
 
 model ConversationMessage {
-  id             String          @id @default(uuid(7)) @db.Uuid
-  conversationId String          @db.Uuid
-  role           MessageRole
+  id              String          @id @default(uuid(7)) @db.Uuid
+  conversationId  String          @db.Uuid
+  clientMessageId String?         @db.VarChar(120)
+  role            MessageRole
   content        String          @db.Text
   modality       MessageModality @default(TEXT)
   citations      Json            @default("[]")
@@ -503,6 +504,7 @@ model ConversationMessage {
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
+  @@unique([conversationId, clientMessageId])
   @@index([conversationId, createdAt])
 }
 

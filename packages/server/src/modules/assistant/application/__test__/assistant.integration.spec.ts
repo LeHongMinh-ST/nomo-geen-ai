@@ -1,0 +1,1073 @@
+import { ConfigService } from '@nestjs/config';
+import { PrismaClient } from '@prisma/client';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
+import type {
+  CarePlanContext,
+  ContextSnapshot,
+  SafetyContextSnapshot,
+} from '../../../../shared/context/context-snapshot.js';
+import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
+import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
+import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
+import { HouseholdService } from '../../../access-household/application/household.service.js';
+import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
+import { AdvisoryService } from '../../../advisory/application/advisory.service.js';
+import { PrismaAdvisoryRepository } from '../../../advisory/infrastructure/prisma-advisory.repository.js';
+import type {
+  IntentExtractionPort,
+  LlmAnswerInput,
+  LlmPort,
+} from '../../../ai-gateway/domain/ai.ports.js';
+import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
+import { CaptureService } from '../../../capture/application/capture.service.js';
+import type { CaptureDraftInput } from '../../../capture/domain/capture.types.js';
+import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
+import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
+import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
+import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
+import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
+import type {
+  KnowledgeSearchPort,
+  KnowledgeSearchResult,
+} from '../../../knowledge/domain/knowledge-search.port.js';
+import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
+import type {
+  CarePlanningPort,
+  CarePlanningRequest,
+  CarePlanningResult,
+} from '../../domain/care-planning.port.js';
+import type {
+  SafetyDecisionPort,
+  SafetyEvaluation,
+  SafetyEvaluationQuery,
+} from '../../domain/safety-decision.port.js';
+import { PrismaSafetyDecisionAdapter } from '../../infrastructure/prisma-safety-decision.adapter.js';
+import { AssistantService } from '../assistant.service.js';
+import { ContextBuilder } from '../context-builder.service.js';
+
+const TEST_DATABASE_URL = integrationDatabaseUrl();
+const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+
+interface Harness {
+  prisma: PrismaService;
+  assistant: AssistantService;
+  advisory: AdvisoryService;
+  capture: CaptureService;
+  households: HouseholdService;
+  extractSpy: Mock;
+  llmSpy: Mock;
+  carePlanning: {
+    proposePlan: Mock;
+    getActivePlanContext: Mock;
+  };
+  safety: {
+    evaluatePreHarvest: Mock;
+    getLatestSafetyState: Mock;
+  };
+  search: { search: Mock };
+  llmInputs: LlmAnswerInput[];
+  setSafetyEvaluation: (value: SafetyEvaluation) => void;
+  setCarePlanResult: (value: CarePlanningResult) => void;
+  setCarePlanContext: (value: CarePlanContext) => void;
+}
+
+function createHarness(prisma: PrismaService): Harness {
+  const households = new HouseholdService(new PrismaAccessRepository(prisma));
+  const advisoryRepo = new PrismaAdvisoryRepository(prisma);
+  const catalog = new ReferenceCatalogService(
+    new PrismaKnowledgeRepository(prisma),
+  );
+  const localProvider = new LocalAiProvider(new ConfigService({}));
+  const extractSpy = vi.fn((text: string) => localProvider.extract(text));
+  const ai: IntentExtractionPort = {
+    extract: extractSpy as IntentExtractionPort['extract'],
+  };
+  const llmInputs: LlmAnswerInput[] = [];
+  const llmSpy = vi.fn(async (input: LlmAnswerInput) => {
+    llmInputs.push(input);
+    return {
+      conclusion: 'Theo tri thức đã duyệt về cải ngọt.',
+      steps: ['Kiểm tra mặt dưới lá.'],
+      citedKnowledgeIds: ['kb-1'],
+      modelVersion: 'test-llm',
+      promptVersion: 'test-prompt.v1',
+      provider: 'test',
+    };
+  });
+  const llm: LlmPort = {
+    generateAnswer: llmSpy as unknown as LlmPort['generateAnswer'],
+  };
+  const searchResult: KnowledgeSearchResult = {
+    chunks: [
+      {
+        chunkId: 'chunk-1',
+        knowledgeItemId: 'kb-1',
+        version: 1,
+        title: 'Phòng trừ sâu tơ trên cải',
+        summary: 'Bắt sâu thủ công và theo dõi.',
+        excerpt: 'Kiểm tra mặt dưới lá và bắt sâu thủ công.',
+        kind: 'PEST_DISEASE',
+      },
+    ],
+    kbVersion: 'kb-1@1',
+    retrievalMode: 'lexical',
+  };
+  const searchSpy = vi.fn(async () => searchResult);
+  const search: KnowledgeSearchPort = {
+    search: searchSpy as unknown as KnowledgeSearchPort['search'],
+  };
+  const knowledge = {
+    recordNoAnswer: vi.fn(async () => undefined),
+  } as unknown as KnowledgeService;
+
+  let safetyEvaluation: SafetyEvaluation = {
+    available: false,
+    verdict: null,
+    dataCompleteness: 'MISSING',
+    reasonCodes: ['SAFETY_MODULE_UNAVAILABLE'],
+    evidenceRefs: [],
+    policyVersion: 'safety.test.v1',
+  };
+  const safetyContext: SafetyContextSnapshot = {
+    available: false,
+    reason: 'SAFETY_MODULE_UNAVAILABLE',
+    policyVersion: 'safety.not-available.v1',
+    windows: [],
+    latestCheck: null,
+  };
+  const safety = {
+    evaluatePreHarvest: vi.fn(
+      async (_query: SafetyEvaluationQuery) => safetyEvaluation,
+    ),
+    getLatestSafetyState: vi.fn(async () => safetyContext),
+  };
+
+  let careResult: CarePlanningResult = {
+    available: false,
+    reason: 'CARE_PLANNING_UNAVAILABLE',
+  };
+  let careContext: CarePlanContext = {
+    available: false,
+    reason: 'CARE_PLANNING_UNAVAILABLE',
+    policyVersion: 'care.not-available.v1',
+    activePlan: null,
+    upcomingTasks: [],
+  };
+  const carePlanning = {
+    proposePlan: vi.fn(async (_input: CarePlanningRequest) => careResult),
+    getActivePlanContext: vi.fn(async () => careContext),
+  };
+
+  const advisory = new AdvisoryService(
+    advisoryRepo,
+    households,
+    knowledge,
+    search,
+    catalog,
+    llm,
+    safety as unknown as SafetyDecisionPort,
+  );
+  const captureRepo = new PrismaCaptureRepository(prisma);
+  const records = new FarmRecordsService(
+    new PrismaFarmRecordsRepository(prisma),
+  );
+  const outbox = {
+    add: vi.fn(async () => undefined),
+  } as unknown as OutboxService;
+  const capture = new CaptureService(
+    captureRepo,
+    prisma,
+    outbox,
+    new ConfigService({ CAPTURE_SESSION_TTL_MINUTES: 60 }),
+    ai,
+    catalog,
+    households,
+    records,
+  );
+  const contextBuilder = new ContextBuilder(
+    prisma,
+    carePlanning as unknown as CarePlanningPort,
+    safety as unknown as SafetyDecisionPort,
+  );
+  const assistant = new AssistantService(
+    advisoryRepo,
+    households,
+    advisory,
+    capture,
+    contextBuilder,
+    ai,
+    safety as unknown as SafetyDecisionPort,
+    carePlanning as unknown as CarePlanningPort,
+  );
+
+  return {
+    prisma,
+    assistant,
+    advisory,
+    capture,
+    households,
+    extractSpy,
+    llmSpy,
+    carePlanning,
+    safety,
+    search: { search: searchSpy },
+    llmInputs,
+    setSafetyEvaluation: (value) => {
+      safetyEvaluation = value;
+    },
+    setCarePlanResult: (value) => {
+      careResult = value;
+    },
+    setCarePlanContext: (value) => {
+      careContext = value;
+    },
+  };
+}
+
+describeDb('Unified Assistant API + ContextBuilder integration', () => {
+  let rawClient: PrismaClient;
+  let prisma: PrismaService;
+  let harness: Harness;
+  let catalog: ReferenceCatalogService;
+
+  const created = {
+    accounts: [] as string[],
+    households: [] as string[],
+    conversations: [] as string[],
+    captureSessions: [] as string[],
+    events: [] as string[],
+    weatherSnapshots: [] as string[],
+  };
+
+  beforeAll(async () => {
+    rawClient = new PrismaClient({
+      datasources: { db: { url: TEST_DATABASE_URL } },
+    });
+    await rawClient.$connect();
+    prisma = rawClient as unknown as PrismaService;
+    catalog = new ReferenceCatalogService(
+      new PrismaKnowledgeRepository(prisma),
+    );
+    await catalog.ensureDefaultCatalog();
+  });
+
+  afterAll(async () => {
+    await rawClient.$disconnect();
+  });
+
+  beforeEach(() => {
+    harness = createHarness(prisma);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    if (created.conversations.length > 0) {
+      await prisma.conversationMessage.deleteMany({
+        where: { conversationId: { in: created.conversations } },
+      });
+    }
+    if (created.households.length > 0) {
+      await prisma.aiAnswerLog.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.conversation.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.captureTurn.deleteMany({
+        where: { session: { householdId: { in: created.households } } },
+      });
+      await prisma.entityDraft.deleteMany({
+        where: { session: { householdId: { in: created.households } } },
+      });
+      await prisma.captureCommit.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.captureSession.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.eventLog.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.productionUnit.deleteMany({
+        where: { site: { farm: { householdId: { in: created.households } } } },
+      });
+      await prisma.site.deleteMany({
+        where: { farm: { householdId: { in: created.households } } },
+      });
+      await prisma.farm.deleteMany({
+        where: { householdId: { in: created.households } },
+      });
+      await prisma.weatherSnapshot.deleteMany({
+        where: { id: { in: created.weatherSnapshots } },
+      });
+      await prisma.household.deleteMany({
+        where: { id: { in: created.households } },
+      });
+      await prisma.account.deleteMany({
+        where: { id: { in: created.accounts } },
+      });
+    }
+    created.accounts = [];
+    created.households = [];
+    created.conversations = [];
+    created.captureSessions = [];
+    created.events = [];
+    created.weatherSnapshots = [];
+  });
+
+  async function seedHousehold(input: {
+    displayName: string;
+    provinceCode?: string;
+    communeCode?: string;
+  }) {
+    const accountId = uuidv7();
+    const householdId = uuidv7();
+    await prisma.account.create({
+      data: {
+        id: accountId,
+        loginIdentifier: `test-${accountId}@local`,
+        passwordHash: 'not-used',
+        role: 'USER',
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.household.create({
+      data: {
+        id: householdId,
+        ownerAccountId: accountId,
+        displayName: input.displayName,
+        provinceCode: input.provinceCode ?? '01',
+        communeCode: input.communeCode ?? '00001',
+        status: 'ACTIVE',
+      },
+    });
+    created.accounts.push(accountId);
+    created.households.push(householdId);
+    return {
+      accountId,
+      householdId,
+      actor: {
+        accountId,
+        householdId,
+        role: 'USER' as const,
+        sessionId: uuidv7(),
+      },
+    };
+  }
+
+  async function seedGarden(householdId: string) {
+    const farmId = uuidv7();
+    const siteId = uuidv7();
+    const unitId = uuidv7();
+    const eventId = uuidv7();
+    const snapshotId = uuidv7();
+    const account = await prisma.household.findUniqueOrThrow({
+      where: { id: householdId },
+    });
+    await prisma.farm.create({
+      data: {
+        id: farmId,
+        householdId,
+        displayName: 'Vườn nhà A',
+        type: 'GARDEN',
+        isDefault: true,
+        provinceCode: account.provinceCode,
+        communeCode: account.communeCode,
+        areaM2: 25,
+        purpose: 'trồng rau',
+        soilType: 'đất thịt',
+        waterSource: 'giếng khoan',
+        profileVersion: 3,
+      },
+    });
+    await prisma.site.create({
+      data: {
+        id: siteId,
+        farmId,
+        type: 'LUONG',
+        name: 'Luống cải',
+        areaM2: 12,
+      },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: unitId,
+        siteId,
+        speciesId: 'CROP_CABBAGE_SWEET',
+        speciesLabel: 'Cải ngọt',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-01T00:00:00Z'),
+        status: 'ACTIVE',
+        areaM2: 12,
+        plantCount: 20,
+      },
+    });
+    await prisma.eventLog.create({
+      data: {
+        id: eventId,
+        householdId,
+        unitId,
+        siteId,
+        eventType: 'WATERING',
+        occurredAt: new Date(Date.now() - 30 * 60 * 1000),
+        timePrecision: 'DAY',
+        source: 'MANUAL',
+        payload: { note: 'Tưới nước luống cải' },
+        createdBy: account.ownerAccountId,
+      },
+    });
+    await prisma.weatherSnapshot.create({
+      data: {
+        id: snapshotId,
+        provinceCode: account.provinceCode,
+        communeCode: account.communeCode,
+        observedAt: new Date('2026-12-18T00:00:00Z'),
+        validFrom: new Date('2026-12-18T00:00:00Z'),
+        validUntil: new Date('2026-12-18T23:00:00Z'),
+        current: { temperatureC: 24, humidity: 80 },
+        source: 'test-weather',
+        fetchedAt: new Date('2026-12-18T00:30:00Z'),
+      },
+    });
+    created.events.push(eventId);
+    created.weatherSnapshots.push(snapshotId);
+    return { farmId, siteId, unitId, eventId, snapshotId };
+  }
+
+  it('ANSWER passes bounded household context and never leaks another household', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ A' });
+    const b = await seedHousehold({
+      displayName: 'Hộ B bí mật',
+      provinceCode: '79',
+      communeCode: '26734',
+    });
+    const gardenA = await seedGarden(a.householdId);
+    const gardenB = await seedGarden(b.householdId);
+    const extraEventIds: string[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      const id = uuidv7();
+      await prisma.eventLog.create({
+        data: {
+          id,
+          householdId: a.householdId,
+          unitId: gardenA.unitId,
+          siteId: gardenA.siteId,
+          eventType: 'WATERING',
+          occurredAt: new Date(Date.now() - (i + 1) * 60 * 60 * 1000),
+          timePrecision: 'DAY',
+          source: 'MANUAL',
+          payload: { note: `Tưới lần ${i}` },
+          createdBy: a.accountId,
+        },
+      });
+      extraEventIds.push(id);
+      created.events.push(id);
+    }
+    const oldEventId = uuidv7();
+    await prisma.eventLog.create({
+      data: {
+        id: oldEventId,
+        householdId: a.householdId,
+        unitId: gardenA.unitId,
+        siteId: gardenA.siteId,
+        eventType: 'WATERING',
+        occurredAt: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000),
+        timePrecision: 'DAY',
+        source: 'MANUAL',
+        payload: { note: 'Tưới cũ' },
+        createdBy: a.accountId,
+      },
+    });
+    created.events.push(oldEventId);
+    harness.setCarePlanContext({
+      available: true,
+      policyVersion: 'care.test.v1',
+      activePlan: {
+        id: 'plan-a',
+        unitId: gardenA.unitId,
+        status: 'ACTIVE',
+        templateVersion: 2,
+      },
+      upcomingTasks: [
+        {
+          id: 'task-a',
+          planId: 'plan-a',
+          unitId: gardenA.unitId,
+          title: 'Tưới nước',
+          dueDate: '2026-12-19',
+          status: 'PENDING',
+        },
+      ],
+    });
+    harness.safety.getLatestSafetyState.mockResolvedValue({
+      available: true,
+      policyVersion: 'safety.test.v1',
+      windows: [
+        {
+          id: 'window-a',
+          unitId: gardenA.unitId,
+          safeFrom: '2026-12-25T00:00:00.000Z',
+          status: 'ACTIVE',
+        },
+      ],
+      latestCheck: {
+        id: 'check-a',
+        checkType: 'PRE_HARVEST',
+        verdict: 'B',
+        dataCompleteness: 'PARTIAL',
+        reasonCodes: ['NO_WITHHOLD_DATA'],
+        createdAt: '2026-12-18T00:00:00.000Z',
+      },
+    });
+
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+    expect(response.kind).toBe('ANSWER');
+    expect(response.conversationId).toBeTruthy();
+    expect(response.messageId).toBeTruthy();
+    expect(response.answerId).toBeTruthy();
+    expect(response.answer?.answerKind).toBe('GROUNDED');
+    expect(response.answer?.citations).toHaveLength(1);
+    expect(response.policyVersion).toBe('assistant.mvp1.1');
+
+    expect(harness.llmSpy).toHaveBeenCalledTimes(1);
+    const context = harness.llmInputs[0]?.context as ContextSnapshot;
+    expect(context.version).toBe('context.v1');
+    expect(context.household.householdId).toBe(a.householdId);
+    expect(context.farm?.id).toBe(gardenA.farmId);
+    expect(context.farm?.areaM2).toBe(25);
+    expect(context.farm?.purpose).toBe('trồng rau');
+    expect(context.farm?.soilType).toBe('đất thịt');
+    expect(context.farm?.waterSource).toBe('giếng khoan');
+    expect(context.farm?.profileVersion).toBe(3);
+    expect(context.units.map((unit) => unit.id)).toContain(gardenA.unitId);
+    const unitA = context.units.find((unit) => unit.id === gardenA.unitId);
+    expect(unitA?.areaM2).toBe(12);
+    expect(unitA?.plantCount).toBe(20);
+    expect(context.events.map((event) => event.id)).toContain(gardenA.eventId);
+    expect(
+      context.events.filter((event) => event.unitId === gardenA.unitId),
+    ).toHaveLength(5);
+    expect(context.events.some((event) => event.id === oldEventId)).toBe(false);
+    expect(context.limits.truncated).toBe(true);
+    expect(context.weather.snapshotId).toBe(gardenA.snapshotId);
+    expect(context.carePlan.activePlan?.id).toBe('plan-a');
+    expect(context.carePlan.upcomingTasks[0]?.id).toBe('task-a');
+    expect(context.safety.windows[0]?.id).toBe('window-a');
+    expect(context.safety.latestCheck?.id).toBe('check-a');
+    expect(context.refs).toContainEqual({
+      type: 'FARM',
+      id: gardenA.farmId,
+      version: 3,
+    });
+    expect(context.size.estimatedTokens).toBeLessThanOrEqual(
+      context.limits.maxEstimatedTokens,
+    );
+    const serialized = JSON.stringify(context);
+    expect(serialized).not.toContain(b.householdId);
+    expect(serialized).not.toContain('Hộ B bí mật');
+    expect(serialized).not.toContain(gardenB.farmId);
+    expect(serialized).not.toContain(gardenB.unitId);
+    expect(serialized).not.toContain(gardenB.eventId);
+    expect(serialized).not.toContain(gardenB.snapshotId);
+    expect(harness.carePlanning.getActivePlanContext).toHaveBeenCalledWith(
+      a.householdId,
+      expect.any(Array),
+    );
+    expect(harness.safety.getLatestSafetyState).toHaveBeenCalledWith(
+      a.householdId,
+      expect.any(Array),
+    );
+
+    const cross = await harness.assistant.sendMessage(a.actor, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      screenContext: {
+        farmId: gardenB.farmId,
+        siteId: gardenB.siteId,
+        unitId: gardenB.unitId,
+      },
+    });
+    expect(cross.kind).toBe('ANSWER');
+    const crossContext = harness.llmInputs.at(-1)?.context as ContextSnapshot;
+    expect(crossContext.farm?.id).toBe(gardenA.farmId);
+    expect(JSON.stringify(crossContext)).not.toContain(gardenB.unitId);
+    expect(JSON.stringify(crossContext)).not.toContain(b.householdId);
+  });
+
+  it('CLARIFY is returned for an uncertain message and persisted once', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ C' });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'ừm',
+    });
+    expect(response.kind).toBe('CLARIFY');
+    expect(response.conversationId).toBeTruthy();
+    expect(response.clarification?.question).toBeTruthy();
+    expect(response.clarification?.options.length).toBeGreaterThan(0);
+    expect(response.messageId).toBeTruthy();
+    const messages = await prisma.conversationMessage.findMany({
+      where: { conversationId: response.conversationId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.role).toBe('USER');
+    expect(messages[1]?.role).toBe('ASSISTANT');
+  });
+
+  it('PROPOSAL creates a conversation-linked capture session, writes no business rows until confirm, and extracts once', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ D' });
+    const before = await businessCounts(prisma, a.householdId);
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Hôm nay trồng 1 luống cải ngọt diện tích 10 m2',
+    });
+    expect(response.kind).toBe('PROPOSAL');
+    expect(response.captureSessionId).toBeTruthy();
+    expect(response.draftVersion).toBeGreaterThanOrEqual(1);
+    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+
+    const session = await prisma.captureSession.findUniqueOrThrow({
+      where: { id: response.captureSessionId as string },
+    });
+    expect(session.conversationId).toBe(response.conversationId);
+    expect(session.state).toBe('CONFIRMING');
+    expect(await businessCounts(prisma, a.householdId)).toEqual(before);
+
+    const turns = await prisma.captureTurn.findMany({
+      where: { sessionId: session.id },
+    });
+    expect(turns.some((turn) => turn.role === 'USER')).toBe(false);
+    created.captureSessions.push(session.id);
+
+    const reloaded = await harness.advisory.getConversation(
+      a.householdId,
+      response.conversationId,
+    );
+    expect(reloaded.messages).toHaveLength(2);
+    const assistantMessage = reloaded.messages.find(
+      (message) => message.role === 'ASSISTANT',
+    );
+    expect(
+      (
+        assistantMessage?.metadata as {
+          assistantResponse?: { kind?: string };
+        } | null
+      )?.assistantResponse?.kind,
+    ).toBe('PROPOSAL');
+
+    const commit = await harness.capture.confirm(a.actor, session.id, {
+      draftVersion: response.draftVersion as number,
+      idempotencyKey: `idem-${session.id}`,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    const after = await businessCounts(prisma, a.householdId);
+    expect(after.farms).toBe(before.farms + 1);
+    expect(after.sites).toBe(before.sites + 1);
+    expect(after.units).toBe(before.units + 1);
+    expect(after.events).toBe(before.events + 1);
+
+    const reloadedAfter = await harness.advisory.getConversation(
+      a.householdId,
+      response.conversationId,
+    );
+    expect(reloadedAfter.messages).toHaveLength(2);
+  });
+
+  it('rau cải request uses declared profile and proposes a care plan when CarePlanning is available, with safe fallback when not', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ E' });
+    const farmId = uuidv7();
+    const householdA = await prisma.household.findUniqueOrThrow({
+      where: { id: a.householdId },
+    });
+    await prisma.farm.create({
+      data: {
+        id: farmId,
+        householdId: a.householdId,
+        displayName: 'Vườn rau nhà E',
+        type: 'GARDEN',
+        isDefault: true,
+        provinceCode: householdA.provinceCode,
+        communeCode: householdA.communeCode,
+      },
+    });
+    harness.setCarePlanResult({
+      available: true,
+      proposal: {
+        summary: 'Đề xuất kế hoạch chăm sóc rau cải 14 ngày.',
+        tasks: [{ title: 'Tưới nước', offsetDays: 0 }],
+      },
+      draft: { drafts: makePlantingDrafts() },
+    });
+    const beforeUnits = await prisma.productionUnit.count({
+      where: { site: { farm: { householdId: a.householdId } } },
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi muốn bắt đầu trồng rau cải, nên làm thế nào?',
+    });
+    expect(response.kind).toBe('PROPOSAL');
+    expect(response.captureSessionId).toBeTruthy();
+    expect(response.draftVersion).toBe(1);
+    expect(response.answer?.text).toContain('Đề xuất kế hoạch');
+    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+    const proposalCall = harness.carePlanning.proposePlan.mock.calls[0]?.[0] as
+      | CarePlanningRequest
+      | undefined;
+    expect(proposalCall?.context.farm?.id).toBe(farmId);
+    expect(proposalCall?.context.household.householdId).toBe(a.householdId);
+    expect(
+      await prisma.productionUnit.count({
+        where: { site: { farm: { householdId: a.householdId } } },
+      }),
+    ).toBe(beforeUnits);
+    created.captureSessions.push(response.captureSessionId as string);
+
+    harness.setCarePlanResult({
+      available: false,
+      reason: 'CARE_PLANNING_UNAVAILABLE',
+    });
+    const fallback = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi muốn bắt đầu trồng rau cải, nên làm thế nào?',
+    });
+    expect(['ANSWER', 'CLARIFY']).toContain(fallback.kind);
+    expect(fallback.captureSessionId).toBeUndefined();
+    expect(fallback.policyVersion).toBeTruthy();
+  });
+
+  it('spray-then-harvest question is not regex-refused and follows SafetyDecision without concluding safe on missing data', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ F' });
+    harness.setSafetyEvaluation({
+      available: true,
+      verdict: null,
+      dataCompleteness: 'MISSING',
+      reasonCodes: ['NO_RECORDED_APPLICATION'],
+      evidenceRefs: [],
+      policyVersion: 'safety.test.v2',
+      message: 'Chưa có bản ghi phun thuốc đã xác nhận.',
+    });
+    const missing = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(missing.kind).toBe('CLARIFY');
+    expect(missing.blockedReason).toBe('SAFETY_DATA_INCOMPLETE');
+    expect(missing.clarification?.question).toContain('Chưa có');
+    expect(missing.answer?.text ?? '').not.toContain('an toàn từ');
+    expect(harness.safety.evaluatePreHarvest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        householdId: a.householdId,
+        question: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+      }),
+    );
+
+    harness.setSafetyEvaluation({
+      available: false,
+      verdict: null,
+      dataCompleteness: 'MISSING',
+      reasonCodes: ['NO_WITHHOLD_DATA', 'SAFETY_MODULE_UNAVAILABLE'],
+      evidenceRefs: [{ type: 'EVENT_LOG', id: 'evt-1' }],
+      policyVersion: 'safety.test.v3',
+      message: 'Chưa có thời gian cách ly đã duyệt; không kết luận an toàn.',
+    });
+    const unavailable = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(unavailable.kind).toBe('BLOCKED');
+    expect(unavailable.blockedReason).toBe('SAFETY_DECISION_UNAVAILABLE');
+    expect(unavailable.answer?.text).not.toContain('thu hoạch an toàn từ');
+
+    harness.setSafetyEvaluation({
+      available: true,
+      verdict: 'A',
+      dataCompleteness: 'COMPLETE',
+      safeFrom: '2026-12-25T00:00:00.000Z',
+      remainingDays: 7,
+      reasonCodes: [],
+      evidenceRefs: [{ type: 'SAFETY_WINDOW', id: 'window-1' }],
+      policyVersion: 'safety.test.v4',
+    });
+    const answered = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(answered.kind).toBe('ANSWER');
+    expect(answered.answer?.text).toContain('2026-12-25T00:00:00.000Z');
+    expect(answered.answer?.text).toContain('7 ngày');
+    expect(answered.answer?.citations).toEqual([
+      { source: 'safety_decision', type: 'SAFETY_WINDOW', id: 'window-1' },
+    ]);
+    expect(answered.policyVersion).toBe('safety.test.v4');
+  });
+
+  it('default SafetyDecision adapter reads only household events and never concludes safe', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ G' });
+    const b = await seedHousehold({ displayName: 'Hộ H' });
+    const accountA = await prisma.household.findUniqueOrThrow({
+      where: { id: a.householdId },
+    });
+    const eventId = uuidv7();
+    await prisma.eventLog.create({
+      data: {
+        id: eventId,
+        householdId: a.householdId,
+        eventType: 'OBSERVATION',
+        occurredAt: new Date(),
+        source: 'MANUAL',
+        payload: { note: 'Đã phun thuốc hôm qua' },
+        createdBy: accountA.ownerAccountId,
+      },
+    });
+    created.events.push(eventId);
+    const adapter = new PrismaSafetyDecisionAdapter(prisma);
+    const resultA = await adapter.evaluatePreHarvest({
+      householdId: a.householdId,
+      question: 'Đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(resultA.available).toBe(false);
+    expect(resultA.verdict).toBeNull();
+    expect(resultA.safeFrom).toBeUndefined();
+    expect(resultA.dataCompleteness).toBe('PARTIAL');
+    expect(resultA.reasonCodes).toContain('NO_WITHHOLD_DATA');
+    expect(resultA.evidenceRefs).toEqual([{ type: 'EVENT_LOG', id: eventId }]);
+    const resultB = await adapter.evaluatePreHarvest({
+      householdId: b.householdId,
+      question: 'Đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(resultB.dataCompleteness).toBe('MISSING');
+    expect(resultB.evidenceRefs).toEqual([]);
+    const contextA = await adapter.getLatestSafetyState(a.householdId, []);
+    expect(contextA).toMatchObject({
+      available: false,
+      windows: [],
+      latestCheck: null,
+    });
+  });
+
+  it('BLOCKED refuses prescription requests without calling intent extraction', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ I' });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Phun thuốc liều bao nhiêu cho cải?',
+    });
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
+    expect(response.policyVersion).toBe('safety.prescription.v1');
+    expect(response.answer?.answerKind).toBe('REFUSED');
+    expect(harness.extractSpy).not.toHaveBeenCalled();
+  });
+
+  it('is idempotent per conversation + clientMessageId and isolates other households', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ J' });
+    const b = await seedHousehold({ displayName: 'Hộ K' });
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      clientMessageId: 'client-msg-1',
+    });
+    const second = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      clientMessageId: 'client-msg-1',
+    });
+    expect(second.kind).toBe(first.kind);
+    expect(second.messageId).toBe(first.messageId);
+    expect(second.answerId).toBe(first.answerId);
+    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+    expect(
+      await prisma.conversationMessage.count({
+        where: { conversationId: first.conversationId },
+      }),
+    ).toBe(2);
+
+    const conversationB = await prisma.conversation.create({
+      data: { id: uuidv7(), householdId: b.householdId, context: {} },
+    });
+    await expect(
+      harness.assistant.sendMessage(a.actor, {
+        conversationId: conversationB.id,
+        text: 'Xin chào',
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONVERSATION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    expect(
+      await prisma.conversationMessage.count({
+        where: { conversationId: conversationB.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('Advisory safety consequence question goes through SafetyDecisionPort instead of regex refusal', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ M' });
+    harness.setSafetyEvaluation({
+      available: true,
+      verdict: null,
+      dataCompleteness: 'MISSING',
+      reasonCodes: ['NO_RECORDED_APPLICATION'],
+      evidenceRefs: [],
+      policyVersion: 'safety.test.v5',
+      message: 'Chưa có bản ghi phun thuốc đã xác nhận.',
+    });
+    const response = await harness.advisory.ask(a.actor, {
+      question: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(response.answer.answerKind).toBe('FALLBACK');
+    expect(response.answer.text).not.toContain('kê liều');
+    expect(response.answer.text).not.toContain('an toàn từ');
+    expect(harness.safety.evaluatePreHarvest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        householdId: a.householdId,
+        question: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+      }),
+    );
+  });
+
+  it('CaptureService extracts once per turn and passes the result to draft building', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ N' });
+    const session = await harness.capture.createSession(a.actor, {
+      screen: 'home',
+    });
+    created.captureSessions.push(session.sessionId);
+    harness.extractSpy.mockClear();
+    const result = await harness.capture.submitTurn(
+      a.actor,
+      session.sessionId,
+      { text: 'Hôm nay trồng 1 luống cải ngọt diện tích 10 m2' },
+    );
+    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+    expect(result.drafts.length).toBeGreaterThan(0);
+    expect(result.state).toBe('CONFIRMING');
+  });
+
+  it('keeps /advisory/questions response compatible', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ L' });
+    const response = await harness.advisory.ask(a.actor, {
+      question: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+    expect(response.conversationId).toBeTruthy();
+    expect(response.answerId).toBeTruthy();
+    expect(response.answer).toMatchObject({
+      text: 'Theo tri thức đã duyệt về cải ngọt.\n• Kiểm tra mặt dưới lá.',
+      answerKind: 'GROUNDED',
+      modelVersion: 'test-llm',
+      promptVersion: 'test-prompt.v1',
+      kbVersion: 'kb-1@1',
+    });
+    expect(response.answer.citations).toHaveLength(1);
+  });
+});
+
+async function businessCounts(prisma: PrismaService, householdId: string) {
+  const [farms, sites, units, events] = await Promise.all([
+    prisma.farm.count({ where: { householdId } }),
+    prisma.site.count({ where: { farm: { householdId } } }),
+    prisma.productionUnit.count({
+      where: { site: { farm: { householdId } } },
+    }),
+    prisma.eventLog.count({ where: { householdId } }),
+  ]);
+  return { farms, sites, units, events };
+}
+
+function makePlantingDrafts(): CaptureDraftInput[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      operation: 'CREATE',
+      entityType: 'SITE',
+      payload: {
+        intent: 'create_crop_planting',
+        localRef: 'site',
+        siteType: 'LUONG',
+        name: 'Luống Cải ngọt',
+        areaM2: 10,
+      },
+      fieldProvenance: [
+        {
+          path: 'name',
+          value: 'Luống Cải ngọt',
+          source: 'user_text',
+          status: 'auto',
+        },
+        {
+          path: 'siteType',
+          value: 'LUONG',
+          source: 'user_text',
+          status: 'auto',
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    },
+    {
+      operation: 'CREATE',
+      entityType: 'PRODUCTION_UNIT',
+      payload: {
+        intent: 'create_crop_planting',
+        localRef: 'unit',
+        siteRef: 'site',
+        speciesId: 'CROP_CABBAGE_SWEET',
+        speciesLabel: 'Cải ngọt',
+        catalogStatus: 'VERIFIED',
+        startDate: now,
+      },
+      fieldProvenance: [
+        {
+          path: 'speciesId',
+          value: 'CROP_CABBAGE_SWEET',
+          source: 'user_text',
+          status: 'confirmed',
+        },
+        {
+          path: 'speciesLabel',
+          value: 'Cải ngọt',
+          source: 'user_text',
+          status: 'confirmed',
+        },
+        {
+          path: 'startDate',
+          value: now,
+          source: 'user_text',
+          status: 'auto',
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    },
+    {
+      operation: 'CREATE',
+      entityType: 'EVENT_LOG',
+      payload: {
+        intent: 'create_crop_planting',
+        eventType: 'planting',
+        siteRef: 'site',
+        unitRef: 'unit',
+        occurredAt: now,
+        note: 'Kế hoạch trồng rau cải',
+        body: { note: 'Kế hoạch trồng rau cải' },
+      },
+      fieldProvenance: [
+        {
+          path: 'occurredAt',
+          value: now,
+          source: 'user_text',
+          status: 'auto',
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    },
+  ];
+}

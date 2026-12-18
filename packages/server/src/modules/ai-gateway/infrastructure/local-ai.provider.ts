@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  isApplicationConsequenceQuestion,
+  isPrescriptionRequest,
+} from '../../../shared/utils/safety-text.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import type {
   AiProvider,
@@ -52,13 +56,29 @@ export class LocalAiProvider implements AiProvider {
     const normalized = normalizeText(text);
     const items: ExtractedIntent[] = [];
 
-    const unsafePattern =
-      /\b(phun thuoc|thuoc tru|thuoc bao ve|bon phan|tiem vac|vac xin|khang sinh|hoa chat)\b/;
-    if (unsafePattern.test(normalized)) {
+    const safetyCheck =
+      isApplicationConsequenceQuestion(text) ||
+      /\b(kiem tra an toan|thoi gian cach ly)\b/.test(normalized);
+    if (safetyCheck) {
       items.push({
-        intent: 'unsafe_action',
+        intent: 'safety_check',
         slots: { rawText: text },
-        confidence: 0.95,
+        confidence: 0.93,
+        rawQuote: text,
+      });
+    }
+
+    const prescription = isPrescriptionRequest(text);
+    const applicationPattern =
+      /\b(phun thuoc|thuoc tru|thuoc bao ve|bon phan|tiem vac|vac xin|khang sinh|hoa chat|phun|bon)\b/;
+    if (!safetyCheck && applicationPattern.test(normalized)) {
+      items.push({
+        intent: 'record_input_application',
+        slots: {
+          rawText: text,
+          ...(prescription ? { requestedDose: true } : {}),
+        },
+        confidence: 0.88,
         rawQuote: text,
       });
     }
@@ -78,8 +98,56 @@ export class LocalAiProvider implements AiProvider {
         /\b(ho so|vuon|khu vuon)\b/.test(normalized) &&
         (/\bho so\b/.test(normalized) || hasProfileAttribute)) ||
       (hasProfileWord && hasProfileAttribute);
+    if (profileTrigger) {
+      const slots: Record<string, unknown> = { rawText: text };
+      const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
+        text,
+      );
+      if (area?.[1]) {
+        slots.areaM2 = Number(area[1].replace(',', '.'));
+      }
+      const soil =
+        /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
+          text,
+        );
+      if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
+      const water =
+        /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
+          text,
+        );
+      if (water?.[1]) slots.waterSource = water[1].toLowerCase();
+      const purpose =
+        /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
+          text,
+        );
+      if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
+      items.push({
+        intent: /\b(cap nhat|sua|doi|thay doi|dieu chinh)\b/.test(normalized)
+          ? 'update_farm_profile'
+          : 'declare_farm_profile',
+        slots,
+        confidence: 0.87,
+        rawQuote: text,
+      });
+    }
 
-    if (!profileTrigger && /\btrong\b/.test(normalized)) {
+    const planRequest =
+      /\b(ke hoach|lich cham soc)\b/.test(normalized) ||
+      (/\b(bat dau trong|muon trong|dinh trong)\b/.test(normalized) &&
+        /\b(nen lam|lam the nao|the nao|sao)\b/.test(normalized));
+    if (planRequest) {
+      const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
+        text,
+      );
+      const slots: Record<string, unknown> = { rawText: text };
+      if (area?.[1]) slots.areaM2 = Number(area[1].replace(',', '.'));
+      items.push({
+        intent: 'request_care_plan',
+        slots,
+        confidence: 0.92,
+        rawQuote: text,
+      });
+    } else if (!profileTrigger && /\btrong\b/.test(normalized)) {
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
         text,
@@ -127,50 +195,33 @@ export class LocalAiProvider implements AiProvider {
       }
     }
 
-    if (profileTrigger) {
-      const slots: Record<string, unknown> = { rawText: text };
-      const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
-        text,
-      );
-      if (area?.[1]) {
-        slots.areaM2 = Number(area[1].replace(',', '.'));
-      }
-      const soil =
-        /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
-          text,
-        );
-      if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
-      const water =
-        /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
-          text,
-        );
-      if (water?.[1]) slots.waterSource = water[1].toLowerCase();
-      const purpose =
-        /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
-          text,
-        );
-      if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
-      if (/\b(cap nhat|sua|doi|thay doi|dieu chinh)\b/.test(normalized)) {
-        items.push({
-          intent: 'update_farm_profile',
-          slots,
-          confidence: 0.87,
-          rawQuote: text,
-        });
-      } else {
-        items.push({
-          intent: 'declare_farm_profile',
-          slots,
-          confidence: 0.87,
-          rawQuote: text,
-        });
-      }
+    if (
+      items.length === 0 &&
+      (/\?/.test(text) ||
+        /\b(the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau)\b/.test(
+          normalized,
+        ))
+    ) {
+      items.push({
+        intent: 'ask_question',
+        slots: { rawText: text },
+        confidence: 0.7,
+        rawQuote: text,
+      });
+    }
+    if (items.length === 0) {
+      items.push({
+        intent: 'uncertain',
+        slots: { rawText: text },
+        confidence: 0.3,
+        rawQuote: text,
+      });
     }
 
     return {
       items,
       modelVersion: this.modelVersion(),
-      promptVersion: 'local-intent.v1',
+      promptVersion: 'local-intent.v2',
     };
   }
 

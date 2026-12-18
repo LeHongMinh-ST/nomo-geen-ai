@@ -5,14 +5,25 @@ import {
 } from '../advisory-policy.js';
 
 describe('Advisory policy', () => {
-  it('classifies action and safety questions', () => {
+  it('classifies action, prescription refusal and recorded-data safety checks', () => {
     expect(classifyQuestion('Ghi giúp tôi đã tưới luống cải')).toBe('ACTION');
     expect(classifyQuestion('Phun thuốc liều bao nhiêu cho cải?')).toBe(
+      'SAFETY',
+    );
+    expect(classifyQuestion('Hướng dẫn dùng thuốc trừ sâu cho cải')).toBe(
       'SAFETY',
     );
     expect(classifyQuestion('Sâu tơ trên cải ngọt xử lý thế nào?')).toBe(
       'QUESTION',
     );
+    expect(
+      classifyQuestion('Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?'),
+    ).toBe('SAFETY_CHECK');
+    expect(
+      classifyQuestion('Tôi đã bón phân hôm qua, khi nào thu hoạch được?'),
+    ).toBe('SAFETY_CHECK');
+    expect(classifyQuestion('Bón phân loại nào cho cải?')).toBe('SAFETY');
+    expect(classifyQuestion('Thuốc gì trị sâu tơ?')).toBe('SAFETY');
   });
 
   it('only keeps citations present in retrieved approved knowledge', () => {

@@ -1,9 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { FeedbackRating, MessageModality } from '@prisma/client';
+import type {
+  AnswerKind,
+  FeedbackRating,
+  MessageModality,
+} from '@prisma/client';
+import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type { LlmPort } from '../../ai-gateway/domain/ai.ports.js';
 import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import {
+  SAFETY_DECISION_PORT,
+  type SafetyDecisionPort,
+} from '../../assistant/domain/safety-decision.port.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
@@ -16,6 +25,7 @@ import {
   ACTION_ESCALATE_ANSWER,
   classifyQuestion,
   FALLBACK_ANSWER,
+  SAFETY_CONCLUSION_REFUSAL_ANSWER,
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
 } from '../domain/advisory-policy.js';
@@ -26,6 +36,18 @@ export interface AskQuestionInput {
   speciesId?: string;
   screen?: string;
   modality?: MessageModality;
+  unitId?: string;
+  siteId?: string;
+  contextSnapshot?: ContextSnapshot;
+}
+
+export interface AdvisoryAnswer {
+  text: string;
+  answerKind: AnswerKind;
+  citations: unknown[];
+  modelVersion: string;
+  promptVersion: string;
+  kbVersion: string;
 }
 
 @Injectable()
@@ -40,6 +62,8 @@ export class AdvisoryService {
     private readonly catalog: ReferenceCatalogService,
     @Inject(LLM_PORT)
     private readonly llm: LlmPort,
+    @Inject(SAFETY_DECISION_PORT)
+    private readonly safety: SafetyDecisionPort,
   ) {}
 
   async ask(actor: { householdId: string }, input: AskQuestionInput) {
@@ -73,36 +97,102 @@ export class AdvisoryService {
       });
     }
 
-    const route = classifyQuestion(question);
     const modality: MessageModality = input.modality ?? 'TEXT';
+    const answer = await this.generateAnswer(actor, {
+      ...input,
+      question,
+      conversationId: conversation.id,
+    });
+    const saved = await this.repo.appendExchange({
+      conversationId: conversation.id,
+      householdId: actor.householdId,
+      question,
+      modality,
+      answerText: answer.text,
+      answerKind: answer.answerKind,
+      citations: answer.citations,
+      kbVersion: answer.kbVersion,
+      modelVersion: answer.modelVersion,
+      promptVersion: answer.promptVersion,
+    });
+    return this.response(saved, conversation.id, answer);
+  }
 
-    if (route === 'SAFETY' || route === 'ACTION') {
-      const answerText =
-        route === 'SAFETY' ? SAFETY_REFUSAL_ANSWER : ACTION_ESCALATE_ANSWER;
-      const saved = await this.repo.appendExchange({
-        conversationId: conversation.id,
-        householdId: actor.householdId,
-        question,
-        modality,
-        answerText,
-        answerKind: route === 'SAFETY' ? 'REFUSED' : 'ESCALATE',
+  /**
+   * Produces an answer without persisting conversation messages so the
+   * Assistant facade can own the single conversation history and idempotency.
+   */
+  async generateAnswer(
+    actor: { householdId: string },
+    input: AskQuestionInput,
+  ): Promise<AdvisoryAnswer> {
+    const question = input.question.trim();
+    if (!question) {
+      throw badRequest('QUESTION_REQUIRED', 'Câu hỏi không được để trống.');
+    }
+    const { household } = await this.households.getHousehold(actor.householdId);
+
+    const route = classifyQuestion(question);
+    if (route === 'SAFETY') {
+      return {
+        text: SAFETY_REFUSAL_ANSWER,
+        answerKind: 'REFUSED',
         citations: [],
         kbVersion: 'none',
         modelVersion: 'policy.v1',
         promptVersion: 'advisory-policy.v1',
+      };
+    }
+    if (route === 'ACTION') {
+      return {
+        text: ACTION_ESCALATE_ANSWER,
+        answerKind: 'ESCALATE',
+        citations: [],
+        kbVersion: 'none',
+        modelVersion: 'policy.v1',
+        promptVersion: 'advisory-policy.v1',
+      };
+    }
+    if (route === 'SAFETY_CHECK') {
+      const evaluation = await this.safety.evaluatePreHarvest({
+        householdId: actor.householdId,
+        question,
+        unitId: input.unitId,
+        siteId: input.siteId,
       });
-      return this.response(
-        saved,
-        conversation.id,
-        answerText,
-        route === 'SAFETY' ? 'REFUSED' : 'ESCALATE',
-        [],
-        {
+      const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
+      if (
+        evaluation.available &&
+        evaluation.dataCompleteness === 'COMPLETE' &&
+        evaluation.verdict &&
+        evaluation.verdict !== 'C' &&
+        evaluation.safeFrom
+      ) {
+        const remaining =
+          evaluation.remainingDays !== undefined
+            ? ` Còn khoảng ${evaluation.remainingDays} ngày.`
+            : '';
+        return {
+          text: `Theo dữ liệu đã ghi, có thể thu hoạch an toàn từ ${evaluation.safeFrom}.${remaining}`,
+          answerKind: 'GROUNDED',
+          citations: evaluation.evidenceRefs.map((ref) => ({
+            source: 'safety_decision',
+            type: ref.type,
+            id: ref.id,
+          })),
+          kbVersion: `safety:${policyVersion}`,
           modelVersion: 'policy.v1',
-          promptVersion: 'advisory-policy.v1',
-          kbVersion: 'none',
-        },
-      );
+          promptVersion: 'advisory-safety.v1',
+        };
+      }
+      return {
+        text: evaluation.message ?? SAFETY_CONCLUSION_REFUSAL_ANSWER,
+        answerKind: 'FALLBACK',
+        citations: [],
+        kbVersion: `safety:${policyVersion}`,
+        modelVersion: 'policy.v1',
+        promptVersion: 'advisory-safety.v1',
+      };
     }
 
     let speciesId = input.speciesId;
@@ -128,65 +218,43 @@ export class AdvisoryService {
           provinceCode: household.provinceCode,
         },
       });
-      const saved = await this.repo.appendExchange({
-        conversationId: conversation.id,
-        householdId: actor.householdId,
-        question,
-        modality,
-        answerText: FALLBACK_ANSWER,
+      return {
+        text: FALLBACK_ANSWER,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: retrieved.kbVersion,
         modelVersion: 'policy.v1',
         promptVersion: 'advisory-fallback.v1',
-      });
-      return this.response(
-        saved,
-        conversation.id,
-        FALLBACK_ANSWER,
-        'FALLBACK',
-        [],
-        {
-          modelVersion: 'policy.v1',
-          promptVersion: 'advisory-fallback.v1',
-          kbVersion: retrieved.kbVersion,
-        },
-      );
+      };
     }
 
+    const knowledge = retrieved.chunks.map((item) => ({
+      id: item.knowledgeItemId,
+      version: item.version,
+      title: item.title,
+      summary: item.summary,
+      excerpt: item.excerpt,
+      kind: item.kind,
+      chunkId: item.chunkId,
+    }));
     const llmAnswer = await this.llm.generateAnswer(
       {
         question,
-        knowledge: retrieved.chunks.map((item) => ({
-          id: item.knowledgeItemId,
-          version: item.version,
-          title: item.title,
-          summary: item.summary,
-          excerpt: item.excerpt,
-          kind: item.kind,
-          chunkId: item.chunkId,
-        })),
+        knowledge,
         location: {
           provinceCode: household.provinceCode,
           communeCode: household.communeCode,
         },
+        context: input.contextSnapshot,
       },
       {
         householdId: actor.householdId,
-        conversationId: conversation.id,
+        conversationId: input.conversationId,
       },
     );
     const validated = validateGroundedAnswer({
       llmAnswer,
-      retrieved: retrieved.chunks.map((item) => ({
-        id: item.knowledgeItemId,
-        version: item.version,
-        title: item.title,
-        summary: item.summary,
-        excerpt: item.excerpt,
-        kind: item.kind,
-        chunkId: item.chunkId,
-      })),
+      retrieved: knowledge,
     });
 
     if (!validated) {
@@ -198,60 +266,28 @@ export class AdvisoryService {
           reason: 'INVALID_CITATIONS',
         },
       });
-      const saved = await this.repo.appendExchange({
-        conversationId: conversation.id,
-        householdId: actor.householdId,
-        question,
-        modality,
-        answerText: FALLBACK_ANSWER,
+      return {
+        text: FALLBACK_ANSWER,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: retrieved.kbVersion,
         modelVersion: llmAnswer.modelVersion,
         promptVersion: llmAnswer.promptVersion,
-      });
-      return this.response(
-        saved,
-        conversation.id,
-        FALLBACK_ANSWER,
-        'FALLBACK',
-        [],
-        {
-          modelVersion: llmAnswer.modelVersion,
-          promptVersion: llmAnswer.promptVersion,
-          kbVersion: retrieved.kbVersion,
-        },
-      );
+      };
     }
 
     const answerText = [
       validated.conclusion,
       ...validated.steps.map((step) => `• ${step}`),
     ].join('\n');
-    const saved = await this.repo.appendExchange({
-      conversationId: conversation.id,
-      householdId: actor.householdId,
-      question,
-      modality,
-      answerText,
+    return {
+      text: answerText,
       answerKind: 'GROUNDED',
       citations: validated.citations,
       kbVersion: retrieved.kbVersion,
       modelVersion: llmAnswer.modelVersion,
       promptVersion: llmAnswer.promptVersion,
-    });
-    return this.response(
-      saved,
-      conversation.id,
-      answerText,
-      'GROUNDED',
-      validated.citations,
-      {
-        modelVersion: llmAnswer.modelVersion,
-        promptVersion: llmAnswer.promptVersion,
-        kbVersion: retrieved.kbVersion,
-      },
-    );
+    };
   }
 
   async feedback(
@@ -307,19 +343,18 @@ export class AdvisoryService {
   private response(
     saved: { answerLog: { id: string } },
     conversationId: string,
-    answerText: string,
-    answerKind: string,
-    citations: unknown[],
-    meta: { modelVersion: string; promptVersion: string; kbVersion: string },
+    answer: AdvisoryAnswer,
   ) {
     return {
       conversationId,
       answerId: saved.answerLog.id,
       answer: {
-        text: answerText,
-        answerKind,
-        citations,
-        ...meta,
+        text: answer.text,
+        answerKind: answer.answerKind,
+        citations: answer.citations,
+        modelVersion: answer.modelVersion,
+        promptVersion: answer.promptVersion,
+        kbVersion: answer.kbVersion,
       },
     };
   }
