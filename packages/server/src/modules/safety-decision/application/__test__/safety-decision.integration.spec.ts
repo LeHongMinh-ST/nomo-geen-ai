@@ -1244,7 +1244,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(missingResponse.statusCode).toBe(201);
     const missing = missingResponse.json();
     expect(missing.verdict).toBe('B');
+    expect(missing.criteriaKey).toBe(criteriaKey);
+    expect(missing.criteriaVersion).toBe(1);
     expect(missing.dataCompleteness).toBeLessThan(100);
+    expect(missing.reasonCodes).toContain('STANDARDS_DATA_INCOMPLETE');
     expect(missing.disclaimer).toContain('tham khảo, không phải chứng nhận');
     expect(
       missing.checklist.some(
@@ -1253,9 +1256,26 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     ).toBe(true);
     expect(
       missing.checklist.every(
-        (item: { title?: string }) => typeof item.title === 'string',
+        (item: {
+          title?: string;
+          reasonCodes?: unknown[];
+          evidenceRefs?: unknown[];
+        }) =>
+          typeof item.title === 'string' &&
+          Array.isArray(item.reasonCodes) &&
+          Array.isArray(item.evidenceRefs),
       ),
     ).toBe(true);
+    const missingByKey = Object.fromEntries(
+      missing.checklist.map((item: { key: string; status: string }) => [
+        item.key,
+        item.status,
+      ]),
+    );
+    expect(missingByKey.PRODUCTION_SITE).toBe('Đạt');
+    expect(missingByKey.JOURNAL).toBe('Chưa đủ dữ liệu');
+    expect(missingByKey.INPUT_SAFETY).toBe('Chưa đủ dữ liệu');
+    expect(missingByKey.HARVEST_WITHHOLD).toBe('Chưa đủ dữ liệu');
     expect(missing.evidenceRefs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -1339,7 +1359,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(okResponse.statusCode).toBe(201);
     const ok = okResponse.json();
     expect(ok.verdict).toBe('A');
+    expect(ok.criteriaKey).toBe(criteriaKey);
+    expect(ok.criteriaVersion).toBe(1);
     expect(ok.dataCompleteness).toBe(100);
+    expect(ok.reasonCodes).toContain('STANDARDS_ALL_PASSED');
     expect(ok.disclaimer).toContain('tham khảo, không phải chứng nhận');
     expect(
       ok.checklist.every((item: { status: string }) => item.status === 'Đạt'),
@@ -1359,6 +1382,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(unapprovedCriteria.statusCode).toBe(201);
     expect(unapprovedCriteria.json().verdict).toBe('B');
+    expect(unapprovedCriteria.json().criteriaKey).toBe(criteriaKey);
+    expect(unapprovedCriteria.json().criteriaVersion).toBe(2);
     expect(unapprovedCriteria.json().reasonCodes).toContain(
       'CRITERIA_NOT_APPROVED',
     );

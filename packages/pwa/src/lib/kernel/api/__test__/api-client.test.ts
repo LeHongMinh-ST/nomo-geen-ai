@@ -4,7 +4,13 @@ import { createApiClient, toHouseholdProfile } from '../client';
 import { CSRF_COOKIE_NAME, getCsrfToken } from '../csrf';
 import { ApiError } from '../errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../token-store';
-import type { AuthResponse, AuthTokens, MeResponse } from '../types';
+import type {
+	AuthResponse,
+	AuthTokens,
+	EvaluateSafetyCheckRequest,
+	MeResponse,
+	SafetyCheckResponse,
+} from '../types';
 
 const BASE_URL = 'http://api.test/api/v1';
 
@@ -414,6 +420,52 @@ describe('API client', () => {
 			{ method: 'PATCH', path: '/api/v1/notifications/noti-1/read', search: '', body: '' },
 			{ method: 'POST', path: '/api/v1/notifications/read-all', search: '', body: '' },
 		]);
+	});
+
+	it('posts STANDARDS safety checks with the selected unit and returns the checklist', async () => {
+		const responseBody: SafetyCheckResponse = {
+			checkId: 'check-1',
+			checkType: 'STANDARDS',
+			verdict: 'B',
+			dataCompleteness: 44,
+			reasonCodes: ['STANDARDS_DATA_INCOMPLETE'],
+			evidenceRefs: [{ type: 'STANDARDS_CRITERIA', key: 'VIETGAP_INTERNAL', version: 1 }],
+			policyVersion: 'safety.mvp1.1',
+			rulePackVersion: 'safety-rules.mvp1',
+			disclaimer: 'Kết quả checklist nội bộ chỉ mang tính tham khảo, không phải chứng nhận.',
+			criteriaKey: 'VIETGAP_INTERNAL',
+			criteriaVersion: 1,
+			checklist: [
+				{
+					key: 'PRODUCTION_SITE',
+					title: 'Có hồ sơ khu vực sản xuất',
+					status: 'Đạt',
+					reasonCodes: [],
+					evidenceRefs: [{ type: 'SITE', id: 'site-1' }],
+				},
+				{
+					key: 'JOURNAL',
+					title: 'Có nhật ký sản xuất trong vụ',
+					status: 'Chưa đủ dữ liệu',
+					reasonCodes: ['JOURNAL_EMPTY'],
+					evidenceRefs: [],
+				},
+			],
+		};
+		const fetchImpl = mockFetch(() => jsonResponse(responseBody, 201));
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+		const body: EvaluateSafetyCheckRequest = {
+			checkType: 'STANDARDS',
+			unitId: 'unit-1',
+			criteriaKey: 'VIETGAP_INTERNAL',
+		};
+
+		await expect(client.evaluateSafetyCheck(body)).resolves.toEqual(responseBody);
+
+		const request = fetchImpl.mock.calls[0][0];
+		expect(request.url).toBe(`${BASE_URL}/safety/checks`);
+		expect(request.method).toBe('POST');
+		expect(await request.json()).toEqual(body);
 	});
 
 	it('maps raw household records including preferences', () => {

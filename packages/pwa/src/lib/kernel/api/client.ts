@@ -25,6 +25,7 @@ import type {
 	DiagnosisCaseResponse,
 	DiagnosisFeedbackRequest,
 	DiagnosisFeedbackResponse,
+	EvaluateSafetyCheckRequest,
 	FarmProfileFarm,
 	FarmProfileResponse,
 	HouseholdProfile,
@@ -42,6 +43,7 @@ import type {
 	paths,
 	RegisterRequest,
 	RescheduleCareTaskRequest,
+	SafetyCheckResponse,
 	SafetyStatusResponse,
 	SendAssistantMessageRequest,
 	SkipCareTaskRequest,
@@ -135,6 +137,7 @@ export interface ApiClient {
 	patchFarmSite(siteId: string, body: PatchFarmSiteRequest): Promise<unknown>;
 	getCarePlans(): Promise<CarePlansResponse>;
 	getSafetyStatus(): Promise<SafetyStatusResponse>;
+	evaluateSafetyCheck(body: EvaluateSafetyCheckRequest): Promise<SafetyCheckResponse>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -547,6 +550,9 @@ export function createApiClient({
 		},
 		getSafetyStatus(): Promise<SafetyStatusResponse> {
 			return unwrap(client.GET('/safety/status'));
+		},
+		evaluateSafetyCheck(body: EvaluateSafetyCheckRequest): Promise<SafetyCheckResponse> {
+			return unwrap(client.POST('/safety/checks', { body }));
 		},
 	};
 }

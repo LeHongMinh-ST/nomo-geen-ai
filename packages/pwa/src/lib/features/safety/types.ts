@@ -188,3 +188,9 @@ export interface ActionCheckStepCopy {
 	value: string;
 	label: string;
 }
+
+export interface VietGapUnit {
+	id: string;
+	label: string;
+	siteName?: string;
+}
