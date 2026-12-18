@@ -111,22 +111,23 @@ export class CareReminderScheduler
         skipped += 1;
         continue;
       }
-      if (!household.reminderEnabled) {
-        skipped += 1;
-        continue;
-      }
+      // Safety-required tasks must still raise SAFETY_ALERT even when normal
+      // household reminders are disabled or inside quiet hours.
       if (
-        isWithinQuietHours(
-          now,
-          household.quietHoursStart,
-          household.quietHoursEnd,
-        )
+        !task.safetyRequired &&
+        (!household.reminderEnabled ||
+          isWithinQuietHours(
+            now,
+            household.quietHoursStart,
+            household.quietHoursEnd,
+          ))
       ) {
         skipped += 1;
         continue;
       }
+      const kind = isOverdue ? 'overdue' : 'due';
       const eventType = isOverdue ? 'care.task.overdue' : 'care.task.due';
-      const aggregateId = `${task.id}:${dueDate}`;
+      const aggregateId = `${task.id}:${dueDate}:${kind}`;
       const existing = await this.prisma.outboxEvent.findFirst({
         where: { aggregateId, type: { in: REMINDER_TYPES } },
       });
@@ -137,7 +138,7 @@ export class CareReminderScheduler
       try {
         const created = await this.prisma.$transaction(async (tx) => {
           const raced = await tx.outboxEvent.findFirst({
-            where: { aggregateId, type: { in: REMINDER_TYPES } },
+            where: { aggregateId, type: eventType },
           });
           if (raced) return false;
           await this.outbox.add(tx, {

@@ -127,7 +127,9 @@ export class NotificationsConsumer implements OnModuleInit {
     await this.notifications.createForHousehold({
       householdId: event.householdId,
       category,
-      sourceEventId: `care.task:${taskId}:${dueDate}`,
+      // Kind is part of the dedupe key so an overdue alert can follow the due
+      // reminder for the same task/date without being swallowed by dedupe.
+      sourceEventId: `care.task:${taskId}:${dueDate}:${kind}`,
       title,
       body,
       payloadRefs: {

@@ -7,6 +7,7 @@ import type {
   ProductionUnit,
   Site,
 } from '@prisma/client';
+import { isUUID } from 'class-validator';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
@@ -15,7 +16,10 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import {
+  normalizedIncludesPhrase,
+  normalizeText,
+} from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import {
   addDaysToDateString,
@@ -273,6 +277,20 @@ export class CarePlanningService {
       payload.templateVersion,
       'templateVersion',
     );
+    if (!isUUID(unitId)) {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Đơn vị sản xuất trong bản nháp không hợp lệ.',
+        { field: 'unitId', value: unitId },
+      );
+    }
+    if (!isUUID(templateId)) {
+      throw badRequest(
+        'INVALID_CARE_PLAN_DRAFT',
+        'Mẫu kế hoạch chăm sóc trong bản nháp không hợp lệ.',
+        { field: 'templateId', value: templateId },
+      );
+    }
     const payloadStartDate =
       typeof payload.startDate === 'string' &&
       isValidDateString(payload.startDate)
@@ -326,6 +344,35 @@ export class CarePlanningService {
         'Đơn vị sản xuất không còn hoạt động để lập kế hoạch.',
       );
     }
+    const confirmedAt = this.clock.now();
+    const household = await tx.household.findUnique({
+      where: { id: input.householdId },
+      select: { provinceCode: true },
+    });
+    const scope = parseCareTemplateScope(template.scope);
+    const month = Number(toVietnamDateString(confirmedAt).slice(5, 7));
+    if (
+      !household ||
+      !templateScopeMatchesUnit(
+        { name: template.name, code: template.code, scope },
+        { speciesId: unit.speciesId, speciesLabel: unit.speciesLabel },
+      ) ||
+      !templateScopeMatchesLocation(scope, {
+        provinceCode: household.provinceCode,
+        month,
+      })
+    ) {
+      throw conflict(
+        'CARE_TEMPLATE_SCOPE_MISMATCH',
+        'Mẫu kế hoạch không còn phù hợp với loại cây hoặc khu vực của hộ.',
+        {
+          templateId,
+          templateVersion,
+          unitId: unit.id,
+          householdId: input.householdId,
+        },
+      );
+    }
     const startDate = toVietnamDateString(unit.startDate);
     if (payloadStartDate && payloadStartDate !== startDate) {
       throw conflict(
@@ -372,7 +419,7 @@ export class CarePlanningService {
       });
       supersededPlanId = active.id;
     }
-    const now = this.clock.now();
+    const now = confirmedAt;
     const contextSnapshot: CarePlanContextDto = {
       policyVersion: CARE_POLICY_VERSION,
       templateId: template.id,
@@ -869,17 +916,49 @@ export class CarePlanningService {
       const unit = await this.loadUnit(task.unitId, householdId);
       return this.presentTask(task, task.plan, unit);
     }
-    const updated = await this.prisma.careTask.update({
-      where: { id: task.id },
+    const changed = await this.prisma.careTask.updateMany({
+      where: {
+        id: task.id,
+        status: { in: ['PENDING', 'OVERDUE'] },
+        plan: { status: 'ACTIVE' },
+      },
       data: {
         status: 'SKIPPED',
         skippedReason: reason,
         version: { increment: 1 },
       },
+    });
+    const current = await this.prisma.careTask.findUniqueOrThrow({
+      where: { id: task.id },
       include: { plan: true },
     });
-    const unit = await this.loadUnit(task.unitId, householdId);
-    return this.presentTask(updated, updated.plan, unit);
+    if (changed.count === 0) {
+      if (current.plan.status !== 'ACTIVE') {
+        throw conflict(
+          'CARE_PLAN_CLOSED',
+          'Kế hoạch chăm sóc không còn hiệu lực.',
+          { planStatus: current.plan.status },
+        );
+      }
+      if (current.status === 'SKIPPED') {
+        const unit = await this.loadUnit(current.unitId, householdId);
+        return this.presentTask(current, current.plan, unit);
+      }
+      if (current.status === 'DONE') {
+        throw conflict(
+          'CARE_TASK_ALREADY_COMPLETED',
+          'Việc chăm sóc đã hoàn thành, không thể bỏ qua.',
+          { status: current.status },
+        );
+      }
+      throw conflict(
+        'CARE_TASK_NOT_SKIPPABLE',
+        'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
+        { status: current.status, version: current.version },
+      );
+    }
+    const unit = await this.loadUnit(current.unitId, householdId);
+    return this.presentTask(current, current.plan, unit);
   }
 
   async rescheduleTask(
@@ -1094,14 +1173,20 @@ export class CarePlanningService {
       'requestedUnitId' | 'speciesLabel' | 'text'
     >,
   ): (ProductionUnit & { site: Site }) | null {
+    const active = units.filter((unit) => unit.status === 'ACTIVE');
+    if (active.length === 0) return null;
+    // New user text wins over a stale requested/context unit (e.g. a
+    // clarification reply that switches from chili to leafy greens).
+    if (input.text?.trim()) {
+      const byText = this.selectUnitByText(active, input.text);
+      if (byText) return byText;
+    }
     if (input.requestedUnitId) {
-      const requested = units.find(
-        (unit) => unit.id === input.requestedUnitId && unit.status === 'ACTIVE',
+      const requested = active.find(
+        (unit) => unit.id === input.requestedUnitId,
       );
       if (requested) return requested;
     }
-    const active = units.filter((unit) => unit.status === 'ACTIVE');
-    if (active.length === 0) return null;
     if (input.speciesLabel?.trim()) {
       const species = normalizeText(input.speciesLabel);
       const matches = active.filter((unit) => {
@@ -1114,29 +1199,38 @@ export class CarePlanningService {
       });
       if (matches.length === 1) return matches[0] ?? null;
     }
-    if (input.text?.trim()) {
-      const normalized = normalizeText(input.text);
-      const strong = active.filter((unit) => {
-        const label = normalizeText(unit.speciesLabel);
-        const site = normalizeText(unit.site.name);
-        return normalized.includes(label) || normalized.includes(site);
-      });
-      if (strong.length === 1) return strong[0] ?? null;
-      if (strong.length > 1) {
-        const bySpecies = strong.filter((unit) =>
-          normalized.includes(normalizeText(unit.speciesLabel)),
-        );
-        return bySpecies.length === 1 ? (bySpecies[0] ?? null) : null;
-      }
-      const weak = active.filter((unit) => {
-        const tokens = normalizeText(unit.speciesLabel)
-          .split(' ')
-          .filter((token) => token.length >= 3);
-        return tokens.some((token) => normalized.includes(token));
-      });
-      if (weak.length === 1) return weak[0] ?? null;
-    }
     return null;
+  }
+
+  private selectUnitByText(
+    active: Array<ProductionUnit & { site: Site }>,
+    text: string,
+  ): (ProductionUnit & { site: Site }) | null {
+    const normalized = normalizeText(text);
+    const strong = active.filter((unit) => {
+      const label = normalizeText(unit.speciesLabel);
+      const site = normalizeText(unit.site.name);
+      return (
+        normalizedIncludesPhrase(normalized, label) ||
+        normalizedIncludesPhrase(normalized, site) ||
+        normalizedIncludesPhrase(label, normalized) ||
+        normalizedIncludesPhrase(site, normalized)
+      );
+    });
+    if (strong.length === 1) return strong[0] ?? null;
+    if (strong.length > 1) {
+      const bySpecies = strong.filter((unit) =>
+        normalizedIncludesPhrase(normalized, normalizeText(unit.speciesLabel)),
+      );
+      return bySpecies.length === 1 ? (bySpecies[0] ?? null) : null;
+    }
+    const weak = active.filter((unit) => {
+      const tokens = normalizeText(unit.speciesLabel)
+        .split(' ')
+        .filter((token) => token.length >= 3);
+      return tokens.some((token) => normalized.includes(token));
+    });
+    return weak.length === 1 ? (weak[0] ?? null) : null;
   }
 
   private async loadApprovedTemplates(provinceCode: string, now: Date) {

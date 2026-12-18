@@ -341,6 +341,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
   }) {
     const accountId = uuidv7();
     const householdId = uuidv7();
+    const suffix = uuidv7().replace(/-/g, '').slice(-6).toUpperCase();
     await prisma.account.create({
       data: {
         id: accountId,
@@ -355,8 +356,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         id: householdId,
         ownerAccountId: accountId,
         displayName: input.displayName,
-        provinceCode: input.provinceCode ?? '01',
-        communeCode: input.communeCode ?? '00001',
+        // Unique locations keep weather snapshots isolated from seeded data.
+        provinceCode: input.provinceCode ?? `P${suffix}`,
+        communeCode: input.communeCode ?? `C${suffix}`,
         // Archived so parallel weather integration location counts stay isolated.
         status: 'ARCHIVED',
       },

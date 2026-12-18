@@ -164,6 +164,17 @@ describeDb('Weather scheduler/alerts integration', () => {
     config = quietConfig();
     const accessRepo = new PrismaAccessRepository(prisma);
     households = new HouseholdService(accessRepo);
+    // Ignore households from the shared seeded database; this file only owns
+    // the synthetic locations/provinces created for the current run.
+    const listActiveLocations = households.findActiveLocations.bind(households);
+    vi.spyOn(households, 'findActiveLocations').mockImplementation(async () => {
+      const locations = await listActiveLocations();
+      return locations.filter(
+        (location) =>
+          location.provinceCode === codes.provinceA ||
+          location.provinceCode === codes.provinceB,
+      );
+    });
     weatherRepo = new PrismaWeatherRepository(prisma);
     outbox = new OutboxService();
     const catalog = {
@@ -221,6 +232,7 @@ describeDb('Weather scheduler/alerts integration', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     const alerts = await prisma.weatherAlert.findMany({
       where: { externalAlertId: { startsWith: `alert-${run}` } },

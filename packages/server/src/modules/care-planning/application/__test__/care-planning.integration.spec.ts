@@ -136,8 +136,7 @@ describeDb('CarePlanning + reminders integration', () => {
         displayName,
         provinceCode: codeProvince,
         communeCode: codeCommune,
-        // Archived so parallel weather integration location counts stay isolated.
-        status: 'ARCHIVED',
+        status: 'ACTIVE',
         reminderEnabled: true,
       },
     });
@@ -382,26 +381,7 @@ describeDb('CarePlanning + reminders integration', () => {
     careAdapter = app.get(CarePlanningAdapter);
     notifications = app.get(NotificationsService);
     households = app.get(HouseholdService);
-    const schedulerPrisma = new Proxy(prisma, {
-      get(target, prop, receiver) {
-        if (prop === 'household') {
-          return {
-            findUnique: async (args: { where: { id: string } }) => {
-              const row = await target.household.findUnique(args);
-              return row ? { ...row, status: 'ACTIVE' as const } : row;
-            },
-          };
-        }
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-    scheduler = new CareReminderScheduler(
-      schedulerPrisma as unknown as PrismaService,
-      outbox,
-      config,
-      clock,
-    );
+    scheduler = new CareReminderScheduler(prisma, outbox, config, clock);
     handlers = new OutboxHandlers();
     new NotificationsConsumer(
       handlers,
@@ -751,6 +731,83 @@ describeDb('CarePlanning + reminders integration', () => {
     expect(missing.body.state).toBe('CLARIFYING');
     expect(missing.body.drafts[0].missingRequired).toEqual(['template']);
     expect(missing.body.assistantQuestion).toMatch(/mẫu kế hoạch/i);
+    expect(missing.body.options).toEqual(
+      expect.arrayContaining([
+        { value: unitA, label: 'Cải ngọt - Luống Hộ A' },
+      ]),
+    );
+    expect(
+      missing.body.options.some(
+        (option: { value: string }) => option.value === unitChili,
+      ),
+    ).toBe(false);
+    expect(await prisma.carePlan.count({ where: { unitId: unitChili } })).toBe(
+      0,
+    );
+
+    // A free-text reply naming another crop switches the draft unit instead
+    // of keeping the old chili unit and staying stuck in CLARIFYING.
+    const textRetry = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${missing.sessionId}/turns`,
+      headers: headers(),
+      payload: { text: 'cải ngọt' },
+    });
+    expect(textRetry.statusCode).toBe(201);
+    expect(textRetry.json()).toMatchObject({
+      state: 'CONFIRMING',
+      drafts: [
+        {
+          entityType: 'CARE_PLAN',
+          missingRequired: [],
+          payload: {
+            unitId: unitA,
+            templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+          },
+        },
+      ],
+    });
+    expect(textRetry.json().drafts[0].payload.tasks).toHaveLength(10);
+
+    // Selecting another unit from the offered options also changes the draft.
+    const missingForChip = await startCaptureTurn(
+      unitChili,
+      'Lập kế hoạch chăm sóc cho ớt',
+    );
+    expect(missingForChip.body.state).toBe('CLARIFYING');
+    const chipRetry = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${missingForChip.sessionId}/turns`,
+      headers: headers(),
+      payload: {
+        chip: { slot: 'target', value: unitA, label: 'Cải ngọt' },
+      },
+    });
+    expect(chipRetry.statusCode).toBe(201);
+    expect(chipRetry.json()).toMatchObject({
+      state: 'CONFIRMING',
+      drafts: [
+        {
+          entityType: 'CARE_PLAN',
+          missingRequired: [],
+          payload: {
+            unitId: unitA,
+            templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+          },
+        },
+      ],
+    });
+
+    // New request text wins over a stale screen unit in buildCaptureDraft.
+    const switched = await startCaptureTurn(
+      unitChili,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+    );
+    expect(switched.body.state).toBe('CONFIRMING');
+    expect(switched.body.drafts[0].payload).toMatchObject({
+      unitId: unitA,
+      templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+    });
     expect(await prisma.carePlan.count({ where: { unitId: unitChili } })).toBe(
       0,
     );
@@ -828,6 +885,129 @@ describeDb('CarePlanning + reminders integration', () => {
     expect(
       await prisma.carePlan.count({ where: { unitId: unitCucumber } }),
     ).toBe(0);
+  });
+
+  it('rejects confirm on template scope mismatch or invalid UUID draft fields', async () => {
+    const templateId = uuidv7();
+    await prisma.careTemplate.create({
+      data: {
+        id: templateId,
+        code: `test.care.${run}-scope`,
+        name: 'Dưa leo scope test',
+        status: 'APPROVED',
+        version: 1,
+        scope: {
+          speciesIds: ['CROP_CUCUMBER'],
+          speciesLabels: ['dưa leo'],
+          regionCodes: [provinceA],
+          seasons: [],
+        },
+        stages: [
+          {
+            name: 'Chăm sóc',
+            tasks: [
+              {
+                taskType: 'watering',
+                offsetDays: 0,
+                title: 'Tưới dưa leo scope',
+                instructions: 'Tưới đều.',
+                safetyRequired: false,
+              },
+            ],
+          },
+        ],
+        approvedAt: new Date(),
+      },
+    });
+    const unitCucumber = await createUnit(
+      siteA,
+      'CROP_CUCUMBER',
+      'Dưa leo',
+      '2026-12-10T00:00:00.000Z',
+    );
+    const { sessionId, body } = await startCaptureTurn(
+      unitCucumber,
+      'Lập kế hoạch chăm sóc cho dưa leo',
+    );
+    expect(body.state).toBe('CONFIRMING');
+    expect(body.drafts[0].payload.templateId).toBe(templateId);
+
+    await prisma.careTemplate.update({
+      where: { id: templateId },
+      data: {
+        scope: {
+          speciesIds: ['CROP_CUCUMBER'],
+          speciesLabels: ['dưa leo'],
+          regionCodes: ['ZZ'],
+          seasons: [],
+        },
+      },
+    });
+    const scopedConfirm = await confirmCapture(
+      sessionId,
+      body.draftVersion as number,
+      `confirm-scope-${uuidv7()}`,
+    );
+    expect(scopedConfirm.statusCode).toBe(409);
+    expect(scopedConfirm.json()).toMatchObject({
+      code: 'CARE_TEMPLATE_SCOPE_MISMATCH',
+      details: { templateId, unitId: unitCucumber },
+    });
+    expect(
+      await prisma.carePlan.count({ where: { unitId: unitCucumber } }),
+    ).toBe(0);
+
+    const baseDraft = {
+      operation: 'CREATE' as const,
+      entityType: 'CARE_PLAN' as const,
+      fieldProvenance: [],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'AWAITING_CONFIRM' as const,
+    };
+    await expect(
+      prisma.$transaction((tx) =>
+        care.commitCaptureDraft(tx, {
+          householdId: householdA,
+          actorId: accountA,
+          captureSessionId: uuidv7(),
+          draft: {
+            ...baseDraft,
+            payload: {
+              intent: 'request_care_plan',
+              unitId: 'not-a-uuid',
+              templateId,
+              templateVersion: 1,
+            },
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_CARE_PLAN_DRAFT',
+      details: { field: 'unitId' },
+    });
+    await expect(
+      prisma.$transaction((tx) =>
+        care.commitCaptureDraft(tx, {
+          householdId: householdA,
+          actorId: accountA,
+          captureSessionId: uuidv7(),
+          draft: {
+            ...baseDraft,
+            payload: {
+              intent: 'request_care_plan',
+              unitId: unitCucumber,
+              templateId: 'not-a-uuid',
+              templateVersion: 1,
+            },
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_CARE_PLAN_DRAFT',
+      details: { field: 'templateId' },
+    });
   });
 
   it('completes normal tasks idempotently with EventLog, gates safety tasks, skips and reschedules with version', async () => {
@@ -1081,6 +1261,91 @@ describeDb('CarePlanning + reminders integration', () => {
     }
   });
 
+  it('guards concurrent skip/complete races without overwriting final task state', async () => {
+    const created = await createCarePlan(
+      unitA,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+    );
+    const candidates = await prisma.careTask.findMany({
+      where: {
+        planId: created.planId,
+        status: 'PENDING',
+        safetyRequired: false,
+      },
+      orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+    });
+    const raceTask = candidates[0];
+    const doubleSkipTask = candidates[1];
+    if (!raceTask || !doubleSkipTask) {
+      throw new Error('missing normal tasks');
+    }
+
+    const [skipRes, completeRes] = await Promise.all([
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/care/tasks/${raceTask.id}/skip`,
+        headers: headers(),
+        payload: { reason: 'skip racer' },
+      }),
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/care/tasks/${raceTask.id}/complete`,
+        headers: headers(),
+        payload: { idempotencyKey: `race-complete-${uuidv7()}` },
+      }),
+    ]);
+    expect([skipRes.statusCode, completeRes.statusCode].sort()).toEqual([
+      200, 409,
+    ]);
+    const racedTask = await prisma.careTask.findUniqueOrThrow({
+      where: { id: raceTask.id },
+    });
+    expect(racedTask.version).toBe(raceTask.version + 1);
+    if (racedTask.status === 'DONE') {
+      expect(completeRes.statusCode).toBe(200);
+      expect(skipRes.statusCode).toBe(409);
+      expect(
+        await prisma.eventLog.count({
+          where: { householdId: householdA, unitId: unitA },
+        }),
+      ).toBe(1);
+    } else {
+      expect(racedTask.status).toBe('SKIPPED');
+      expect(skipRes.statusCode).toBe(200);
+      expect(completeRes.statusCode).toBe(409);
+      expect(
+        await prisma.eventLog.count({
+          where: { householdId: householdA, unitId: unitA },
+        }),
+      ).toBe(0);
+    }
+
+    const [skipA, skipB] = await Promise.all([
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/care/tasks/${doubleSkipTask.id}/skip`,
+        headers: headers(),
+        payload: { reason: 'skip A' },
+      }),
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/care/tasks/${doubleSkipTask.id}/skip`,
+        headers: headers(),
+        payload: { reason: 'skip B' },
+      }),
+    ]);
+    expect(skipA.statusCode).toBe(200);
+    expect(skipB.statusCode).toBe(200);
+    expect(skipA.json().status).toBe('SKIPPED');
+    expect(skipB.json().status).toBe('SKIPPED');
+    const skippedOnce = await prisma.careTask.findUniqueOrThrow({
+      where: { id: doubleSkipTask.id },
+    });
+    expect(skippedOnce.status).toBe('SKIPPED');
+    expect(skippedOnce.version).toBe(doubleSkipTask.version + 1);
+    expect(['skip A', 'skip B']).toContain(skippedOnce.skippedReason);
+  });
+
   it('supersedes the previous ACTIVE plan and cancels its pending tasks on re-confirm', async () => {
     const first = await createCarePlan(
       unitA,
@@ -1260,16 +1525,6 @@ describeDb('CarePlanning + reminders integration', () => {
   });
 
   it('scheduler emits VN-date reminders once via outbox, honors preferences/quiet hours and dedupes notifications', async () => {
-    const originalGetHousehold = households.getHousehold.bind(households);
-    vi.spyOn(households, 'getHousehold').mockImplementation(
-      async (id: string) => {
-        const result = await originalGetHousehold(id);
-        return {
-          ...result,
-          household: { ...result.household, status: 'ACTIVE' as const },
-        };
-      },
-    );
     const created = await createCarePlan(
       unitA,
       'Lập kế hoạch chăm sóc cho cải ngọt',
@@ -1376,7 +1631,7 @@ describeDb('CarePlanning + reminders integration', () => {
       normalNotifications.some(
         (item) =>
           item.sourceEventId.includes(dueTask.id) &&
-          item.sourceEventId.endsWith(':2026-12-18'),
+          item.sourceEventId.endsWith(':2026-12-18:due'),
       ),
     ).toBe(true);
     expect(
@@ -1390,7 +1645,7 @@ describeDb('CarePlanning + reminders integration', () => {
     );
     expect(safetyNotification).toMatchObject({
       priority: 'HIGH',
-      sourceEventId: `care.task:${safety.id}:2026-12-18`,
+      sourceEventId: `care.task:${safety.id}:2026-12-18:due`,
       payloadRefs: {
         taskId: safety.id,
         action: 'SAFETY_FLOW',
@@ -1527,7 +1782,7 @@ describeDb('CarePlanning + reminders integration', () => {
     expect(bNotifications).toHaveLength(1);
     expect(bNotifications[0]).toMatchObject({
       category: 'CARE_REMINDER',
-      sourceEventId: `care.task:${dueB.id}:2026-12-18`,
+      sourceEventId: `care.task:${dueB.id}:2026-12-18:due`,
     });
     // Safety alerts still bypass the reminder preference.
     const safetyDirect = await notifications.createForHousehold({
@@ -1542,6 +1797,170 @@ describeDb('CarePlanning + reminders integration', () => {
       category: 'SAFETY_ALERT',
       priority: 'HIGH',
     });
+  });
+
+  it('emits care.task.overdue after an earlier care.task.due reminder', async () => {
+    const created = await createCarePlan(
+      unitA,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+    );
+    const tasks = await prisma.careTask.findMany({
+      where: { planId: created.planId },
+      orderBy: { createdAt: 'asc' },
+    });
+    const target = tasks.find((task) => !task.safetyRequired);
+    if (!target) throw new Error('missing normal task');
+    await prisma.careTask.updateMany({
+      where: { planId: created.planId },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+    });
+    await prisma.careTask.update({
+      where: { id: target.id },
+      data: { dueDate: new Date('2026-12-18T00:00:00.000Z') },
+    });
+
+    const first = await scheduler.tick();
+    expect(first).toEqual({
+      scanned: 1,
+      markedOverdue: 0,
+      emitted: 1,
+      skipped: 0,
+    });
+    let reminderOutbox = await prisma.outboxEvent.findMany({
+      where: {
+        householdId: householdA,
+        type: { in: ['care.task.due', 'care.task.overdue'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(reminderOutbox.map((event) => event.type)).toEqual([
+      'care.task.due',
+    ]);
+
+    fakeNow = new Date('2026-12-19T03:00:00.000Z'); // next VN day, 10:00
+    const second = await scheduler.tick();
+    expect(second).toEqual({
+      scanned: 1,
+      markedOverdue: 1,
+      emitted: 1,
+      skipped: 0,
+    });
+    reminderOutbox = await prisma.outboxEvent.findMany({
+      where: {
+        householdId: householdA,
+        type: { in: ['care.task.due', 'care.task.overdue'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(reminderOutbox.map((event) => event.type)).toEqual([
+      'care.task.due',
+      'care.task.overdue',
+    ]);
+    expect(reminderOutbox[1]?.payload).toMatchObject({
+      taskId: target.id,
+      dueDate: '2026-12-18',
+      status: 'OVERDUE',
+    });
+    const third = await scheduler.tick();
+    expect(third.emitted).toBe(0);
+
+    await dispatcher.processBatch();
+    const notes = await prisma.notification.findMany({
+      where: { householdId: householdA, category: 'CARE_REMINDER' },
+    });
+    expect(notes).toHaveLength(2);
+    expect(notes.map((note) => note.sourceEventId).sort()).toEqual(
+      [
+        `care.task:${target.id}:2026-12-18:due`,
+        `care.task:${target.id}:2026-12-18:overdue`,
+      ].sort(),
+    );
+  });
+
+  it('emits safety-required reminders despite disabled preferences and quiet hours', async () => {
+    const created = await createCarePlan(
+      unitB,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+      householdB,
+      accountB,
+      'care-confirm-safety',
+    );
+    const tasks = await prisma.careTask.findMany({
+      where: { planId: created.planId },
+      orderBy: { createdAt: 'asc' },
+    });
+    const safetyTasks = tasks.filter((task) => task.safetyRequired);
+    const normal = tasks.find((task) => !task.safetyRequired);
+    const [safety0, safety1, safety2] = safetyTasks;
+    if (!safety0 || !safety1 || !safety2 || !normal) {
+      throw new Error('missing safety/normal tasks');
+    }
+    await prisma.careTask.updateMany({
+      where: { planId: created.planId },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+    });
+    await prisma.careTask.update({
+      where: { id: normal.id },
+      data: { dueDate: new Date('2026-12-18T00:00:00.000Z') },
+    });
+    await prisma.careTask.updateMany({
+      where: { id: { in: [safety0.id, safety1.id] } },
+      data: { dueDate: new Date('2026-12-18T00:00:00.000Z') },
+    });
+    await prisma.household.update({
+      where: { id: householdB },
+      data: { reminderEnabled: false },
+    });
+    const disabledTick = await scheduler.tick();
+    expect(disabledTick).toMatchObject({ scanned: 3, emitted: 2, skipped: 1 });
+
+    await prisma.careTask.update({
+      where: { id: safety2.id },
+      data: { dueDate: new Date('2026-12-18T00:00:00.000Z') },
+    });
+    await prisma.household.update({
+      where: { id: householdB },
+      data: {
+        reminderEnabled: true,
+        quietHoursStart: '09:00',
+        quietHoursEnd: '11:00',
+      },
+    });
+    // 2026-12-18T03:30Z = 10:30 VN, inside quiet hours.
+    fakeNow = new Date('2026-12-18T03:30:00.000Z');
+    const quietTick = await scheduler.tick();
+    expect(quietTick.emitted).toBe(1);
+
+    const reminderOutbox = await prisma.outboxEvent.findMany({
+      where: {
+        householdId: householdB,
+        type: { in: ['care.task.due', 'care.task.overdue'] },
+      },
+    });
+    expect(reminderOutbox).toHaveLength(3);
+    const taskIds = reminderOutbox.map((event) => {
+      const payload = event.payload;
+      return typeof payload === 'object' &&
+        payload !== null &&
+        'taskId' in payload &&
+        typeof payload.taskId === 'string'
+        ? payload.taskId
+        : undefined;
+    });
+    expect(taskIds.sort()).toEqual([safety0.id, safety1.id, safety2.id].sort());
+    expect(taskIds).not.toContain(normal.id);
+
+    await dispatcher.processBatch();
+    const safetyNotes = await prisma.notification.findMany({
+      where: { householdId: householdB, category: 'SAFETY_ALERT' },
+    });
+    expect(safetyNotes).toHaveLength(3);
+    expect(safetyNotes.every((note) => note.priority === 'HIGH')).toBe(true);
+    expect(safetyNotes.map((note) => note.sourceEventId).sort()).toEqual(
+      [safety0.id, safety1.id, safety2.id]
+        .map((id) => `care.task:${id}:2026-12-18:due`)
+        .sort(),
+    );
   });
 
   it('proposePlan and getActivePlanContext expose active plan context for the assistant adapter', async () => {

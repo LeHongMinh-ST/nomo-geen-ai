@@ -14,7 +14,10 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import {
+  normalizedIncludesPhrase,
+  normalizeText,
+} from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type {
@@ -157,7 +160,11 @@ export class CaptureService {
       });
       const prompt = askForMissingSlot(
         missing,
-        await this.optionsForMissing(actor.householdId, missing),
+        await this.optionsForMissing(
+          actor.householdId,
+          missing,
+          carePlanUnitId(input.drafts),
+        ),
       );
       await this.appendAssistant(
         session.id,
@@ -425,7 +432,11 @@ export class CaptureService {
     }
     const missing = computeMissingRequired(nextDrafts);
     if (nextDrafts.length > 0 && missing.length > 0) {
-      options = await this.optionsForMissing(actor.householdId, missing);
+      options = await this.optionsForMissing(
+        actor.householdId,
+        missing,
+        carePlanUnitId(nextDrafts),
+      );
     }
 
     if (nextDrafts.length > 0 && missing.length === 0) {
@@ -579,7 +590,11 @@ export class CaptureService {
     if (missing.length > 0) {
       const prompt = askForMissingSlot(
         missing,
-        await this.optionsForMissing(actor.householdId, missing),
+        await this.optionsForMissing(
+          actor.householdId,
+          missing,
+          carePlanUnitId(inputs),
+        ),
       );
       question = prompt.question;
       options = prompt.options;
@@ -1192,15 +1207,17 @@ export class CaptureService {
         missing.includes('startDate'))
     ) {
       const matched = matchUnitFromText(units, text);
+      const existingUnitId =
+        typeof careDraft.payload.unitId === 'string' &&
+        careDraft.payload.unitId.trim()
+          ? careDraft.payload.unitId
+          : undefined;
+      const requestedUnitId = matched?.id ?? existingUnitId;
       const before = JSON.stringify(careDraft.payload);
       const rebuilt = await this.carePlanning.buildCaptureDraft({
         householdId,
         text,
-        ...(careDraft.payload.unitId
-          ? { requestedUnitId: String(careDraft.payload.unitId) }
-          : matched
-            ? { requestedUnitId: matched.id }
-            : {}),
+        ...(requestedUnitId ? { requestedUnitId } : {}),
         source,
         confidence: 1,
       });
@@ -1499,6 +1516,7 @@ export class CaptureService {
   private async optionsForMissing(
     householdId: string,
     missing: string[],
+    excludeUnitId?: string,
   ): Promise<Array<{ value: string; label: string }>> {
     if (missing.includes('species')) {
       const species = await this.catalog.listSpecies(false);
@@ -1509,6 +1527,15 @@ export class CaptureService {
     }
     if (missing.includes('target')) {
       const units = await this.loadUnits(householdId);
+      return units.slice(0, 5).map((item) => ({
+        value: item.id,
+        label: `${item.speciesLabel} - ${item.site.name}`,
+      }));
+    }
+    if (missing.includes('template')) {
+      const units = (await this.loadUnits(householdId)).filter(
+        (item) => item.id !== excludeUnitId,
+      );
       return units.slice(0, 5).map((item) => ({
         value: item.id,
         label: `${item.speciesLabel} - ${item.site.name}`,
@@ -1763,6 +1790,12 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
     : 'Bạn xác nhận lưu bản nháp này?';
 }
 
+function carePlanUnitId(drafts: CaptureDraftInput[]): string | undefined {
+  const care = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+  const unitId = care?.payload.unitId;
+  return typeof unitId === 'string' && unitId.trim() ? unitId : undefined;
+}
+
 function matchUnitFromText(
   units: BuildContext['units'],
   text: string,
@@ -1772,10 +1805,10 @@ function matchUnitFromText(
     const label = normalizeText(unit.speciesLabel);
     const siteName = normalizeText(unit.site.name);
     return (
-      normalized.includes(label) ||
-      normalized.includes(siteName) ||
-      label.includes(normalized) ||
-      siteName.includes(normalized)
+      normalizedIncludesPhrase(normalized, label) ||
+      normalizedIncludesPhrase(normalized, siteName) ||
+      normalizedIncludesPhrase(label, normalized) ||
+      normalizedIncludesPhrase(siteName, normalized)
     );
   });
   const only = matches.length === 1 ? matches.at(0) : undefined;
