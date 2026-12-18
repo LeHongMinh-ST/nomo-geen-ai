@@ -479,11 +479,16 @@ export class CarePlanningService {
       confidence: 1,
     });
     if (draft.missingRequired.length > 0) {
+      const missing = draft.missingRequired;
       return {
-        available: false as const,
-        reason: draft.missingRequired.includes('target')
-          ? 'CARE_PLAN_TARGET_REQUIRED'
-          : 'CARE_TEMPLATE_UNAVAILABLE',
+        available: true as const,
+        proposal: {
+          summary: missing.includes('target')
+            ? 'Cần chọn khu vực hoặc đơn vị sản xuất để lập kế hoạch chăm sóc.'
+            : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Vui lòng bổ sung thông tin để tiếp tục.',
+          tasks: [],
+        },
+        draft: { drafts: [draft] },
       };
     }
     const payload = asRecord(draft.payload);

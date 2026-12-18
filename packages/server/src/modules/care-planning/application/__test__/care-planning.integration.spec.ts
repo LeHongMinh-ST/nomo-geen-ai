@@ -17,6 +17,7 @@ import {
 } from 'vitest';
 import { CLOCK, type Clock } from '../../../../shared/clock/clock.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
 import { OutboxDispatcher } from '../../../../shared/outbox/outbox.dispatcher.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
@@ -42,6 +43,7 @@ import { NOTIFICATION_REPOSITORY } from '../../../notifications/domain/notificat
 import { PrismaNotificationRepository } from '../../../notifications/infrastructure/prisma-notification.repository.js';
 import { CareController } from '../../api/care.controller.js';
 import { SEED_CARE_TEMPLATE_IDS } from '../../domain/care-template-seed.js';
+import { CarePlanningAdapter } from '../../infrastructure/care-planning.adapter.js';
 import { CarePlanningService } from '../care-planning.service.js';
 import { CareReminderScheduler } from '../care-reminder.scheduler.js';
 
@@ -57,6 +59,7 @@ describeDb('CarePlanning + reminders integration', () => {
   let config: ConfigService;
   let outbox: OutboxService;
   let care: CarePlanningService;
+  let careAdapter: CarePlanningAdapter;
   let notifications: NotificationsService;
   let households: HouseholdService;
   let scheduler: CareReminderScheduler;
@@ -349,6 +352,7 @@ describeDb('CarePlanning + reminders integration', () => {
         FarmRecordsService,
         PrismaFarmRecordsRepository,
         CarePlanningService,
+        CarePlanningAdapter,
         CaptureService,
         NotificationsService,
       ],
@@ -375,6 +379,7 @@ describeDb('CarePlanning + reminders integration', () => {
     await app.init();
     await fastify.ready();
     care = app.get(CarePlanningService);
+    careAdapter = app.get(CarePlanningAdapter);
     notifications = app.get(NotificationsService);
     households = app.get(HouseholdService);
     const schedulerPrisma = new Proxy(prisma, {
@@ -1566,8 +1571,96 @@ describeDb('CarePlanning + reminders integration', () => {
       text: 'Lập kế hoạch chăm sóc cho ớt',
     });
     expect(missing).toMatchObject({
-      available: false,
-      reason: 'CARE_PLAN_TARGET_REQUIRED',
+      available: true,
+      proposal: { tasks: [] },
+      draft: {
+        drafts: [
+          {
+            entityType: 'CARE_PLAN',
+            missingRequired: ['target'],
+          },
+        ],
+      },
+    });
+
+    // The real adapter (#25 CarePlanningPort) maps the service result and
+    // exposes partial drafts so the assistant can open a CLARIFY capture.
+    const adapterContext: ContextSnapshot = {
+      version: 'context.v1',
+      builtAt: new Date().toISOString(),
+      household: {
+        householdId: householdA,
+        provinceCode: provinceA,
+        communeCode: communeA,
+      },
+      farm: null,
+      sites: [],
+      units: [],
+      events: [],
+      carePlan: {
+        available: true,
+        policyVersion: 'care.mvp1.v1',
+        activePlan: null,
+        upcomingTasks: [],
+      },
+      weather: { available: false, alerts: [] },
+      safety: {
+        available: true,
+        policyVersion: 'safety.test.v1',
+        windows: [],
+        latestCheck: null,
+      },
+      refs: [],
+      limits: {
+        maxSites: 20,
+        maxUnits: 20,
+        maxEventsPerUnit: 5,
+        maxEventsTotal: 20,
+        eventWindowDays: 30,
+        maxWeatherAlerts: 5,
+        maxChars: 12_000,
+        maxEstimatedTokens: 3_000,
+        charsPerToken: 4,
+        truncated: false,
+      },
+      size: { chars: 0, estimatedTokens: 0, truncated: false },
+    };
+    const adapterProposal = await careAdapter.proposePlan({
+      householdId: householdA,
+      text: 'Lập kế hoạch chăm sóc cho ớt',
+      context: adapterContext,
+    });
+    expect(adapterProposal.available).toBe(true);
+    if (!adapterProposal.available) {
+      throw new Error('expected adapter proposal');
+    }
+    expect(adapterProposal.proposal?.tasks).toHaveLength(0);
+    expect(adapterProposal.proposal?.summary).toContain('khu vực');
+    expect(adapterProposal.draft?.drafts[0]?.entityType).toBe('CARE_PLAN');
+    expect(adapterProposal.draft?.drafts[0]?.missingRequired).toContain(
+      'target',
+    );
+
+    const adapterWithPlan = await careAdapter.proposePlan({
+      householdId: householdA,
+      text: 'Lập kế hoạch chăm sóc cho cải ngọt',
+      context: adapterContext,
+    });
+    expect(adapterWithPlan.available).toBe(true);
+    expect(adapterWithPlan.proposal?.tasks).toHaveLength(10);
+    expect(adapterWithPlan.proposal?.templateRef).toEqual({
+      templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+      version: 1,
+    });
+    expect(adapterWithPlan.draft?.drafts[0]?.entityType).toBe('CARE_PLAN');
+    const adapterBeforePlan = await careAdapter.getActivePlanContext(
+      householdA,
+      [unitA],
+    );
+    expect(adapterBeforePlan).toMatchObject({
+      available: true,
+      activePlan: null,
+      upcomingTasks: [],
     });
 
     await createCarePlan(unitA, 'Lập kế hoạch chăm sóc cho cải ngọt');
@@ -1585,5 +1678,13 @@ describeDb('CarePlanning + reminders integration', () => {
       status: 'PENDING',
       dueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
+    const adapterActive = await careAdapter.getActivePlanContext(householdA, [
+      unitA,
+    ]);
+    expect(adapterActive).toMatchObject({
+      available: true,
+      activePlan: { unitId: unitA, status: 'ACTIVE' },
+    });
+    expect(adapterActive.upcomingTasks).toHaveLength(10);
   });
 });
