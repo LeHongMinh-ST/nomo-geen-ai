@@ -19,6 +19,7 @@ export { default as SafetyWindowDetail } from './components/SafetyWindowDetail.s
 export { default as SensitiveGroupNotice } from './components/SensitiveGroupNotice.svelte';
 export { default as StructuredSymptomQuestionnaire } from './components/StructuredSymptomQuestionnaire.svelte';
 export { default as TargetPicker } from './components/TargetPicker.svelte';
+export { default as VietGapAssessment } from './components/VietGapAssessment.svelte';
 export { default as WeatherWindowAdvice } from './components/WeatherWindowAdvice.svelte';
 export type {
 	ActionCheckVerdict,
@@ -46,5 +47,6 @@ export type {
 	SymptomOption,
 	SymptomQuestion,
 	TargetOption,
+	VietGapUnit,
 	WeatherAdvice,
 } from './types';

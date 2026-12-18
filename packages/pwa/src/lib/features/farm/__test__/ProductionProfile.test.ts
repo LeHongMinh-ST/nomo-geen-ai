@@ -22,6 +22,7 @@ const apiMock = vi.hoisted(() => ({
 	getCarePlans: vi.fn(),
 	getCareToday: vi.fn(),
 	getSafetyStatus: vi.fn(),
+	evaluateSafetyCheck: vi.fn(),
 }));
 
 vi.mock('#lib/kernel/api', async (importOriginal) => {
@@ -367,6 +368,11 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(await findByText('Mức A — An toàn')).toBeTruthy();
 		expect(await findByText(/ABAGREEN_3_6EC/)).toBeTruthy();
 		expect(getByText(/không thay thế xét nghiệm dư lượng/)).toBeTruthy();
+		expect(
+			getByRole('heading', { level: 3, name: 'Đánh giá sản phẩm (VietGAP nội bộ)' }),
+		).toBeTruthy();
+		expect(getByRole('button', { name: 'Đánh giá VietGAP nội bộ' })).toBeTruthy();
+		expect(getAllByText('Cải ngọt').length).toBeGreaterThan(0);
 		expect(apiMock.patchFarmProfile).not.toHaveBeenCalled();
 	});
 
@@ -420,6 +426,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(getAllByText('Chưa có ca chẩn đoán nào').length).toBeGreaterThan(0);
 		expect(getByText('Hộ chưa khai báo nhóm cần chú ý.')).toBeTruthy();
 		expect(getByText('Chưa có cửa sổ cách ly đang hiệu lực')).toBeTruthy();
+		expect(getByText('Chưa có đơn vị sản xuất để đánh giá')).toBeTruthy();
 	});
 
 	it('lỗi tải hồ sơ có thông báo và nút thử lại', async () => {

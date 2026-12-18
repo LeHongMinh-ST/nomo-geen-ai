@@ -929,6 +929,56 @@ export interface SafetyStatusResponse {
 	disclaimer?: string;
 }
 
+export type SafetyCheckType = 'PRE_ACTION' | 'PRE_HARVEST' | 'STANDARDS';
+export type SafetyCheckVerdict = 'A' | 'B' | 'C';
+export type SafetyCriteriaStatus = 'Đạt' | 'Thiếu' | 'Cần xác minh' | 'Chưa đủ dữ liệu';
+
+export interface EvaluateSafetyCheckRequest {
+	checkType: SafetyCheckType;
+	unitId?: string;
+	siteId?: string;
+	outputType?: string;
+	productKey?: string;
+	productVersion?: number;
+	quantity?: string;
+	appliedAt?: string;
+	doses?: string[];
+	criteriaKey?: string;
+	criteriaVersion?: number;
+	actionType?: string;
+}
+
+export interface SafetyChecklistItem {
+	key: string;
+	title: string;
+	description?: string;
+	status: SafetyCriteriaStatus | string;
+	reasonCodes: string[];
+	evidenceRefs: Array<Record<string, unknown>>;
+}
+
+export interface SafetyCheckResponse {
+	checkId: string;
+	checkType: SafetyCheckType;
+	verdict: SafetyCheckVerdict;
+	dataCompleteness: number;
+	reasonCodes: string[];
+	safeFrom?: string;
+	remainingDays?: number;
+	appliedAt?: string;
+	withholdDays?: number | null;
+	productKey?: string | null;
+	productVersion?: number | null;
+	outputType?: string;
+	evidenceRefs: Array<Record<string, unknown>>;
+	policyVersion: string;
+	rulePackVersion: string;
+	disclaimer?: string;
+	criteriaKey?: string;
+	criteriaVersion?: number;
+	checklist?: SafetyChecklistItem[];
+}
+
 export interface SpeechSynthesisRequest {
 	text: string;
 	voice?: string;
@@ -1390,6 +1440,17 @@ export interface paths {
 			responses: {
 				200: JsonResponse<SafetyStatusResponse>;
 				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/safety/checks': {
+		post: {
+			requestBody: JsonResponse<EvaluateSafetyCheckRequest>;
+			responses: {
+				201: JsonResponse<SafetyCheckResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

@@ -4,7 +4,12 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { DisclaimerNote, SafetyWindowCard } from '#lib/features/safety';
+	import {
+		DisclaimerNote,
+		SafetyWindowCard,
+		VietGapAssessment,
+		type VietGapUnit,
+	} from '#lib/features/safety';
 	import type { FarmProfileSafetyBlock, SafetyStatusResponse } from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
 	import {
@@ -20,6 +25,7 @@
 		loading?: boolean;
 		error?: string;
 		unitNames?: Map<string, string>;
+		units?: VietGapUnit[];
 		onRetry?: () => void;
 	}
 
@@ -29,6 +35,7 @@
 		loading = false,
 		error,
 		unitNames = new Map<string, string>(),
+		units = [],
 		onRetry,
 	}: Props = $props();
 
@@ -105,4 +112,6 @@
 		{/if}
 		<p class="m-0 type-caption text-ink-2">{copy.backendNote}</p>
 	</div>
+
+	<VietGapAssessment {units} />
 </section>

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
 	import { authState } from '#lib/features/auth';
+	import type { VietGapUnit } from '#lib/features/safety';
 	import {
 		api,
 		apiErrorMessage,
@@ -55,6 +56,15 @@
 			for (const unit of site.units ?? []) names.set(unit.id, unit.speciesLabel);
 		}
 		return names;
+	});
+	const vietGapUnits = $derived.by<VietGapUnit[]>(() => {
+		const items: VietGapUnit[] = [];
+		for (const site of profile?.sites ?? []) {
+			for (const unit of site.units ?? []) {
+				items.push({ id: unit.id, label: unit.speciesLabel, siteName: site.name });
+			}
+		}
+		return items;
 	});
 
 	let editingProfile = $state(false);
@@ -271,6 +281,7 @@
 				loading={safetyLoading}
 				error={safetyError ?? undefined}
 				{unitNames}
+				units={vietGapUnits}
 				onRetry={() => void loadSafetyStatus()}
 			/>
 

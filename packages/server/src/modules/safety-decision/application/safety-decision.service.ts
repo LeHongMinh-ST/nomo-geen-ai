@@ -64,6 +64,8 @@ export interface SafetyCheckResponse {
   policyVersion: string;
   rulePackVersion: string;
   disclaimer?: string;
+  criteriaKey?: string;
+  criteriaVersion?: number;
   checklist?: Array<{
     key: string;
     title: string;
@@ -693,6 +695,8 @@ export class SafetyDecisionService {
       policyVersion: SAFETY_POLICY_VERSION,
       rulePackVersion: SAFETY_RULE_PACK_VERSION,
       disclaimer: STANDARDS_DISCLAIMER,
+      criteriaKey: criteria.key,
+      criteriaVersion: criteria.version,
       checklist: evaluation.checklist,
     };
   }
@@ -750,6 +754,8 @@ export class SafetyDecisionService {
       policyVersion: SAFETY_POLICY_VERSION,
       rulePackVersion: SAFETY_RULE_PACK_VERSION,
       disclaimer: STANDARDS_DISCLAIMER,
+      criteriaKey,
+      ...(criteriaVersion !== undefined ? { criteriaVersion } : {}),
       checklist: [],
     };
   }
