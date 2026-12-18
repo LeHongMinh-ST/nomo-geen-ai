@@ -25,6 +25,7 @@ import {
   templateScopeMatchesUnit,
 } from '../care-planning.js';
 import { SEED_CARE_TEMPLATES } from '../care-template-seed.js';
+import { matchCareUnitByText } from '../care-unit-match.js';
 
 describe('Vietnam time helpers', () => {
   it('formats business dates and times in Asia/Ho_Chi_Minh', () => {
@@ -234,5 +235,58 @@ describe('Care notification policies', () => {
         preferences: { ...base, notifyReminder: false },
       }),
     ).toBe(true);
+  });
+});
+
+describe('Care unit text matching', () => {
+  const units = [
+    {
+      id: 'u1',
+      speciesLabel: 'Cải ngọt',
+      site: { name: 'Luống Hộ A' },
+    },
+    {
+      id: 'u2',
+      speciesLabel: 'Cải ngọt',
+      site: { name: 'Luống Hộ A 2' },
+    },
+  ];
+
+  it('picks the exact longer option/site instead of its prefix unit', () => {
+    expect(matchCareUnitByText(units, 'Cải ngọt - Luống Hộ A 2')?.id).toBe(
+      'u2',
+    );
+    expect(matchCareUnitByText(units, 'Luống Hộ A 2')?.id).toBe('u2');
+    expect(matchCareUnitByText(units, 'Cải ngọt - Luống Hộ A')?.id).toBe('u1');
+    expect(matchCareUnitByText(units, 'Luống Hộ A')?.id).toBe('u1');
+  });
+
+  it('rejects numeric continuations that only prefix-match a site', () => {
+    expect(matchCareUnitByText(units, 'Cải ngọt - Luống Hộ A 20')).toBeNull();
+    expect(matchCareUnitByText(units, 'Luống Hộ A 20')).toBeNull();
+    expect(matchCareUnitByText(units, 'Cải ngọt')).toBeNull();
+  });
+
+  it('matches a full option label embedded in a clarification sentence', () => {
+    expect(
+      matchCareUnitByText(
+        units,
+        'Lập kế hoạch chăm sóc cho Cải ngọt - Luống Hộ A 2',
+      )?.id,
+    ).toBe('u2');
+  });
+
+  it('matches a unique species label inside natural text', () => {
+    const mixed = [
+      ...units,
+      {
+        id: 'chili',
+        speciesLabel: 'Ớt',
+        site: { name: 'Luống Hộ A' },
+      },
+    ];
+    expect(matchCareUnitByText(mixed, 'Lập kế hoạch chăm sóc cho ớt')?.id).toBe(
+      'chili',
+    );
   });
 });

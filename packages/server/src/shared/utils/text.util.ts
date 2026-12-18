@@ -16,15 +16,6 @@ export function normalizeText(value: string): string {
     .trim();
 }
 
-/** Match a normalized phrase on whole whitespace-delimited boundaries. */
-export function normalizedIncludesPhrase(
-  haystack: string,
-  phrase: string,
-): boolean {
-  if (!phrase) return false;
-  return ` ${haystack} `.includes(` ${phrase} `);
-}
-
 export function normalizeSlug(value: string): string {
   return normalizeText(value)
     .replace(/[^a-z0-9]+/g, '-')

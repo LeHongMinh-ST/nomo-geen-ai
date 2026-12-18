@@ -228,7 +228,35 @@ describeDb('Weather scheduler/alerts integration', () => {
       notifications,
       households,
     ).onModuleInit();
-    dispatcher = new OutboxDispatcher(prisma, handlers, config);
+    // Other integration files clean their outbox rows in parallel; process
+    // only this file's weather alert events so a concurrently deleted row
+    // cannot fail the shared dispatcher.
+    const scopedPrisma: PrismaService = new Proxy(prisma, {
+      get(target, prop, receiver) {
+        if (prop !== 'outboxEvent') {
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        }
+        return new Proxy(target.outboxEvent, {
+          get(delegate, method, delegateReceiver) {
+            const value = Reflect.get(delegate, method, delegateReceiver);
+            if (method === 'findMany') {
+              return (args?: Record<string, unknown>) =>
+                delegate.findMany({
+                  ...(args ?? {}),
+                  where: {
+                    ...((args?.where as Record<string, unknown> | undefined) ??
+                      {}),
+                    type: 'weather.alert.raised',
+                  },
+                } as never);
+            }
+            return typeof value === 'function' ? value.bind(delegate) : value;
+          },
+        });
+      },
+    });
+    dispatcher = new OutboxDispatcher(scopedPrisma, handlers, config);
   });
 
   afterEach(async () => {
