@@ -157,7 +157,12 @@ export class CaptureService {
         missing,
         await this.optionsForMissing(actor.householdId, missing),
       );
-      await this.appendAssistant(session.id, 0, prompt.question, prompt.options);
+      await this.appendAssistant(
+        session.id,
+        0,
+        prompt.question,
+        prompt.options,
+      );
       return this.present(
         updated,
         await this.repo.listTurns(session.id),
@@ -278,17 +283,19 @@ export class CaptureService {
         recomputeMissingRequired(nextDrafts);
       }
     } else {
-      const extraction = await this.ai.extract(text, {
-        householdId: actor.householdId,
-        ...(session.conversationId
-          ? { conversationId: session.conversationId }
-          : {}),
-      });
+      const extraction =
+        turnOptions?.preExtracted ??
+        (await this.ai.extract(text, {
+          householdId: actor.householdId,
+          ...(session.conversationId
+            ? { conversationId: session.conversationId }
+            : {}),
+        }));
       const safe = extraction.items.filter((item) =>
         isAllowedIntent(item.intent),
       );
       const blocked = extraction.items.filter(
-        (item) => !isAllowedIntent(item.intent),
+        (item) => item.intent === 'record_input_application',
       );
       warnings = blocked.map(
         () => 'Yêu cầu dùng thuốc/bón phân/hóa chất chưa được lưu.',
