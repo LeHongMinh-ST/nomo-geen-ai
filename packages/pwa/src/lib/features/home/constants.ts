@@ -1,13 +1,11 @@
 /**
  * Copy, routes, labels and static catalogs for the home dashboard.
- * Server-backed weather/news/notifications/profile data lives in queries.ts/model.ts.
+ * Server-backed weather/notifications/profile data lives in queries.ts/model.ts.
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
 export const homeRoutes = {
 	voice: '/voice',
 	profile: '/profile',
-	expert: '/expert',
-	community: '/community',
 	notifications: '/notifications',
 	diagnosis: '/diagnosis',
 	designSystem: '/design-system',
@@ -29,13 +27,6 @@ export const locationCatalog = {
 		'31168': 'Ninh Kiều',
 	},
 } as const;
-
-export const newsFilterCategories: Record<NewsFilter, string | undefined> = {
-	all: undefined,
-	price: 'GIA_CA',
-	technique: 'KY_THUAT',
-	weather: 'THOI_TIET',
-};
 
 export const homeCopy = {
 	title: 'Trang chủ — NomoGreen AI',
@@ -120,9 +111,6 @@ export const homeCopy = {
 	careStatusSkipped: 'Đã bỏ qua',
 	careStatusOverdue: 'Quá hạn',
 	careStatusPending: 'Chưa làm',
-	secondaryLabel: 'Khám phá thêm',
-	secondaryExpert: 'Chuyên gia',
-	secondaryCommunity: 'Cộng đồng',
 	weatherTitle: 'Thời tiết hôm nay',
 	weatherDetail: 'Chi tiết',
 	weatherLoading: 'Đang tải thời tiết…',
@@ -156,33 +144,8 @@ export const homeCopy = {
 		{ id: 'chicken-white-droppings', question: 'Gà ủ rũ, đi phân trắng?' },
 		{ id: 'spray-today', question: 'Phun thuốc hôm nay được không?' },
 	] as const,
-	newsTitle: 'Tin tức nhà nông',
-	newsAll: 'Tất cả',
-	newsLoading: 'Đang tải tin tức…',
-	newsErrorTitle: 'Không tải được tin tức',
-	newsEmptyTitle: 'Chưa có tin tức',
-	newsEmptyDescription: 'Tin tức mới từ NomoGreen sẽ xuất hiện tại đây.',
-	newsCategoryFallback: 'Tin tức',
-	newsImageLabel: 'Ảnh minh hoạ',
-	newsFilters: [
-		{ value: 'all', label: 'Mới nhất' },
-		{ value: 'price', label: 'Giá cả' },
-		{ value: 'technique', label: 'Kỹ thuật' },
-		{ value: 'weather', label: 'Thời tiết' },
-	] as const satisfies readonly { value: NewsFilter; label: string }[],
-	newsDetailTitle: 'Chi tiết tin tức',
-	newsDetailLoading: 'Đang tải bài viết…',
-	newsDetailErrorTitle: 'Không tải được bài viết',
-	newsDetailEmpty: 'Bài viết chưa có nội dung.',
-	newsDetailSourceLabel: 'Nguồn',
-	newsDetailClose: 'Đóng',
 	installApp: 'Cài ứng dụng',
 	iosInstallHint: 'Trên iPhone: chọn Chia sẻ → “Thêm vào MH chính”.',
-	toasts: {
-		historyEmpty: 'Chưa có lịch sử hỏi đáp.',
-		newsAllPending: 'Bạn đang xem tin mới nhất.',
-		weatherDefault: 'Chưa có cảnh báo mới.',
-	},
 } as const;
 
 export const weatherImpactSeverityLabels: Record<string, string> = {
@@ -191,5 +154,3 @@ export const weatherImpactSeverityLabels: Record<string, string> = {
 	WARNING: 'Cảnh báo',
 	SEVERE: 'Nghiêm trọng',
 };
-
-export type NewsFilter = 'all' | 'price' | 'technique' | 'weather';

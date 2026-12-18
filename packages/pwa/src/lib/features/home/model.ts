@@ -4,11 +4,9 @@ import type {
 	CareTaskApiItem,
 	CareTodayResponse,
 	HouseholdRecord,
-	NewsArticleDetail,
-	NewsArticleSummary,
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
-import { formatDateLabel, formatTimeLabel, formatWeekdayLabel } from '#lib/utils/time';
+import { formatDateLabel, formatWeekdayLabel } from '#lib/utils/time';
 import { homeCopy, locationCatalog, weatherImpactSeverityLabels } from './constants';
 
 export interface WeatherMetric {
@@ -64,28 +62,6 @@ export interface WeatherView {
 	unitImpactGroups: WeatherUnitImpactGroup[];
 	affectedUnitCount: number;
 	missingDataNote: string | null;
-}
-
-export interface NewsCardView {
-	id: string;
-	slug: string;
-	title: string;
-	summary: string;
-	category: string;
-	categoryLabel: string;
-	timeLabel: string;
-	imageLabel: string;
-	imageClass: string;
-}
-
-export interface NewsDetailView {
-	title: string;
-	summary: string;
-	categoryLabel: string;
-	timeLabel: string;
-	author: string;
-	paragraphs: string[];
-	sources: string[];
 }
 
 export type CareGroupKey = 'today' | 'tomorrow' | 'overdue';
@@ -297,51 +273,6 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 	};
 }
 
-export function newsCategoryLabel(category: string): string {
-	const normalized = category.trim().toUpperCase();
-	const labels: Record<string, string> = {
-		THOI_TIET: 'Thời tiết',
-		WEATHER: 'Thời tiết',
-		GIA_CA: 'Giá cả',
-		PRICE: 'Giá cả',
-		KY_THUAT: 'Kỹ thuật',
-		TECHNIQUE: 'Kỹ thuật',
-	};
-	return labels[normalized] ?? (category || homeCopy.newsCategoryFallback);
-}
-
-function newsImageClass(category: string): string {
-	switch (newsCategoryLabel(category)) {
-		case 'Giá cả':
-			return 'bg-[#DDEBD3]';
-		case 'Thời tiết':
-			return 'bg-[#DCEAF5]';
-		case 'Kỹ thuật':
-			return 'bg-[#EFE3D3]';
-		default:
-			return 'bg-[#E4F1E8]';
-	}
-}
-
-export function newsCardFromApi(article: NewsArticleSummary, now = new Date()): NewsCardView {
-	const categoryLabel = newsCategoryLabel(article.category);
-	return {
-		id: article.articleId || article.slug,
-		slug: article.slug,
-		title: article.title,
-		summary: article.summary,
-		category: article.category,
-		categoryLabel,
-		timeLabel: formatTimeLabel(article.publishedAt, now),
-		imageLabel: homeCopy.newsImageLabel,
-		imageClass: newsImageClass(article.category),
-	};
-}
-
-export function newsCardsFromApi(articles: NewsArticleSummary[], now = new Date()): NewsCardView[] {
-	return articles.map((article) => newsCardFromApi(article, now));
-}
-
 const careActionByTaskType: Record<string, TaskAction> = {
 	watering: 'water',
 	water: 'water',
@@ -451,31 +382,4 @@ export function careStatusLabel(status: TaskStatus): string {
 	if (status === 'skipped') return homeCopy.careStatusSkipped;
 	if (status === 'overdue') return homeCopy.careStatusOverdue;
 	return homeCopy.careStatusPending;
-}
-
-export function newsDetailViewModel(detail: NewsArticleDetail, now = new Date()): NewsDetailView {
-	const paragraphs = Array.isArray(detail.bodyBlocks)
-		? detail.bodyBlocks
-				.map((block) => (block && typeof block === 'object' ? block.text : undefined))
-				.filter((text): text is string => typeof text === 'string' && text.trim().length > 0)
-		: [];
-	const sources = Array.isArray(detail.sources)
-		? detail.sources
-				.map((source) =>
-					source && typeof source === 'object'
-						? [source.title, source.publisher].filter(Boolean).join(' — ') ||
-							(typeof source.url === 'string' ? source.url : '')
-						: '',
-				)
-				.filter((value) => value.length > 0)
-		: [];
-	return {
-		title: detail.title,
-		summary: detail.summary,
-		categoryLabel: newsCategoryLabel(detail.category),
-		timeLabel: formatTimeLabel(detail.publishedAt, now),
-		author: detail.author ?? '',
-		paragraphs,
-		sources,
-	};
 }

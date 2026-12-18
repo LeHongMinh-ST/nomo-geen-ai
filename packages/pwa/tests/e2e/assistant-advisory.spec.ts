@@ -113,7 +113,8 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		).toBeVisible();
 		await expect(page.getByText('Nguồn tham khảo')).toHaveCount(0);
 		await expect(page.getByText(/trợ lý không kết luận/)).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hỏi câu khác' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toHaveCount(0);
 	});
 
 	test('câu hỏi an toàn và yêu cầu ghi dữ liệu hiển thị REFUSED/ESCALATE theo policy', async ({
@@ -125,7 +126,8 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		await expect(page.getByText('REFUSED · Không hỗ trợ')).toBeVisible();
 		await expect(page.getByText(/Ứng dụng chưa hỗ trợ kê liều/)).toBeVisible();
 		await expect(page.getByText('Nguồn tham khảo')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hỏi câu khác' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toHaveCount(0);
 
 		const action = await askOnVoice(page, 'Ghi giúp tôi đã tưới nước cho luống cải');
 		expect(action.response.status()).toBe(201);

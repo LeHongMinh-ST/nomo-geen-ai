@@ -1,16 +1,36 @@
 <script lang="ts">
-	import { Button, Card, Icon, PageHeader, Toast } from '#lib/components';
+	import { Button, Card, Icon, PageHeader } from '#lib/components';
+	import { authState } from '#lib/features/auth';
+	import { resolveLocationLabel } from '#lib/features/home';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { personalInfoCopy, profileRoutes } from '../constants';
 
-	let toastOpen = $state(false);
-	let toastMessage = $state('');
-
-	function notify(message: string): void {
-		toastMessage = message;
-		toastOpen = true;
-	}
+	const session = $derived(authState.session);
+	const userName = $derived(session?.household.displayName ?? '');
+	const avatarInitial = $derived(userName.trim().charAt(0).toUpperCase() || '');
+	const locationLabel = $derived(
+		session
+			? resolveLocationLabel(session.household.provinceCode, session.household.communeCode)
+			: personalInfoCopy.emptyValue,
+	);
+	const rows = $derived([
+		{
+			id: 'name',
+			label: personalInfoCopy.fields.name,
+			value: userName || personalInfoCopy.emptyValue,
+		},
+		{
+			id: 'account',
+			label: personalInfoCopy.fields.account,
+			value: session?.account.loginIdentifier ?? personalInfoCopy.emptyValue,
+		},
+		{
+			id: 'location',
+			label: personalInfoCopy.fields.location,
+			value: locationLabel,
+		},
+	]);
 
 	function editByVoice(): void {
 		void goto(`${resolve(profileRoutes.voice)}?q=${encodeURIComponent(personalInfoCopy.editPrompt)}`);
@@ -32,23 +52,16 @@
 	<main class="safe-pb-page flex flex-1 flex-col items-center px-5 pt-7">
 		<span
 			class="flex size-[88px] items-center justify-center rounded-pill bg-mint-50 text-32 font-semibold text-green-700"
-			aria-hidden="true">{personalInfoCopy.avatarInitial}</span
+			aria-hidden="true">{avatarInitial}</span
 		>
-		<button
-			type="button"
-			class="mt-1 inline-flex min-h-11 items-center rounded-pill bg-transparent px-3 text-14 font-medium text-green-700 transition-transform active:scale-95"
-			onclick={() => notify(personalInfoCopy.toasts.avatarPending)}
-		>
-			{personalInfoCopy.changeAvatar}
-		</button>
 
 		<Card class="mt-2 w-full rounded-[22px] p-0 shadow-lift-1">
-			{#each personalInfoCopy.fields as field, index (field.id)}
+			{#each rows as row, index (row.id)}
 				<div
 					class={index > 0 ? 'flex flex-col gap-0.5 border-t border-line-soft px-4 py-3' : 'flex flex-col gap-0.5 px-4 py-3'}
 				>
-					<span class="text-13 leading-[18px] text-ink-2">{field.label}</span>
-					<span class="text-16 leading-6 font-medium text-ink">{field.value}</span>
+					<span class="text-13 leading-[18px] text-ink-2">{row.label}</span>
+					<span class="text-16 leading-6 font-medium text-ink">{row.value}</span>
 				</div>
 			{/each}
 		</Card>
@@ -61,6 +74,4 @@
 			{personalInfoCopy.editHint}
 		</p>
 	</main>
-
-	<Toast bind:open={toastOpen} message={toastMessage} />
 </div>

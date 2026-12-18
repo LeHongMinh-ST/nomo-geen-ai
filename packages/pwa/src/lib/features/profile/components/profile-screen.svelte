@@ -5,7 +5,6 @@
 		HeaderLandscape,
 		Icon,
 		type NavValue,
-		Toast,
 	} from '#lib/components';
 	import { authState, logout as logoutSession } from '#lib/features/auth';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
@@ -15,32 +14,17 @@
 	import ProfileMenuRow from './profile-menu-row.svelte';
 
 	let logoutOpen = $state(false);
-	let toastOpen = $state(false);
-	let toastMessage = $state('');
 
 	const userName = $derived(authState.session?.household.displayName ?? '');
 	const avatarInitial = $derived(userName.trim().charAt(0).toUpperCase() || '');
-
-	function notify(message: string): void {
-		toastMessage = message;
-		toastOpen = true;
-	}
 
 	function handleNavigate(value: NavValue): void {
 		if (value === 'trang-chu') {
 			navigatePrimaryPage(resolve(profileRoutes.home));
 			return;
 		}
-		if (value === 'chuyen-gia') {
-			navigatePrimaryPage(resolve(profileRoutes.expert));
-			return;
-		}
 		if (value === 'ai') {
-			navigatePrimaryPage('/ai');
-			return;
-		}
-		if (value === 'cong-dong') {
-			navigatePrimaryPage(resolve(profileRoutes.community));
+			navigatePrimaryPage(profileRoutes.ai);
 			return;
 		}
 		window.scrollTo({ top: 0 });
@@ -110,19 +94,9 @@
 						href={profileRoutes.farm}
 					/>
 					<ProfileMenuRow
-						icon="tien-ich"
-						label={profileCopy.menu.utilities}
-						onclick={() => notify(profileCopy.toasts.utilitiesPending)}
-					/>
-					<ProfileMenuRow
 						icon="history"
 						label={profileCopy.menu.history}
-						onclick={() => notify(profileCopy.toasts.historyPending)}
-					/>
-					<ProfileMenuRow
-						icon="nhat-ky"
-						label={profileCopy.menu.diary}
-						onclick={() => notify(profileCopy.toasts.diaryPending)}
+						href={profileRoutes.ai}
 					/>
 				</div>
 			</section>
@@ -170,11 +144,5 @@
 		cancelLabel={profileCopy.logout.cancelLabel}
 		icon="dang-xuat"
 		onConfirm={() => void logout()}
-	/>
-
-	<Toast
-		bind:open={toastOpen}
-		message={toastMessage}
-		class="bottom-[calc(136px+env(safe-area-inset-bottom,0px))]"
 	/>
 </div>

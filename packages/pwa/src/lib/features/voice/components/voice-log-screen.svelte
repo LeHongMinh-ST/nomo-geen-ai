@@ -37,7 +37,6 @@
 		type OutboxItem,
 		outboxPayloadKind,
 	} from '#lib/offline';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { voiceLogCopy, voiceRoutes } from '../constants';
@@ -148,19 +147,6 @@
 	}
 	const answerActions = $derived.by((): AiAction[] => {
 		const actions: AiAction[] = [];
-		if (
-			answer &&
-			(answer.answerKind === 'FALLBACK' ||
-				answer.answerKind === 'ESCALATE' ||
-				answer.answerKind === 'REFUSED')
-		) {
-			actions.push({
-				label: voiceLogCopy.askExpert,
-				icon: 'chuyen-gia',
-				variant: 'tonal-green',
-				onclick: () => void goto(resolve(voiceRoutes.expert)),
-			});
-		}
 		actions.push({
 			label: voiceLogCopy.askAnother,
 			icon: 'giong-noi',

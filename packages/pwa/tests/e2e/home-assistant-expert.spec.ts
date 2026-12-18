@@ -1,8 +1,10 @@
 import { expect, test } from './fixtures';
 import { isApiResponse } from './helpers';
 
-test.describe('Home 3 khu vực, điều hướng 3 mục, AI entry và chuyên gia', () => {
-	test('bottom nav 3 mục, AI entry và liên kết phụ trên Home', async ({ page }) => {
+test.describe('Home 3 khu vực, điều hướng 3 mục và AI entry', () => {
+	test('bottom nav 3 mục và AI entry trên Home, không lối tới expert/community/news', async ({
+		page,
+	}) => {
 		const weatherResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
@@ -35,15 +37,10 @@ test.describe('Home 3 khu vực, điều hướng 3 mục, AI entry và chuyên 
 			'/ai',
 		);
 
-		await expect(page.getByRole('link', { name: 'Chuyên gia' })).toHaveAttribute('href', '/expert');
-		await expect(page.getByRole('link', { name: 'Cộng đồng' })).toHaveAttribute(
-			'href',
-			'/community',
-		);
-
-		const newsSummary = page.locator('summary', { hasText: 'Tin tức nhà nông' });
-		await expect(newsSummary).toBeVisible();
-		await expect(page.locator('#tin-tuc')).toBeHidden();
+		await expect(
+			page.locator('a[href="/expert"], a[href="/community"], a[href^="/setup"]'),
+		).toHaveCount(0);
+		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 	});
 
 	test('AI entry: gõ câu hỏi mở /ai, mic mở /voice, ảnh mở /diagnosis', async ({ page }) => {
@@ -67,40 +64,5 @@ test.describe('Home 3 khu vực, điều hướng 3 mục, AI entry và chuyên 
 		await page.goto('/home');
 		await page.getByRole('link', { name: 'Trung tâm AI' }).click();
 		await expect(page).toHaveURL(/\/ai$/);
-	});
-
-	test('liên kết phụ Chuyên gia mở /expert và gửi câu hỏi', async ({ page }) => {
-		await page.goto('/home');
-		await page.getByRole('link', { name: 'Chuyên gia' }).click();
-
-		await expect(page).toHaveURL(/\/expert$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Hỏi đáp chuyên gia' })).toBeVisible();
-		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
-		await expect(nav.getByRole('button')).toHaveText(['Trang chủ', 'AI', 'Cá nhân']);
-		await expect(page.getByRole('link', { name: 'Gọi KS. Trần Hòa' })).toHaveAttribute(
-			'href',
-			'tel:1900000126',
-		);
-		await expect(page.getByRole('heading', { name: 'Chuyên gia đang trực' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Câu hỏi của tôi' })).toBeVisible();
-		await expect(page.getByText('Gà ta 3 tháng đi phân sáp lẫn máu')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Xem hết' }).click();
-		await expect(page.getByText('Rau cải ngọt bị sâu tơ')).toBeVisible();
-
-		await page
-			.getByRole('textbox', { name: 'Câu hỏi gửi chuyên gia' })
-			.fill('Cà chua bị vàng mép lá thì xử lý sao ạ?');
-		await page.getByRole('button', { name: 'Gửi câu hỏi' }).click();
-		await expect(page.getByText('Đã gửi câu hỏi đến chuyên gia.')).toBeVisible();
-		await expect(page.getByText('Cà chua bị vàng mép lá thì xử lý sao ạ?')).toBeVisible();
-		await expect(page.getByText('Chờ trả lời')).toBeVisible();
-
-		await page
-			.getByRole('textbox', { name: 'Câu hỏi gửi chuyên gia' })
-			.fill('Cải ngọt cần cách ly bao lâu?');
-		await page.getByRole('button', { name: 'Nói' }).click();
-		await expect(page).toHaveURL(/\/voice\?q=/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
 	});
 });

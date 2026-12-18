@@ -136,6 +136,14 @@ Quy tắc:
 - Dữ liệu route đi qua `load` (`+page.ts` / `+layout.ts`) hoặc query client; không fetch trong `onMount` của layout dùng chung. Chưa có backend riêng trên frontend nên không thêm `+server.ts`; API gọi qua lớp `queries.ts` của feature.
 - Điều hướng cùng trang (hash/query) không chạy View Transition.
 
+### 3.1.1. Phạm vi UI MVP AI-first
+
+- 3 màn chính: Home (`/home`), AI Center (`/ai`), Cá nhân (`/profile`); `BottomNav` cố định 3 mục Trang chủ / AI / Cá nhân.
+- `/setup` là redirect tương thích (307) sang `/ai` qua `src/routes/setup/+page.ts`; không còn mock AI hay `features/voice/{mock-ai,setup-profile}` trong luồng chạy. Route `/voice` vẫn dùng Capture/Advisory thật. `/setup/done` đã bỏ.
+- Không còn route/màn tĩnh `/expert`, `/community`; Home không còn link Expert/Community, mục Tin tức hay bottom-nav cũ. Các màn phụ hợp lệ: `/farm`, `/notifications`, `/diagnosis`, `/profile`, `/profile/info` (dữ liệu phiên thật), `/profile/settings`, `/profile/support`, `/login`, `/register`. Không để link chết (ví dụ `/dieu-khoan`, `/chinh-sach-bao-mat` đã bỏ khỏi `/login`).
+- `/design-system` giữ component gallery; onboarding 5 bước/OTP và các component nhóm 6 vẫn ở gallery làm fallback UI, không nối vào luồng chạy.
+- E2E `tests/e2e/pwa.spec.ts` kiểm tra `/setup` → `/ai`, 404 cho route tĩnh đã xoá và không có lối chính tới expert/community/mock; `tests/e2e/home-assistant-expert.spec.ts`, `profile.spec.ts`, `voice.spec.ts`, `home-real-data.spec.ts`, `community-notifications.spec.ts` được cập nhật theo phạm vi này.
+
 ### 3.2. Chế độ app & build
 
 - App là **SPA tĩnh**: `src/routes/+layout.ts` đặt `export const ssr = false; export const prerender = false;`; `@sveltejs/adapter-static` fallback `200.html` (không dùng `index.html` để tránh xung đột với prerender theo SvelteKit docs) để PWA/service worker phục vụ mọi route.
@@ -193,7 +201,7 @@ Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 - Unit test nằm trong `src/lib/**/__test__/*.test.ts` (Vitest + jsdom).
 - E2E nằm trong `tests/e2e/*.spec.ts` (Playwright, mobile viewport 390×844).
 - Test liên quan chuyển màn: `src/lib/kernel/navigation/__test__/route-transitions.test.ts` và `tests/e2e/route-transitions.spec.ts`.
-- Test best practices PWA: `tests/e2e/pwa.spec.ts` kiểm tra meta/manifest/SW, trang lỗi 404 (`+error.svelte`), cập nhật SW sau điều hướng client; `src/lib/components/__test__/ButtonLink.test.ts` kiểm tra CTA dùng `<a>`.
+- Test best practices PWA: `tests/e2e/pwa.spec.ts` kiểm tra meta/manifest/SW, trang lỗi 404 (`+error.svelte`), cập nhật SW sau điều hướng client, redirect `/setup` → `/ai` và việc không còn lối chính tới expert/community/mock; `src/lib/components/__test__/ButtonLink.test.ts` kiểm tra CTA dùng `<a>`.
 - Test bộ component mới: `src/lib/components/__test__/NumberUnitInput.test.ts`, `SelectCombobox.test.ts`, `FormControls.test.ts`; `src/lib/features/capture/__test__/DraftConfirmationCard.test.ts`, `DraftEditSheet.test.ts`, `OptionChipGroup.test.ts`, `AssistantQuestionBubble.test.ts`, `VoiceCaptureSheet.test.ts`, `CaptureStatusBanner.test.ts`; `src/lib/features/assistant/__test__/AiAnswerCard.test.ts`; nhóm camera: `src/lib/features/camera/__test__/CameraCaptureOverlay.test.ts`, `PhotoAnalysis.test.ts`, `DiagnosisResultCard.test.ts`, `PlantIdentificationCard.test.ts`, `LabelResultCard.test.ts`, `LabelEditSheet.test.ts` (bao gồm quyền camera denied/error, lỗi mạng → lưu hàng đợi, thứ tự IPM không bịa hoạt chất/liều, nhãn không đọc rõ/không có CSDL tối đa mức B và không kết luận An toàn).
 - E2E hội thoại 0-text: `tests/e2e/capture-conversation.spec.ts` kiểm tra luồng câu nói → hỏi thiếu slot → thẻ xác nhận → lưu (không lưu trước khi xác nhận); `tests/e2e/voice.spec.ts` kiểm tra mic thật → `POST /speech/asr/upload` → Capture draft và `tests/e2e/assistant-advisory.spec.ts` kiểm tra Advisory + `POST /speech/tts` + phát audio trên màn trả lời và lịch sử hội thoại.
 - Unit outbox/offline: `src/lib/offline/__test__/outbox.test.ts` kiểm tra dedupe, drain offline, lỗi mạng giữ pending, 4xx → failed, retry cùng key, drain tuần tự, confirm offline → online commit đúng 1 lần và ảnh chẩn đoán retry không nhân bản. E2E offline: `tests/e2e/offline-outbox.spec.ts` dùng `context.setOffline(true/false)` với backend thật để kiểm tra nhập chữ và xác nhận offline không commit, tự đồng bộ đúng 1 bản ghi khi mở mạng, reload không nhân bản.

@@ -7,8 +7,6 @@ import type {
 	CareTaskApiItem,
 	CareTodayResponse,
 	HouseholdResponse,
-	NewsArticleDetail,
-	NewsArticleSummary,
 	NotificationsResponse,
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
@@ -18,8 +16,6 @@ import HomeScreenHarness from './HomeScreenHarness.svelte';
 const apiMock = vi.hoisted(() => ({
 	getHousehold: vi.fn(),
 	currentWeather: vi.fn(),
-	listNews: vi.fn(),
-	getNews: vi.fn(),
 	listNotifications: vi.fn(),
 	markNotificationRead: vi.fn(),
 	markAllNotificationsRead: vi.fn(),
@@ -86,29 +82,6 @@ const weatherResponse: WeatherCurrentResponse = {
 			status: 'ACTIVE',
 		},
 	],
-};
-
-const newsArticle: NewsArticleSummary = {
-	articleId: 'article-1',
-	slug: 'du-bao-mua-lon-mien-bac',
-	title: 'Dự báo mưa lớn tại miền Bắc',
-	summary: 'Theo dõi dự báo mưa lớn và chuẩn bị thoát nước cho vườn rau.',
-	coverMediaId: null,
-	category: 'THOI_TIET',
-	tags: ['mưa lớn'],
-	regionCodes: ['01'],
-	author: 'Biên tập NomoGreen',
-	status: 'PUBLISHED',
-	publishedAt: '2026-12-17T03:00:00.000Z',
-	revision: 1,
-	createdAt: '2026-12-17T03:00:00.000Z',
-	updatedAt: '2026-12-17T03:00:00.000Z',
-};
-
-const newsDetail: NewsArticleDetail = {
-	...newsArticle,
-	bodyBlocks: [{ type: 'paragraph', text: 'Nông hộ cần kiểm tra rãnh thoát nước trước mưa lớn.' }],
-	sources: [{ title: 'Bản tin thời tiết mẫu MVP', publisher: 'NomoGreen' }],
 };
 
 const careDate = '2026-12-18';
@@ -218,8 +191,6 @@ function createTestClient(): QueryClient {
 function mockSuccess(): void {
 	apiMock.getHousehold.mockResolvedValue(householdResponse);
 	apiMock.currentWeather.mockResolvedValue(weatherResponse);
-	apiMock.listNews.mockResolvedValue([newsArticle]);
-	apiMock.getNews.mockResolvedValue(newsDetail);
 	apiMock.listNotifications.mockResolvedValue(notificationsResponse);
 	apiMock.getCareToday.mockResolvedValue(emptyCareTodayResponse);
 	apiMock.completeCareTask.mockResolvedValue({
@@ -270,7 +241,6 @@ describe('HomeScreen server data', () => {
 		const pending = new Promise<never>(() => {});
 		apiMock.getHousehold.mockReturnValue(pending);
 		apiMock.currentWeather.mockReturnValue(pending);
-		apiMock.listNews.mockReturnValue(pending);
 		apiMock.listNotifications.mockReturnValue(pending);
 		apiMock.getCareToday.mockReturnValue(pending);
 
@@ -280,12 +250,11 @@ describe('HomeScreen server data', () => {
 
 		expect(getByRole('status', { name: 'Đang tải thời tiết…' })).toBeTruthy();
 		expect(getByRole('status', { name: 'Đang tải nhắc chăm sóc…' })).toBeTruthy();
-		expect(getByRole('status', { name: 'Đang tải tin tức…' })).toBeTruthy();
 		expect(getByRole('heading', { name: 'Hỏi NomoGreen AI' })).toBeTruthy();
 		expect(queryByText('Quét sâu bệnh')).toBeNull();
 	});
 
-	it('renders household, weather, alert, news and notification badge from API', async () => {
+	it('renders household, weather, alert and notification badge from API', async () => {
 		mockSuccess();
 		const { findByText, findAllByText, getByRole, queryByText } = render(HomeScreenHarness, {
 			props: { client: createTestClient() },
@@ -295,18 +264,12 @@ describe('HomeScreen server data', () => {
 		expect((await findAllByText('Phúc Xá, Hà Nội')).length).toBeGreaterThan(0);
 		expect(await findByText('24.5°C')).toBeTruthy();
 		expect(await findByText(/Mưa lớn tại Hà Nội/)).toBeTruthy();
-		expect(await findByText('Dự báo mưa lớn tại miền Bắc')).toBeTruthy();
 		expect(getByRole('button', { name: 'Thông báo, 1 tin mới' })).toBeTruthy();
 		expect(queryByText('28°C')).toBeNull();
 		expect(queryByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toBeNull();
 
 		expect(apiMock.getHousehold).toHaveBeenCalledOnce();
 		expect(apiMock.currentWeather).toHaveBeenCalledWith();
-		expect(apiMock.listNews).toHaveBeenCalledWith({
-			category: undefined,
-			regionCode: '01',
-			limit: 20,
-		});
 		expect(apiMock.getCareToday).toHaveBeenCalledOnce();
 	});
 
@@ -368,37 +331,7 @@ describe('HomeScreen server data', () => {
 		expect(queryByText('Tác động & khuyến nghị')).toBeNull();
 	});
 
-	it('fetches GET /news/:slug when an article opens and shows its detail blocks', async () => {
-		mockSuccess();
-		const { findByText, findByRole } = render(HomeScreenHarness, {
-			props: { client: createTestClient() },
-		});
-
-		await fireEvent.click(await findByText('Dự báo mưa lớn tại miền Bắc'));
-		await waitFor(() => expect(apiMock.getNews).toHaveBeenCalledWith('du-bao-mua-lon-mien-bac'));
-		expect(await findByText('Nông hộ cần kiểm tra rãnh thoát nước trước mưa lớn.')).toBeTruthy();
-		expect(await findByText('Bản tin thời tiết mẫu MVP — NomoGreen')).toBeTruthy();
-		await fireEvent.click(await findByRole('button', { name: 'Đóng' }));
-	});
-
-	it('refetches news with the backend category when a filter changes', async () => {
-		mockSuccess();
-		const { findByText } = render(HomeScreenHarness, {
-			props: { client: createTestClient() },
-		});
-		await findByText('Dự báo mưa lớn tại miền Bắc');
-
-		await fireEvent.click(await findByText('Kỹ thuật'));
-		await waitFor(() =>
-			expect(apiMock.listNews).toHaveBeenCalledWith({
-				category: 'KY_THUAT',
-				regionCode: '01',
-				limit: 20,
-			}),
-		);
-	});
-
-	it('shows empty states for unavailable weather, empty news and zero unread notifications', async () => {
+	it('shows empty states for unavailable weather and zero unread notifications', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue({
 			available: false,
@@ -406,7 +339,6 @@ describe('HomeScreen server data', () => {
 			location: { provinceCode: '01', communeCode: '00001' },
 			alerts: [],
 		});
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday.mockResolvedValue(emptyCareTodayResponse);
 
@@ -417,16 +349,14 @@ describe('HomeScreen server data', () => {
 		expect(await findByText('Chưa cập nhật được thời tiết cho địa bàn này.')).toBeTruthy();
 		expect(await findByText('Hiện không có cảnh báo thời tiết.')).toBeTruthy();
 		expect(await findByText('Chưa có việc chăm sóc')).toBeTruthy();
-		expect(await findByText('Chưa có tin tức')).toBeTruthy();
 		const notificationButton = getByRole('button', { name: 'Thông báo' });
 		expect(notificationButton.textContent?.trim()).toBe('');
-		expect(queryByText('Tin tức nhà nông')).toBeTruthy();
+		expect(queryByText('Tin tức nhà nông')).toBeNull();
 	});
 
-	it('shows error states with retry for weather and news', async () => {
+	it('shows error states with retry for weather and care', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockRejectedValue(new Error('Mất kết nối thời tiết'));
-		apiMock.listNews.mockRejectedValue(new Error('Mất kết nối tin tức'));
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday.mockRejectedValue(new Error('Mất kết nối chăm sóc'));
 
@@ -436,8 +366,7 @@ describe('HomeScreen server data', () => {
 
 		expect(await findByText('Không tải được thời tiết')).toBeTruthy();
 		expect(await findByText('Không tải được nhắc chăm sóc')).toBeTruthy();
-		expect(await findByText('Không tải được tin tức')).toBeTruthy();
-		expect((await findAllByRole('button', { name: 'Thử lại' })).length).toBe(3);
+		expect((await findAllByRole('button', { name: 'Thử lại' })).length).toBe(2);
 		expect(apiMock.currentWeather).toHaveBeenCalledOnce();
 	});
 
@@ -446,7 +375,6 @@ describe('HomeScreen server data', () => {
 			.mockRejectedValueOnce(new Error('Hồ sơ tạm lỗi'))
 			.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([newsArticle]);
 		apiMock.listNotifications.mockResolvedValue(notificationsResponse);
 		apiMock.getCareToday.mockResolvedValue(emptyCareTodayResponse);
 
@@ -463,7 +391,6 @@ describe('HomeScreen server data', () => {
 	it('shows notifications error and recovers when retry succeeds', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([newsArticle]);
 		apiMock.listNotifications
 			.mockRejectedValueOnce(new Error('Thông báo tạm lỗi'))
 			.mockResolvedValue(notificationsResponse);
@@ -482,7 +409,6 @@ describe('HomeScreen server data', () => {
 	it('renders the 3 care groups from GET /care/today and opens task detail', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		const overdueTask: CareTaskApiItem = {
 			...baseCareTask,
@@ -542,7 +468,6 @@ describe('HomeScreen server data', () => {
 	it('completes a normal care task through the API and refreshes the list', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday
 			.mockResolvedValueOnce(careTodayResponse)
@@ -572,7 +497,6 @@ describe('HomeScreen server data', () => {
 	it('blocks generic complete for safetyRequired tasks and links to the safety flow', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday.mockResolvedValue({
 			...emptyCareTodayResponse,
@@ -596,7 +520,6 @@ describe('HomeScreen server data', () => {
 	it('skips and reschedules care tasks with the API payloads', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday
 			.mockResolvedValueOnce(careTodayResponse)
@@ -644,7 +567,6 @@ describe('HomeScreen server data', () => {
 	it('shows action error with retry and reuses the complete idempotency key', async () => {
 		apiMock.getHousehold.mockResolvedValue(householdResponse);
 		apiMock.currentWeather.mockResolvedValue(weatherResponse);
-		apiMock.listNews.mockResolvedValue([]);
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 		apiMock.getCareToday
 			.mockResolvedValueOnce(careTodayResponse)
@@ -679,7 +601,6 @@ describe('HomeScreen server data', () => {
 		try {
 			apiMock.getHousehold.mockResolvedValue(householdResponse);
 			apiMock.currentWeather.mockResolvedValue(weatherResponse);
-			apiMock.listNews.mockResolvedValue([]);
 			apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 			apiMock.getCareToday
 				.mockResolvedValueOnce(careTodayResponse)
@@ -732,7 +653,6 @@ describe('HomeScreen server data', () => {
 		try {
 			apiMock.getHousehold.mockResolvedValue(householdResponse);
 			apiMock.currentWeather.mockResolvedValue(weatherResponse);
-			apiMock.listNews.mockResolvedValue([]);
 			apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 			apiMock.getCareToday.mockResolvedValue(careTodayResponse);
 

@@ -133,6 +133,40 @@ test.describe('PWA native behaviors', () => {
 	});
 });
 
+test.describe('Phạm vi UI MVP AI-first', () => {
+	test('/setup redirect sang /ai và không còn lối chính tới expert/community/news', async ({
+		page,
+	}) => {
+		await page.goto('/setup');
+		await expect(page).toHaveURL(/\/ai$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+
+		const deadLinks = 'a[href="/expert"], a[href="/community"], a[href^="/setup"]';
+		await page.goto('/home');
+		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+		await expect(nav.getByRole('button')).toHaveText(['Trang chủ', 'AI', 'Cá nhân']);
+		await expect(page.locator(deadLinks)).toHaveCount(0);
+		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
+
+		await page.goto('/profile');
+		await expect(page.locator(deadLinks)).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Tiện ích' })).toHaveCount(0);
+
+		await page.goto('/design-system');
+		await expect(page.getByRole('heading', { level: 1, name: 'Design System v2' })).toBeVisible();
+		await expect(page.getByText('Luồng onboarding mẫu')).toBeVisible();
+	});
+
+	test('route tĩnh /expert và /community đã bị xoá (404)', async ({ page }) => {
+		for (const path of ['/expert', '/community']) {
+			await page.goto(path);
+			await expect(
+				page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' }),
+			).toBeVisible();
+		}
+	});
+});
+
 test.describe('Design System interactions', () => {
 	test('Chữ lớn ×1,15 và mọi nền xanh đậm có chữ trắng', async ({ page }) => {
 		await page.goto('/design-system');

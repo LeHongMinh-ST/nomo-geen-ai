@@ -1,54 +1,6 @@
 import { expect, test } from './fixtures';
 
-test.describe('Cộng đồng, Thông báo và header sticky', () => {
-	test('Cộng đồng lọc bài viết, đăng bài mới và chuyển tab Tin tức', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 520 });
-		await page.goto('/home');
-		await page.getByRole('link', { name: 'Cộng đồng' }).click();
-
-		await expect(page).toHaveURL(/\/community$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Cộng đồng' })).toBeVisible();
-		await expect(
-			page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button'),
-		).toHaveText(['Trang chủ', 'AI', 'Cá nhân']);
-		await expect(page.getByRole('tab', { name: 'Diễn đàn' })).toHaveAttribute(
-			'aria-selected',
-			'true',
-		);
-		await expect(page.getByText('Bắp cải nhà tôi bị sâu tơ nhiều')).toBeVisible();
-		await expect(page.getByRole('img', { name: 'Ảnh luống bắp cải' })).toBeVisible();
-
-		await page.getByRole('button', { name: 'Chăn nuôi', exact: true }).click();
-		await expect(page.getByText('Lợn con 10 ngày tuổi bị tiêu chảy vàng')).toBeVisible();
-		await expect(page.getByText('Bắp cải nhà tôi bị sâu tơ nhiều')).toHaveCount(0);
-
-		await page.getByRole('button', { name: 'Tất cả', exact: true }).click();
-		await expect(page.getByText('Bắp cải nhà tôi bị sâu tơ nhiều')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Viết bài chia sẻ' }).click();
-		const sheet = page.getByRole('dialog');
-		await expect(sheet.getByRole('heading', { name: 'Chia sẻ với cộng đồng' })).toBeVisible();
-		await sheet
-			.getByRole('textbox', { name: 'Nội dung bài chia sẻ' })
-			.fill('Luống cải nhà tôi vừa bén rễ, nên tưới bao nhiêu nước?');
-		await sheet.getByRole('button', { name: 'Đăng bài' }).click();
-		await expect(sheet).toBeHidden();
-		await expect(page.getByText('Đã đăng bài chia sẻ.')).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Cô Lan' })).toBeVisible();
-		await expect(page.getByText('Luống cải nhà tôi vừa bén rễ')).toBeVisible();
-
-		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-		await expect(page.getByRole('heading', { level: 1, name: 'Cộng đồng' })).toBeInViewport();
-
-		await page.getByRole('tab', { name: 'Tin tức' }).click();
-		await expect(page.getByRole('tab', { name: 'Tin tức' })).toHaveAttribute(
-			'aria-selected',
-			'true',
-		);
-		await expect(page.getByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Viết bài chia sẻ' })).toHaveCount(0);
-	});
-
+test.describe('Thông báo và header sticky', () => {
 	test('Thông báo mở từ Home, đổi tab và quay lại', async ({ page }) => {
 		await page.goto('/home');
 		await page.getByRole('button', { name: /Thông báo/ }).click();
@@ -81,7 +33,7 @@ test.describe('Cộng đồng, Thông báo và header sticky', () => {
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 	});
 
-	test('chuyển tab có hiệu ứng lướt và thanh cuộn ngang snap mượt', async ({ page }) => {
+	test('chuyển tab thông báo có hiệu ứng lướt', async ({ page }) => {
 		await page.goto('/notifications');
 		const indicator = page.locator('[role=tablist] .tab-indicator');
 		const initialIndicator = await indicator.evaluate((el) => el.style.transform);
@@ -98,54 +50,6 @@ test.describe('Cộng đồng, Thông báo và header sticky', () => {
 		await expect(page.getByRole('tabpanel').locator(':scope > div')).toHaveClass(
 			/animate-tab-in-prev/,
 		);
-
-		await page.goto('/community');
-		const segmentedIndicator = page.locator('[role=tablist] .tab-indicator');
-		const initialSegmented = await segmentedIndicator.evaluate((el) => el.style.transform);
-
-		await page.getByRole('tab', { name: 'Tin tức' }).click();
-		await expect(page.getByRole('tabpanel')).toHaveClass(/animate-tab-in-next/);
-		await expect
-			.poll(() => segmentedIndicator.evaluate((el) => el.style.transform))
-			.not.toBe(initialSegmented);
-		const noHorizontalOverflow = await page.evaluate(() => ({
-			scrollWidth: document.documentElement.scrollWidth,
-			innerWidth: window.innerWidth,
-			scrollX: window.scrollX,
-		}));
-		expect(noHorizontalOverflow.scrollWidth).toBeLessThanOrEqual(noHorizontalOverflow.innerWidth);
-		expect(noHorizontalOverflow.scrollX).toBe(0);
-
-		await page.getByRole('tab', { name: 'Diễn đàn' }).click();
-		await expect(page.getByRole('tabpanel')).toHaveClass(/animate-tab-in-prev/);
-
-		const scrollStyles = await page.evaluate(() => {
-			const rail = document.querySelector('section[aria-label="Lọc bài viết theo lĩnh vực"]');
-			if (!rail) throw new Error('Missing community filter rail');
-			const railStyle = getComputedStyle(rail);
-			return {
-				html: getComputedStyle(document.documentElement).scrollBehavior,
-				railSnap: railStyle.scrollSnapType,
-				railSmooth: railStyle.scrollBehavior,
-				railOverscroll: railStyle.overscrollBehaviorX,
-			};
-		});
-		expect(scrollStyles.html).toBe('smooth');
-		expect(scrollStyles.railSnap).toContain('x');
-		expect(scrollStyles.railSmooth).toBe('smooth');
-		expect(scrollStyles.railOverscroll).toBe('contain');
-
-		await page.goto('/home');
-		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
-		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
-		const entering = page.locator('#tin-tuc .animate-tab-in-next');
-		await expect(entering).toBeVisible();
-		await expect
-			.poll(() => entering.evaluate((el) => getComputedStyle(el).animationName))
-			.toBe('ng-tab-pane-in-next');
-
-		await page.getByRole('button', { name: 'Mới nhất', exact: true }).click();
-		await expect(page.locator('#tin-tuc .animate-tab-in-prev')).toBeVisible();
 	});
 
 	test('header sticky giữ nút quay lại luôn thao tác được khi cuộn', async ({ page }) => {

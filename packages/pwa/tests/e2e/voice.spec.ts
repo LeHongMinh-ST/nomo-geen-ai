@@ -48,20 +48,14 @@ async function openTyping(page: Page) {
 }
 
 test.describe('Home dashboard', () => {
-	test('hiển thị thời tiết, câu hỏi gợi ý, lọc tin tức và điều hướng giọng nói', async ({
-		page,
-	}) => {
+	test('hiển thị thời tiết, câu hỏi gợi ý và điều hướng giọng nói', async ({ page }) => {
 		const weatherResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
-		);
-		const newsResponse = page.waitForResponse((response) =>
-			isApiResponse(response, '/news', 'GET'),
 		);
 		await page.goto('/home');
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Thời tiết hôm nay' })).toBeVisible();
 		const weather = await (await weatherResponse).json();
-		const news = await (await newsResponse).json();
 		if (weather.available && weather.snapshot) {
 			const temp = weather.snapshot.current?.temperature_2m;
 			const humidity = weather.snapshot.current?.relative_humidity_2m;
@@ -74,16 +68,8 @@ test.describe('Home dashboard', () => {
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Chụp ảnh', exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Hỏi bằng giọng nói' })).toHaveCount(0);
+		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 
-		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
-		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
-		await expect(page.getByText('Chưa có tin tức')).toBeVisible();
-		await expect(page.getByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toHaveCount(0);
-
-		await page.getByRole('button', { name: 'Mới nhất', exact: true }).click();
-		if (news.length > 0) {
-			await expect(page.getByText(news[0].title)).toBeVisible();
-		}
 		await page.getByRole('link', { name: 'Nói', exact: true }).click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
@@ -496,49 +482,5 @@ test.describe('Voice log thật qua Capture API', () => {
 		await expect(
 			page.getByText('Yêu cầu dùng thuốc/bón phân/hóa chất chưa được lưu.').first(),
 		).toBeVisible();
-	});
-});
-
-test.describe('Voice setup', () => {
-	test('trả lời 4 câu bằng giọng nói mẫu rồi xem tóm tắt và vào trang chủ', async ({ page }) => {
-		await page.goto('/setup');
-		await expect(
-			page.getByRole('heading', { level: 1, name: 'Thiết lập bằng giọng nói' }),
-		).toBeVisible();
-		await expect(page.getByText('Câu 1/4 · Chỉ cần nói, NomoGreen tự ghi')).toBeVisible();
-
-		for (let step = 1; step <= 4; step += 1) {
-			await page.getByRole('button', { name: 'Bấm để trả lời bằng giọng nói' }).click();
-			await expect(page.getByText('Đang nghe cô nói… bấm để dừng')).toBeVisible();
-			await page.getByRole('button', { name: 'Dừng và ghi câu trả lời' }).click();
-			if (step < 4) {
-				await expect(
-					page.getByText(`Câu ${step + 1}/4 · Chỉ cần nói, NomoGreen tự ghi`),
-				).toBeVisible();
-			}
-		}
-
-		await expect(page).toHaveURL(/\/setup\/done$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Xong rồi, cô Lan!' })).toBeVisible();
-		await expect(page.getByText('Xã Uy Nỗ, Đông Anh')).toBeVisible();
-		await expect(page.getByText('Vườn rau khoảng 1/3 sào')).toBeVisible();
-		await expect(page.getByText('Gà ta · 30 con')).toBeVisible();
-		await expect(page.getByText('Ao cá')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Vào trang chủ' }).click();
-		await expect(page).toHaveURL(/\/home$/);
-	});
-
-	test('gõ chữ câu trả lời và Bỏ qua quay về trang chủ', async ({ page }) => {
-		await page.goto('/setup');
-		await page.getByRole('button', { name: 'Bỏ qua' }).click();
-		await expect(page).toHaveURL(/\/home$/);
-
-		await page.goto('/setup');
-		await page.getByRole('button', { name: 'Gõ chữ thay vì nói' }).click();
-		await page.getByRole('textbox', { name: 'Nhập câu trả lời' }).fill('Thôn 1, Mê Linh, Hà Nội');
-		await page.getByRole('button', { name: 'Gửi câu trả lời' }).click();
-		await expect(page.getByText('Câu 2/4 · Chỉ cần nói, NomoGreen tự ghi')).toBeVisible();
-		await expect(page.getByText('Thôn 1, Mê Linh, Hà Nội').first()).toBeVisible();
 	});
 });

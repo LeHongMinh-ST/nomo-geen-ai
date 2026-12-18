@@ -11,7 +11,7 @@ import {
 // Deep module import avoids a cycle: app-outbox -> auth -> offline/index -> app-outbox.
 import { clearOutboxForSession, resumeOutboxForSession } from '#lib/offline/outbox-session';
 import { clearQueryCache, registerOfflineCacheHouseholdScope } from '#lib/query/session-cache';
-import { authRoutes } from './constants';
+import { authRoutes } from './routes';
 
 const SESSION_CACHE_KEY = 'nomogreen.session-profile';
 
