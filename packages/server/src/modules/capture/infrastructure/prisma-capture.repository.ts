@@ -31,6 +31,16 @@ export class PrismaCaptureRepository implements CaptureRepository {
     return this.prisma.captureSession.findUnique({ where: { id } });
   }
 
+  findOpenSessionByConversation(conversationId: string) {
+    return this.prisma.captureSession.findFirst({
+      where: {
+        conversationId,
+        state: { in: ['COLLECTING', 'CLARIFYING', 'CONFIRMING'] },
+      },
+      orderBy: { lastActivityAt: 'desc' },
+    });
+  }
+
   updateSession(
     id: string,
     data: {

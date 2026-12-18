@@ -160,7 +160,10 @@ export function askForMissingSlot(
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }
 
-export function assertValidDrafts(drafts: CaptureDraftInput[]): void {
+export function assertValidDrafts(
+  drafts: CaptureDraftInput[],
+  options?: { allowMissingRequired?: boolean },
+): void {
   if (drafts.length === 0) {
     throw badRequest('DRAFT_EMPTY', 'Chưa có bản nháp dữ liệu để lưu.');
   }
@@ -178,6 +181,7 @@ export function assertValidDrafts(drafts: CaptureDraftInput[]): void {
     assertNoUnsafeKeys(payload);
     recomputeMissingRequired([draft]);
     if (draft.missingRequired.length > 0) {
+      if (options?.allowMissingRequired) continue;
       throw badRequest(
         'DRAFT_MISSING_REQUIRED',
         'Bản nháp còn thiếu thông tin bắt buộc.',

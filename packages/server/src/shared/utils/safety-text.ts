@@ -13,6 +13,12 @@ const PRESCRIPTION_PATTERNS: RegExp[] = [
   /\b(phun|bon|tiem|uong)\b.*\b(bao nhieu|may (gam|ml|lit|chai|goi)|the nao)\b/,
   /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\b.*\b(thuoc gi|loai (nao|gi)|nao (tot|phu hop|duoc)|bao nhieu|may (gam|ml|lit|kg|chai|goi)|cach dung)\b/,
   /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\s+(nao|gi)\b/,
+  /\bhoat chat\b.*\b(gi|nao|tot|phu hop|tri|dung|su dung|chon|bao nhieu|lieu)\b/,
+  /\b(dung|su dung|chon|tri|phun|bon|mua)\b.*\bhoat chat\b/,
+  /\bhuong dan\s+(phun|bon|pha|tron|tiem|dung|su dung)\b/,
+  /\bbao nhieu\s+(nuoc|lit|ml|gam|kg|chai|goi|muong|lieu|thuoc|phan)\b.*\b(phun|bon|tiem|pha|tron|binh phun)\b/,
+  /\bbao nhieu\b.*\bbinh phun\b/,
+  /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\b(?:\s+\w+){0,6}\s+(la gi|gi|nao|nao tot|nao phu hop|loai nao|loai gi)\b/,
 ];
 
 const APPLICATION_TERMS =
@@ -33,4 +39,6 @@ export function isApplicationConsequenceQuestion(text: string): boolean {
   );
 }
 
-export const SAFETY_BLOCK_PATTERN = PRESCRIPTION_PATTERNS[0] as RegExp;
+export const SAFETY_BLOCK_PATTERN = new RegExp(
+  PRESCRIPTION_PATTERNS.map((pattern) => pattern.source).join('|'),
+);

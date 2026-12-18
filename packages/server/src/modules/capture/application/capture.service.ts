@@ -124,7 +124,7 @@ export class CaptureService {
       question: string;
     },
   ) {
-    assertValidDrafts(input.drafts);
+    assertValidDrafts(input.drafts, { allowMissingRequired: true });
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
     const session = await this.repo.createSession({
@@ -185,6 +185,54 @@ export class CaptureService {
       await this.repo.listTurns(session.id),
       savedDrafts,
     );
+  }
+
+  async getConversationIdForSession(
+    actor: { householdId: string },
+    sessionId: string,
+  ): Promise<string | null> {
+    const session = await this.repo.findSessionById(sessionId);
+    if (!session || session.householdId !== actor.householdId) {
+      throw notFound(
+        'CAPTURE_SESSION_NOT_FOUND',
+        'Không tìm thấy phiên nhập liệu.',
+      );
+    }
+    return session.conversationId;
+  }
+
+  async findContinuableSession(
+    actor: { householdId: string },
+    conversationId: string,
+    captureSessionId?: string,
+  ): Promise<{ sessionId: string } | null> {
+    const session = captureSessionId
+      ? await this.repo.findSessionById(captureSessionId)
+      : await this.repo.findOpenSessionByConversation(conversationId);
+    if (!session) {
+      if (captureSessionId) {
+        throw notFound(
+          'CAPTURE_SESSION_NOT_FOUND',
+          'Không tìm thấy phiên nhập liệu.',
+        );
+      }
+      return null;
+    }
+    if (
+      session.householdId !== actor.householdId ||
+      (session.conversationId && session.conversationId !== conversationId)
+    ) {
+      throw notFound(
+        'CAPTURE_SESSION_NOT_FOUND',
+        'Không tìm thấy phiên nhập liệu.',
+      );
+    }
+    if (!['COLLECTING', 'CLARIFYING', 'CONFIRMING'].includes(session.state)) {
+      return null;
+    }
+    const current = await this.expireIfNeeded(session);
+    if (current.state === 'DISCARDED') return null;
+    return { sessionId: current.id };
   }
 
   async getSession(actor: { householdId: string }, sessionId: string) {

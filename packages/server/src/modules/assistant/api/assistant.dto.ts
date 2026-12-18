@@ -53,6 +53,14 @@ export class SendAssistantMessageDto {
   @IsUUID()
   conversationId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Tiếp tục CaptureSession đang mở của conversation (tuỳ chọn; nếu bỏ qua sẽ tự tìm theo conversationId).',
+  })
+  @IsOptional()
+  @IsUUID()
+  captureSessionId?: string;
+
   @ApiPropertyOptional({ example: 'msg-2026-12-18-001' })
   @IsOptional()
   @IsString()

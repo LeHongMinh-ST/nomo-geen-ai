@@ -161,11 +161,20 @@ export class AdvisoryService {
         siteId: input.siteId,
       });
       const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
+      if (evaluation.verdict === 'C') {
+        return {
+          text: evaluation.message ?? SAFETY_REFUSAL_ANSWER,
+          answerKind: 'REFUSED',
+          citations: [],
+          kbVersion: `safety:${policyVersion}`,
+          modelVersion: 'policy.v1',
+          promptVersion: 'advisory-safety.v1',
+        };
+      }
       if (
         evaluation.available &&
         evaluation.dataCompleteness === 'COMPLETE' &&
         evaluation.verdict &&
-        evaluation.verdict !== 'C' &&
         evaluation.safeFrom
       ) {
         const remaining =

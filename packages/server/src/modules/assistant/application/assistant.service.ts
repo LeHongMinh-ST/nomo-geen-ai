@@ -69,12 +69,27 @@ export class AssistantService {
       throw badRequest('MESSAGE_REQUIRED', 'Cần gửi nội dung tin nhắn.');
     }
     const modality = resolveModality(input);
+    const requestedConversationId =
+      input.conversationId ??
+      (input.captureSessionId
+        ? await this.capture.getConversationIdForSession(
+            actor,
+            input.captureSessionId,
+          )
+        : null) ??
+      undefined;
+    if (input.clientMessageId && !requestedConversationId) {
+      throw badRequest(
+        'CLIENT_MESSAGE_ID_REQUIRES_CONVERSATION',
+        'clientMessageId chỉ dùng để retry idempotent khi đã có conversationId.',
+      );
+    }
     const { household } = await this.households.getHousehold(actor.householdId);
 
-    let conversation = input.conversationId
-      ? await this.repo.findConversationById(input.conversationId)
+    let conversation = requestedConversationId
+      ? await this.repo.findConversationById(requestedConversationId)
       : null;
-    if (input.conversationId) {
+    if (requestedConversationId) {
       if (!conversation || conversation.householdId !== actor.householdId) {
         throw notFound(
           'CONVERSATION_NOT_FOUND',
@@ -154,6 +169,7 @@ export class AssistantService {
         extraction,
         primaryIntent,
         screenContext: input.screenContext,
+        captureSessionId: input.captureSessionId,
         requestedUnitId: built.requestedUnitId,
         requestedSiteId: built.requestedSiteId,
       });
@@ -223,6 +239,7 @@ export class AssistantService {
     extraction: IntentExtractionResult;
     primaryIntent: string;
     screenContext?: SendAssistantMessageDto['screenContext'];
+    captureSessionId?: string;
     requestedUnitId?: string;
     requestedSiteId?: string;
   }): Promise<{
@@ -460,6 +477,17 @@ export class AssistantService {
       return this.captureFlow(input, snapshot);
     }
 
+    if (primaryIntent === 'uncertain') {
+      const open = await this.capture.findContinuableSession(
+        actor,
+        input.conversationId,
+        input.captureSessionId,
+      );
+      if (open) {
+        return this.captureFlow(input, snapshot, open.sessionId);
+      }
+    }
+
     if (primaryIntent === 'ask_question') {
       const answer = await this.advisory.generateAnswer(actor, {
         question: text,
@@ -500,8 +528,10 @@ export class AssistantService {
       modality: MessageModality;
       extraction: IntentExtractionResult;
       screenContext?: SendAssistantMessageDto['screenContext'];
+      captureSessionId?: string;
     },
     _snapshot: unknown,
+    existingSessionId?: string,
   ): Promise<{
     core: CoreAnswer;
     modelVersion: string;
@@ -509,16 +539,29 @@ export class AssistantService {
     kbVersion: string;
   }> {
     const screen = input.screenContext;
-    const created = await this.capture.createSession(
-      input.actor,
-      {
-        farmId: screen?.farmId,
-        siteId: screen?.siteId,
-        unitId: screen?.unitId,
-        screen: screen?.screen,
-      },
-      { conversationId: input.conversationId },
-    );
+    const continuation =
+      existingSessionId ??
+      (
+        await this.capture.findContinuableSession(
+          input.actor,
+          input.conversationId,
+          input.captureSessionId,
+        )
+      )?.sessionId;
+    const sessionId =
+      continuation ??
+      (
+        await this.capture.createSession(
+          input.actor,
+          {
+            farmId: screen?.farmId,
+            siteId: screen?.siteId,
+            unitId: screen?.unitId,
+            screen: screen?.screen,
+          },
+          { conversationId: input.conversationId },
+        )
+      ).sessionId;
     const modality: 'TEXT' | 'VOICE' | 'CHIP' =
       input.modality === 'VOICE'
         ? 'VOICE'
@@ -527,7 +570,7 @@ export class AssistantService {
           : 'TEXT';
     const result = await this.capture.submitTurn(
       input.actor,
-      created.sessionId,
+      sessionId,
       { text: input.text, modality },
       { preExtracted: input.extraction, skipUserTurn: true },
     );

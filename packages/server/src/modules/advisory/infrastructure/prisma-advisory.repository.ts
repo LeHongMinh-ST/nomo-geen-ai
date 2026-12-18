@@ -11,12 +11,6 @@ import type {
 const json = (value: unknown): Prisma.InputJsonValue =>
   (value ?? {}) as Prisma.InputJsonValue;
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
 @Injectable()
 export class PrismaAdvisoryRepository implements AdvisoryRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -183,18 +177,14 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
     });
   }
 
-  async findAssistantReply(conversationId: string, userMessageId: string) {
-    const messages = await this.prisma.conversationMessage.findMany({
-      where: { conversationId, role: 'ASSISTANT' },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
+  findAssistantReply(conversationId: string, userMessageId: string) {
+    return this.prisma.conversationMessage.findFirst({
+      where: {
+        conversationId,
+        role: 'ASSISTANT',
+        metadata: { path: ['replyToMessageId'], equals: userMessageId },
+      },
     });
-    return (
-      messages.find((message) => {
-        const metadata = asRecord(message.metadata);
-        return metadata.replyToMessageId === userMessageId;
-      }) ?? null
-    );
   }
 
   findAnswerLogById(id: string) {

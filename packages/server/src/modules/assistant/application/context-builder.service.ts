@@ -313,6 +313,11 @@ export class ContextBuilder {
         status: 'ACTIVE',
         validFrom: { lte: now },
         validTo: { gt: now },
+        OR: [
+          { provinceCodes: { equals: [] } },
+          { provinceCodes: { array_contains: [province] } },
+          { communeCodes: { array_contains: [commune] } },
+        ],
       },
       orderBy: [{ severity: 'desc' }, { validTo: 'asc' }],
       take: CONTEXT_LIMITS.maxWeatherAlerts * 4,
@@ -494,6 +499,101 @@ export class ContextBuilder {
           ...current.weather,
           current: { truncatedPreview: serialized.slice(0, 600) },
         },
+        limits: { ...current.limits, truncated },
+      };
+    }
+    while (overBudget(current) && current.carePlan.upcomingTasks.length > 0) {
+      truncated = true;
+      const removed = current.carePlan.upcomingTasks.pop();
+      current = {
+        ...current,
+        refs: removed
+          ? current.refs.filter(
+              (ref) => !(ref.type === 'CARE_TASK' && ref.id === removed.id),
+            )
+          : current.refs,
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (overBudget(current)) {
+      truncated = true;
+      current = {
+        ...current,
+        carePlan: {
+          available: false,
+          reason: 'BUDGET_EXCEEDED',
+          policyVersion: current.carePlan.policyVersion,
+          activePlan: null,
+          upcomingTasks: [],
+        },
+        refs: current.refs.filter(
+          (ref) => ref.type !== 'CARE_PLAN' && ref.type !== 'CARE_TASK',
+        ),
+        limits: { ...current.limits, truncated },
+      };
+    }
+    while (overBudget(current) && current.safety.windows.length > 0) {
+      truncated = true;
+      const removed = current.safety.windows.pop();
+      current = {
+        ...current,
+        refs: removed
+          ? current.refs.filter(
+              (ref) => !(ref.type === 'SAFETY_WINDOW' && ref.id === removed.id),
+            )
+          : current.refs,
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (overBudget(current) && current.safety.latestCheck) {
+      truncated = true;
+      current = {
+        ...current,
+        safety: { ...current.safety, latestCheck: null },
+        refs: current.refs.filter((ref) => ref.type !== 'SAFETY_CHECK'),
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (overBudget(current)) {
+      truncated = true;
+      current = {
+        ...current,
+        safety: {
+          available: false,
+          reason: 'BUDGET_EXCEEDED',
+          policyVersion: current.safety.policyVersion,
+          windows: [],
+          latestCheck: null,
+        },
+        refs: current.refs.filter(
+          (ref) => ref.type !== 'SAFETY_WINDOW' && ref.type !== 'SAFETY_CHECK',
+        ),
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (overBudget(current) && current.farm) {
+      truncated = true;
+      const farm = current.farm;
+      current = {
+        ...current,
+        farm: {
+          ...farm,
+          displayName: farm.displayName.slice(0, 80),
+          purpose: farm.purpose?.slice(0, 80) ?? null,
+          soilType: farm.soilType?.slice(0, 60) ?? null,
+          soilNotes: farm.soilNotes?.slice(0, 80) ?? null,
+          baselineInputNote: farm.baselineInputNote?.slice(0, 80) ?? null,
+          waterSource: farm.waterSource?.slice(0, 60) ?? null,
+        },
+        limits: { ...current.limits, truncated },
+      };
+    }
+    if (overBudget(current) && current.farm) {
+      truncated = true;
+      current = {
+        ...current,
+        farm: null,
+        refs: current.refs.filter((ref) => ref.type !== 'FARM'),
         limits: { ...current.limits, truncated },
       };
     }

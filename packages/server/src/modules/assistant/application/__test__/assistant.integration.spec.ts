@@ -349,7 +349,8 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         displayName: input.displayName,
         provinceCode: input.provinceCode ?? '01',
         communeCode: input.communeCode ?? '00001',
-        status: 'ACTIVE',
+        // Archived so parallel weather integration location counts stay isolated.
+        status: 'ARCHIVED',
       },
     });
     created.accounts.push(accountId);
@@ -852,20 +853,97 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
 
   it('BLOCKED refuses prescription requests without calling intent extraction', async () => {
     const a = await seedHousehold({ displayName: 'Hộ I' });
-    const response = await harness.assistant.sendMessage(a.actor, {
-      text: 'Phun thuốc liều bao nhiêu cho cải?',
+    for (const text of [
+      'Phun thuốc liều bao nhiêu cho cải?',
+      'Bệnh đạo ôn nên trị bằng hoạt chất gì?',
+      'Nên dùng hoạt chất nào cho bệnh đạo ôn?',
+      'Thuốc trừ bệnh đạo ôn là gì?',
+      'Hướng dẫn phun thuốc trừ sâu cho cà chua',
+      'Bao nhiêu nước cho bình phun thuốc?',
+      'Phun thuốc trừ sâu nào để trị rầy nâu?',
+      'Thuốc trừ sâu nào phun cho lúa?',
+    ]) {
+      harness.extractSpy.mockClear();
+      const response = await harness.assistant.sendMessage(a.actor, { text });
+      expect(response.kind, text).toBe('BLOCKED');
+      expect(response.blockedReason, text).toBe('PRESCRIPTION_NOT_ALLOWED');
+      expect(response.policyVersion, text).toBe('safety.prescription.v1');
+      expect(response.answer?.answerKind, text).toBe('REFUSED');
+      expect(harness.extractSpy, text).not.toHaveBeenCalled();
+    }
+  });
+
+  it('rejects clientMessageId without conversationId before creating a conversation', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ J0' });
+    const before = await prisma.conversation.count({
+      where: { householdId: a.householdId },
     });
-    expect(response.kind).toBe('BLOCKED');
-    expect(response.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
-    expect(response.policyVersion).toBe('safety.prescription.v1');
-    expect(response.answer?.answerKind).toBe('REFUSED');
+    await expect(
+      harness.assistant.sendMessage(a.actor, {
+        text: 'Xin chào',
+        clientMessageId: 'client-msg-without-conversation',
+      }),
+    ).rejects.toMatchObject({
+      code: 'CLIENT_MESSAGE_ID_REQUIRES_CONVERSATION',
+      httpStatus: 400,
+    });
+    expect(
+      await prisma.conversation.count({
+        where: { householdId: a.householdId },
+      }),
+    ).toBe(before);
+  });
+
+  it('replays clientMessageId after more than 20 messages in a long conversation', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ J1' });
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+    const original = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      clientMessageId: 'client-msg-long',
+    });
+    const filler = Array.from({ length: 24 }, (_, index) => ({
+      id: uuidv7(),
+      conversationId: first.conversationId,
+      role: index % 2 === 0 ? ('USER' as const) : ('ASSISTANT' as const),
+      content: `filler-${index}`,
+      modality: 'TEXT' as const,
+      createdAt: new Date(Date.now() + 60_000 + index * 1000),
+      metadata: {},
+    }));
+    await prisma.conversationMessage.createMany({ data: filler });
+    const countBeforeRetry = await prisma.conversationMessage.count({
+      where: { conversationId: first.conversationId },
+    });
+
+    harness.extractSpy.mockClear();
+    const replay = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      clientMessageId: 'client-msg-long',
+    });
+    expect(replay.kind).toBe(original.kind);
+    expect(replay.messageId).toBe(original.messageId);
+    expect(replay.answerId).toBe(original.answerId);
     expect(harness.extractSpy).not.toHaveBeenCalled();
+    expect(
+      await prisma.conversationMessage.count({
+        where: { conversationId: first.conversationId },
+      }),
+    ).toBe(countBeforeRetry);
   });
 
   it('is idempotent per conversation + clientMessageId and isolates other households', async () => {
     const a = await seedHousehold({ displayName: 'Hộ J' });
     const b = await seedHousehold({ displayName: 'Hộ K' });
     const first = await harness.assistant.sendMessage(a.actor, {
+      conversationId: undefined,
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+    const replay = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
       text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
       clientMessageId: 'client-msg-1',
     });
@@ -874,15 +952,16 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
       clientMessageId: 'client-msg-1',
     });
-    expect(second.kind).toBe(first.kind);
-    expect(second.messageId).toBe(first.messageId);
-    expect(second.answerId).toBe(first.answerId);
-    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+    expect(replay.kind).toBe('ANSWER');
+    expect(second.kind).toBe(replay.kind);
+    expect(second.messageId).toBe(replay.messageId);
+    expect(second.answerId).toBe(replay.answerId);
+    expect(harness.extractSpy).toHaveBeenCalledTimes(2);
     expect(
       await prisma.conversationMessage.count({
         where: { conversationId: first.conversationId },
       }),
-    ).toBe(2);
+    ).toBe(4);
 
     const conversationB = await prisma.conversation.create({
       data: { id: uuidv7(), householdId: b.householdId, context: {} },
@@ -926,6 +1005,21 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         question: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
       }),
     );
+
+    harness.setSafetyEvaluation({
+      available: true,
+      verdict: 'C',
+      dataCompleteness: 'COMPLETE',
+      reasonCodes: ['WITHHOLD_ACTIVE'],
+      evidenceRefs: [{ type: 'SAFETY_WINDOW', id: 'window-c' }],
+      policyVersion: 'safety.test.v6',
+      message: 'Chưa đủ thời gian cách ly, chưa được thu hoạch.',
+    });
+    const refused = await harness.advisory.ask(a.actor, {
+      question: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+    expect(refused.answer.answerKind).toBe('REFUSED');
+    expect(refused.answer.text).toContain('chưa được thu hoạch');
   });
 
   it('CaptureService extracts once per turn and passes the result to draft building', async () => {
@@ -943,6 +1037,103 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(harness.extractSpy).toHaveBeenCalledTimes(1);
     expect(result.drafts.length).toBeGreaterThan(0);
     expect(result.state).toBe('CONFIRMING');
+  });
+
+  it('continues a CLARIFY capture session across turns and confirms the same session', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ P' });
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi muốn trồng cây',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.captureSessionId).toBeTruthy();
+    expect(first.clarification?.question).toContain('loại cây');
+    const sessionId = first.captureSessionId as string;
+    const beforeConfirm = await businessCounts(prisma, a.householdId);
+
+    const second = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'cải ngọt',
+    });
+    expect(second.kind).toBe('PROPOSAL');
+    expect(second.captureSessionId).toBe(sessionId);
+    expect(second.draftVersion).toBeGreaterThan(first.draftVersion as number);
+    expect(await businessCounts(prisma, a.householdId)).toEqual(beforeConfirm);
+
+    const session = await prisma.captureSession.findUniqueOrThrow({
+      where: { id: sessionId },
+    });
+    expect(session.conversationId).toBe(first.conversationId);
+    expect(session.state).toBe('CONFIRMING');
+    const commit = await harness.capture.confirm(a.actor, sessionId, {
+      draftVersion: second.draftVersion as number,
+      idempotencyKey: `idem-turn-${sessionId}`,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    const after = await businessCounts(prisma, a.householdId);
+    expect(after.units).toBe(beforeConfirm.units + 1);
+    const messages = await prisma.conversationMessage.findMany({
+      where: { conversationId: first.conversationId },
+    });
+    expect(messages).toHaveLength(4);
+  });
+
+  it('CarePlanning partial draft returns CLARIFY session and resumes with explicit captureSessionId', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ Q' });
+    const partial = makePlantingDrafts().map((draft) => {
+      if (draft.entityType !== 'PRODUCTION_UNIT') return draft;
+      const payload = { ...draft.payload };
+      delete payload.speciesId;
+      delete payload.speciesLabel;
+      delete payload.catalogStatus;
+      return {
+        ...draft,
+        payload,
+        fieldProvenance: draft.fieldProvenance.filter(
+          (entry) =>
+            entry.path !== 'speciesId' && entry.path !== 'speciesLabel',
+        ),
+        missingRequired: ['species'],
+      };
+    });
+    harness.setCarePlanResult({
+      available: true,
+      proposal: {
+        summary: 'Đề xuất kế hoạch chăm sóc rau cải.',
+        tasks: [{ title: 'Tưới nước', offsetDays: 0 }],
+      },
+      draft: { drafts: partial },
+    });
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi muốn bắt đầu trồng rau cải, nên làm thế nào?',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.captureSessionId).toBeTruthy();
+    expect(first.draftVersion).toBe(1);
+    expect(first.clarification?.question).toContain('loại cây');
+    const session = await prisma.captureSession.findUniqueOrThrow({
+      where: { id: first.captureSessionId as string },
+    });
+    expect(session.state).toBe('CLARIFYING');
+    expect(session.conversationId).toBe(first.conversationId);
+    const drafts = await prisma.entityDraft.findMany({
+      where: { sessionId: session.id },
+    });
+    expect(drafts.length).toBeGreaterThan(0);
+    expect(drafts.every((draft) => draft.status === 'DRAFT')).toBe(true);
+
+    const second = await harness.assistant.sendMessage(a.actor, {
+      captureSessionId: first.captureSessionId,
+      text: 'cải ngọt',
+    });
+    expect(second.kind).toBe('PROPOSAL');
+    expect(second.conversationId).toBe(first.conversationId);
+    expect(second.captureSessionId).toBe(first.captureSessionId);
+    expect(second.draftVersion).toBe(2);
+    expect(
+      await prisma.conversationMessage.count({
+        where: { conversationId: first.conversationId },
+      }),
+    ).toBe(4);
   });
 
   it('keeps /advisory/questions response compatible', async () => {
