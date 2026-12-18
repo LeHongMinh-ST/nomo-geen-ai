@@ -266,6 +266,8 @@ async function main() {
     where: { id: PROFILE_PEST_ID },
     create: {
       id: PROFILE_PEST_ID,
+      knowledgeItemId: KNOWLEDGE_CABBAGE_ID,
+      knowledgeVersion: 1,
       speciesIds: ['CROP_CABBAGE_SWEET'],
       commonName: 'Sâu tơ',
       scientificName: 'Plutella xylostella',
@@ -298,7 +300,10 @@ async function main() {
       approvedBy: admin.id,
       approvedAt: new Date(),
     },
-    update: {},
+    update: {
+      knowledgeItemId: KNOWLEDGE_CABBAGE_ID,
+      knowledgeVersion: 1,
+    },
   });
 
   await prisma.pestDiseaseProfile.upsert({

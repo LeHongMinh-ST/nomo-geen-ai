@@ -21,6 +21,8 @@ import { HouseholdController } from '../../access-household/api/household.contro
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../../access-household/domain/household.js';
 import { PrismaAccessRepository } from '../../access-household/infrastructure/prisma-access.repository.js';
+import { DIAGNOSIS_HEALTH_READ_PORT } from '../../diagnosis/domain/diagnosis-health.port.js';
+import { PrismaDiagnosisHealthReader } from '../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsController } from '../api/farm-records.controller.js';
 import { FarmRecordsService } from '../application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-records.repository.js';
@@ -92,6 +94,10 @@ describeDb('FarmRecords profile API integration', () => {
         HouseholdService,
         { provide: ACCESS_REPOSITORY, useClass: PrismaAccessRepository },
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: DIAGNOSIS_HEALTH_READ_PORT,
+          useClass: PrismaDiagnosisHealthReader,
+        },
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
@@ -259,7 +265,25 @@ describeDb('FarmRecords profile API integration', () => {
     expect(body.care).toHaveLength(1);
     expect(body.care[0]).toMatchObject({ id: eventA, eventType: 'WATERING' });
     expect(body.plan).toEqual({ available: false, items: [] });
-    expect(body.health).toEqual({ available: false, items: [] });
+    expect(body.health).toMatchObject({
+      available: true,
+      summary: {
+        totalCases: 0,
+        recentCaseCount: 0,
+        latestCaseId: null,
+        latestStatus: null,
+        latestAt: null,
+        riskLevel: 'NONE',
+        warnings: [],
+        statusCounts: {
+          ANALYZING: 0,
+          COMPLETED: 0,
+          NEEDS_RETAKE: 0,
+          FAILED: 0,
+        },
+      },
+      cases: [],
+    });
     expect(body.safety).toEqual({
       available: false,
       profile: null,
@@ -277,7 +301,18 @@ describeDb('FarmRecords profile API integration', () => {
       sites: [],
       care: [],
       plan: { available: false, items: [] },
-      health: { available: false, items: [] },
+      health: {
+        available: true,
+        summary: {
+          totalCases: 0,
+          recentCaseCount: 0,
+          latestCaseId: null,
+          latestStatus: null,
+          riskLevel: 'NONE',
+          warnings: [],
+        },
+        cases: [],
+      },
       safety: { available: false, profile: null, items: [] },
     });
   });

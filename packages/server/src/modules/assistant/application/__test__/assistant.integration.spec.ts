@@ -34,6 +34,7 @@ import { CaptureService } from '../../../capture/application/capture.service.js'
 import type { CaptureDraftInput } from '../../../capture/domain/capture.types.js';
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
 import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';
+import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
@@ -185,6 +186,7 @@ function createHarness(prisma: PrismaService): Harness {
   const captureRepo = new PrismaCaptureRepository(prisma);
   const records = new FarmRecordsService(
     new PrismaFarmRecordsRepository(prisma),
+    new PrismaDiagnosisHealthReader(prisma),
   );
   const outbox = {
     add: vi.fn(async () => undefined),

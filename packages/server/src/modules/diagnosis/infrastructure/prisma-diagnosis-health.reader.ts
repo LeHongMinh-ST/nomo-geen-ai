@@ -1,0 +1,144 @@
+import { Injectable } from '@nestjs/common';
+import type { DiagnosisStatus } from '@prisma/client';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
+import {
+  DEFAULT_HEALTH_CASES_LIMIT,
+  type DiagnosisHealthCaseView,
+  type DiagnosisHealthReadPort,
+  type DiagnosisHealthRiskLevel,
+  type DiagnosisHealthSummaryView,
+  type DiagnosisHealthView,
+} from '../domain/diagnosis-health.port.js';
+
+const statusCountKeys: DiagnosisStatus[] = [
+  'DRAFT',
+  'QUALITY_CHECK',
+  'ANALYZING',
+  'COMPLETED',
+  'NEEDS_RETAKE',
+  'FAILED',
+];
+
+@Injectable()
+export class PrismaDiagnosisHealthReader implements DiagnosisHealthReadPort {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getHouseholdHealth(
+    householdId: string,
+    options: { limit?: number } = {},
+  ): Promise<DiagnosisHealthView> {
+    const requested = options.limit ?? DEFAULT_HEALTH_CASES_LIMIT;
+    const limit = Math.min(Math.max(Math.trunc(requested), 1), 50);
+    const [totalCases, rows] = await Promise.all([
+      this.prisma.diagnosisCase.count({ where: { householdId } }),
+      this.prisma.diagnosisCase.findMany({
+        where: { householdId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+        include: {
+          candidates: { orderBy: { rank: 'asc' } },
+          feedback: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
+      }),
+    ]);
+
+    const cases: DiagnosisHealthCaseView[] = rows.map((row) => {
+      const primary = row.candidates[0];
+      const feedback = row.feedback[0];
+      return {
+        caseId: row.id,
+        status: row.status,
+        subjectDomain: row.subjectDomain,
+        unitId: row.unitId,
+        siteId: row.siteId,
+        originConversationId: row.originConversationId,
+        selectedCandidateId: row.selectedCandidateId,
+        createdAt: row.createdAt,
+        completedAt: row.completedAt,
+        primaryCandidate: primary
+          ? {
+              candidateId: primary.id,
+              profileId: primary.profileId,
+              knowledgeVersion: primary.knowledgeVersion,
+              label: primary.label,
+              confidence: primary.confidence,
+              severity: primary.severity,
+              observedSymptoms: asStringArray(primary.observedSymptoms),
+              adviceRefs: asStringArray(primary.adviceRefs),
+              chemicalAllowed: primary.chemicalAllowed,
+              rank: primary.rank,
+            }
+          : null,
+        feedback: feedback
+          ? {
+              id: feedback.id,
+              rating: feedback.rating,
+              actualResult: feedback.actualResult,
+              note: feedback.note,
+              createdAt: feedback.createdAt,
+            }
+          : null,
+      };
+    });
+
+    const statusCounts = Object.fromEntries(
+      statusCountKeys.map((status) => [status, 0]),
+    ) as Record<DiagnosisStatus, number>;
+    for (const item of cases) statusCounts[item.status] += 1;
+
+    const latest = cases[0] ?? null;
+    const warnings: string[] = [];
+    if (
+      cases.some(
+        (item) =>
+          item.status === 'ANALYZING' ||
+          item.status === 'DRAFT' ||
+          item.status === 'QUALITY_CHECK',
+      )
+    ) {
+      warnings.push('ANALYSIS_IN_PROGRESS');
+    }
+    if (latest?.status === 'NEEDS_RETAKE') warnings.push('RETAKE_REQUIRED');
+    if (cases.some((item) => item.status === 'FAILED')) {
+      warnings.push('ANALYSIS_FAILED');
+    }
+    const riskLevel = computeRiskLevel(cases);
+    if (riskLevel === 'HIGH') warnings.push('HIGH_SEVERITY_RISK');
+
+    const summary: DiagnosisHealthSummaryView = {
+      totalCases,
+      recentCaseCount: cases.length,
+      latestCaseId: latest?.caseId ?? null,
+      latestStatus: latest?.status ?? null,
+      latestAt: latest?.createdAt ?? null,
+      statusCounts,
+      riskLevel,
+      warnings,
+    };
+
+    return { available: true, summary, cases };
+  }
+}
+
+function computeRiskLevel(
+  cases: DiagnosisHealthCaseView[],
+): DiagnosisHealthRiskLevel {
+  let level: DiagnosisHealthRiskLevel = 'NONE';
+  for (const item of cases) {
+    if (item.status !== 'COMPLETED' || !item.primaryCandidate) continue;
+    const severity = item.primaryCandidate.severity?.toUpperCase();
+    if (severity === 'HIGH' || severity === 'CRITICAL') return 'HIGH';
+    if (severity === 'MEDIUM') {
+      if (level === 'NONE' || level === 'LOW') level = 'MEDIUM';
+    } else if (severity && level === 'NONE') {
+      level = 'LOW';
+    }
+  }
+  return level;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}

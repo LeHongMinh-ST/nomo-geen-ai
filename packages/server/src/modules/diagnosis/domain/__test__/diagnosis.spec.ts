@@ -45,6 +45,28 @@ describe('Diagnosis domain policies', () => {
     expect(outcome).toEqual({ status: 'NEEDS_RETAKE', candidates: [] });
   });
 
+  it('uses linked knowledge version when present and keeps profile version fallback', () => {
+    const linked = {
+      ...profile,
+      version: 2,
+      knowledgeVersion: 5,
+    } as unknown as PestDiseaseProfile;
+    const linkedOutcome = decideDiagnosisOutcome([
+      { profile: linked, confidence: 0.9, observedSymptoms: [] },
+    ]);
+    expect(linkedOutcome.candidates[0]?.knowledgeVersion).toBe(5);
+
+    const unlinked = {
+      ...profile,
+      version: 2,
+      knowledgeVersion: null,
+    } as unknown as PestDiseaseProfile;
+    const unlinkedOutcome = decideDiagnosisOutcome([
+      { profile: unlinked, confidence: 0.9, observedSymptoms: [] },
+    ]);
+    expect(unlinkedOutcome.candidates[0]?.knowledgeVersion).toBe(2);
+  });
+
   it('never allows chemicals when harvest window is unknown', () => {
     const outcome = decideDiagnosisOutcome(
       [{ profile, confidence: 0.9, observedSymptoms: ['lỗ trên lá'] }],

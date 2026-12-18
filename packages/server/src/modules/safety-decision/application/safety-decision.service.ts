@@ -266,15 +266,25 @@ export class SafetyDecisionService {
 
   async getStatus(
     actor: { householdId: string },
-    filters: { unitId?: string; outputType?: OutputType },
+    filters: { unitId?: string; siteId?: string; outputType?: OutputType },
   ) {
     const unit = filters.unitId
       ? await this.requireUnit(actor.householdId, filters.unitId)
       : null;
+    const site = filters.siteId
+      ? await this.requireSite(actor.householdId, filters.siteId)
+      : null;
+    if (unit && site && unit.siteId !== site.id) {
+      throw badRequest(
+        'SITE_UNIT_MISMATCH',
+        'Khu vực không chứa đơn vị sản xuất đã chọn.',
+      );
+    }
     const status = await this.computeStatus(
       actor.householdId,
       {
         unitId: unit?.id,
+        ...(unit ? {} : site ? { siteId: site.id } : {}),
         outputType: filters.outputType,
       },
       new Date(),

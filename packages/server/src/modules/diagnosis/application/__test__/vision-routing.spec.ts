@@ -13,6 +13,7 @@ import { parseAiRoutingConfig } from '../../../ai-gateway/infrastructure/config/
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
 import type { MediaService } from '../../../media-assets/application/media.service.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
+import type { DiagnosisSafetyReadPort } from '../../domain/diagnosis-safety.port.js';
 import { ConfidencePolicyConfigService } from '../../infrastructure/confidence-policy.config.js';
 import { DiagnosisAnalysisHandler } from '../diagnosis-analysis.handler.js';
 
@@ -140,6 +141,14 @@ function makeHandler(
   const handlers = {
     register: vi.fn(),
   } as unknown as ConstructorParameters<typeof DiagnosisAnalysisHandler>[6];
+  const safety = {
+    getHarvestSafety: vi.fn().mockResolvedValue({
+      harvestWindowKnown: false,
+      verdict: 'B',
+      dataCompleteness: 0,
+      policyVersion: 'safety.test.v1',
+    }),
+  } as unknown as DiagnosisSafetyReadPort;
   const handler = new DiagnosisAnalysisHandler(
     repo,
     media,
@@ -149,6 +158,7 @@ function makeHandler(
     outbox,
     handlers,
     policy,
+    safety,
   );
   return { handler, repo, outbox, tx };
 }

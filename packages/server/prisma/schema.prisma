@@ -450,26 +450,29 @@ model KnowledgeItem {
 }
 
 model PestDiseaseProfile {
-  id             String          @id @default(uuid(7)) @db.Uuid
-  speciesIds     Json            @default("[]")
-  commonName     String          @db.VarChar(200)
-  scientificName String?         @db.VarChar(200)
-  symptomTags    Json            @default("[]")
-  severity       String          @db.VarChar(40)
-  spreadRisk     String          @db.VarChar(40)
-  ipmSteps       Json            @default("[]")
-  sources        Json            @default("[]")
-  scope          Json            @default("{}")
-  status         KnowledgeStatus @default(DRAFT)
-  version        Int             @default(1)
-  supersedesId   String?         @db.Uuid
-  authorId       String          @db.Uuid
-  approvedBy     String?         @db.Uuid
-  approvedAt     DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id               String          @id @default(uuid(7)) @db.Uuid
+  knowledgeItemId  String?         @db.Uuid
+  knowledgeVersion Int?
+  speciesIds       Json            @default("[]")
+  commonName       String          @db.VarChar(200)
+  scientificName   String?         @db.VarChar(200)
+  symptomTags      Json            @default("[]")
+  severity         String          @db.VarChar(40)
+  spreadRisk       String          @db.VarChar(40)
+  ipmSteps         Json            @default("[]")
+  sources          Json            @default("[]")
+  scope            Json            @default("{}")
+  status           KnowledgeStatus @default(DRAFT)
+  version          Int             @default(1)
+  supersedesId     String?         @db.Uuid
+  authorId         String          @db.Uuid
+  approvedBy       String?         @db.Uuid
+  approvedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   @@index([status, commonName])
+  @@index([knowledgeItemId])
 }
 
 model ReferenceEntry {
@@ -732,26 +735,33 @@ model AnswerFeedback {
 // ---------------------------------------------------------------------------
 
 model DiagnosisCase {
-  id                String          @id @default(uuid(7)) @db.Uuid
-  householdId       String          @db.Uuid
-  subjectDomain     DiagnosisDomain @default(CROP)
-  subjectRef        Json?
-  mediaIds          Json            @default("[]")
-  status            DiagnosisStatus @default(DRAFT)
-  quality           Json?
-  disclaimerVersion String?         @db.VarChar(80)
-  modelVersion      String?         @db.VarChar(120)
-  kbVersion         String?         @db.VarChar(120)
-  policyVersion     String?         @db.VarChar(80)
-  errorCode         String?         @db.VarChar(80)
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  completedAt       DateTime?
+  id                   String          @id @default(uuid(7)) @db.Uuid
+  householdId          String          @db.Uuid
+  unitId               String?         @db.Uuid
+  siteId               String?         @db.Uuid
+  originConversationId String?         @db.Uuid
+  selectedCandidateId  String?         @db.Uuid
+  idempotencyKey       String?         @db.VarChar(160)
+  subjectDomain        DiagnosisDomain @default(CROP)
+  subjectRef           Json?
+  mediaIds             Json            @default("[]")
+  status               DiagnosisStatus @default(DRAFT)
+  quality              Json?
+  disclaimerVersion    String?         @db.VarChar(80)
+  modelVersion         String?         @db.VarChar(120)
+  kbVersion            String?         @db.VarChar(120)
+  policyVersion        String?         @db.VarChar(80)
+  errorCode            String?         @db.VarChar(80)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  completedAt          DateTime?
 
   candidates DiagnosisCandidate[]
   feedback   DiagnosisFeedback[]
 
+  @@unique([householdId, idempotencyKey])
   @@index([householdId, createdAt])
+  @@index([householdId, unitId])
 }
 
 model DiagnosisCandidate {
@@ -783,6 +793,7 @@ model DiagnosisFeedback {
 
   case DiagnosisCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
+  @@unique([caseId, householdId])
   @@index([caseId])
 }
 

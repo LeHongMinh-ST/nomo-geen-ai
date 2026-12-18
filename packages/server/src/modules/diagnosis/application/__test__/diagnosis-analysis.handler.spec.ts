@@ -5,6 +5,7 @@ import type { PestDiseaseService } from '../../../knowledge/application/pest-dis
 import type { MediaService } from '../../../media-assets/application/media.service.js';
 import { DEFAULT_CONFIDENCE_POLICY } from '../../domain/diagnosis.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
+import type { DiagnosisSafetyReadPort } from '../../domain/diagnosis-safety.port.js';
 import { DiagnosisAnalysisHandler } from '../diagnosis-analysis.handler.js';
 
 const profile = {
@@ -23,13 +24,43 @@ const diagnosisCase = {
   subjectRef: { speciesId: 'CROP_CABBAGE_SWEET' },
 } as unknown as DiagnosisCase;
 
+const chemicalProfile = {
+  id: 'profile-1',
+  version: 2,
+  commonName: 'Sâu tơ',
+  severity: 'MEDIUM',
+  ipmSteps: [
+    {
+      order: 1,
+      kind: 'CHEMICAL',
+      safety: {
+        dosage: 'Theo nhãn',
+        safeReentryHours: 24,
+        preHarvestDays: 7,
+      },
+    },
+  ],
+} as unknown as PestDiseaseProfile;
+
 function makeHarness(
   visionResult: Awaited<ReturnType<VisionAnalyzerPort['analyze']>>,
+  options: {
+    caseRecord?: DiagnosisCase;
+    profileRecord?: PestDiseaseProfile;
+    safetyResult?: {
+      harvestWindowKnown: boolean;
+      verdict: 'A' | 'B' | 'C';
+      dataCompleteness: number;
+      policyVersion: string;
+    };
+  } = {},
 ) {
+  const caseRecord = options.caseRecord ?? diagnosisCase;
+  const profileRecord = options.profileRecord ?? profile;
   const repo = {
-    findCaseById: vi.fn().mockResolvedValue(diagnosisCase),
-    completeCase: vi.fn().mockResolvedValue(diagnosisCase),
-    setStatus: vi.fn().mockResolvedValue(diagnosisCase),
+    findCaseById: vi.fn().mockResolvedValue(caseRecord),
+    completeCase: vi.fn().mockResolvedValue(caseRecord),
+    setStatus: vi.fn().mockResolvedValue(caseRecord),
   } as unknown as DiagnosisRepository;
   const media = {
     readForHousehold: vi.fn().mockResolvedValue({
@@ -38,7 +69,7 @@ function makeHarness(
     }),
   } as unknown as MediaService;
   const knowledge = {
-    listApprovedProfiles: vi.fn().mockResolvedValue([profile]),
+    listApprovedProfiles: vi.fn().mockResolvedValue([profileRecord]),
   } as unknown as PestDiseaseService;
   const vision = {
     analyze: vi.fn().mockResolvedValue(visionResult),
@@ -58,6 +89,16 @@ function makeHarness(
   const confidencePolicy = {
     policy: DEFAULT_CONFIDENCE_POLICY,
   } as unknown as ConstructorParameters<typeof DiagnosisAnalysisHandler>[7];
+  const safety = {
+    getHarvestSafety: vi.fn().mockResolvedValue(
+      options.safetyResult ?? {
+        harvestWindowKnown: false,
+        verdict: 'B',
+        dataCompleteness: 0,
+        policyVersion: 'safety.test.v1',
+      },
+    ),
+  } as unknown as DiagnosisSafetyReadPort;
   const handler = new DiagnosisAnalysisHandler(
     repo,
     media,
@@ -67,8 +108,9 @@ function makeHarness(
     outbox,
     handlers,
     confidencePolicy,
+    safety,
   );
-  return { handler, repo, vision };
+  return { handler, repo, vision, safety };
 }
 
 describe('DiagnosisAnalysisHandler', () => {
@@ -111,6 +153,91 @@ describe('DiagnosisAnalysisHandler', () => {
         candidates: [
           expect.objectContaining({
             profileId: profile.id,
+            chemicalAllowed: false,
+          }),
+        ],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('uses real SafetyDecision read port to allow chemical guidance only when harvest window is safe', async () => {
+    const linkedCase = {
+      ...diagnosisCase,
+      unitId: 'unit-1',
+      siteId: 'site-1',
+    } as unknown as DiagnosisCase;
+    const visionResult = {
+      candidates: [
+        {
+          profileId: chemicalProfile.id,
+          label: chemicalProfile.commonName,
+          confidence: 0.9,
+          observedSymptoms: ['lỗ trên lá'],
+        },
+      ],
+      providerAvailable: true,
+      modelVersion: 'vision-v1',
+      promptVersion: 'vision.v2',
+    };
+    const safeHarness = makeHarness(visionResult, {
+      caseRecord: linkedCase,
+      profileRecord: chemicalProfile,
+      safetyResult: {
+        harvestWindowKnown: true,
+        verdict: 'A',
+        dataCompleteness: 100,
+        policyVersion: 'safety.test.v1',
+      },
+    });
+
+    await safeHarness.handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(safeHarness.safety.getHarvestSafety).toHaveBeenCalledWith({
+      householdId: 'household-1',
+      unitId: 'unit-1',
+      siteId: 'site-1',
+    });
+    expect(safeHarness.repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        candidates: [
+          expect.objectContaining({
+            profileId: chemicalProfile.id,
+            chemicalAllowed: true,
+          }),
+        ],
+      }),
+      expect.anything(),
+    );
+
+    const unsafeHarness = makeHarness(visionResult, {
+      caseRecord: linkedCase,
+      profileRecord: chemicalProfile,
+      safetyResult: {
+        harvestWindowKnown: false,
+        verdict: 'C',
+        dataCompleteness: 100,
+        policyVersion: 'safety.test.v1',
+      },
+    });
+
+    await unsafeHarness.handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(unsafeHarness.repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        candidates: [
+          expect.objectContaining({
+            profileId: chemicalProfile.id,
             chemicalAllowed: false,
           }),
         ],

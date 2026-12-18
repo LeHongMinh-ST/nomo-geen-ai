@@ -133,6 +133,8 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
     return this.prisma.pestDiseaseProfile.create({
       data: {
         id: uuidv7(),
+        knowledgeItemId: input.knowledgeItemId ?? null,
+        knowledgeVersion: input.knowledgeVersion ?? null,
         speciesIds: json(input.speciesIds),
         commonName: input.commonName,
         scientificName: input.scientificName ?? null,

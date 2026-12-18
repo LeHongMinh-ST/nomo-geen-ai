@@ -16,6 +16,10 @@ import {
   DIAGNOSIS_REPOSITORY,
   type DiagnosisRepository,
 } from '../domain/diagnosis.repository.js';
+import {
+  DIAGNOSIS_SAFETY_READ_PORT,
+  type DiagnosisSafetyReadPort,
+} from '../domain/diagnosis-safety.port.js';
 import { ConfidencePolicyConfigService } from '../infrastructure/confidence-policy.config.js';
 
 export const DIAGNOSIS_REQUESTED_EVENT = 'diagnosis.analysis.requested';
@@ -33,6 +37,8 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
     private readonly outbox: OutboxService,
     private readonly handlers: OutboxHandlers,
     private readonly confidencePolicy: ConfidencePolicyConfigService,
+    @Inject(DIAGNOSIS_SAFETY_READ_PORT)
+    private readonly safety: DiagnosisSafetyReadPort,
   ) {}
 
   onModuleInit(): void {
@@ -96,16 +102,27 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
 
       const mapped = mapRawCandidates(vision.candidates, profiles);
       const policy = this.confidencePolicy.policy;
+      const safety =
+        diagnosisCase.unitId || diagnosisCase.siteId
+          ? await this.safety.getHarvestSafety({
+              householdId: diagnosisCase.householdId,
+              unitId: diagnosisCase.unitId,
+              siteId: diagnosisCase.siteId,
+            })
+          : null;
       const outcome = vision.needsRetake
         ? { status: 'NEEDS_RETAKE' as const, candidates: [] }
         : decideDiagnosisOutcome(mapped, {
             confidencePolicy: policy,
-            harvestWindowKnown: false,
+            harvestWindowKnown: safety?.harvestWindowKnown === true,
           });
       const kbVersion =
         mapped.length > 0
           ? mapped
-              .map((item) => `${item.profile.id}@${item.profile.version}`)
+              .map(
+                (item) =>
+                  `${item.profile.knowledgeItemId ?? item.profile.id}@${item.profile.knowledgeVersion ?? item.profile.version}`,
+              )
               .join('|')
           : 'none';
 

@@ -5,8 +5,13 @@ import type {
   DiagnosisFeedback,
   DiagnosisRating,
 } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { notFound } from '../../../shared/errors/domain-error.js';
+import {
+  badRequest,
+  conflict,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
 import { DISCLAIMER_TEXT } from '../domain/diagnosis.js';
@@ -22,6 +27,24 @@ import {
 export interface CreateDiagnosisCaseDto {
   mediaIds: string[];
   speciesId?: string;
+  unitId?: string;
+  siteId?: string;
+  originConversationId?: string;
+  idempotencyKey?: string;
+  clientRequestId?: string;
+}
+
+type DiagnosisCaseWithRelations = DiagnosisCase & {
+  candidates?: DiagnosisCandidate[];
+  feedback?: DiagnosisFeedback[];
+};
+
+interface ResolvedFingerprintInput {
+  mediaIds: string[];
+  unitId: string | null;
+  siteId: string | null;
+  speciesId: string | null;
+  originConversationId: string | null;
 }
 
 @Injectable()
@@ -40,6 +63,45 @@ export class DiagnosisService {
     actor: { householdId: string },
     input: CreateDiagnosisCaseDto,
   ) {
+    const idempotencyKey = resolveIdempotencyKey(input);
+    const unit = input.unitId
+      ? await this.findOwnedUnit(actor.householdId, input.unitId)
+      : null;
+    if (input.siteId) {
+      await this.assertOwnedSite(actor.householdId, input.siteId);
+    }
+    if (unit && input.siteId && unit.siteId !== input.siteId) {
+      throw badRequest(
+        'UNIT_SITE_MISMATCH',
+        'Đơn vị sản xuất không thuộc khu vực sản xuất đã chọn.',
+      );
+    }
+    if (input.originConversationId) {
+      await this.assertOwnedConversation(
+        actor.householdId,
+        input.originConversationId,
+      );
+    }
+
+    const resolved: ResolvedFingerprintInput = {
+      mediaIds: input.mediaIds,
+      unitId: input.unitId ?? null,
+      siteId: input.siteId ?? unit?.siteId ?? null,
+      speciesId: input.speciesId ?? unit?.speciesId ?? null,
+      originConversationId: input.originConversationId ?? null,
+    };
+    const expectedFingerprint = fingerprintOf(resolved);
+
+    if (idempotencyKey) {
+      const existing = await this.repo.findCaseByIdempotencyKey(
+        actor.householdId,
+        idempotencyKey,
+      );
+      if (existing) {
+        return this.present(replayOrConflict(existing, expectedFingerprint));
+      }
+    }
+
     const assets = await this.media.assertOwnedReady(
       actor.householdId,
       input.mediaIds,
@@ -50,43 +112,57 @@ export class DiagnosisService {
         sizeBytes: asset.sizeBytes,
       })),
     );
+    const subjectRef = resolved.speciesId
+      ? { speciesId: resolved.speciesId }
+      : undefined;
+    const baseInput = {
+      householdId: actor.householdId,
+      unitId: resolved.unitId,
+      siteId: resolved.siteId,
+      originConversationId: resolved.originConversationId,
+      idempotencyKey,
+      subjectDomain: 'CROP' as const,
+      subjectRef,
+      mediaIds: input.mediaIds,
+      quality: { ...quality },
+    };
 
     if (!quality.acceptable) {
-      const created = await this.repo.createCase({
-        householdId: actor.householdId,
-        subjectDomain: 'CROP',
-        subjectRef: input.speciesId
-          ? { speciesId: input.speciesId }
-          : undefined,
-        mediaIds: input.mediaIds,
-        status: 'NEEDS_RETAKE',
-        quality: { ...quality },
-      });
+      const created = await this.createOrReplay(
+        actor.householdId,
+        idempotencyKey,
+        expectedFingerprint,
+        () =>
+          this.repo.createCase({
+            ...baseInput,
+            status: 'NEEDS_RETAKE',
+          }),
+      );
       return this.present(created);
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const diagnosisCase = await this.repo.createCase(
-        {
-          householdId: actor.householdId,
-          subjectDomain: 'CROP',
-          subjectRef: input.speciesId
-            ? { speciesId: input.speciesId }
-            : undefined,
-          mediaIds: input.mediaIds,
-          status: 'ANALYZING',
-          quality: { ...quality },
-        },
-        tx,
-      );
-      await this.outbox.add(tx, {
-        type: 'diagnosis.analysis.requested',
-        aggregateId: diagnosisCase.id,
-        householdId: actor.householdId,
-        payload: { caseId: diagnosisCase.id },
-      });
-      return diagnosisCase;
-    });
+    const created = await this.createOrReplay(
+      actor.householdId,
+      idempotencyKey,
+      expectedFingerprint,
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const diagnosisCase = await this.repo.createCase(
+            {
+              ...baseInput,
+              status: 'ANALYZING',
+            },
+            tx,
+          );
+          await this.outbox.add(tx, {
+            type: 'diagnosis.analysis.requested',
+            aggregateId: diagnosisCase.id,
+            householdId: actor.householdId,
+            payload: { caseId: diagnosisCase.id },
+          });
+          return diagnosisCase;
+        }),
+    );
     return this.present(created);
   }
 
@@ -106,6 +182,35 @@ export class DiagnosisService {
     return this.present(diagnosisCase);
   }
 
+  async selectCandidate(
+    householdId: string,
+    caseId: string,
+    selectedCandidateId: string,
+  ) {
+    const diagnosisCase = await this.repo.findCaseById(caseId);
+    if (!diagnosisCase || diagnosisCase.householdId !== householdId) {
+      throw notFound(
+        'DIAGNOSIS_CASE_NOT_FOUND',
+        'Không tìm thấy ca chẩn đoán.',
+      );
+    }
+    if (
+      !diagnosisCase.candidates.some(
+        (candidate) => candidate.id === selectedCandidateId,
+      )
+    ) {
+      throw notFound(
+        'DIAGNOSIS_CANDIDATE_NOT_FOUND',
+        'Không tìm thấy ứng viên chẩn đoán trong ca này.',
+      );
+    }
+    const updated = await this.repo.setSelectedCandidate(
+      caseId,
+      selectedCandidateId,
+    );
+    return this.present(updated);
+  }
+
   async feedback(
     householdId: string,
     caseId: string,
@@ -122,7 +227,7 @@ export class DiagnosisService {
         'Không tìm thấy ca chẩn đoán.',
       );
     }
-    return this.repo.createFeedback({
+    return this.repo.upsertFeedback({
       caseId,
       householdId,
       rating: input.rating,
@@ -131,16 +236,88 @@ export class DiagnosisService {
     });
   }
 
-  private present(
-    diagnosisCase: DiagnosisCase & {
-      candidates?: DiagnosisCandidate[];
-      feedback?: DiagnosisFeedback[];
-    },
+  private async findOwnedUnit(householdId: string, unitId: string) {
+    const unit = await this.prisma.productionUnit.findFirst({
+      where: {
+        id: unitId,
+        site: { farm: { householdId } },
+      },
+      select: { id: true, siteId: true, speciesId: true },
+    });
+    if (!unit) {
+      throw notFound(
+        'PRODUCTION_UNIT_NOT_FOUND',
+        'Không tìm thấy đơn vị sản xuất thuộc hộ.',
+      );
+    }
+    return unit;
+  }
+
+  private async assertOwnedSite(householdId: string, siteId: string) {
+    const site = await this.prisma.site.findFirst({
+      where: { id: siteId, farm: { householdId } },
+      select: { id: true },
+    });
+    if (!site) {
+      throw notFound(
+        'SITE_NOT_FOUND',
+        'Không tìm thấy khu vực sản xuất thuộc hộ.',
+      );
+    }
+  }
+
+  private async assertOwnedConversation(
+    householdId: string,
+    conversationId: string,
   ) {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, householdId },
+      select: { id: true },
+    });
+    if (!conversation) {
+      throw notFound(
+        'CONVERSATION_NOT_FOUND',
+        'Không tìm thấy cuộc trò chuyện thuộc hộ.',
+      );
+    }
+  }
+
+  private async createOrReplay(
+    householdId: string,
+    idempotencyKey: string | null,
+    expectedFingerprint: string,
+    create: () => Promise<DiagnosisCase>,
+  ): Promise<DiagnosisCaseWithRelations> {
+    try {
+      return await create();
+    } catch (error) {
+      if (
+        idempotencyKey &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.repo.findCaseByIdempotencyKey(
+          householdId,
+          idempotencyKey,
+        );
+        if (existing) {
+          return replayOrConflict(existing, expectedFingerprint);
+        }
+      }
+      throw error;
+    }
+  }
+
+  private present(diagnosisCase: DiagnosisCaseWithRelations) {
     return {
       caseId: diagnosisCase.id,
       status: diagnosisCase.status,
       subjectDomain: diagnosisCase.subjectDomain,
+      unitId: diagnosisCase.unitId ?? null,
+      siteId: diagnosisCase.siteId ?? null,
+      speciesId: speciesIdOfSubjectRef(diagnosisCase.subjectRef),
+      originConversationId: diagnosisCase.originConversationId ?? null,
+      selectedCandidateId: diagnosisCase.selectedCandidateId ?? null,
       mediaIds: asStringArray(diagnosisCase.mediaIds),
       quality: diagnosisCase.quality ?? null,
       candidates: (diagnosisCase.candidates ?? []).map((candidate) => ({
@@ -165,6 +342,57 @@ export class DiagnosisService {
       completedAt: diagnosisCase.completedAt,
     };
   }
+}
+
+function resolveIdempotencyKey(input: CreateDiagnosisCaseDto): string | null {
+  const explicit = input.idempotencyKey?.trim() || undefined;
+  const alias = input.clientRequestId?.trim() || undefined;
+  if (explicit && alias && explicit !== alias) {
+    throw badRequest(
+      'IDEMPOTENCY_KEY_CONFLICT',
+      'idempotencyKey và clientRequestId không khớp nhau.',
+    );
+  }
+  return explicit ?? alias ?? null;
+}
+
+function fingerprintOf(input: ResolvedFingerprintInput): string {
+  return JSON.stringify({
+    mediaIds: input.mediaIds,
+    unitId: input.unitId,
+    siteId: input.siteId,
+    speciesId: input.speciesId,
+    originConversationId: input.originConversationId,
+  });
+}
+
+function replayOrConflict(
+  existing: DiagnosisCaseWithRelations,
+  expectedFingerprint: string,
+): DiagnosisCaseWithRelations {
+  const existingFingerprint = fingerprintOf({
+    mediaIds: asStringArray(existing.mediaIds),
+    unitId: existing.unitId ?? null,
+    siteId: existing.siteId ?? null,
+    speciesId: speciesIdOfSubjectRef(existing.subjectRef),
+    originConversationId: existing.originConversationId ?? null,
+  });
+  if (existingFingerprint !== expectedFingerprint) {
+    throw conflict(
+      'IDEMPOTENCY_KEY_CONFLICT',
+      'Idempotency key đã được dùng cho yêu cầu chẩn đoán khác.',
+      { caseId: existing.id },
+    );
+  }
+  return existing;
+}
+
+function speciesIdOfSubjectRef(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const speciesId = (value as Record<string, unknown>).speciesId;
+  return typeof speciesId === 'string' ? speciesId : null;
 }
 
 function asStringArray(value: unknown): string[] {

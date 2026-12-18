@@ -1,5 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import {
+  DIAGNOSIS_HEALTH_READ_PORT,
+  type DiagnosisHealthReadPort,
+} from '../../diagnosis/domain/diagnosis-health.port.js';
 import type {
   CommitBundleInput,
   CreatedRef,
@@ -8,7 +12,11 @@ import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-recor
 
 @Injectable()
 export class FarmRecordsService {
-  constructor(private readonly repo: PrismaFarmRecordsRepository) {}
+  constructor(
+    private readonly repo: PrismaFarmRecordsRepository,
+    @Inject(DIAGNOSIS_HEALTH_READ_PORT)
+    private readonly diagnosisHealth: DiagnosisHealthReadPort,
+  ) {}
 
   commitCaptureBundle(
     tx: Prisma.TransactionClient,
@@ -17,8 +25,12 @@ export class FarmRecordsService {
     return this.repo.commitBundle(tx, input);
   }
 
-  getProfile(householdId: string) {
-    return this.repo.getProfile(householdId);
+  async getProfile(householdId: string) {
+    const [profile, health] = await Promise.all([
+      this.repo.getProfile(householdId),
+      this.diagnosisHealth.getHouseholdHealth(householdId),
+    ]);
+    return { ...profile, health };
   }
 
   patchProfile(
