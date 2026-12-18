@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { VoiceSetupScreen } from '#lib/features/voice';
+	import { AiCenterScreen } from '#lib/features/ai-center';
 </script>
 
-<VoiceSetupScreen />
+<AiCenterScreen />

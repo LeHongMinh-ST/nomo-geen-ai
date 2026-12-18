@@ -1,19 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type {
-	CareTaskApiItem,
-	CareTodayResponse,
-	NewsArticleDetail,
-	NewsArticleSummary,
-	WeatherCurrentResponse,
-} from '#lib/kernel/api';
+import type { CareTaskApiItem, CareTodayResponse, WeatherCurrentResponse } from '#lib/kernel/api';
 import {
 	careStatusLabel,
 	careTaskViewModel,
 	careTodayViewModel,
 	formatCareDate,
 	householdLocationLabel,
-	newsCardFromApi,
-	newsDetailViewModel,
 	resolveLocationLabel,
 	weatherImpactSeverityLabel,
 	weatherViewModel,
@@ -52,23 +44,6 @@ const weatherSeed: WeatherCurrentResponse = {
 			status: 'ACTIVE',
 		},
 	],
-};
-
-const article: NewsArticleSummary = {
-	articleId: 'article-1',
-	slug: 'du-bao-mua-lon-mien-bac',
-	title: 'Dự báo mưa lớn tại miền Bắc',
-	summary: 'Chuẩn bị thoát nước cho vườn rau.',
-	coverMediaId: null,
-	category: 'THOI_TIET',
-	tags: ['mưa lớn'],
-	regionCodes: ['01'],
-	author: 'Biên tập NomoGreen',
-	status: 'PUBLISHED',
-	publishedAt: '2026-12-17T03:00:00.000Z',
-	revision: 1,
-	createdAt: '2026-12-17T03:00:00.000Z',
-	updatedAt: '2026-12-17T03:00:00.000Z',
 };
 
 describe('home model', () => {
@@ -208,31 +183,6 @@ describe('home model', () => {
 		expect(view.temp).toBe('');
 		expect(view.summary).toBe('Chưa cập nhật được thời tiết cho địa bàn này.');
 		expect(view.primaryAlert?.title).toBe('Mưa lớn tại Hà Nội');
-	});
-
-	it('maps news list/detail API payloads (category, body blocks, sources)', () => {
-		const now = new Date('2026-12-17T04:00:00.000Z');
-		const card = newsCardFromApi(article, now);
-		expect(card.title).toBe('Dự báo mưa lớn tại miền Bắc');
-		expect(card.categoryLabel).toBe('Thời tiết');
-		expect(card.timeLabel).toContain('Hôm nay');
-
-		const detail: NewsArticleDetail = {
-			...article,
-			bodyBlocks: [
-				{ type: 'paragraph', text: 'Nông hộ cần kiểm tra rãnh thoát nước.' },
-				{ type: 'image', mediaId: 'media-1' },
-				{ type: 'paragraph', text: 'Che phủ luống rau non.' },
-			],
-			sources: [{ title: 'Bản tin thời tiết', publisher: 'NomoGreen' }],
-		};
-		const view = newsDetailViewModel(detail, now);
-		expect(view.paragraphs).toEqual([
-			'Nông hộ cần kiểm tra rãnh thoát nước.',
-			'Che phủ luống rau non.',
-		]);
-		expect(view.sources).toEqual(['Bản tin thời tiết — NomoGreen']);
-		expect(view.categoryLabel).toBe('Thời tiết');
 	});
 });
 

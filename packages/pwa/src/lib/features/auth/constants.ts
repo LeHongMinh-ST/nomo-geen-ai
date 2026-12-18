@@ -1,13 +1,7 @@
 /**
- * Copy and routes for the auth feature (login + register screens).
+ * Copy for the auth feature (login + register screens).
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
-export const authRoutes = {
-	login: '/login',
-	register: '/register',
-	home: '/home',
-} as const;
-
 export const authCopy = {
 	metaTitle: 'Đăng nhập — NomoGreen AI',
 	metaDescription: 'Đăng nhập NomoGreen AI bằng số điện thoại hoặc email và mật khẩu.',
@@ -49,10 +43,8 @@ export const authCopy = {
 	legal: {
 		before: 'Bằng việc tiếp tục, bạn đồng ý với ',
 		terms: 'Điều khoản sử dụng',
-		termsHref: '/dieu-khoan',
 		middle: ' và ',
 		privacy: 'Chính sách bảo mật',
-		privacyHref: '/chinh-sach-bao-mat',
 		after: ' của NomoGreen.',
 	},
 	errors: {

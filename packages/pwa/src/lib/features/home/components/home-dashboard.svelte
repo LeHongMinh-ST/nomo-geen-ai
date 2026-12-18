@@ -2,17 +2,11 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		BottomNav,
-		BottomSheet,
-		Button,
-		Chip,
-		EmptyState,
-		ErrorState,
 		HeaderLandscape,
 		Icon,
 		InlineBanner,
 		type NavValue,
 		Skeleton,
-		SkeletonRow,
 		Toast,
 	} from '#lib/components';
 	import { authState } from '#lib/features/auth';
@@ -21,43 +15,23 @@
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
-	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { homeCopy, homeRoutes, type NewsFilter } from '../constants';
-	import {
-		householdLocationLabel,
-		newsCardsFromApi,
-		newsDetailViewModel,
-	} from '../model';
-	import {
-		householdQueryOptions,
-		newsDetailQueryOptions,
-		newsQueryOptions,
-	} from '../queries';
+	import { homeCopy, homeRoutes } from '../constants';
+	import { householdLocationLabel } from '../model';
+	import { householdQueryOptions } from '../queries';
 	import HomeAiEntry from './home-ai-entry.svelte';
 	import HomeCareSection from './home-care-section.svelte';
 	import HomeWeatherSection from './home-weather-section.svelte';
 
-	let newsFilter = $state<NewsFilter>('all');
-	let newsDirection = $state<'next' | 'prev'>('next');
-	let hasSwitchedNews = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
-	let selectedSlug = $state('');
-	let detailOpen = $state(false);
 
 	const householdId = $derived(authState.session?.household.householdId ?? null);
 	const householdQuery = createQuery(() => householdQueryOptions(householdId));
 	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
 	const householdCacheKey = $derived(offlineCacheKey(householdId, 'household'));
 	const householdCache = $derived(offlineCacheStatus(householdCacheKey));
-
-	const provinceCode = $derived(
-		householdQuery.data?.household.provinceCode ?? authState.session?.household.provinceCode ?? null,
-	);
-	const newsQuery = createQuery(() => newsQueryOptions(householdId, newsFilter, provinceCode));
-	const detailQuery = createQuery(() => newsDetailQueryOptions(householdId, selectedSlug));
 
 	const userName = $derived(
 		householdQuery.data?.household.displayName ?? authState.session?.household.displayName ?? '',
@@ -75,31 +49,10 @@
 			? homeCopy.notificationsLabelUnread.replace('{count}', String(unreadCount))
 			: homeCopy.notificationsLabel,
 	);
-	const newsCards = $derived(newsQuery.data ? newsCardsFromApi(newsQuery.data) : []);
-	const detailView = $derived(detailQuery.data ? newsDetailViewModel(detailQuery.data) : null);
 
 	function notify(message: string): void {
 		toastMessage = message;
 		toastOpen = true;
-	}
-
-	function selectNewsFilter(next: NewsFilter): void {
-		if (next === newsFilter) return;
-		const fromIndex = homeCopy.newsFilters.findIndex((filter) => filter.value === newsFilter);
-		const toIndex = homeCopy.newsFilters.findIndex((filter) => filter.value === next);
-		newsDirection = toIndex < fromIndex ? 'prev' : 'next';
-		hasSwitchedNews = true;
-		newsFilter = next;
-	}
-
-	function openArticle(slug: string): void {
-		selectedSlug = slug;
-		detailOpen = true;
-	}
-
-	function closeArticle(): void {
-		detailOpen = false;
-		selectedSlug = '';
 	}
 
 	function handleNavigate(value: NavValue): void {
@@ -109,14 +62,6 @@
 		}
 		if (value === 'ai') {
 			navigatePrimaryPage(homeRoutes.ai);
-			return;
-		}
-		if (value === 'chuyen-gia') {
-			navigatePrimaryPage(resolve(homeRoutes.expert));
-			return;
-		}
-		if (value === 'cong-dong') {
-			navigatePrimaryPage(resolve(homeRoutes.community));
 			return;
 		}
 		navigatePrimaryPage(resolve(homeRoutes.profile));
@@ -206,159 +151,9 @@
 		<HomeCareSection {householdId} onNotify={notify} />
 
 		<HomeAiEntry />
-
-		<section aria-label={homeCopy.secondaryLabel} class="mt-6 px-5 pt-4 pb-2">
-			<h2 class="m-0 text-13 leading-[18px] font-medium text-ink-2">
-				{homeCopy.secondaryLabel}
-			</h2>
-			<nav aria-label="Liên kết phụ" class="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-				<a
-					href={resolve(homeRoutes.expert)}
-					class="inline-flex min-h-11 items-center text-15 font-medium text-green-700 no-underline"
-				>
-					{homeCopy.secondaryExpert}
-				</a>
-				<a
-					href={resolve(homeRoutes.community)}
-					class="inline-flex min-h-11 items-center text-15 font-medium text-green-700 no-underline"
-				>
-					{homeCopy.secondaryCommunity}
-				</a>
-			</nav>
-
-			<details class="mt-2 rounded-card border border-card-border-soft bg-surface-tint px-3.5 py-2">
-				<summary class="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-15 font-medium text-ink">
-					{homeCopy.newsTitle}
-					<Icon name="chevron-down" size={18} strokeWidth={1.75} class="text-ink-2" />
-				</summary>
-				<div id="tin-tuc" class="scroll-mt-4 pt-2 pb-3">
-					<div class="mt-1 flex snap-x snap-proximity gap-2.5 scroll-px-5 scroll-smooth overflow-x-auto overscroll-x-contain">
-						{#each homeCopy.newsFilters as filter (filter.value)}
-							<Chip
-								variant="filter"
-								selected={newsFilter === filter.value}
-								class="h-[46px] snap-start shrink-0 px-[22px]"
-								onclick={() => selectNewsFilter(filter.value)}
-							>
-								{filter.label}
-							</Chip>
-						{/each}
-					</div>
-					<div class="mt-3">
-						{#key newsFilter}
-							<div
-								class={cn(
-									'flex flex-col gap-3',
-									hasSwitchedNews &&
-										(newsDirection === 'next'
-											? 'animate-tab-in-next'
-											: 'animate-tab-in-prev'),
-								)}
-							>
-								{#if newsQuery.isPending}
-									<div role="status" aria-label={homeCopy.newsLoading} class="flex flex-col gap-3">
-										<SkeletonRow />
-										<SkeletonRow />
-									</div>
-								{:else if newsQuery.isError}
-									<ErrorState
-										title={homeCopy.newsErrorTitle}
-										description={apiErrorMessage(newsQuery.error)}
-										actionLabel={homeCopy.retryLabel}
-										onAction={() => void newsQuery.refetch()}
-									/>
-								{:else if newsCards.length === 0}
-									<EmptyState
-										title={homeCopy.newsEmptyTitle}
-										description={homeCopy.newsEmptyDescription}
-									/>
-								{:else}
-									{#each newsCards as article (article.id)}
-										<button
-											type="button"
-											class="flex w-full gap-3.5 rounded-card border-[1.5px] border-card-border bg-white p-2.5 text-left text-ink"
-											onclick={() => openArticle(article.slug)}
-										>
-											<span
-												class={cn(
-													'flex size-20 shrink-0 items-center justify-center rounded-thumb px-1 text-center text-11 leading-[14px] text-ink-2',
-													article.imageClass,
-												)}>{article.imageLabel}</span
-											>
-											<span class="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
-												<span class="text-15 leading-[21px] font-semibold text-ink">
-													{article.title}
-												</span>
-												<span class="text-13 leading-[18px] text-ink-2">{article.summary}</span>
-												<span class="mt-auto text-12 text-ink-disabled">
-													{article.categoryLabel} · {article.timeLabel}
-												</span>
-											</span>
-										</button>
-									{/each}
-								{/if}
-							</div>
-						{/key}
-					</div>
-				</div>
-			</details>
-		</section>
 	</main>
 
 	<BottomNav fixed active="trang-chu" onNavigate={handleNavigate} />
-	<BottomSheet
-		bind:open={detailOpen}
-		title={detailView?.title ?? homeCopy.newsDetailTitle}
-		description={detailView?.summary}
-		class="max-h-[82dvh] overflow-y-auto"
-	>
-		{#if detailQuery.isPending && selectedSlug}
-			<div role="status" aria-label={homeCopy.newsDetailLoading} class="flex flex-col gap-2 pb-4">
-				<p class="m-0 text-14 text-ink-2">{homeCopy.newsDetailLoading}</p>
-				<Skeleton class="h-4 w-full" />
-				<Skeleton class="h-4 w-5/6" />
-			</div>
-		{:else if detailQuery.isError && selectedSlug}
-			<ErrorState
-				title={homeCopy.newsDetailErrorTitle}
-				description={apiErrorMessage(detailQuery.error)}
-				actionLabel={homeCopy.retryLabel}
-				onAction={() => void detailQuery.refetch()}
-			/>
-		{:else if detailView}
-			<div class="flex flex-col gap-3 pb-4">
-				<span class="text-13 text-ink-2">
-					{detailView.categoryLabel}
-					{#if detailView.timeLabel}
-						· {detailView.timeLabel}
-					{/if}
-					{#if detailView.author}
-						· {detailView.author}
-					{/if}
-				</span>
-				{#if detailView.paragraphs.length > 0}
-					{#each detailView.paragraphs as paragraph, index}
-						<p class="m-0 text-15 leading-[22px] text-ink" data-paragraph={index}>{paragraph}</p>
-					{/each}
-				{:else}
-					<p class="m-0 text-15 text-ink-2">{homeCopy.newsDetailEmpty}</p>
-				{/if}
-				{#if detailView.sources.length > 0}
-					<div class="rounded-card bg-surface-tint p-3">
-						<p class="m-0 text-13 font-semibold text-ink-2">{homeCopy.newsDetailSourceLabel}</p>
-						<ul class="m-0 mt-1 list-disc pl-4 text-13 text-ink-2">
-							{#each detailView.sources as source}
-								<li>{source}</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
-				<Button variant="tonal-green" size="m" class="self-end" onclick={closeArticle}>
-					{homeCopy.newsDetailClose}
-				</Button>
-			</div>
-		{/if}
-	</BottomSheet>
 	<Toast
 		bind:open={toastOpen}
 		message={toastMessage}

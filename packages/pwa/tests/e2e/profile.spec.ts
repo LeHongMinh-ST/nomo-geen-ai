@@ -5,7 +5,7 @@ import { API_BASE_URL, CSRF_COOKIE_NAME, isApiResponse, REFRESH_COOKIE_NAME } fr
 const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
-	test('bottom nav Cá nhân mở hub và các lối vào khớp mock', async ({ page }) => {
+	test('bottom nav Cá nhân mở hub và các lối vào thật', async ({ page }) => {
 		await page.goto('/home');
 		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
 		await nav.getByRole('button', { name: 'Cá nhân' }).click();
@@ -16,9 +16,10 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByRole('heading', { level: 2, name: 'Quản lý cá nhân' })).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: 'Cài đặt & hỗ trợ' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Vườn nhà tôi' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Tiện ích' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Lịch sử hỏi đáp' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Nhật ký' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Lịch sử hỏi đáp' })).toHaveAttribute(
+			'href',
+			'/ai',
+		);
 		await expect(page.getByRole('link', { name: 'Cài đặt', exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Hỗ trợ', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
@@ -32,7 +33,9 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
 	});
 
-	test('Xem thông tin cá nhân, đổi ảnh và nói để sửa thông tin', async ({ page }) => {
+	test('Xem thông tin cá nhân dùng dữ liệu phiên thật và nói để sửa thông tin', async ({
+		page,
+	}) => {
 		await page.goto('/profile');
 		await page.getByRole('link', { name: /Xem thông tin cá nhân/ }).click();
 		await expect(page).toHaveURL(/\/profile\/info$/);
@@ -40,15 +43,11 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 
 		await expect(page.getByText('Họ và tên')).toBeVisible();
 		await expect(page.getByText('Nguyễn Thị Lan')).toBeVisible();
-		await expect(page.getByText('Số điện thoại')).toBeVisible();
-		await expect(page.getByText('0912 345 678')).toBeVisible();
-		await expect(page.getByText('Năm sinh', { exact: true })).toBeVisible();
-		await expect(page.getByText('1968', { exact: true })).toBeVisible();
-		await expect(page.getByText('Xã Uy Nỗ, Đông Anh, Hà Nội')).toBeVisible();
-		await expect(page.getByText('Ví dụ: “Sửa năm sinh thành 1969”')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Đổi ảnh đại diện' }).click();
-		await expect(page.getByText('Đổi ảnh đại diện sẽ sớm hoạt động.')).toBeVisible();
+		await expect(page.getByText('Tài khoản')).toBeVisible();
+		await expect(page.getByText('Địa bàn')).toBeVisible();
+		await expect(page.getByText('Phúc Xá, Hà Nội')).toBeVisible();
+		await expect(page.getByText('Ví dụ: “Sửa họ tên thành Nguyễn Văn A”')).toBeVisible();
+		await expect(page.getByText('0912 345 678')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Nói để sửa thông tin' }).click();
 		await expect(page).toHaveURL(/\/voice\?q=/);
@@ -106,7 +105,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByRole('button', { name: /Giọng nói/ })).toContainText('Miền Nam');
 	});
 
-	test('Hỗ trợ gọi tổng đài, các mục trợ giúp và phiên bản', async ({ page }) => {
+	test('Hỗ trợ gọi tổng đài và phiên bản', async ({ page }) => {
 		await page.goto('/profile');
 		await page.getByRole('link', { name: 'Hỗ trợ', exact: true }).click();
 		await expect(page).toHaveURL(/\/profile\/support$/);
@@ -115,13 +114,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		const hotline = page.getByRole('link', { name: /Gọi tổng đài 1800 6868/ });
 		await expect(hotline).toHaveAttribute('href', 'tel:18006868');
 		await expect(hotline).toContainText('Miễn phí · 7:00 – 21:00 hằng ngày');
-		await expect(page.getByRole('button', { name: 'Hướng dẫn sử dụng' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Điều khoản & quyền riêng tư' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Góp ý cho NomoGreen' })).toBeVisible();
 		await expect(page.getByText('NomoGreen phiên bản 1.0.0 (MVP)')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Góp ý cho NomoGreen' }).click();
-		await expect(page.getByText('Góp ý cho NomoGreen đang được hoàn thiện.')).toBeVisible();
 	});
 
 	test('Đăng xuất hỏi xác nhận, xoá cookie và quay về đăng nhập', async ({ page, context }) => {

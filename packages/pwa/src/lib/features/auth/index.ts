@@ -4,7 +4,7 @@
  */
 export { default as LoginScreen } from './components/login-screen.svelte';
 export { default as RegisterScreen } from './components/register-screen.svelte';
-export * from './constants';
+export { authRoutes } from './routes';
 export {
 	authState,
 	hasSession,

@@ -3,7 +3,8 @@
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
-	import { authCopy, authRoutes } from '../constants';
+	import { authCopy } from '../constants';
+	import { authRoutes } from '../routes';
 	import { login } from '../store.svelte';
 	import { validateAccount } from '../validation';
 
@@ -152,12 +153,9 @@
 		</div>
 
 		<p class="m-0 mt-auto pt-4 text-center text-12 leading-4 text-ink-2">
-			{authCopy.legal.before}<a
-				href={authCopy.legal.termsHref}
-				class="font-medium text-blue-600 no-underline">{authCopy.legal.terms}</a
-			>{authCopy.legal.middle}<a
-				href={authCopy.legal.privacyHref}
-				class="font-medium text-blue-600 no-underline">{authCopy.legal.privacy}</a
+			{authCopy.legal.before}<span class="font-medium text-ink-2">{authCopy.legal.terms}</span
+			>{authCopy.legal.middle}<span class="font-medium text-ink-2"
+				>{authCopy.legal.privacy}</span
 			>{authCopy.legal.after}
 		</p>
 	</div>

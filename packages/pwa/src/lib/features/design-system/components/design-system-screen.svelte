@@ -219,19 +219,15 @@
 				</div>
 			</div>
 			<div class="flex flex-col gap-2">
-				<span class="type-caption text-ink-2">Icon điều hướng có lá · viewBox 32 · nét 1.5</span>
+				<span class="type-caption text-ink-2">Icon điều hướng 3 mục · viewBox 32 · nét 1.5</span>
 				<div class="flex flex-wrap items-center justify-around gap-3 py-1">
 					<div class="flex flex-col items-center gap-1 text-green-600">
 						<NavIcon name="trang-chu" size={30} />
 						<span class="type-caption">Trang chủ</span>
 					</div>
-					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="chuyen-gia" size={30} />
-						<span class="type-caption">Chuyên gia</span>
-					</div>
-					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="cong-dong" size={30} />
-						<span class="type-caption">Cộng đồng</span>
+					<div class="flex flex-col items-center gap-1 text-green-700">
+						<Icon name="nhan-dien" size={30} strokeWidth={2} />
+						<span class="type-caption">AI</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
 						<NavIcon name="ca-nhan" size={30} />

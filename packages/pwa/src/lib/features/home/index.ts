@@ -9,7 +9,5 @@ export {
 	careTodayQueryOptions,
 	homeQueryKeys,
 	householdQueryOptions,
-	newsDetailQueryOptions,
-	newsQueryOptions,
 	weatherQueryOptions,
 } from './queries';

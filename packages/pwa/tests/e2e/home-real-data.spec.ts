@@ -11,10 +11,7 @@ function apiPath(response: { url(): string }): string {
 }
 
 test.describe('Home đọc dữ liệu thật từ backend', () => {
-	test('hồ sơ hộ, thời tiết, cảnh báo, tin tức và chi tiết lấy từ API seed', async ({
-		page,
-		context,
-	}) => {
+	test('hồ sơ hộ, thời tiết và cảnh báo lấy từ API seed', async ({ page, context }) => {
 		const displayName = `Hộ API ${randomUUID().slice(0, 8)}`;
 		await registerAccount(context.request, {
 			loginIdentifier: uniqueEmail('home-real'),
@@ -29,9 +26,6 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		const weatherResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
-		const newsResponse = page.waitForResponse((response) =>
-			isApiResponse(response, '/news', 'GET'),
-		);
 
 		await page.goto('/home');
 
@@ -45,15 +39,6 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			'Mưa lớn tại Hà Nội',
 		);
 
-		const newsResponseResult = await newsResponse;
-		expect(newsResponseResult.status()).toBe(200);
-		const news = await newsResponseResult.json();
-		expect(Array.isArray(news)).toBe(true);
-		const seedArticle = news.find(
-			(article: { slug: string }) => article.slug === 'du-bao-mua-lon-mien-bac',
-		);
-		expect(seedArticle).toBeTruthy();
-
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
@@ -63,25 +48,8 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		await expect(page.getByText('Phúc Xá, Hà Nội').first()).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
-		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
-		await expect(page.getByText('Dự báo mưa lớn tại miền Bắc')).toBeVisible();
 		await expect(page.getByText('28°C', { exact: true })).toHaveCount(0);
-
-		const detailResponse = page.waitForResponse(
-			(response) =>
-				apiPath(response) === '/api/v1/news/du-bao-mua-lon-mien-bac' &&
-				response.request().method() === 'GET',
-		);
-		await page
-			.getByRole('button', { name: new RegExp(escapeRegExp('Dự báo mưa lớn tại miền Bắc')) })
-			.click();
-		expect((await detailResponse).status()).toBe(200);
-		const dialog = page.getByRole('dialog');
-		await expect(dialog).toBeVisible();
-		await expect(dialog).toContainText('Nông hộ cần kiểm tra rãnh thoát nước trước mưa lớn.');
-		await expect(dialog).toContainText('Bản tin thời tiết mẫu MVP — NomoGreen');
-		await dialog.getByRole('button', { name: 'Đóng' }).click();
-		await expect(dialog).toBeHidden();
+		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 	});
 
 	test('nội dung Home đổi theo response API, không phải mảng tĩnh', async ({ page, context }) => {
@@ -91,7 +59,6 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			provinceCode: '01',
 			communeCode: '00001',
 		});
-		const altTitle = `Tin API thay đổi ${randomUUID().slice(0, 8)}`;
 		await page.route('**/api/v1/weather/current', (route) =>
 			route.fulfill({
 				status: 200,
@@ -132,30 +99,6 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				}),
 			}),
 		);
-		await page.route(/\/api\/v1\/news(?:\?.*)?$/, (route) =>
-			route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify([
-					{
-						articleId: 'alt-article',
-						slug: 'tin-api-doi',
-						title: altTitle,
-						summary: 'Tóm tắt lấy từ API thay đổi.',
-						coverMediaId: null,
-						category: 'KY_THUAT',
-						tags: [],
-						regionCodes: ['01'],
-						author: 'E2E',
-						status: 'PUBLISHED',
-						publishedAt: '2026-12-17T03:00:00.000Z',
-						revision: 1,
-						createdAt: '2026-12-17T03:00:00.000Z',
-						updatedAt: '2026-12-17T03:00:00.000Z',
-					},
-				]),
-			}),
-		);
 		await page.route('**/api/v1/notifications', (route) =>
 			route.fulfill({
 				status: 200,
@@ -168,9 +111,6 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 
 		await expect(page.getByText('31.2°C')).toBeVisible();
 		await expect(page.getByText(/Cảnh báo từ API đổi/)).toBeVisible();
-		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
-		await expect(page.getByText(altTitle)).toBeVisible();
-		await expect(page.getByText('Dự báo mưa lớn tại miền Bắc')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Thông báo, 3 tin mới' })).toBeVisible();
 	});
 

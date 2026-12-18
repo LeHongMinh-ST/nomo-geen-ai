@@ -3,7 +3,8 @@
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { authCopy, authRoutes } from '../constants';
+	import { authCopy } from '../constants';
+	import { authRoutes } from '../routes';
 	import { register } from '../store.svelte';
 	import { type RegisterErrors, validateRegister } from '../validation';
 

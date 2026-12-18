@@ -160,12 +160,12 @@ describe('route transitions', () => {
 
 		skipNextRouteTransition();
 		expect(
-			handler(createNavigation({ type: 'goto', fromPath: '/home', toPath: '/expert' })),
+			handler(createNavigation({ type: 'goto', fromPath: '/home', toPath: '/ai' })),
 		).toBeUndefined();
 		expect(startViewTransition).not.toHaveBeenCalled();
 		expect(documentElement.dataset.navDirection).toBeUndefined();
 
-		handler(createNavigation({ type: 'link', fromPath: '/expert', toPath: '/voice' }));
+		handler(createNavigation({ type: 'link', fromPath: '/ai', toPath: '/voice' }));
 		expect(startViewTransition).toHaveBeenCalledOnce();
 		expect(documentElement.dataset.navDirection).toBe('forward');
 	});

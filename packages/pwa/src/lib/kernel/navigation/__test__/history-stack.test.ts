@@ -19,7 +19,7 @@ describe('navigation history stack', () => {
 	it('moves the cursor on popstate and truncates forward entries on new push', () => {
 		trackNavigation({ type: 'enter', path: '/home' });
 		trackNavigation({ type: 'link', path: '/voice' });
-		trackNavigation({ type: 'link', path: '/setup' });
+		trackNavigation({ type: 'link', path: '/farm' });
 		expect(backDeltaTo('/home')).toBe(-2);
 
 		trackNavigation({ type: 'popstate', path: '/voice', delta: -1 });
@@ -33,14 +33,14 @@ describe('navigation history stack', () => {
 		expect(canGoBack()).toBe(true);
 
 		trackNavigation({ type: 'link', path: '/design-system' });
-		expect(backDeltaTo('/setup')).toBeNull();
+		expect(backDeltaTo('/farm')).toBeNull();
 		expect(backDeltaTo('/voice')).toBe(-1);
 	});
 
 	it('matches target by pathname ignoring query and trailing slash', () => {
 		trackNavigation({ type: 'enter', path: '/home' });
 		trackNavigation({ type: 'link', path: '/voice?q=abc' });
-		trackNavigation({ type: 'link', path: '/setup/done' });
+		trackNavigation({ type: 'link', path: '/profile/settings' });
 
 		expect(backDeltaTo('/home?from=nav')).toBe(-2);
 		expect(backDeltaTo('/voice/')).toBe(-1);
