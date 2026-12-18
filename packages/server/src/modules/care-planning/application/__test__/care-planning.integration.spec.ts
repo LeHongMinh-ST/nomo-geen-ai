@@ -813,6 +813,116 @@ describeDb('CarePlanning + reminders integration', () => {
     );
   });
 
+  it('clarifies care template by full option label or chip value with duplicate species', async () => {
+    const farmA = await prisma.farm.findFirstOrThrow({
+      where: { householdId: householdA },
+    });
+    const siteA2 = uuidv7();
+    await prisma.site.create({
+      data: {
+        id: siteA2,
+        farmId: farmA.id,
+        type: 'LUONG',
+        name: 'Luống Hộ A 2',
+        status: 'ACTIVE',
+      },
+    });
+    const unitCabbage2 = await createUnit(
+      siteA2,
+      'CROP_CABBAGE_SWEET',
+      'Cải ngọt',
+      '2026-12-10T00:00:00.000Z',
+    );
+    const unitChili = await createUnit(
+      siteA,
+      'CROP_CHILI',
+      'Ớt',
+      '2026-12-10T00:00:00.000Z',
+    );
+
+    const missing = await startCaptureTurn(
+      unitChili,
+      'Lập kế hoạch chăm sóc cho ớt',
+    );
+    expect(missing.body.state).toBe('CLARIFYING');
+    const options = missing.body.options as Array<{
+      value: string;
+      label: string;
+    }>;
+    expect(options).toContainEqual({
+      value: unitA,
+      label: 'Cải ngọt - Luống Hộ A',
+    });
+    expect(options).toContainEqual({
+      value: unitCabbage2,
+      label: 'Cải ngọt - Luống Hộ A 2',
+    });
+    const optionA = options.find((option) => option.value === unitA);
+    if (!optionA) throw new Error('missing unit A option');
+
+    const textPick = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${missing.sessionId}/turns`,
+      headers: headers(),
+      payload: { text: optionA.label },
+    });
+    expect(textPick.statusCode).toBe(201);
+    expect(textPick.json()).toMatchObject({
+      state: 'CONFIRMING',
+      drafts: [
+        {
+          entityType: 'CARE_PLAN',
+          missingRequired: [],
+          payload: {
+            unitId: unitA,
+            templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+          },
+        },
+      ],
+    });
+
+    // Same species on the same site produces an identical label; the option
+    // value (unit id) must still select the exact chip target.
+    const unitCabbageSameSite = await createUnit(
+      siteA,
+      'CROP_CABBAGE_SWEET',
+      'Cải ngọt',
+      '2026-12-10T00:00:00.000Z',
+    );
+    const missingChip = await startCaptureTurn(
+      unitChili,
+      'Lập kế hoạch chăm sóc cho ớt',
+    );
+    expect(missingChip.body.state).toBe('CLARIFYING');
+    const chipPick = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${missingChip.sessionId}/turns`,
+      headers: headers(),
+      payload: {
+        chip: {
+          slot: 'template',
+          value: unitCabbageSameSite,
+          label: 'Cải ngọt - Luống Hộ A',
+        },
+      },
+    });
+    expect(chipPick.statusCode).toBe(201);
+    expect(chipPick.json()).toMatchObject({
+      state: 'CONFIRMING',
+      drafts: [
+        {
+          entityType: 'CARE_PLAN',
+          missingRequired: [],
+          payload: {
+            unitId: unitCabbageSameSite,
+            templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
+          },
+        },
+      ],
+    });
+    expect(chipPick.json().drafts[0].payload.tasks).toHaveLength(10);
+  });
+
   it('rejects confirm when the template is no longer APPROVED', async () => {
     const templateId = uuidv7();
     await prisma.careTemplate.create({

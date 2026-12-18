@@ -14,10 +14,7 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import {
-  normalizedIncludesPhrase,
-  normalizeText,
-} from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type {
@@ -27,6 +24,7 @@ import type {
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
+import { matchCareUnitByText } from '../../care-planning/domain/care-unit-match.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
@@ -971,7 +969,7 @@ export class CaptureService {
         : undefined;
     let targetSource: FieldProvenance['source'] = 'context';
     if (!unitId && !siteId) {
-      const matched = matchUnitFromText(ctx.units, ctx.text);
+      const matched = matchCareUnitByText(ctx.units, ctx.text);
       if (matched) {
         unitId = matched.id;
         siteId = matched.siteId;
@@ -1206,7 +1204,7 @@ export class CaptureService {
         missing.includes('template') ||
         missing.includes('startDate'))
     ) {
-      const matched = matchUnitFromText(units, text);
+      const matched = matchCareUnitByText(units, text);
       const existingUnitId =
         typeof careDraft.payload.unitId === 'string' &&
         careDraft.payload.unitId.trim()
@@ -1275,7 +1273,7 @@ export class CaptureService {
       const eventDraft = drafts.find(
         (draft) => draft.entityType === 'EVENT_LOG',
       );
-      const matched = matchUnitFromText(units, text);
+      const matched = matchCareUnitByText(units, text);
       if (eventDraft && matched) {
         eventDraft.payload.unitId = matched.id;
         eventDraft.payload.siteId = matched.siteId;
@@ -1437,6 +1435,22 @@ export class CaptureService {
     chip: { slot: string; value: unknown; label?: string },
     householdId: string,
   ): Promise<boolean> {
+    // Options for a missing CARE_PLAN template carry unit ids as values, even
+    // when a client cannot derive a specific chip slot. Prefer an exact unit
+    // id over slot/label interpretation.
+    const careDraft = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+    if (careDraft && typeof chip.value === 'string' && chip.value.trim()) {
+      const units = await this.loadUnits(householdId);
+      const unit = units.find((item) => item.id === chip.value);
+      if (unit) {
+        return this.applyCarePlanUnitChip(
+          drafts,
+          careDraft,
+          unit.id,
+          householdId,
+        );
+      }
+    }
     if (chip.slot === 'species') {
       const entry = await this.catalog.resolveAlias(String(chip.value));
       const speciesEntry = entry.find((e) => e.kind === 'SPECIES');
@@ -1454,23 +1468,13 @@ export class CaptureService {
       const units = await this.loadUnits(householdId);
       const unit = units.find((item) => item.id === chip.value);
       if (!unit) return false;
-      const careDraft = drafts.find(
-        (draft) => draft.entityType === 'CARE_PLAN',
-      );
       if (careDraft) {
-        const rebuilt = await this.carePlanning.buildCaptureDraft({
+        return this.applyCarePlanUnitChip(
+          drafts,
+          careDraft,
+          unit.id,
           householdId,
-          requestedUnitId: unit.id,
-          source: 'user_chip',
-          confidence: 1,
-        });
-        careDraft.payload = rebuilt.payload;
-        careDraft.fieldProvenance = rebuilt.fieldProvenance;
-        careDraft.missingRequired = rebuilt.missingRequired;
-        careDraft.missingRecommended = rebuilt.missingRecommended;
-        careDraft.warnings = rebuilt.warnings;
-        recomputeMissingRequired(drafts);
-        return true;
+        );
       }
       const eventDraft = drafts.find(
         (draft) => draft.entityType === 'EVENT_LOG',
@@ -1511,6 +1515,27 @@ export class CaptureService {
       return true;
     }
     return false;
+  }
+
+  private async applyCarePlanUnitChip(
+    drafts: CaptureDraftInput[],
+    careDraft: CaptureDraftInput,
+    unitId: string,
+    householdId: string,
+  ): Promise<boolean> {
+    const rebuilt = await this.carePlanning.buildCaptureDraft({
+      householdId,
+      requestedUnitId: unitId,
+      source: 'user_chip',
+      confidence: 1,
+    });
+    careDraft.payload = rebuilt.payload;
+    careDraft.fieldProvenance = rebuilt.fieldProvenance;
+    careDraft.missingRequired = rebuilt.missingRequired;
+    careDraft.missingRecommended = rebuilt.missingRecommended;
+    careDraft.warnings = rebuilt.warnings;
+    recomputeMissingRequired(drafts);
+    return true;
   }
 
   private async optionsForMissing(
@@ -1794,25 +1819,6 @@ function carePlanUnitId(drafts: CaptureDraftInput[]): string | undefined {
   const care = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
   const unitId = care?.payload.unitId;
   return typeof unitId === 'string' && unitId.trim() ? unitId : undefined;
-}
-
-function matchUnitFromText(
-  units: BuildContext['units'],
-  text: string,
-): BuildContext['units'][number] | null {
-  const normalized = normalizeText(text);
-  const matches = units.filter((unit) => {
-    const label = normalizeText(unit.speciesLabel);
-    const siteName = normalizeText(unit.site.name);
-    return (
-      normalizedIncludesPhrase(normalized, label) ||
-      normalizedIncludesPhrase(normalized, siteName) ||
-      normalizedIncludesPhrase(label, normalized) ||
-      normalizedIncludesPhrase(siteName, normalized)
-    );
-  });
-  const only = matches.length === 1 ? matches.at(0) : undefined;
-  return only ?? null;
 }
 
 function isAffirmativeReply(text: string): boolean {

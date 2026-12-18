@@ -16,10 +16,7 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import {
-  normalizedIncludesPhrase,
-  normalizeText,
-} from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import {
   addDaysToDateString,
@@ -45,6 +42,7 @@ import {
   templateScopeMatchesLocation,
   templateScopeMatchesUnit,
 } from '../domain/care-planning.js';
+import { matchCareUnitByText } from '../domain/care-unit-match.js';
 
 interface BuildCareDraftInput {
   householdId: string;
@@ -1178,7 +1176,7 @@ export class CarePlanningService {
     // New user text wins over a stale requested/context unit (e.g. a
     // clarification reply that switches from chili to leafy greens).
     if (input.text?.trim()) {
-      const byText = this.selectUnitByText(active, input.text);
+      const byText = matchCareUnitByText(active, input.text);
       if (byText) return byText;
     }
     if (input.requestedUnitId) {
@@ -1200,37 +1198,6 @@ export class CarePlanningService {
       if (matches.length === 1) return matches[0] ?? null;
     }
     return null;
-  }
-
-  private selectUnitByText(
-    active: Array<ProductionUnit & { site: Site }>,
-    text: string,
-  ): (ProductionUnit & { site: Site }) | null {
-    const normalized = normalizeText(text);
-    const strong = active.filter((unit) => {
-      const label = normalizeText(unit.speciesLabel);
-      const site = normalizeText(unit.site.name);
-      return (
-        normalizedIncludesPhrase(normalized, label) ||
-        normalizedIncludesPhrase(normalized, site) ||
-        normalizedIncludesPhrase(label, normalized) ||
-        normalizedIncludesPhrase(site, normalized)
-      );
-    });
-    if (strong.length === 1) return strong[0] ?? null;
-    if (strong.length > 1) {
-      const bySpecies = strong.filter((unit) =>
-        normalizedIncludesPhrase(normalized, normalizeText(unit.speciesLabel)),
-      );
-      return bySpecies.length === 1 ? (bySpecies[0] ?? null) : null;
-    }
-    const weak = active.filter((unit) => {
-      const tokens = normalizeText(unit.speciesLabel)
-        .split(' ')
-        .filter((token) => token.length >= 3);
-      return tokens.some((token) => normalized.includes(token));
-    });
-    return weak.length === 1 ? (weak[0] ?? null) : null;
   }
 
   private async loadApprovedTemplates(provinceCode: string, now: Date) {

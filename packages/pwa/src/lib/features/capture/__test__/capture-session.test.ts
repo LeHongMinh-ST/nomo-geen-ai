@@ -179,6 +179,18 @@ describe('capture session adapter', () => {
 		};
 		expect(missingSlotForSession(clarify)).toBe('species');
 
+		const templateClarify: CaptureSessionResponse = {
+			...session,
+			state: 'CLARIFYING',
+			drafts: [
+				{
+					...unitDraft,
+					missingRequired: ['template'],
+				},
+			],
+		};
+		expect(missingSlotForSession(templateClarify)).toBe('target');
+
 		const blocked: CaptureSessionResponse = {
 			...session,
 			state: 'DISCARDED',
