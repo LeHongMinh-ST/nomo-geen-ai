@@ -19,6 +19,8 @@
 	import { notificationsQueryOptions } from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
+	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
+	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
 	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -48,6 +50,8 @@
 	const householdId = $derived(authState.session?.household.householdId ?? null);
 	const householdQuery = createQuery(() => householdQueryOptions(householdId));
 	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
+	const householdCacheKey = $derived(offlineCacheKey(householdId, 'household'));
+	const householdCache = $derived(offlineCacheStatus(householdCacheKey));
 
 	const provinceCode = $derived(
 		householdQuery.data?.household.provinceCode ?? authState.session?.household.provinceCode ?? null,
@@ -164,6 +168,15 @@
 				</button>
 			</div>
 		</header>
+
+		{#if householdCache?.fromCache}
+			<div class="px-5 pt-3">
+				<OfflineDataBanner
+					label={homeCopy.offlineCacheLabels.household}
+					updatedAt={householdCache.updatedAt}
+				/>
+			</div>
+		{/if}
 
 		{#if householdQuery.isError || notificationsQuery.isError}
 			<div class="flex flex-col gap-2 px-5 pt-3">

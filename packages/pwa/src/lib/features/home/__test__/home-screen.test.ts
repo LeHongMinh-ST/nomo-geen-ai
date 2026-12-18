@@ -12,6 +12,7 @@ import type {
 	NotificationsResponse,
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
+import { appOutbox } from '#lib/offline';
 import HomeScreenHarness from './HomeScreenHarness.svelte';
 
 const apiMock = vi.hoisted(() => ({
@@ -673,7 +674,60 @@ describe('HomeScreen server data', () => {
 		expect(second.idempotencyKey).toBe(first.idempotencyKey);
 	});
 
-	it('does not commit care actions while offline', async () => {
+	it('queues care completion offline and syncs exactly once when online', async () => {
+		const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		try {
+			apiMock.getHousehold.mockResolvedValue(householdResponse);
+			apiMock.currentWeather.mockResolvedValue(weatherResponse);
+			apiMock.listNews.mockResolvedValue([]);
+			apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
+			apiMock.getCareToday
+				.mockResolvedValueOnce(careTodayResponse)
+				.mockResolvedValue(emptyCareTodayResponse);
+			apiMock.completeCareTask.mockResolvedValue({
+				task: { ...baseCareTask, status: 'DONE' },
+				event: null,
+				replayed: false,
+			});
+
+			const { findByText, findByRole, getAllByText, getByRole, queryByText } = render(
+				HomeScreenHarness,
+				{ props: { client: createTestClient() } },
+			);
+
+			expect(await findByText('Tưới nước lần đầu')).toBeTruthy();
+			await fireEvent.click(await findByRole('button', { name: 'Xem chi tiết' }));
+			expect(
+				getAllByText(/Chưa có mạng — thao tác sẽ được lưu vào hàng đợi/).length,
+			).toBeGreaterThan(0);
+			const completeButton = getByRole('button', {
+				name: 'Hoàn thành việc',
+			}) as HTMLButtonElement;
+			expect(completeButton.disabled).toBe(false);
+
+			await fireEvent.click(completeButton);
+
+			expect(apiMock.completeCareTask).not.toHaveBeenCalled();
+			expect(await findByText('Đã xếp hàng hoàn thành: Tưới nước lần đầu')).toBeTruthy();
+			expect(await findByText('Hoàn thành: Tưới nước lần đầu')).toBeTruthy();
+
+			onlineSpy.mockReturnValue(true);
+			await appOutbox.drain();
+
+			await waitFor(() => expect(apiMock.completeCareTask).toHaveBeenCalledOnce());
+			expect(apiMock.completeCareTask).toHaveBeenCalledWith('task-water', {
+				idempotencyKey: 'care-complete-task-water-v1',
+			});
+			await waitFor(() => expect(apiMock.getCareToday).toHaveBeenCalledTimes(2));
+			await waitFor(() => expect(queryByText('Tưới nước lần đầu')).toBeNull());
+			expect(apiMock.getCareToday).toHaveBeenCalledTimes(2);
+		} finally {
+			onlineSpy.mockRestore();
+			await appOutbox.clear();
+		}
+	});
+
+	it('queues skip reason and reschedule payloads offline without calling the API', async () => {
 		const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 		try {
 			apiMock.getHousehold.mockResolvedValue(householdResponse);
@@ -682,20 +736,60 @@ describe('HomeScreen server data', () => {
 			apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
 			apiMock.getCareToday.mockResolvedValue(careTodayResponse);
 
-			const { findByText, findByRole, getAllByText, getByRole } = render(HomeScreenHarness, {
+			const skipRender = render(HomeScreenHarness, {
 				props: { client: createTestClient() },
 			});
+			expect(await skipRender.findByText('Tưới nước lần đầu')).toBeTruthy();
+			await fireEvent.click(
+				(await skipRender.findAllByRole('button', { name: 'Xem chi tiết' }))[0],
+			);
+			await fireEvent.input(skipRender.getByLabelText('Lý do bỏ qua (không bắt buộc)'), {
+				target: { value: 'Trời mưa nên chưa tưới' },
+			});
+			await fireEvent.click(skipRender.getByRole('button', { name: 'Bỏ qua việc này' }));
+			await waitFor(() => expect(appOutbox.list()).toHaveLength(1));
+			expect(appOutbox.list()[0]).toMatchObject({
+				modality: 'care',
+				payloadKind: 'care_task',
+				payload: {
+					kind: 'care_task',
+					action: 'skip',
+					taskId: 'task-water',
+					taskTitle: 'Tưới nước lần đầu',
+					reason: 'Trời mưa nên chưa tưới',
+				},
+			});
+			expect(apiMock.skipCareTask).not.toHaveBeenCalled();
+			await appOutbox.clear();
 
-			expect(await findByText('Tưới nước lần đầu')).toBeTruthy();
-			await fireEvent.click(await findByRole('button', { name: 'Xem chi tiết' }));
-			expect(getAllByText(/Chưa có mạng — không tự lưu thao tác/).length).toBeGreaterThan(0);
-			const completeButton = getByRole('button', {
-				name: 'Hoàn thành việc',
-			}) as HTMLButtonElement;
-			expect(completeButton.disabled).toBe(true);
-			expect(apiMock.completeCareTask).not.toHaveBeenCalled();
+			const rescheduleRender = render(HomeScreenHarness, {
+				props: { client: createTestClient() },
+			});
+			expect(await rescheduleRender.findByText('Tưới nước lần đầu')).toBeTruthy();
+			await fireEvent.click(
+				(await rescheduleRender.findAllByRole('button', { name: 'Xem chi tiết' }))[0],
+			);
+			await fireEvent.click(rescheduleRender.getByRole('button', { name: 'Dời lịch sang' }));
+			await fireEvent.click(rescheduleRender.getByRole('button', { name: 'Xong' }));
+			await fireEvent.click(rescheduleRender.getByRole('button', { name: /^Dời lịch$/ }));
+			await waitFor(() => expect(appOutbox.list()).toHaveLength(1));
+			expect(appOutbox.list()[0]).toMatchObject({
+				modality: 'care',
+				payloadKind: 'care_task',
+				payload: {
+					kind: 'care_task',
+					action: 'reschedule',
+					taskId: 'task-water',
+					taskTitle: 'Tưới nước lần đầu',
+					dueDate: '2026-12-18',
+					dueTime: '07:00',
+					expectedVersion: 1,
+				},
+			});
+			expect(apiMock.rescheduleCareTask).not.toHaveBeenCalled();
 		} finally {
 			onlineSpy.mockRestore();
+			await appOutbox.clear();
 		}
 	});
 

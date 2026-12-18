@@ -1,12 +1,25 @@
 export const pwaComponentsCopy = {
+	offlineQueue: {
+		careComplete: (title: string) => `Hoàn thành: ${title}`,
+		careSkip: (title: string) => `Bỏ qua: ${title}`,
+		careReschedule: (title: string, date: string, time: string) =>
+			`Dời lịch: ${title} → ${date}${time ? ` ${time}` : ''}`,
+		confirm: 'Xác nhận bản nháp',
+		voice: 'Bản ghi âm chờ chuyển lời',
+		photo: 'Ảnh chẩn đoán',
+		turn: (text: string) => (text ? `Lời nhập: ${text}` : 'Lượt nhập chờ gửi'),
+		other: 'Mục chờ đồng bộ',
+		createdAt: (label: string) => `Lưu lúc ${label}`,
+		skipReason: (reason: string) => `Lý do: ${reason}`,
+	},
 	offline: {
 		offlineTitle: 'Đang offline',
 		offlineDescription: (count: number) =>
 			count > 0
-				? `${count} mục đang chờ mạng để đồng bộ. Dữ liệu đã xem vẫn mở bình thường.`
+				? `${count} thao tác đang chờ mạng để đồng bộ. Dữ liệu đã xem vẫn mở bình thường.`
 				: 'Dữ liệu đã xem vẫn mở bình thường; mục mới sẽ chờ đồng bộ khi có mạng.',
 		onlinePendingTitle: 'Đang đồng bộ dữ liệu',
-		onlinePendingDescription: (count: number) => `${count} mục chờ đồng bộ lên máy chủ.`,
+		onlinePendingDescription: (count: number) => `${count} thao tác chờ đồng bộ lên máy chủ.`,
 		syncing: 'Đang đồng bộ…',
 		retry: 'Thử lại',
 		openQueue: 'Xem hàng đợi',

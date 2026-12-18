@@ -413,12 +413,14 @@ export interface CompleteCareTaskResponse {
 
 export interface SkipCareTaskRequest {
 	reason?: string;
+	idempotencyKey?: string;
 }
 
 export interface RescheduleCareTaskRequest {
 	dueDate: string;
 	dueTime?: string | null;
 	expectedVersion: number;
+	idempotencyKey?: string;
 }
 
 export interface MediaAssetResponse {

@@ -23,7 +23,9 @@ export async function clearOutboxForSession(): Promise<void> {
 	try {
 		// Dynamic import keeps Dexie out of the auth/initial route bundle when no offline screen ran.
 		const { getDb } = await import('./db');
-		await getDb().outbox.clear();
+		const db = getDb();
+		// Session boundary clears both queued writes and household-scoped read cache.
+		await Promise.all([db.outbox.clear(), db.cache.clear()]);
 	} catch {
 		// Local logout must succeed even if IndexedDB cleanup fails.
 	}

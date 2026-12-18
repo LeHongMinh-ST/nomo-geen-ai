@@ -3,6 +3,8 @@ export interface OutboxScope {
 	accountId?: string;
 }
 
+export type OutboxModality = 'voice' | 'text' | 'chip' | 'image' | 'confirm' | 'care';
+
 export interface OutboxItem {
 	id?: number;
 	clientTurnId: string;
@@ -11,12 +13,18 @@ export interface OutboxItem {
 	clientSessionId?: string;
 	householdId?: string;
 	accountId?: string;
-	modality: 'voice' | 'text' | 'chip' | 'image' | 'confirm';
+	modality: OutboxModality;
 	payload: unknown;
 	status: 'pending' | 'sending' | 'failed';
 	attempts: number;
 	lastError?: string;
 	createdAt: number;
+	/** Estimated payload bytes (Blobs count their byte size) for offline storage limits. */
+	sizeBytes?: number;
+	/** Outbox payload discriminator used for TTL/cleanup without parsing payloads. */
+	payloadKind?: string;
+	/** Epoch ms after which the queued item is dropped as expired. */
+	expiresAt?: number;
 }
 
 export interface CacheEntry {
@@ -28,12 +36,24 @@ export interface CacheEntry {
 
 export function createOutboxItem(
 	input: Pick<OutboxItem, 'clientTurnId' | 'idempotencyKey' | 'modality' | 'payload'> &
-		Partial<Pick<OutboxItem, 'sessionId' | 'clientSessionId' | 'householdId' | 'accountId'>>,
+		Partial<
+			Pick<
+				OutboxItem,
+				| 'sessionId'
+				| 'clientSessionId'
+				| 'householdId'
+				| 'accountId'
+				| 'sizeBytes'
+				| 'payloadKind'
+				| 'expiresAt'
+				| 'createdAt'
+			>
+		>,
 ): OutboxItem {
 	return {
 		...input,
 		status: 'pending',
 		attempts: 0,
-		createdAt: Date.now(),
+		createdAt: input.createdAt ?? Date.now(),
 	};
 }

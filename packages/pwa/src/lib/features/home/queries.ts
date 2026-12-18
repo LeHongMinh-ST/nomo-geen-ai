@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { api } from '#lib/kernel/api';
+import { createOfflineCachedQueryFn } from '#lib/query/offline-cache.svelte';
 import { type NewsFilter, newsFilterCategories } from './constants';
 
 export const homeQueryKeys = {
@@ -18,7 +19,9 @@ export const homeQueryKeys = {
 export function householdQueryOptions(householdId: string | null) {
 	return queryOptions({
 		queryKey: homeQueryKeys.household(householdId),
-		queryFn: () => api.getHousehold(),
+		queryFn: createOfflineCachedQueryFn(householdId, 'household', () => api.getHousehold()),
+		networkMode: 'always',
+		refetchOnReconnect: 'always',
 	});
 }
 
@@ -26,7 +29,9 @@ export function householdQueryOptions(householdId: string | null) {
 export function weatherQueryOptions(householdId: string | null) {
 	return queryOptions({
 		queryKey: homeQueryKeys.weather(householdId),
-		queryFn: () => api.currentWeather(),
+		queryFn: createOfflineCachedQueryFn(householdId, 'weather', () => api.currentWeather()),
+		networkMode: 'always',
+		refetchOnReconnect: 'always',
 	});
 }
 
@@ -61,6 +66,8 @@ export function newsDetailQueryOptions(householdId: string | null, slug: string)
 export function careTodayQueryOptions(householdId: string | null) {
 	return queryOptions({
 		queryKey: homeQueryKeys.careToday(householdId),
-		queryFn: () => api.getCareToday(),
+		queryFn: createOfflineCachedQueryFn(householdId, 'careToday', () => api.getCareToday()),
+		networkMode: 'always',
+		refetchOnReconnect: 'always',
 	});
 }

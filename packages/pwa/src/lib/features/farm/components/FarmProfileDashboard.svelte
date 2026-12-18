@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
+	import { authState } from '#lib/features/auth';
 	import {
 		api,
 		apiErrorMessage,
@@ -15,6 +16,12 @@
 		type SafetyStatusResponse,
 		toApiError,
 	} from '#lib/kernel/api';
+	import {
+		fetchWithOfflineCache,
+		offlineCacheKey,
+		offlineCacheStatus,
+	} from '#lib/query/offline-cache.svelte';
+	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
 	import { farmRoutes, productionProfileCopy } from '../constants';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
@@ -26,6 +33,9 @@
 	import UnitEditSheet from './UnitEditSheet.svelte';
 
 	const copy = productionProfileCopy;
+	const householdId = $derived(authState.session?.household.householdId ?? null);
+	const profileCacheKey = $derived(offlineCacheKey(householdId, 'farmProfile'));
+	const profileCache = $derived(offlineCacheStatus(profileCacheKey));
 	let profile = $state<FarmProfileResponse | null>(null);
 	let profileLoading = $state(true);
 	let profileError = $state<string | null>(null);
@@ -62,7 +72,9 @@
 		if (showLoading) profileLoading = true;
 		profileError = null;
 		try {
-			profile = await api.getFarmProfile();
+			profile = await fetchWithOfflineCache(householdId, 'farmProfile', () =>
+				api.getFarmProfile(),
+			);
 		} catch (error) {
 			profileError = apiErrorMessage(error);
 		} finally {
@@ -212,6 +224,12 @@
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
 	<PageHeader title={copy.title} backHref={farmRoutes.profile} />
 	<main class="flex flex-1 flex-col gap-4 px-4 pt-4 pb-10" aria-label={copy.title}>
+		{#if profileCache?.fromCache && profile}
+			<OfflineDataBanner
+				label={productionProfileCopy.offlineCacheLabel}
+				updatedAt={profileCache.updatedAt}
+			/>
+		{/if}
 		{#if profileLoading && !profile}
 			<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4" role="status">
 				<Skeleton class="h-6 w-1/2" />
