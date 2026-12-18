@@ -90,6 +90,15 @@ describe('SafetyDecision time rules', () => {
     expect(() => parseSingleAppliedAt('2026-12-01T25:00')).toThrow(
       /không hợp lệ/,
     );
+    expect(() => parseSingleAppliedAt('2026-02-31 10:00')).toThrow(
+      /không hợp lệ/,
+    );
+    expect(() => parseSingleAppliedAt('2026-02-31T10:00:00.1234')).toThrow(
+      /không hợp lệ/,
+    );
+    expect(() => parseSingleAppliedAt('December 15, 2026')).toThrow(
+      /không hợp lệ/,
+    );
   });
 
   it('accepts valid leap-day datetime', () => {

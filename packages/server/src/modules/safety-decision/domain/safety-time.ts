@@ -5,8 +5,6 @@ export const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const LOCAL_DATETIME_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
 const ISO_DATETIME_PARTS =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|([+-])(\d{2}):?(\d{2}))?$/;
 
@@ -58,8 +56,9 @@ export function parseSingleAppliedAt(raw: string): ParsedAppliedAt {
     validateCalendarDate(raw, value);
     return { appliedAt: value, timePrecision: 'DAY', dateOnly: true };
   }
-  validateDateTimeParts(raw);
-  const normalized = LOCAL_DATETIME_PATTERN.test(raw) ? `${raw}+07:00` : raw;
+  const match = validateDateTimeParts(raw);
+  const hasExplicitOffset = raw.endsWith('Z') || Boolean(match[8]);
+  const normalized = hasExplicitOffset ? raw : `${raw}+07:00`;
   const value = new Date(normalized);
   if (Number.isNaN(value.getTime())) {
     throw badRequest('INVALID_APPLIED_AT', 'Thời điểm sử dụng không hợp lệ.');
@@ -67,9 +66,14 @@ export function parseSingleAppliedAt(raw: string): ParsedAppliedAt {
   return { appliedAt: value, timePrecision: 'EXACT', dateOnly: false };
 }
 
-function validateDateTimeParts(raw: string): void {
+function validateDateTimeParts(raw: string): RegExpExecArray {
   const match = ISO_DATETIME_PARTS.exec(raw);
-  if (!match) return;
+  if (!match) {
+    throw badRequest(
+      'INVALID_APPLIED_AT',
+      'Định dạng thời điểm sử dụng không hợp lệ.',
+    );
+  }
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -91,6 +95,7 @@ function validateDateTimeParts(raw: string): void {
   ) {
     throw badRequest('INVALID_APPLIED_AT', 'Thời điểm sử dụng không hợp lệ.');
   }
+  return match;
 }
 
 function daysInMonth(year: number, month: number): number {
