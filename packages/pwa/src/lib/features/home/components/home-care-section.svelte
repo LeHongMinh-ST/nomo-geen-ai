@@ -15,7 +15,7 @@
 	} from '#lib/components';
 	import { type TodayTask, TodayTaskList } from '#lib/features/farm';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
-	import { appOutbox, isCareTaskPayload, type OutboxItem } from '#lib/offline';
+	import type { OutboxItem, OutboxService } from '#lib/offline';
 	import type { CareTaskPayload } from '#lib/offline/outbox-payloads';
 	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
@@ -34,6 +34,24 @@
 	}
 
 	type CareAction = 'complete' | 'skip' | 'reschedule';
+
+	function isCareTaskPayload(payload: unknown): payload is CareTaskPayload {
+		return (
+			typeof payload === 'object' &&
+			payload !== null &&
+			(payload as { kind?: unknown }).kind === 'care_task'
+		);
+	}
+
+	let outboxPromise: Promise<OutboxService> | null = null;
+
+	function loadAppOutbox(): Promise<OutboxService> {
+		// Keep the shared outbox chunk out of the Home first-load bundle; the app shell loads it too.
+		if (!outboxPromise) {
+			outboxPromise = import('#lib/offline').then((module) => module.appOutbox);
+		}
+		return outboxPromise;
+	}
 
 	let { householdId, onNotify }: Props = $props();
 
@@ -82,6 +100,8 @@
 	});
 
 	onMount(() => {
+		let disposed = false;
+		let unsubscribe: (() => void) | undefined;
 		const syncOnline = () => {
 			offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 		};
@@ -89,18 +109,22 @@
 		window.addEventListener('online', syncOnline);
 		window.addEventListener('offline', syncOnline);
 
-		const unsubscribe = appOutbox.subscribe((event) => {
-			if (event.type === 'changed') queueItems = event.items;
-			else queueItems = appOutbox.items;
-		});
-		queueItems = appOutbox.items;
-		void appOutbox.ready().then(() => {
-			queueItems = appOutbox.items;
+		void loadAppOutbox().then((outbox) => {
+			if (disposed) return;
+			unsubscribe = outbox.subscribe((event) => {
+				if (event.type === 'changed') queueItems = event.items;
+				else queueItems = outbox.items;
+			});
+			queueItems = outbox.items;
+			void outbox.ready().then(() => {
+				if (!disposed) queueItems = outbox.items;
+			});
 		});
 		return () => {
+			disposed = true;
 			window.removeEventListener('online', syncOnline);
 			window.removeEventListener('offline', syncOnline);
-			unsubscribe();
+			unsubscribe?.();
 		};
 	});
 
@@ -148,7 +172,8 @@
 			taskTitle: task.title,
 			...extras,
 		};
-		await appOutbox.enqueue({
+		const outbox = await loadAppOutbox();
+		await outbox.enqueue({
 			clientTurnId: key,
 			idempotencyKey: key,
 			modality: 'care',
