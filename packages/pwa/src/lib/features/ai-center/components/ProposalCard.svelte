@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { Badge, ErrorState, InlineBanner, SkeletonRow } from '#lib/components';
+	import {
+		Badge,
+		BottomSheet,
+		Button,
+		ErrorState,
+		InlineBanner,
+		SkeletonRow,
+	} from '#lib/components';
 	import {
 		CaptureStatusBanner,
 		createCaptureStore,
@@ -13,7 +20,7 @@
 	import { type ApiClient, api, apiErrorMessage } from '#lib/kernel/api';
 	import { appOutbox } from '#lib/offline';
 	import { aiCenterCopy } from '../ai-center-constants';
-	import { buildDraftEditTarget, coerceDraftEditValue, type DraftEditTarget } from '../draft-edit';
+	import { buildDraftEditTargets, coerceDraftEditValue, type DraftEditTarget } from '../draft-edit';
 
 	interface Props {
 		captureSessionId: string;
@@ -30,10 +37,15 @@
 		onConfirmed
 	}: Props = $props();
 
-	const store = createCaptureStore(untrack(() => client), { outbox: appOutbox });
+	const store = createCaptureStore(untrack(() => client), {
+		outbox: appOutbox,
+		sessionId: untrack(() => captureSessionId),
+	});
 	let loaded = $state(false);
 	let editOpen = $state(false);
 	let editTarget = $state<DraftEditTarget | null>(null);
+	let fieldPickerOpen = $state(false);
+	let fieldTargets = $state<DraftEditTarget[]>([]);
 	let voiceEditOpen = $state(false);
 	let voiceEditBusy = $state(false);
 	let voiceEditError = $state('');
@@ -94,8 +106,20 @@
 	}
 
 	function openEdit(bundleIndex: number): void {
-		const target = buildDraftEditTarget(store.session, bundleIndex);
-		if (!target) return;
+		const targets = buildDraftEditTargets(store.session, bundleIndex);
+		const [first] = targets;
+		if (!first) return;
+		if (targets.length === 1) {
+			editTarget = first;
+			editOpen = true;
+			return;
+		}
+		fieldTargets = targets;
+		fieldPickerOpen = true;
+	}
+
+	function chooseFieldTarget(target: DraftEditTarget): void {
+		fieldPickerOpen = false;
 		editTarget = target;
 		editOpen = true;
 	}
@@ -219,6 +243,28 @@
 {:else}
 	<InlineBanner tone="info" description={answerText || aiCenterCopy.proposal.unsavedHint} />
 {/if}
+
+<BottomSheet
+	bind:open={fieldPickerOpen}
+	title="Chọn thông tin cần sửa"
+	description="Chọn trường cô muốn sửa trong bản nháp."
+>
+	<div class="mt-2 flex flex-col gap-2">
+		{#each fieldTargets as target (target.path)}
+			<button
+				type="button"
+				class="flex min-h-11 w-full flex-col gap-0.5 rounded-block border border-line-soft bg-surface-tint px-3 py-2 text-left text-ink active:bg-mint-50"
+				onclick={() => chooseFieldTarget(target)}
+			>
+				<span class="text-15 font-semibold text-green-700">{target.fieldLabel}</span>
+				<span class="break-words type-caption text-ink-2">{target.value || '—'}</span>
+			</button>
+		{/each}
+		<Button variant="tonal-green" size="dialog" full onclick={() => (fieldPickerOpen = false)}>
+			Hủy
+		</Button>
+	</div>
+</BottomSheet>
 
 <DraftEditSheet
 	bind:open={editOpen}

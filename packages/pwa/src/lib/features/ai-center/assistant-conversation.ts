@@ -98,10 +98,13 @@ export function turnFromAssistantResponse(
 	response: AssistantResponse,
 	question?: string,
 ): AssistantTurn {
+	const blockedFallback = response.blockedReason
+		? (aiCenterCopy.blocked.reasons[response.blockedReason] ?? aiCenterCopy.blocked.fallback)
+		: aiCenterCopy.blocked.fallback;
 	const text =
 		response.answer?.text ??
 		response.clarification?.question ??
-		(response.kind === 'BLOCKED' ? (response.blockedReason ?? '') : '');
+		(response.kind === 'BLOCKED' ? blockedFallback : '');
 	return {
 		id: response.messageId ?? `assistant-${Math.random().toString(36).slice(2, 10)}`,
 		role: 'assistant',
@@ -263,11 +266,13 @@ export function historyItemFromConversation(conversation: AdvisoryConversation):
 }
 
 export function blockedDescription(turn: AssistantTurn): string {
-	if (turn.text.trim()) return turn.text;
-	if (turn.blockedReason && aiCenterCopy.blocked.reasons[turn.blockedReason]) {
-		return aiCenterCopy.blocked.reasons[turn.blockedReason] ?? aiCenterCopy.blocked.fallback;
+	const reason = turn.blockedReason;
+	const mapped = reason ? aiCenterCopy.blocked.reasons[reason] : undefined;
+	const text = turn.text.trim();
+	if (!text || text === reason || /^[A-Z][A-Z0-9_]+$/.test(text)) {
+		return mapped ?? aiCenterCopy.blocked.fallback;
 	}
-	return aiCenterCopy.blocked.fallback;
+	return text;
 }
 
 export function blockedReasonLabel(reason?: string): string | undefined {

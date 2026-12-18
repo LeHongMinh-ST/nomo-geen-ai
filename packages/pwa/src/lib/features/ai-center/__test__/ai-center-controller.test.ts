@@ -5,6 +5,7 @@ import {
 	blockedDescription,
 	blockedReasonLabel,
 	historyItemFromConversation,
+	turnFromAssistantResponse,
 } from '../assistant-conversation';
 
 function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
@@ -163,6 +164,38 @@ describe('AI Center controller', () => {
 		expect(blockedDescription(turn)).toContain('không kê liều');
 		expect(blockedReasonLabel(turn?.blockedReason)).toMatch(/Không hỗ trợ kê liều/);
 		expect(turn?.answer?.sources).toBeUndefined();
+	});
+
+	it('maps BLOCKED without answer text to a friendly message instead of the raw code', () => {
+		const known = turnFromAssistantResponse({
+			kind: 'BLOCKED',
+			conversationId: 'conv-x',
+			messageId: 'msg-x',
+			blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
+		});
+		expect(known.text).not.toContain('PRESCRIPTION_NOT_ALLOWED');
+		expect(known.text).toMatch(/Không hỗ trợ kê liều/);
+		expect(blockedDescription(known)).toMatch(/Không hỗ trợ kê liều/);
+
+		const unknown = turnFromAssistantResponse({
+			kind: 'BLOCKED',
+			conversationId: 'conv-x',
+			messageId: 'msg-y',
+			blockedReason: 'NEW_UNMAPPED_CODE',
+		});
+		expect(unknown.text).not.toContain('NEW_UNMAPPED_CODE');
+		expect(blockedDescription(unknown)).toBe(
+			'Yêu cầu này chưa được hỗ trợ nên trợ lý không trả lời và chưa lưu gì.',
+		);
+		expect(
+			blockedDescription({
+				id: 'stored',
+				role: 'assistant',
+				kind: 'BLOCKED',
+				text: 'NEW_UNMAPPED_CODE',
+				blockedReason: 'NEW_UNMAPPED_CODE',
+			}),
+		).toBe('Yêu cầu này chưa được hỗ trợ nên trợ lý không trả lời và chưa lưu gì.');
 	});
 
 	it('keeps the text fallback usable after an API error and retries with the same clientMessageId', async () => {

@@ -62,6 +62,8 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		).toHaveLength(0);
 
 		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
+		await page.getByRole('button', { name: /Tên khu vực/ }).click();
 		const editInput = page.getByLabel('Hoặc nhập khác');
 		await expect(editInput).toBeVisible();
 		await editInput.fill('Luống cải ngọt số 1');
@@ -74,6 +76,22 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		const correctResponse = await correctPromise;
 		expect(correctResponse.status()).toBe(201);
 		await expect(page.getByText('Tên: Luống cải ngọt số 1')).toBeVisible();
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+		await page.getByRole('button', { name: /Diện tích \(m²\)/ }).click();
+		const areaInput = page.getByLabel('Hoặc nhập khác');
+		await expect(areaInput).toBeVisible();
+		await areaInput.fill('12');
+		const areaCorrectPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/correct-field$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Xong', exact: true }).click();
+		const areaCorrectResponse = await areaCorrectPromise;
+		expect(areaCorrectResponse.status()).toBe(201);
+		await expect(page.getByText('Diện tích: 12 m²')).toBeVisible();
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
 		expect(
 			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
@@ -323,5 +341,32 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		expect(
 			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
 		).toHaveLength(1);
+	});
+
+	test('mở /ai?q=... đã encode từ Home tự gửi câu hỏi và hiển thị câu trả lời', async ({
+		page,
+	}) => {
+		const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
+		await page.goto(`/ai?q=${encodeURIComponent(question)}`);
+
+		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page.getByText(question).first()).toBeVisible();
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.getByText(/Mã đoạn:/).first()).toBeVisible();
+	});
+
+	test('/ai?q rỗng hoặc chỉ khoảng trắng không gửi câu hỏi', async ({ page }) => {
+		const messageRequests: string[] = [];
+		page.on('request', (request) => {
+			if (new URL(request.url()).pathname === '/api/v1/assistant/messages') {
+				messageRequests.push(request.url());
+			}
+		});
+		await page.goto('/ai?q=%20%20');
+		await page.waitForLoadState('networkidle');
+
+		await expect(page.getByText('Bắt đầu trò chuyện')).toBeVisible();
+		await expect(page.getByText('Thử một câu:')).toBeVisible();
+		expect(messageRequests).toHaveLength(0);
 	});
 });

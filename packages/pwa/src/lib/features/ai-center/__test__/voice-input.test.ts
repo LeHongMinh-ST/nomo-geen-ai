@@ -8,11 +8,13 @@ class FakeMediaRecorder {
 	ondataavailable: ((event: BlobEvent) => void) | null = null;
 	onstop: (() => void) | null = null;
 	mimeType = 'audio/webm';
+	stopCalls = 0;
 	start() {
 		this.state = 'recording';
 		this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) } as BlobEvent);
 	}
 	stop() {
+		this.stopCalls += 1;
 		this.state = 'inactive';
 		this.onstop?.();
 	}
@@ -102,6 +104,81 @@ describe('AI Center voice input', () => {
 		await vi.waitFor(() => expect(voice.error).toMatch(/Không thể kết nối|Chưa chuyển lời/));
 		expect(voice.status).toBe('idle');
 		expect(onTranscript).not.toHaveBeenCalled();
+	});
+
+	it('ignores a late getUserMedia resolution after cancel while requesting', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		const mediaGate = Promise.withResolvers<{ getTracks: () => Array<{ stop: Mock }> }>();
+		const stopTrack = vi.fn();
+		stubUserMedia(vi.fn(() => mediaGate.promise));
+		const transcribe = vi.fn();
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		const pendingStart = voice.start();
+		expect(voice.status).toBe('requesting');
+
+		voice.cancel();
+		expect(voice.status).toBe('idle');
+
+		mediaGate.resolve({ getTracks: () => [{ stop: stopTrack }] });
+		await pendingStart;
+		await Promise.resolve();
+
+		expect(stopTrack).toHaveBeenCalledOnce();
+		expect(transcribe).not.toHaveBeenCalled();
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('stops the active recorder on cancel and ignores its onstop blob', async () => {
+		const created: FakeMediaRecorder[] = [];
+		class TrackingRecorder extends FakeMediaRecorder {
+			constructor() {
+				super();
+				created.push(this);
+			}
+		}
+		vi.stubGlobal('MediaRecorder', TrackingRecorder);
+		const stopTrack = vi.fn();
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }));
+		const transcribe = vi.fn();
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		await voice.start();
+		expect(voice.status).toBe('recording');
+
+		voice.cancel();
+		await Promise.resolve();
+
+		expect(created[0]?.stopCalls).toBe(1);
+		expect(stopTrack).toHaveBeenCalled();
+		expect(transcribe).not.toHaveBeenCalled();
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
+	});
+
+	it('ignores a late transcription result after cancel while transcribing', async () => {
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));
+		const transcriptionGate = Promise.withResolvers<{ transcript: string }>();
+		const transcribe = vi.fn(() => transcriptionGate.promise);
+		const onTranscript = vi.fn();
+		const voice = createVoiceInput({ transcribe, onTranscript });
+
+		await voice.start();
+		voice.stop();
+		expect(voice.status).toBe('transcribing');
+
+		voice.cancel();
+		expect(voice.status).toBe('idle');
+		transcriptionGate.resolve({ transcript: 'Nội dung đã hủy' });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(onTranscript).not.toHaveBeenCalled();
+		expect(voice.status).toBe('idle');
 	});
 
 	it('surfaces a clear message for an empty transcript', async () => {

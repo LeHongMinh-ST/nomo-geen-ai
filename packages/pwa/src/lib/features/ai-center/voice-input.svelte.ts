@@ -32,6 +32,10 @@ export const voiceInputCopy = {
  * (unsupported browser, denied permission, offline, empty or failed ASR) ends
  * back in `idle` with a visible error so text input and suggestion chips stay
  * usable.
+ *
+ * A generation guard (bumped by every start and every cancel) makes stale
+ * getUserMedia resolutions, recorder chunks/onstop callbacks and in-flight
+ * transcription results harmless after the user cancels or starts over.
  */
 export function createVoiceInput(options: VoiceInputOptions): VoiceInputController {
 	let status = $state<VoiceInputStatus>('idle');
@@ -39,9 +43,8 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 	let recorder: MediaRecorder | undefined;
 	let stream: MediaStream | undefined;
 	let chunks: Blob[] = [];
-	let stopRequested = false;
 	let disposed = false;
-	let seq = 0;
+	let generation = 0;
 	const isOnline = options.isOnline ?? isNavigatorOnline;
 
 	function stopStream(): void {
@@ -50,15 +53,24 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		stream = undefined;
 	}
 
+	function stopRecorder(): void {
+		const activeRecorder = recorder;
+		if (!activeRecorder || activeRecorder.state === 'inactive') return;
+		try {
+			activeRecorder.stop();
+		} catch {
+			// Recorder already stopped; cleanup below still runs.
+		}
+	}
+
 	function cleanup(): void {
 		recorder = undefined;
 		chunks = [];
-		stopRequested = false;
 		stopStream();
 	}
 
-	async function handleBlob(blob: Blob): Promise<void> {
-		const requestId = ++seq;
+	async function handleBlob(blob: Blob, run: number): Promise<void> {
+		if (disposed || run !== generation) return;
 		if (!blob.size) {
 			error = voiceInputCopy.empty;
 			status = 'idle';
@@ -72,7 +84,7 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		status = 'transcribing';
 		try {
 			const result = await options.transcribe(blob);
-			if (disposed || requestId !== seq) return;
+			if (disposed || run !== generation) return;
 			const transcript = (result.transcript ?? '').trim();
 			if (!transcript) {
 				error = voiceInputCopy.empty;
@@ -80,10 +92,10 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 				return;
 			}
 			await options.onTranscript(transcript);
-			if (disposed || requestId !== seq) return;
+			if (disposed || run !== generation) return;
 			status = 'idle';
 		} catch (cause) {
-			if (disposed || requestId !== seq) return;
+			if (disposed || run !== generation) return;
 			error =
 				cause instanceof Error || cause instanceof TypeError
 					? apiErrorMessage(cause)
@@ -107,13 +119,12 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			error = voiceInputCopy.unavailable;
 			return;
 		}
+		const run = ++generation;
 		status = 'requesting';
 		try {
 			const media = await navigator.mediaDevices.getUserMedia({ audio: true });
-			if (disposed || stopRequested) {
-				stopRequested = false;
+			if (disposed || run !== generation) {
 				for (const track of media.getTracks()) track.stop();
-				if (status === 'requesting') status = 'idle';
 				return;
 			}
 			stream = media;
@@ -121,16 +132,19 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			const mediaRecorder = new MediaRecorder(media);
 			recorder = mediaRecorder;
 			mediaRecorder.ondataavailable = (event) => {
+				if (disposed || run !== generation) return;
 				if (event.data.size > 0) chunks.push(event.data);
 			};
 			mediaRecorder.onstop = () => {
+				if (disposed || run !== generation) return;
 				const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
 				cleanup();
-				void handleBlob(blob);
+				void handleBlob(blob, run);
 			};
 			mediaRecorder.start();
 			status = 'recording';
 		} catch (cause) {
+			if (disposed || run !== generation) return;
 			cleanup();
 			const name = cause instanceof DOMException ? cause.name : '';
 			error =
@@ -143,17 +157,19 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 
 	function stop(): void {
 		if (status === 'requesting') {
-			stopRequested = true;
+			generation += 1;
+			cleanup();
 			status = 'idle';
 			return;
 		}
 		if (status === 'recording') {
-			if (recorder?.state === 'recording') recorder.stop();
+			stopRecorder();
 		}
 	}
 
 	function cancel(): void {
-		seq += 1;
+		generation += 1;
+		stopRecorder();
 		cleanup();
 		status = 'idle';
 		error = '';

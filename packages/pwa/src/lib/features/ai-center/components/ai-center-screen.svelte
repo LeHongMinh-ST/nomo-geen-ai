@@ -25,6 +25,7 @@
 	import { isNavigatorOnline } from '#lib/offline';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { aiCenterCopy, aiCenterRoutes } from '../ai-center-constants';
 	import { createAiCenterController } from '../ai-center-controller.svelte';
 	import {
@@ -33,6 +34,7 @@
 		blockedReasonLabel,
 		historyItemFromConversation,
 	} from '../assistant-conversation';
+	import { initialQuestionFromSearch } from '../initial-question';
 	import { createVoiceInput } from '../voice-input.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
@@ -82,6 +84,8 @@
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		online = isNavigatorOnline();
+		const initialQuestion = initialQuestionFromSearch(page.url.search);
+		if (initialQuestion) void sendText(initialQuestion, 'TEXT');
 	});
 
 	onDestroy(() => {
@@ -161,11 +165,11 @@
 		failedConversationId = null;
 		openingId = item.id;
 		readAloud.stop();
+		voiceInput.cancel();
+		voiceInput.clearError();
 		const opened = await controller.openConversation(item.id);
 		openingId = null;
 		if (opened) {
-			voiceInput.cancel();
-			voiceInput.clearError();
 			historyOpen = false;
 		} else {
 			failedConversationId = item.id;
