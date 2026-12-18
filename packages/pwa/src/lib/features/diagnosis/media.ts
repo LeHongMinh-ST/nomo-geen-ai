@@ -17,6 +17,22 @@ export function pickImageFile(): Promise<File | null> {
 	});
 }
 
+/** Open the native capture input so mobile browsers launch the camera directly. */
+export function pickCapturedImageFile(): Promise<File | null> {
+	if (typeof document === 'undefined') return Promise.resolve(null);
+	const { promise, resolve } = Promise.withResolvers<File | null>();
+	const input = document.createElement('input');
+	input.type = 'file';
+	input.accept = 'image/jpeg,image/png,image/webp';
+	input.setAttribute('capture', 'environment');
+	input.addEventListener('change', () => {
+		resolve(input.files?.[0] ?? null);
+	});
+	input.addEventListener('cancel', () => resolve(null));
+	input.click();
+	return promise;
+}
+
 export function previewUrlForBlob(blob: Blob): string {
 	if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
 		return URL.createObjectURL(blob);

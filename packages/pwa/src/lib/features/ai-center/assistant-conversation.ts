@@ -20,6 +20,7 @@ import type {
 	AssistantResponse,
 } from '#lib/kernel/api';
 import { aiCenterCopy } from './ai-center-constants';
+import type { DiagnosisTurnState } from './diagnosis-in-conversation';
 
 export interface AssistantTurn {
 	id: string;
@@ -33,6 +34,7 @@ export interface AssistantTurn {
 	draftVersion?: number;
 	blockedReason?: string;
 	answerId?: string;
+	diagnosis?: DiagnosisTurnState;
 	createdAt?: string;
 }
 

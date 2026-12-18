@@ -94,6 +94,7 @@ export interface ApiClient {
 		body: SubmitAdvisoryFeedbackRequest,
 	): Promise<AdvisoryFeedback>;
 	listAdvisoryConversations(): Promise<AdvisoryConversation[]>;
+	createAdvisoryConversation(): Promise<AdvisoryConversation>;
 	getAdvisoryConversation(id: string): Promise<AdvisoryConversationDetail>;
 	closeAdvisoryConversation(id: string): Promise<AdvisoryConversation>;
 	currentWeather(query?: {
@@ -463,6 +464,9 @@ export function createApiClient({
 		},
 		listAdvisoryConversations(): Promise<AdvisoryConversation[]> {
 			return unwrap(client.GET('/advisory/conversations'));
+		},
+		createAdvisoryConversation(): Promise<AdvisoryConversation> {
+			return unwrap(client.POST('/advisory/conversations'));
 		},
 		getAdvisoryConversation(id: string): Promise<AdvisoryConversationDetail> {
 			return unwrap(

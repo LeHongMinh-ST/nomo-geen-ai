@@ -120,5 +120,8 @@ export const diagnosisCopy = {
 
 export const diagnosisErrorMessages: Record<string, string> = {
 	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_TIMEOUT: 'Dịch vụ AI phản hồi quá lâu. Cô thử lại sau nhé.',
 	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
 };

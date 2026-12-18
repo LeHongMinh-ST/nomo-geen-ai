@@ -1,0 +1,463 @@
+import { describe, expect, it, vi } from 'vitest';
+import type {
+	AdvisoryConversationDetail,
+	ApiClient,
+	AssistantResponse,
+	DiagnosisCaseResponse,
+	MediaAssetResponse,
+} from '#lib/kernel/api';
+import type { OutboxEvent, OutboxItem, OutboxService } from '#lib/offline';
+import { createAiCenterController } from '../ai-center-controller.svelte';
+import {
+	diagnosisTurnFromOutboxItem,
+	diagnosisViewFromTurn,
+	isAiDiagnosisPhotoPayload,
+	mergeDiagnosisCasesIntoTurns,
+} from '../diagnosis-in-conversation';
+
+const mediaAsset: MediaAssetResponse = {
+	mediaId: 'media-1',
+	purpose: 'DIAGNOSIS_PHOTO',
+	mime: 'image/png',
+	sizeBytes: 24_000,
+	checksum: 'a'.repeat(64),
+	originalName: 'leaf.png',
+	status: 'READY',
+	ttlAt: null,
+	createdAt: '2026-12-18T03:00:00.000Z',
+};
+
+function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCaseResponse {
+	return {
+		caseId: 'case-1',
+		status: 'COMPLETED',
+		subjectDomain: 'CROP',
+		unitId: 'unit-1',
+		siteId: 'site-1',
+		speciesId: 'CROP_CABBAGE_SWEET',
+		originConversationId: 'conv-1',
+		selectedCandidateId: null,
+		mediaIds: ['media-1'],
+		quality: { score: 0.85, acceptable: true, flags: [] },
+		candidates: [
+			{
+				candidateId: 'cand-1',
+				profileId: 'profile-1',
+				knowledgeVersion: 2,
+				label: 'Sâu tơ',
+				confidence: 0.86,
+				severity: 'MEDIUM',
+				observedSymptoms: ['Lá bị ăn thủng'],
+				adviceRefs: ['profile-1'],
+				chemicalAllowed: false,
+				rank: 1,
+			},
+			{
+				candidateId: 'cand-2',
+				profileId: 'profile-2',
+				knowledgeVersion: 1,
+				label: 'Đốm vòng',
+				confidence: 0.41,
+				severity: 'LOW',
+				observedSymptoms: [],
+				adviceRefs: ['profile-2'],
+				chemicalAllowed: false,
+				rank: 2,
+			},
+		],
+		disclaimer: 'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.',
+		disclaimerVersion: 'mvp1.disclaimer.1',
+		modelVersion: 'vision-test',
+		kbVersion: 'profile-1@2',
+		policyVersion: 'confidence.mvp1.1',
+		errorCode: null,
+		createdAt: '2026-12-18T03:00:00.000Z',
+		completedAt: '2026-12-18T03:00:05.000Z',
+		...overrides,
+	};
+}
+
+function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
+	return {
+		sendAssistantMessage: vi.fn(),
+		listAdvisoryConversations: vi.fn(),
+		getAdvisoryConversation: vi.fn(),
+		createAdvisoryConversation: vi.fn(),
+		transcribeAudio: vi.fn(),
+		submitAdvisoryFeedback: vi.fn(),
+		uploadMediaAsset: vi.fn(),
+		createDiagnosisCase: vi.fn(),
+		listDiagnosisCases: vi.fn().mockResolvedValue([]),
+		getDiagnosisCase: vi.fn(),
+		...overrides,
+	} as unknown as ApiClient;
+}
+
+const photoFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'leaf.png', {
+	type: 'image/png',
+});
+
+const answer: AssistantResponse = {
+	kind: 'ANSWER',
+	conversationId: 'conv-1',
+	messageId: 'msg-2',
+	answer: { text: 'Câu trả lời', answerKind: 'FALLBACK', citations: [] },
+};
+
+function createFakeOutbox() {
+	let items: OutboxItem[] = [];
+	const listeners = new Set<(event: OutboxEvent) => void>();
+	const outbox = {
+		enqueue: vi.fn(async (input: Parameters<OutboxService['enqueue']>[0]) => {
+			const item: OutboxItem = {
+				id: items.length + 1,
+				clientTurnId: input.clientTurnId ?? `client-${items.length + 1}`,
+				idempotencyKey: input.idempotencyKey ?? `key-${items.length + 1}`,
+				modality: input.modality,
+				payload: input.payload,
+				status: 'pending',
+				attempts: 0,
+				createdAt: Date.now(),
+			};
+			items = [...items, item];
+			return item;
+		}),
+		subscribe: vi.fn((listener: (event: OutboxEvent) => void) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		}),
+		retry: vi.fn(async () => {}),
+		discard: vi.fn(async () => {}),
+		list: vi.fn(() => items),
+	};
+	const emit = (event: OutboxEvent): void => {
+		for (const listener of listeners) listener(event);
+	};
+	return {
+		outbox: outbox as unknown as OutboxService,
+		emit,
+		setItems: (next: OutboxItem[]) => (items = next),
+	};
+}
+
+describe('AI Center in-conversation diagnosis model', () => {
+	it('maps a completed case to top candidate, confidence, source and disclaimer', () => {
+		const state = {
+			phase: 'COMPLETED' as const,
+			caseId: 'case-1',
+			case: makeCase(),
+		};
+		const view = diagnosisViewFromTurn(state);
+		expect(view?.topLabel).toBe('Sâu tơ');
+		expect(view?.topConfidenceLabel).toBe('Tin cậy 86%');
+		expect(view?.topSource).toContain('hồ sơ profile-1');
+		expect(view?.others.map((item) => item.label)).toEqual(['Đốm vòng']);
+		expect(view?.disclaimer).toContain('Kết quả từ AI mang tính tham khảo');
+	});
+
+	it('maps retake guidance/flags and provider failure messages', () => {
+		const retake = diagnosisViewFromTurn({
+			phase: 'NEEDS_RETAKE',
+			case: makeCase({
+				status: 'NEEDS_RETAKE',
+				candidates: [],
+				quality: {
+					acceptable: false,
+					flags: ['TOO_SMALL'],
+					retakeGuidance: 'Ảnh quá nhỏ hoặc mờ.',
+				},
+			}),
+		});
+		expect(retake?.retakeGuidance).toBe('Ảnh quá nhỏ hoặc mờ.');
+		expect(retake?.retakeFlags).toEqual(['Ảnh quá nhỏ hoặc mờ']);
+
+		const failed = diagnosisViewFromTurn({
+			phase: 'FAILED',
+			case: makeCase({ status: 'FAILED', candidates: [], errorCode: 'AI_PROVIDER_UNAVAILABLE' }),
+		});
+		expect(failed?.failureMessage).toMatch(/Dịch vụ AI chưa sẵn sàng/);
+		expect(failed?.top).toBeUndefined();
+	});
+
+	it('merges only cases linked to the conversation ordered by createdAt', () => {
+		const turns = [
+			{
+				id: 'm1',
+				role: 'user' as const,
+				text: 'Hỏi',
+				createdAt: '2026-12-18T02:00:00.000Z',
+			},
+			{
+				id: 'm2',
+				role: 'assistant' as const,
+				text: 'Đáp',
+				createdAt: '2026-12-18T02:00:01.000Z',
+			},
+		];
+		const merged = mergeDiagnosisCasesIntoTurns(
+			turns,
+			[
+				makeCase({ caseId: 'case-a', originConversationId: 'conv-1' }),
+				makeCase({ caseId: 'case-b', originConversationId: 'conv-other' }),
+				makeCase({
+					caseId: 'case-c',
+					originConversationId: 'conv-1',
+					createdAt: '2026-12-18T01:00:00.000Z',
+				}),
+			],
+			'conv-1',
+		);
+		expect(merged.map((turn) => turn.id)).toEqual([
+			'diagnosis-case-c',
+			'm1',
+			'm2',
+			'diagnosis-case-a',
+		]);
+		expect(merged[0]?.diagnosis?.phase).toBe('COMPLETED');
+	});
+
+	it('recognises only AI Center queued photo payloads and maps failed outbox state', () => {
+		expect(
+			isAiDiagnosisPhotoPayload({
+				kind: 'diagnosis_photo',
+				file: photoFile,
+				filename: 'leaf.png',
+				purpose: 'DIAGNOSIS_PHOTO',
+				linkConversation: true,
+			}),
+		).toBe(true);
+		expect(
+			isAiDiagnosisPhotoPayload({
+				kind: 'diagnosis_photo',
+				file: photoFile,
+				filename: 'leaf.png',
+				purpose: 'DIAGNOSIS_PHOTO',
+			}),
+		).toBe(false);
+		const queued = diagnosisTurnFromOutboxItem({
+			id: 7,
+			clientTurnId: 'photo-1',
+			idempotencyKey: 'key-photo-1',
+			modality: 'image',
+			payload: {},
+			status: 'failed',
+			attempts: 2,
+			lastError: 'Ảnh không hợp lệ',
+			createdAt: Date.now(),
+		});
+		expect(queued).toMatchObject({
+			phase: 'QUEUED',
+			queued: true,
+			outboxId: 7,
+			error: 'Ảnh không hợp lệ',
+			errorKind: 'request',
+		});
+	});
+});
+
+describe('AI Center controller photo diagnosis', () => {
+	it('creates a conversation when missing, uploads, creates the linked case and polls to COMPLETED', async () => {
+		const createAdvisoryConversation = vi.fn().mockResolvedValue({
+			id: 'conv-1',
+			householdId: 'hh-1',
+			context: {},
+			status: 'ACTIVE',
+			createdAt: '2026-12-18T02:59:00.000Z',
+			updatedAt: '2026-12-18T02:59:00.000Z',
+		});
+		const uploadMediaAsset = vi.fn().mockResolvedValue(mediaAsset);
+		const analyzing = makeCase({ status: 'ANALYZING', candidates: [], completedAt: null });
+		const createDiagnosisCase = vi.fn().mockResolvedValue(analyzing);
+		const getDiagnosisCase = vi.fn().mockResolvedValue(makeCase());
+		const client = fakeClient({
+			createAdvisoryConversation,
+			uploadMediaAsset,
+			createDiagnosisCase,
+			getDiagnosisCase,
+		});
+		const controller = createAiCenterController(client, { pollIntervalMs: 1 });
+
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png', unitId: 'unit-1' });
+
+		await vi.waitFor(() =>
+			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
+		);
+		expect(createAdvisoryConversation).toHaveBeenCalledTimes(1);
+		expect(uploadMediaAsset).toHaveBeenCalledWith(photoFile, 'leaf.png', 'DIAGNOSIS_PHOTO');
+		expect(createDiagnosisCase).toHaveBeenCalledWith({
+			mediaIds: ['media-1'],
+			unitId: 'unit-1',
+			originConversationId: 'conv-1',
+			idempotencyKey: expect.stringMatching(/^key-photo-/),
+		});
+		expect(getDiagnosisCase).toHaveBeenCalledWith('case-1');
+		expect(controller.conversationId).toBe('conv-1');
+		const diagnosisTurn = controller.turns.find((turn) => turn.diagnosis);
+		expect(diagnosisTurn?.diagnosis?.case?.candidates[0]?.label).toBe('Sâu tơ');
+		expect(controller.turns.map((turn) => turn.role)).toEqual(['user', 'assistant']);
+		controller.dispose();
+	});
+
+	it('fails closed on provider FAILED and retries with a new idempotency key reusing the uploaded media', async () => {
+		const uploadMediaAsset = vi.fn().mockResolvedValue(mediaAsset);
+		const failedCase = makeCase({
+			status: 'FAILED',
+			candidates: [],
+			errorCode: 'AI_PROVIDER_UNAVAILABLE',
+			completedAt: '2026-12-18T03:00:01.000Z',
+		});
+		const createDiagnosisCase = vi.fn().mockResolvedValueOnce(failedCase);
+		const getDiagnosisCase = vi.fn().mockResolvedValue(makeCase());
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			uploadMediaAsset,
+			createDiagnosisCase,
+			getDiagnosisCase,
+		});
+		const controller = createAiCenterController(client, { pollIntervalMs: 1 });
+		await controller.sendMessage('Xin chào');
+
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png' });
+
+		const diagnosisTurn = controller.turns.find((turn) => turn.diagnosis);
+		expect(diagnosisTurn?.diagnosis?.phase).toBe('FAILED');
+		expect(diagnosisTurn?.diagnosis?.error).toMatch(/Dịch vụ AI chưa sẵn sàng/);
+		expect(diagnosisTurn?.diagnosis?.case?.candidates).toEqual([]);
+		const firstKey = createDiagnosisCase.mock.calls[0]?.[0]?.idempotencyKey;
+		expect(createDiagnosisCase).toHaveBeenCalledWith(
+			expect.objectContaining({ originConversationId: 'conv-1', idempotencyKey: firstKey }),
+		);
+
+		createDiagnosisCase.mockResolvedValueOnce(
+			makeCase({ status: 'ANALYZING', candidates: [], completedAt: null }),
+		);
+		await controller.retryDiagnosis(diagnosisTurn?.id ?? '');
+		await vi.waitFor(() =>
+			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
+		);
+
+		expect(uploadMediaAsset).toHaveBeenCalledTimes(1);
+		expect(createDiagnosisCase).toHaveBeenCalledTimes(2);
+		const retryCall = createDiagnosisCase.mock.calls[1]?.[0];
+		expect(retryCall?.mediaIds).toEqual(['media-1']);
+		expect(retryCall?.idempotencyKey).not.toBe(firstKey);
+		controller.dispose();
+	});
+
+	it('queues offline with unit/conversation payload and polls the case when the outbox processes it', async () => {
+		let online = true;
+		const fake = createFakeOutbox();
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			getDiagnosisCase: vi.fn().mockResolvedValue(makeCase()),
+		});
+		const controller = createAiCenterController(client, {
+			isOnline: () => online,
+			pollIntervalMs: 1,
+			loadOutbox: async () => fake.outbox,
+		});
+		await controller.sendMessage('Xin chào');
+		await vi.waitFor(() => expect(vi.mocked(fake.outbox.subscribe)).toHaveBeenCalled());
+
+		online = false;
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png', unitId: 'unit-1' });
+
+		const enqueued = vi.mocked(fake.outbox.enqueue).mock.calls[0]?.[0];
+		expect(enqueued).toMatchObject({
+			modality: 'image',
+			payload: {
+				kind: 'diagnosis_photo',
+				filename: 'leaf.png',
+				purpose: 'DIAGNOSIS_PHOTO',
+				unitId: 'unit-1',
+				originConversationId: 'conv-1',
+				linkConversation: true,
+			},
+		});
+		expect(enqueued?.idempotencyKey).toMatch(/^key-photo-/);
+		const queuedTurn = controller.turns.find((turn) => turn.diagnosis);
+		expect(queuedTurn?.diagnosis?.phase).toBe('QUEUED');
+
+		online = true;
+		const item: OutboxItem = {
+			id: 1,
+			clientTurnId: enqueued?.clientTurnId ?? '',
+			idempotencyKey: enqueued?.idempotencyKey ?? '',
+			modality: 'image',
+			payload: { ...(enqueued?.payload as Record<string, unknown>), caseId: 'case-1' },
+			status: 'pending',
+			attempts: 1,
+			createdAt: Date.now(),
+		};
+		fake.emit({
+			type: 'processed',
+			item,
+			result: { mediaId: 'media-1', caseId: 'case-1' },
+		});
+
+		await vi.waitFor(() =>
+			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
+		);
+		expect(client.getDiagnosisCase).toHaveBeenCalledWith('case-1');
+		controller.dispose();
+	});
+
+	it('restores persisted diagnosis cases when reopening history for the same conversation', async () => {
+		const detail: AdvisoryConversationDetail = {
+			conversation: {
+				id: 'conv-old',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE',
+				createdAt: '2026-12-18T01:00:00.000Z',
+				updatedAt: '2026-12-18T02:00:00.000Z',
+			},
+			messages: [
+				{
+					id: 'u1',
+					conversationId: 'conv-old',
+					role: 'USER',
+					content: 'Hỏi về sâu tơ',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-18T01:00:01.000Z',
+				},
+				{
+					id: 'a1',
+					conversationId: 'conv-old',
+					role: 'ASSISTANT',
+					content: 'Trả lời',
+					modality: 'TEXT',
+					citations: [],
+					createdAt: '2026-12-18T01:00:02.000Z',
+				},
+			],
+		};
+		const client = fakeClient({
+			getAdvisoryConversation: vi.fn().mockResolvedValue(detail),
+			listDiagnosisCases: vi.fn().mockResolvedValue([
+				makeCase({
+					caseId: 'case-old',
+					originConversationId: 'conv-old',
+					createdAt: '2026-12-18T01:05:00.000Z',
+				}),
+				makeCase({
+					caseId: 'case-other',
+					originConversationId: 'conv-other',
+					createdAt: '2026-12-18T01:06:00.000Z',
+				}),
+			]),
+		});
+		const controller = createAiCenterController(client);
+
+		const opened = await controller.openConversation('conv-old');
+
+		expect(opened).toBe(true);
+		expect(controller.turns.some((turn) => turn.id === 'diagnosis-case-old')).toBe(true);
+		expect(controller.turns.some((turn) => turn.id === 'diagnosis-case-other')).toBe(false);
+		const diagnosisTurn = controller.turns.find((turn) => turn.id === 'diagnosis-case-old');
+		expect(diagnosisTurn?.diagnosis?.phase).toBe('COMPLETED');
+		expect(diagnosisTurn?.diagnosis?.case?.candidates[0]?.label).toBe('Sâu tơ');
+		controller.dispose();
+	});
+});

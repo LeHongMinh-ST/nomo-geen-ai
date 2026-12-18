@@ -29,6 +29,11 @@ const diagnosisCase: DiagnosisCaseResponse = {
 	caseId: 'case-1',
 	status: 'ANALYZING',
 	subjectDomain: 'CROP',
+	unitId: null,
+	siteId: null,
+	speciesId: null,
+	originConversationId: null,
+	selectedCandidateId: null,
 	mediaIds: ['media-1'],
 	quality: { score: 0.85, acceptable: true, flags: [] },
 	candidates: [],
@@ -59,6 +64,20 @@ describe('API client diagnosis endpoints', () => {
 				expect(file).toBeInstanceOf(File);
 				expect((file as File).name).toBe('leaf.jpg');
 				return jsonResponse(mediaAsset, 201);
+			}
+			if (request.method === 'POST' && url.pathname === '/api/v1/advisory/conversations') {
+				seen.push({ method: request.method, path: url.pathname });
+				return jsonResponse(
+					{
+						id: 'conv-1',
+						householdId: 'hh-1',
+						context: {},
+						status: 'ACTIVE',
+						createdAt: '2026-12-17T03:00:00.000Z',
+						updatedAt: '2026-12-17T03:00:00.000Z',
+					},
+					201,
+				);
 			}
 			if (request.method === 'POST' && url.pathname === '/api/v1/diagnosis/cases') {
 				const body = await request.json();
@@ -98,7 +117,13 @@ describe('API client diagnosis endpoints', () => {
 			'leaf.jpg',
 			'DIAGNOSIS_PHOTO',
 		);
-		await client.createDiagnosisCase({ mediaIds: ['media-1'] });
+		await client.createDiagnosisCase({
+			mediaIds: ['media-1'],
+			unitId: 'unit-1',
+			originConversationId: 'conv-1',
+			idempotencyKey: 'key-1',
+		});
+		await client.createAdvisoryConversation();
 		await client.listDiagnosisCases();
 		await client.getDiagnosisCase('case-1');
 		await client.submitDiagnosisFeedback('case-1', {
@@ -108,7 +133,17 @@ describe('API client diagnosis endpoints', () => {
 
 		expect(seen).toEqual([
 			{ method: 'POST', path: '/api/v1/media-assets?purpose=DIAGNOSIS_PHOTO' },
-			{ method: 'POST', path: '/api/v1/diagnosis/cases', body: { mediaIds: ['media-1'] } },
+			{
+				method: 'POST',
+				path: '/api/v1/diagnosis/cases',
+				body: {
+					mediaIds: ['media-1'],
+					unitId: 'unit-1',
+					originConversationId: 'conv-1',
+					idempotencyKey: 'key-1',
+				},
+			},
+			{ method: 'POST', path: '/api/v1/advisory/conversations' },
 			{ method: 'GET', path: '/api/v1/diagnosis/cases' },
 			{ method: 'GET', path: '/api/v1/diagnosis/cases/case-1' },
 			{

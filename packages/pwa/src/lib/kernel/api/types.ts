@@ -436,6 +436,11 @@ export interface DiagnosisCaseResponse {
 	caseId: string;
 	status: DiagnosisCaseStatus;
 	subjectDomain: string;
+	unitId: string | null;
+	siteId: string | null;
+	speciesId: string | null;
+	originConversationId: string | null;
+	selectedCandidateId: string | null;
 	mediaIds: string[];
 	quality: DiagnosisQualityApi | null;
 	candidates: DiagnosisCandidateApi[];
@@ -452,6 +457,11 @@ export interface DiagnosisCaseResponse {
 export interface CreateDiagnosisCaseRequest {
 	mediaIds: string[];
 	speciesId?: string;
+	unitId?: string;
+	siteId?: string;
+	originConversationId?: string;
+	idempotencyKey?: string;
+	clientRequestId?: string;
 }
 
 export type DiagnosisRating = 'HELPFUL' | 'NOT_HELPFUL';
@@ -1202,6 +1212,12 @@ export interface paths {
 		get: {
 			responses: {
 				200: JsonResponse<AdvisoryConversation[]>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+		post: {
+			responses: {
+				201: JsonResponse<AdvisoryConversation>;
 				401: JsonResponse<ApiErrorBody>;
 			};
 		};

@@ -25,6 +25,10 @@ export interface DiagnosisPhotoPayload {
 	purpose: 'DIAGNOSIS_PHOTO';
 	mediaId?: string;
 	caseId?: string;
+	unitId?: string;
+	originConversationId?: string;
+	/** AI Center scans create a conversation first when none exists yet. */
+	linkConversation?: boolean;
 }
 
 export type OutboxPayload =

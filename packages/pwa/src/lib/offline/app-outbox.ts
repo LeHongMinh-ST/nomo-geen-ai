@@ -84,6 +84,7 @@ async function handleCaptureConfirm(
 async function handleDiagnosisPhoto(
 	client: ApiClient,
 	initial: DiagnosisPhotoPayload,
+	item: OutboxItem,
 	ctx: OutboxHandlerContext,
 ): Promise<unknown> {
 	let payload = initial;
@@ -96,18 +97,22 @@ async function handleDiagnosisPhoto(
 	if (!mediaId) throw new Error('Thiếu mã ảnh đã tải lên.');
 	let caseId = payload.caseId;
 	if (!caseId) {
-		// If the previous create succeeded but the response was lost, reuse that case
-		// instead of creating a duplicate business record.
-		// ponytail: depends on the default diagnosis list page; server idempotency key
-		// would remove this scan when uploaded-media dedupe is available.
-		const cases = await client.listDiagnosisCases();
-		const existing = cases.find((entry) => entry.mediaIds?.includes(mediaId));
-		if (existing) {
-			caseId = existing.caseId;
-		} else {
-			const created = await client.createDiagnosisCase({ mediaIds: [mediaId] });
-			caseId = created.caseId;
+		let originConversationId = payload.originConversationId;
+		if (!originConversationId && payload.linkConversation) {
+			const conversation = await client.createAdvisoryConversation();
+			originConversationId = conversation.id;
+			payload = { ...payload, originConversationId };
+			await ctx.update({ payload });
 		}
+		// Stable idempotencyKey from the outbox item makes retries return the same case
+		// even when the create succeeded and the response was lost.
+		const created = await client.createDiagnosisCase({
+			mediaIds: [mediaId],
+			...(payload.unitId ? { unitId: payload.unitId } : {}),
+			...(originConversationId ? { originConversationId } : {}),
+			idempotencyKey: item.idempotencyKey,
+		});
+		caseId = created.caseId;
 		payload = { ...payload, caseId };
 		await ctx.update({ payload });
 	}
@@ -143,7 +148,7 @@ export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {
 			case 'capture_confirm':
 				return handleCaptureConfirm(client, payload, item);
 			case 'diagnosis_photo':
-				return handleDiagnosisPhoto(client, payload, ctx);
+				return handleDiagnosisPhoto(client, payload, item, ctx);
 			default:
 				throw new Error('Mục hàng đợi không hợp lệ.');
 		}

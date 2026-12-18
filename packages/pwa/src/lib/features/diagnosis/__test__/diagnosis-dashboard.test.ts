@@ -48,6 +48,11 @@ function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCase
 		caseId: 'case-1',
 		status: 'COMPLETED',
 		subjectDomain: 'CROP',
+		unitId: null,
+		siteId: null,
+		speciesId: null,
+		originConversationId: null,
+		selectedCandidateId: null,
 		mediaIds: ['media-1'],
 		quality: { score: 0.85, acceptable: true, flags: [] },
 		candidates: [
