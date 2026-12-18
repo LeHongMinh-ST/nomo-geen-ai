@@ -5,6 +5,7 @@
  */
 export const profileRoutes = {
 	profile: '/profile',
+	farm: '/farm',
 	info: '/profile/info',
 	settings: '/profile/settings',
 	support: '/profile/support',

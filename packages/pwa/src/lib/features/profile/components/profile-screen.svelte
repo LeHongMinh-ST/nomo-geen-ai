@@ -107,7 +107,7 @@
 					<ProfileMenuRow
 						icon="nha-vuon"
 						label={profileCopy.menu.garden}
-						onclick={() => notify(profileCopy.toasts.gardenPending)}
+						href={profileRoutes.farm}
 					/>
 					<ProfileMenuRow
 						icon="tien-ich"

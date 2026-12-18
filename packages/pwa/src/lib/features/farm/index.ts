@@ -1,6 +1,8 @@
 export { default as CareTemplateCard } from './components/CareTemplateCard.svelte';
 export { default as CropDetailHeader } from './components/CropDetailHeader.svelte';
 export { default as EggCollectionEntry } from './components/EggCollectionEntry.svelte';
+export { default as FarmProfileDashboard } from './components/FarmProfileDashboard.svelte';
+export { default as FarmProfileScreen } from './components/FarmProfileScreen.svelte';
 export { default as FarmSummaryCard } from './components/FarmSummaryCard.svelte';
 export { default as FeedPlanCard } from './components/FeedPlanCard.svelte';
 export { default as GrowthStageBar } from './components/GrowthStageBar.svelte';
@@ -29,6 +31,14 @@ export { default as WeatherPanel } from './components/WeatherPanel.svelte';
 export { default as WeatherRescheduleCard } from './components/WeatherRescheduleCard.svelte';
 export { default as WeeklyHealthSummary } from './components/WeeklyHealthSummary.svelte';
 export { default as WeightSampleForm } from './components/WeightSampleForm.svelte';
+export {
+	buildProfilePatch,
+	buildSitePatch,
+	buildUnitPatch,
+	formatDateLabel,
+	formatDateTimeLabel,
+	provenanceBadge,
+} from './profile-model';
 export type {
 	CareTemplateData,
 	CropDetailData,

@@ -45,6 +45,14 @@ const CODE_MESSAGES: Record<string, string> = {
 	MEDIA_NOT_READY: 'Ảnh chưa sẵn sàng để sử dụng.',
 	DIAGNOSIS_CASE_NOT_FOUND: 'Không tìm thấy ca chẩn đoán.',
 	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
+	PROFILE_VERSION_CONFLICT:
+		'Hồ sơ đã được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu trước khi sửa tiếp.',
+	FARM_NOT_FOUND: 'Không tìm thấy hồ sơ vườn.',
+	FARM_PROFILE_ALREADY_EXISTS: 'Hộ đã có hồ sơ vườn.',
+	FARM_LOCATION_REQUIRED: 'Hồ sơ đang hoạt động cần đủ tỉnh và xã.',
+	FARM_NAME_REQUIRED: 'Tên vườn không được để trống.',
+	PRODUCTION_UNIT_NOT_FOUND: 'Không tìm thấy đơn vị sản xuất thuộc hộ.',
+	SITE_NOT_FOUND: 'Không tìm thấy khu vực thuộc hộ.',
 };
 
 export class ApiError extends Error {

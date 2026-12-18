@@ -13,6 +13,7 @@ import type {
 	AuthTokens,
 	CaptureCommitResponse,
 	CaptureSessionResponse,
+	CarePlansResponse,
 	CareTaskApiItem,
 	CareTodayResponse,
 	CompleteCareTaskRequest,
@@ -24,6 +25,8 @@ import type {
 	DiagnosisCaseResponse,
 	DiagnosisFeedbackRequest,
 	DiagnosisFeedbackResponse,
+	FarmProfileFarm,
+	FarmProfileResponse,
 	HouseholdProfile,
 	HouseholdResponse,
 	LoginRequest,
@@ -33,9 +36,13 @@ import type {
 	NewsArticleSummary,
 	NotificationRecord,
 	NotificationsResponse,
+	PatchFarmProfileRequest,
+	PatchFarmSiteRequest,
+	PatchProductionUnitRequest,
 	paths,
 	RegisterRequest,
 	RescheduleCareTaskRequest,
+	SafetyStatusResponse,
 	SendAssistantMessageRequest,
 	SkipCareTaskRequest,
 	SpeechSynthesisRequest,
@@ -121,6 +128,12 @@ export interface ApiClient {
 		caseId: string,
 		body: DiagnosisFeedbackRequest,
 	): Promise<DiagnosisFeedbackResponse>;
+	getFarmProfile(): Promise<FarmProfileResponse>;
+	patchFarmProfile(body: PatchFarmProfileRequest): Promise<FarmProfileFarm>;
+	patchProductionUnit(unitId: string, body: PatchProductionUnitRequest): Promise<unknown>;
+	patchFarmSite(siteId: string, body: PatchFarmSiteRequest): Promise<unknown>;
+	getCarePlans(): Promise<CarePlansResponse>;
+	getSafetyStatus(): Promise<SafetyStatusResponse>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -502,6 +515,34 @@ export function createApiClient({
 					body,
 				}),
 			);
+		},
+		getFarmProfile(): Promise<FarmProfileResponse> {
+			return unwrap(client.GET('/farm-records/profile'));
+		},
+		patchFarmProfile(body: PatchFarmProfileRequest): Promise<FarmProfileFarm> {
+			return unwrap(client.PATCH('/farm-records/profile', { body }));
+		},
+		patchProductionUnit(unitId: string, body: PatchProductionUnitRequest): Promise<unknown> {
+			return unwrap(
+				client.PATCH('/farm-records/units/{id}', {
+					params: { path: { id: unitId } },
+					body,
+				}),
+			);
+		},
+		patchFarmSite(siteId: string, body: PatchFarmSiteRequest): Promise<unknown> {
+			return unwrap(
+				client.PATCH('/farm-records/sites/{id}', {
+					params: { path: { id: siteId } },
+					body,
+				}),
+			);
+		},
+		getCarePlans(): Promise<CarePlansResponse> {
+			return unwrap(client.GET('/care/plans'));
+		},
+		getSafetyStatus(): Promise<SafetyStatusResponse> {
+			return unwrap(client.GET('/safety/status'));
 		},
 	};
 }
