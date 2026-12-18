@@ -13,6 +13,7 @@ import type { OutboxItem, OutboxScope } from './outbox-model';
 import type {
 	CaptureConfirmPayload,
 	CaptureTurnPayload,
+	CareTaskPayload,
 	DiagnosisPhotoPayload,
 	VoiceAudioPayload,
 } from './outbox-payloads';
@@ -81,6 +82,37 @@ async function handleCaptureConfirm(
 	});
 }
 
+async function handleCareTask(
+	client: ApiClient,
+	payload: CareTaskPayload,
+	item: OutboxItem,
+): Promise<unknown> {
+	switch (payload.action) {
+		case 'complete':
+			return client.completeCareTask(payload.taskId, {
+				idempotencyKey: item.idempotencyKey,
+			});
+		case 'skip': {
+			const reason = payload.reason?.trim();
+			return client.skipCareTask(payload.taskId, {
+				...(reason ? { reason } : {}),
+				idempotencyKey: item.idempotencyKey,
+			});
+		}
+		case 'reschedule': {
+			if (!payload.dueDate) throw new Error('Thiếu ngày mới để dời lịch.');
+			return client.rescheduleCareTask(payload.taskId, {
+				dueDate: payload.dueDate,
+				dueTime: payload.dueTime ?? null,
+				expectedVersion: payload.expectedVersion ?? 1,
+				idempotencyKey: item.idempotencyKey,
+			});
+		}
+		default:
+			throw new Error('Thao tác chăm sóc không hợp lệ.');
+	}
+}
+
 async function handleDiagnosisPhoto(
 	client: ApiClient,
 	initial: DiagnosisPhotoPayload,
@@ -139,6 +171,7 @@ export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {
 			| VoiceAudioPayload
 			| CaptureConfirmPayload
 			| DiagnosisPhotoPayload
+			| CareTaskPayload
 			| undefined;
 		switch (payload?.kind) {
 			case 'capture_turn':
@@ -149,6 +182,8 @@ export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {
 				return handleCaptureConfirm(client, payload, item);
 			case 'diagnosis_photo':
 				return handleDiagnosisPhoto(client, payload, item, ctx);
+			case 'care_task':
+				return handleCareTask(client, payload, item);
 			default:
 				throw new Error('Mục hàng đợi không hợp lệ.');
 		}
@@ -161,6 +196,7 @@ export function createAppOutbox(client: ApiClient, options: AppOutboxOptions = {
 			chip: dispatch,
 			confirm: dispatch,
 			image: dispatch,
+			care: dispatch,
 		},
 		isOnline: options.isOnline,
 		autoDrain: options.autoDrain,

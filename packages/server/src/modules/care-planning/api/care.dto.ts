@@ -98,6 +98,17 @@ export class SkipCareTaskDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  @ApiPropertyOptional({
+    example: 'care-skip-2026-12-18-001',
+    description:
+      'Gửi lại cùng key khi đã SKIPPED trả kết quả hiện tại, không ghi đè lý do.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(160)
+  idempotencyKey?: string;
 }
 
 export class RescheduleCareTaskDto {
@@ -120,4 +131,15 @@ export class RescheduleCareTaskDto {
   @IsInt()
   @Min(1)
   expectedVersion!: number;
+
+  @ApiPropertyOptional({
+    example: 'care-reschedule-2026-12-18-001',
+    description:
+      'Gửi lại cùng key/target sau khi mất phản hồi trả kết quả hiện tại (replay), không tăng version lần 2.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(160)
+  idempotencyKey?: string;
 }

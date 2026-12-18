@@ -2,6 +2,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { ErrorState, Icon, InlineBanner, Skeleton } from '#lib/components';
 	import { apiErrorMessage } from '#lib/kernel/api';
+	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
+	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
 	import { cn } from '#lib/utils/cn';
 	import { resolve } from '$app/paths';
 	import { homeCopy, homeRoutes } from '../constants';
@@ -12,6 +14,8 @@
 
 	const weatherQuery = createQuery(() => weatherQueryOptions(householdId));
 	const weatherView = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
+	const weatherCacheKey = $derived(offlineCacheKey(householdId, 'weather'));
+	const weatherCache = $derived(offlineCacheStatus(weatherCacheKey));
 
 	function voiceHref(question: string = homeCopy.voicePrompt): string {
 		const base = resolve(homeRoutes.voice);
@@ -56,6 +60,14 @@
 				<path d="M68 60 C74 50 84 46 96 48 C90 58 80 62 68 60Z" fill="#5FAF4E" />
 			</svg>
 		</div>
+
+		{#if weatherCache?.fromCache}
+			<OfflineDataBanner
+				label={homeCopy.offlineCacheLabels.weather}
+				updatedAt={weatherCache.updatedAt}
+				class="mb-2"
+			/>
+		{/if}
 
 		{#if weatherQuery.isPending}
 			<div

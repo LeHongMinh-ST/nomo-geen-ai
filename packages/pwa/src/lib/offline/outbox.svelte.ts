@@ -1,5 +1,15 @@
 import { ApiError, apiErrorMessage } from '#lib/kernel/api/errors';
 import { createOutboxItem, type OutboxItem, type OutboxScope } from './outbox-model';
+import { outboxPayloadKind } from './outbox-payloads';
+import {
+	assertOutboxPayloadAllowed,
+	estimateOutboxPayloadSize,
+	isOutboxItemExpired,
+	OFFLINE_OUTBOX_COPY,
+	OFFLINE_OUTBOX_POLICY,
+	outboxItemSize,
+	outboxPayloadTtlMs,
+} from './outbox-policy';
 
 export type OutboxModality = OutboxItem['modality'];
 
@@ -223,6 +233,28 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		emit({ type: 'changed', items: list() });
 	}
 
+	async function pruneExpired(now = Date.now()): Promise<number> {
+		const expired = allItems.filter(
+			(item) =>
+				item.id !== undefined && item.status !== 'sending' && isOutboxItemExpired(item, now),
+		);
+		if (expired.length === 0) return 0;
+		const removedIds = new Set<number>();
+		for (const item of expired) {
+			if (item.id === undefined) continue;
+			try {
+				await store.remove(item.id);
+				removedIds.add(item.id);
+			} catch {
+				// Keep the row if IndexedDB rejects deletion; a later prune can retry.
+			}
+		}
+		if (removedIds.size === 0) return 0;
+		setItems(allItems.filter((item) => item.id === undefined || !removedIds.has(item.id)));
+		notifyChanged();
+		return removedIds.size;
+	}
+
 	async function load(): Promise<void> {
 		if (loaded) return;
 		if (!loadPromise) {
@@ -234,6 +266,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 				} finally {
 					loaded = true;
 				}
+				await pruneExpired();
 			})();
 		}
 		await loadPromise;
@@ -300,6 +333,16 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 			if (existingByKey) idempotencyKey = createOutboxKey('idem');
 			if (existingByTurn) clientTurnId = createOutboxKey('client');
 
+			await pruneExpired();
+			const now = Date.now();
+			const sizeBytes = estimateOutboxPayloadSize(input.payload);
+			assertOutboxPayloadAllowed(input.payload, sizeBytes);
+			const storedBytes = allItems.reduce((total, item) => total + outboxItemSize(item), 0);
+			if (storedBytes + sizeBytes > OFFLINE_OUTBOX_POLICY.maxTotalBytes) {
+				throw new Error(OFFLINE_OUTBOX_COPY.storageFull);
+			}
+			const payloadKind = outboxPayloadKind(input.payload);
+
 			const saved = await store.add(
 				createOutboxItem({
 					clientTurnId,
@@ -310,6 +353,10 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 					accountId: scope?.accountId,
 					modality: input.modality,
 					payload: input.payload,
+					sizeBytes,
+					payloadKind,
+					expiresAt: now + outboxPayloadTtlMs(payloadKind),
+					createdAt: now,
 				}),
 			);
 			setItems([...allItems, saved]);
@@ -406,6 +453,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		if (drainPromise) return drainPromise;
 		drainPromise = (async () => {
 			await load();
+			await pruneExpired();
 			if (getScope && !getScope()) return;
 			const stuck = visibleItems().filter((item) => item.status === 'sending');
 			for (const item of stuck) {

@@ -164,7 +164,7 @@ describe('capture store', () => {
 			payload: { kind: 'capture_confirm', draftVersion: 2 },
 			status: 'pending',
 			attempts: 0,
-			createdAt: id,
+			createdAt: Date.now() + id,
 		};
 	}
 

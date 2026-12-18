@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { onMount } from 'svelte';
 	import {
 		BottomSheet,
 		Button,
@@ -14,6 +15,10 @@
 	} from '#lib/components';
 	import { type TodayTask, TodayTaskList } from '#lib/features/farm';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
+	import { appOutbox, isCareTaskPayload, type OutboxItem } from '#lib/offline';
+	import type { CareTaskPayload } from '#lib/offline/outbox-payloads';
+	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
+	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
 	import { homeCopy, homeRoutes } from '../constants';
 	import {
 		type CareTaskView,
@@ -35,6 +40,8 @@
 	const careQuery = createQuery(() => careTodayQueryOptions(householdId));
 	const view = $derived(careQuery.data ? careTodayViewModel(careQuery.data) : null);
 	const visibleGroups = $derived(view ? view.groups.filter((group) => group.tasks.length > 0) : []);
+	const careCacheKey = $derived(offlineCacheKey(householdId, 'careToday'));
+	const careCache = $derived(offlineCacheStatus(careCacheKey));
 
 	let detailOpen = $state(false);
 	let selectedTask = $state<CareTaskView | null>(null);
@@ -45,34 +52,75 @@
 	let failedAction = $state<CareAction | null>(null);
 	let actionError = $state('');
 	let offline = $state(false);
+	let queueItems = $state<OutboxItem[]>([]);
+
+	const careQueueItems = $derived(queueItems.filter((item) => isCareTaskPayload(item.payload)));
+	const activeQueuedCare = $derived(
+		careQueueItems.filter((item) => item.status === 'pending' || item.status === 'sending'),
+	);
+	const queuedTaskIds = $derived(
+		new Set(
+			careQueueItems
+				.map((item) => (isCareTaskPayload(item.payload) ? item.payload.taskId : ''))
+				.filter(Boolean),
+		),
+	);
+	const selectedTaskQueued = $derived(
+		selectedTask ? queuedTaskIds.has(selectedTask.id) : false,
+	);
+
+	let hadActiveCareQueue = $state(false);
 
 	$effect(() => {
-		if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+		if (activeQueuedCare.length > 0) {
+			hadActiveCareQueue = true;
+			return;
+		}
+		if (!hadActiveCareQueue) return;
+		hadActiveCareQueue = false;
+		void careQuery.refetch();
+	});
+
+	onMount(() => {
 		const syncOnline = () => {
-			offline = !navigator.onLine;
+			offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 		};
 		syncOnline();
 		window.addEventListener('online', syncOnline);
 		window.addEventListener('offline', syncOnline);
+
+		const unsubscribe = appOutbox.subscribe((event) => {
+			if (event.type === 'changed') queueItems = event.items;
+			else queueItems = appOutbox.items;
+		});
+		queueItems = appOutbox.items;
+		void appOutbox.ready().then(() => {
+			queueItems = appOutbox.items;
+		});
 		return () => {
 			window.removeEventListener('online', syncOnline);
 			window.removeEventListener('offline', syncOnline);
+			unsubscribe();
 		};
 	});
 
-	function newIdempotencyKey(taskId: string): string {
-		const random =
-			typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-				? crypto.randomUUID()
-				: Math.random().toString(36).slice(2);
-		return `care-complete-${taskId.slice(0, 8)}-${random}`;
+	function buildIdempotencyKey(
+		action: CareAction,
+		task: CareTaskView,
+		extras: { datePart?: string; timePart?: string } = {},
+	): string {
+		const base = `care-${action}-${task.id}-v${task.version}`;
+		if (action === 'reschedule') {
+			return `${base}-${extras.datePart ?? ''}-${extras.timePart || 'none'}`;
+		}
+		return base;
 	}
 
 	function openTask(task: TodayTask): void {
 		const match = view?.tasksById[task.id];
 		if (!match) return;
 		selectedTask = match;
-		idempotencyKey = newIdempotencyKey(match.id);
+		idempotencyKey = buildIdempotencyKey('complete', match);
 		skipReason = '';
 		rescheduleValue = `${match.dueDate}T${match.dueTime ?? '07:00'}`;
 		actionError = '';
@@ -84,11 +132,45 @@
 		return !offline && (typeof navigator === 'undefined' || navigator.onLine);
 	}
 
-	function blockedOffline(action: CareAction): boolean {
-		if (canUseApi()) return false;
-		actionError = homeCopy.careOffline;
-		failedAction = action;
-		return true;
+	async function queueCareAction(
+		action: CareAction,
+		task: CareTaskView,
+		extras: Omit<Partial<CareTaskPayload>, 'kind' | 'action' | 'taskId' | 'taskTitle'> = {},
+	): Promise<void> {
+		const key = buildIdempotencyKey(action, task, {
+			datePart: extras.dueDate,
+			timePart: extras.dueTime ?? undefined,
+		});
+		const payload: CareTaskPayload = {
+			kind: 'care_task',
+			action,
+			taskId: task.id,
+			taskTitle: task.title,
+			...extras,
+		};
+		await appOutbox.enqueue({
+			clientTurnId: key,
+			idempotencyKey: key,
+			modality: 'care',
+			payload,
+		});
+	}
+
+	function queueEntryTitle(payload: CareTaskPayload): string {
+		if (payload.action === 'complete') return homeCopy.careQueueItemComplete(payload.taskTitle);
+		if (payload.action === 'skip') return homeCopy.careQueueItemSkip(payload.taskTitle);
+		const dateLabel = payload.dueDate ? formatCareDate(payload.dueDate) : '';
+		return homeCopy.careQueueItemReschedule(
+			payload.taskTitle,
+			dateLabel,
+			payload.dueTime ?? null,
+		);
+	}
+
+	function queueEntryStatus(item: OutboxItem): string {
+		if (item.status === 'sending') return homeCopy.careQueueSending;
+		if (item.status === 'failed') return homeCopy.careQueueFailed;
+		return homeCopy.careQueuePending;
 	}
 
 	async function completeSelected(): Promise<void> {
@@ -99,11 +181,17 @@
 			failedAction = null;
 			return;
 		}
-		if (blockedOffline('complete')) return;
 		pendingAction = 'complete';
 		actionError = '';
 		failedAction = null;
 		try {
+			if (!canUseApi()) {
+				await queueCareAction('complete', task);
+				detailOpen = false;
+				selectedTask = null;
+				onNotify?.(homeCopy.careQueuedToastComplete(task.title));
+				return;
+			}
 			await api.completeCareTask(task.id, { idempotencyKey });
 			await careQuery.refetch();
 			detailOpen = false;
@@ -120,12 +208,18 @@
 	async function skipSelected(): Promise<void> {
 		const task = selectedTask;
 		if (!task || pendingAction) return;
-		if (blockedOffline('skip')) return;
+		const reason = skipReason.trim();
 		pendingAction = 'skip';
 		actionError = '';
 		failedAction = null;
 		try {
-			const reason = skipReason.trim();
+			if (!canUseApi()) {
+				await queueCareAction('skip', task, reason ? { reason } : {});
+				detailOpen = false;
+				selectedTask = null;
+				onNotify?.(homeCopy.careQueuedToastSkip(task.title));
+				return;
+			}
 			await api.skipCareTask(task.id, reason ? { reason } : {});
 			await careQuery.refetch();
 			detailOpen = false;
@@ -154,11 +248,21 @@
 			failedAction = null;
 			return;
 		}
-		if (blockedOffline('reschedule')) return;
 		pendingAction = 'reschedule';
 		actionError = '';
 		failedAction = null;
 		try {
+			if (!canUseApi()) {
+				await queueCareAction('reschedule', task, {
+					dueDate: datePart,
+					dueTime: timePart || null,
+					expectedVersion: task.version,
+				});
+				detailOpen = false;
+				selectedTask = null;
+				onNotify?.(homeCopy.careQueuedToastReschedule(task.title));
+				return;
+			}
 			await api.rescheduleCareTask(task.id, {
 				dueDate: datePart,
 				dueTime: timePart || null,
@@ -197,8 +301,35 @@
 <section aria-label={homeCopy.careTitle} class="flex flex-col gap-3 px-5 pt-[22px]">
 	<SectionHeader title={homeCopy.careTitle} />
 
+	{#if careCache?.fromCache}
+		<OfflineDataBanner
+			label={homeCopy.offlineCacheLabels.care}
+			updatedAt={careCache.updatedAt}
+		/>
+	{/if}
+
 	{#if offline}
 		<InlineBanner tone="warn" description={homeCopy.careOffline} />
+	{/if}
+
+	{#if careQueueItems.length > 0}
+		<div class="flex flex-col gap-2" role="status" aria-label={homeCopy.careQueueTitle}>
+			<p class="m-0 text-14 font-medium text-ink">{homeCopy.careQueueTitle}</p>
+			<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+				{#each careQueueItems as item (item.id ?? item.idempotencyKey)}
+					{@const payload = item.payload as CareTaskPayload}
+					<li
+						class="flex flex-col gap-0.5 rounded-block border border-card-border-soft bg-surface-tint p-2.5"
+					>
+						<span class="text-14 font-medium text-ink">{queueEntryTitle(payload)}</span>
+						<span class="type-caption text-ink-2">{queueEntryStatus(item)}</span>
+						{#if item.status === 'failed' && item.lastError}
+							<span class="type-caption text-red-ink">{item.lastError}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</div>
 	{/if}
 
 	{#if careQuery.isPending}
@@ -280,6 +411,10 @@
 				<InlineBanner tone="warn" description={homeCopy.careOffline} />
 			{/if}
 
+			{#if selectedTaskQueued}
+				<InlineBanner tone="info" description={homeCopy.careQueueItemNote} />
+			{/if}
+
 			{#if actionError}
 				<InlineBanner
 					tone="danger"
@@ -290,14 +425,14 @@
 				/>
 			{/if}
 
-			{#if !isClosedTask}
+			{#if !isClosedTask && !selectedTaskQueued}
 				{#if !selectedTask.safetyRequired && selectedTask.actions.canComplete}
 					<Button
 						variant="primary"
 						size="l"
 						full
 						loading={pendingAction === 'complete'}
-						disabled={offline || pendingAction !== null}
+						disabled={pendingAction !== null}
 						onclick={() => void completeSelected()}
 					>
 						{homeCopy.careCompleteCta}
@@ -310,7 +445,7 @@
 							label={homeCopy.careSkipReasonLabel}
 							placeholder={homeCopy.careSkipReasonPlaceholder}
 							bind:value={skipReason}
-							disabled={offline || pendingAction !== null}
+							disabled={pendingAction !== null}
 							textareaClass="min-h-20"
 						/>
 						<Button
@@ -318,7 +453,7 @@
 							size="m"
 							full
 							loading={pendingAction === 'skip'}
-							disabled={offline || pendingAction !== null}
+							disabled={pendingAction !== null}
 							onclick={() => void skipSelected()}
 						>
 							{homeCopy.careSkipCta}
@@ -333,14 +468,14 @@
 							mode="datetime"
 							hint={homeCopy.careRescheduleHint}
 							bind:value={rescheduleValue}
-							disabled={offline || pendingAction !== null}
+							disabled={pendingAction !== null}
 						/>
 						<Button
 							variant="tonal-green"
 							size="m"
 							full
 							loading={pendingAction === 'reschedule'}
-							disabled={offline || pendingAction !== null}
+							disabled={pendingAction !== null}
 							onclick={() => void rescheduleSelected()}
 						>
 							{homeCopy.careRescheduleCta}

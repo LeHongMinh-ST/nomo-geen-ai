@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/svelte-query';
+import { clearOfflineCacheStatus } from './offline-cache.svelte';
 import { registerQueryCacheClearer } from './session-cache';
 
 /**
@@ -13,6 +14,7 @@ export function createQueryClient(): QueryClient {
 				staleTime: 30_000,
 				retry: 1,
 				refetchOnWindowFocus: false,
+				refetchOnReconnect: 'always',
 			},
 			mutations: {
 				retry: 0,
@@ -22,4 +24,7 @@ export function createQueryClient(): QueryClient {
 }
 
 export const queryClient = createQueryClient();
-registerQueryCacheClearer(() => queryClient.clear());
+registerQueryCacheClearer(() => {
+	queryClient.clear();
+	clearOfflineCacheStatus();
+});

@@ -43,7 +43,7 @@ describe('OfflineBanner', () => {
 		await rerender({ offline: true, pendingCount: 2, lastSyncedLabel: '07:00' });
 		expect(getByRole('status')).toBeTruthy();
 		expect(getByText('Đang offline')).toBeTruthy();
-		expect(getByText(/2 mục đang chờ mạng/)).toBeTruthy();
+		expect(getByText(/2 thao tác đang chờ mạng/)).toBeTruthy();
 		expect(getByText(/Đồng bộ lần cuối: 07:00/)).toBeTruthy();
 		await fireEvent.click(getByRole('button', { name: 'Thử lại' }));
 		expect(onRetry).toHaveBeenCalledOnce();

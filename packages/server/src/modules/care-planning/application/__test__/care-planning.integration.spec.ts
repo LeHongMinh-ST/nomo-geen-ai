@@ -1267,12 +1267,16 @@ describeDb('CarePlanning + reminders integration', () => {
       await prisma.eventLog.count({ where: { householdId: householdA } }),
     ).toBe(eventsBeforeSafety);
 
-    // Skip keeps prior events and stores the reason; completing it is rejected.
+    // Skip keeps prior events and stores the reason; replaying with the same key is idempotent.
+    const skipKey = `skip-task-${uuidv7()}`;
     const skipRes = await app.inject({
       method: 'POST',
       url: `/api/v1/care/tasks/${check.id}/skip`,
       headers: headers(),
-      payload: { reason: 'Trời mưa nên chưa kiểm tra' },
+      payload: {
+        reason: 'Trời mưa nên chưa kiểm tra',
+        idempotencyKey: skipKey,
+      },
     });
     expect(skipRes.statusCode).toBe(200);
     expect(skipRes.json()).toMatchObject({
@@ -1280,6 +1284,29 @@ describeDb('CarePlanning + reminders integration', () => {
       status: 'SKIPPED',
       skippedReason: 'Trời mưa nên chưa kiểm tra',
       actions: { action: 'NONE', canComplete: false },
+    });
+    const skipReplay = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${check.id}/skip`,
+      headers: headers(),
+      payload: { idempotencyKey: skipKey },
+    });
+    expect(skipReplay.statusCode).toBe(200);
+    expect(skipReplay.json()).toMatchObject({
+      id: check.id,
+      status: 'SKIPPED',
+      skippedReason: 'Trời mưa nên chưa kiểm tra',
+      version: check.version + 1,
+    });
+    const skipOtherKey = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${check.id}/skip`,
+      headers: headers(),
+      payload: { idempotencyKey: `skip-other-${uuidv7()}` },
+    });
+    expect(skipOtherKey.statusCode).toBe(409);
+    expect(skipOtherKey.json()).toMatchObject({
+      code: 'CARE_TASK_ALREADY_SKIPPED',
     });
     const skipAgain = await app.inject({
       method: 'POST',
@@ -1303,7 +1330,8 @@ describeDb('CarePlanning + reminders integration', () => {
       code: 'CARE_TASK_NOT_COMPLETABLE',
     });
 
-    // Reschedule requires the current version.
+    // Reschedule requires the current version; replaying the same target returns 200 without bumping version.
+    const rescheduleKey = `reschedule-task-${uuidv7()}`;
     const rescheduleRes = await app.inject({
       method: 'POST',
       url: `/api/v1/care/tasks/${anotherNormal.id}/reschedule`,
@@ -1312,10 +1340,30 @@ describeDb('CarePlanning + reminders integration', () => {
         dueDate: '2026-12-22',
         dueTime: '08:00',
         expectedVersion: anotherNormal.version,
+        idempotencyKey: rescheduleKey,
       },
     });
     expect(rescheduleRes.statusCode).toBe(200);
     expect(rescheduleRes.json()).toMatchObject({
+      id: anotherNormal.id,
+      dueDate: '2026-12-22',
+      dueTime: '08:00',
+      status: 'PENDING',
+      version: anotherNormal.version + 1,
+    });
+    const rescheduleReplay = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${anotherNormal.id}/reschedule`,
+      headers: headers(),
+      payload: {
+        dueDate: '2026-12-22',
+        dueTime: '08:00',
+        expectedVersion: anotherNormal.version,
+        idempotencyKey: rescheduleKey,
+      },
+    });
+    expect(rescheduleReplay.statusCode).toBe(200);
+    expect(rescheduleReplay.json()).toMatchObject({
       id: anotherNormal.id,
       dueDate: '2026-12-22',
       dueTime: '08:00',

@@ -8,6 +8,7 @@ export { default as ContextBanner } from './components/ContextBanner.svelte';
 export { default as InstallAppCard } from './components/InstallAppCard.svelte';
 export { default as InstallAppSheet } from './components/InstallAppSheet.svelte';
 export { default as OfflineBanner } from './components/OfflineBanner.svelte';
+export { default as PwaOfflineShell } from './components/PwaOfflineShell.svelte';
 export { default as SyncQueueSheet } from './components/SyncQueueSheet.svelte';
 export { default as UpdateAvailableBanner } from './components/UpdateAvailableBanner.svelte';
 export { pwaComponentsCopy } from './constants';

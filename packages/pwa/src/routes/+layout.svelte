@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { type Component, onMount } from 'svelte';
 	import { authState } from '#lib/features/auth';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
@@ -9,6 +10,19 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+	let OfflineShell = $state<Component | null>(null);
+
+	// Lazy shell chunk keeps the offline banner/queue sheet out of every route's first-load budget.
+	onMount(() => {
+		let cancelled = false;
+		void import('#lib/features/pwa').then((module) => {
+			if (!cancelled) OfflineShell = module.PwaOfflineShell;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	onNavigate(createRouteTransitionHandler());
 	$effect(() => {
 		const household = authState.session?.household;
@@ -36,3 +50,6 @@
 </script>
 
 {@render children()}
+{#if OfflineShell}
+	<OfflineShell />
+{/if}

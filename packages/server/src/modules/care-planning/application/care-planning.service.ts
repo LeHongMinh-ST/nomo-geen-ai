@@ -971,7 +971,7 @@ export class CarePlanningService {
   async skipTask(
     householdId: string,
     taskId: string,
-    input: { reason?: string },
+    input: { reason?: string; idempotencyKey?: string },
   ) {
     const task = await this.findOwnedTask(householdId, taskId);
     if (task.plan.status !== 'ACTIVE') {
@@ -990,23 +990,54 @@ export class CarePlanningService {
     if (task.status === 'CANCELLED') {
       throw conflict('CARE_TASK_CANCELLED', 'Việc chăm sóc đã bị hủy.');
     }
+    const key = input.idempotencyKey?.trim() || undefined;
     const reason = input.reason?.trim() ? input.reason.trim() : null;
+    if (key) {
+      const keyOwner = await this.prisma.careTask.findFirst({
+        where: { idempotencyKey: key },
+      });
+      if (keyOwner && keyOwner.id !== task.id) {
+        throw conflict(
+          'IDEMPOTENCY_KEY_REUSED',
+          'Idempotency key đã được dùng cho việc khác.',
+        );
+      }
+    }
     if (task.status === 'SKIPPED') {
+      if (key && task.idempotencyKey && task.idempotencyKey !== key) {
+        throw conflict(
+          'CARE_TASK_ALREADY_SKIPPED',
+          'Việc chăm sóc đã được bỏ qua với mã idempotency khác.',
+          { taskId: task.id },
+        );
+      }
       const unit = await this.loadUnit(task.unitId, householdId);
       return this.presentTask(task, task.plan, unit);
     }
-    const changed = await this.prisma.careTask.updateMany({
-      where: {
-        id: task.id,
-        status: { in: ['PENDING', 'OVERDUE'] },
-        plan: { status: 'ACTIVE' },
-      },
-      data: {
-        status: 'SKIPPED',
-        skippedReason: reason,
-        version: { increment: 1 },
-      },
-    });
+    let changed: { count: number };
+    try {
+      changed = await this.prisma.careTask.updateMany({
+        where: {
+          id: task.id,
+          status: { in: ['PENDING', 'OVERDUE'] },
+          plan: { status: 'ACTIVE' },
+        },
+        data: {
+          status: 'SKIPPED',
+          skippedReason: reason,
+          ...(key ? { idempotencyKey: key } : {}),
+          version: { increment: 1 },
+        },
+      });
+    } catch (error) {
+      if (key && isUniqueViolation(error)) {
+        throw conflict(
+          'IDEMPOTENCY_KEY_REUSED',
+          'Idempotency key đã được dùng cho việc khác.',
+        );
+      }
+      throw error;
+    }
     const current = await this.prisma.careTask.findUniqueOrThrow({
       where: { id: task.id },
       include: { plan: true },
@@ -1020,6 +1051,13 @@ export class CarePlanningService {
         );
       }
       if (current.status === 'SKIPPED') {
+        if (key && current.idempotencyKey && current.idempotencyKey !== key) {
+          throw conflict(
+            'CARE_TASK_ALREADY_SKIPPED',
+            'Việc chăm sóc đã được bỏ qua với mã idempotency khác.',
+            { taskId: current.id },
+          );
+        }
         const unit = await this.loadUnit(current.unitId, householdId);
         return this.presentTask(current, current.plan, unit);
       }
@@ -1047,6 +1085,8 @@ export class CarePlanningService {
       dueDate: string;
       dueTime?: string | null;
       expectedVersion: number;
+      /** Accepted for client idempotency contract; replay is detected from version + target state. */
+      idempotencyKey?: string;
     },
   ) {
     if (!isValidDateString(input.dueDate)) {
@@ -1084,7 +1124,21 @@ export class CarePlanningService {
         { status: task.status },
       );
     }
+    const dueTime =
+      input.dueTime === undefined
+        ? task.dueTime
+        : input.dueTime === null || input.dueTime === ''
+          ? null
+          : input.dueTime;
     if (task.version !== input.expectedVersion) {
+      const replayed =
+        task.version === input.expectedVersion + 1 &&
+        utcDateToDateString(task.dueDate) === input.dueDate &&
+        (task.dueTime ?? null) === dueTime;
+      if (replayed) {
+        const unit = await this.loadUnit(task.unitId, householdId);
+        return this.presentTask(task, task.plan, unit);
+      }
       throw conflict(
         'CARE_TASK_VERSION_CONFLICT',
         'Việc chăm sóc đã thay đổi. Vui lòng tải lại trước khi dời lịch.',
@@ -1095,12 +1149,6 @@ export class CarePlanningService {
       );
     }
     const today = toVietnamDateString(this.clock.now());
-    const dueTime =
-      input.dueTime === undefined
-        ? task.dueTime
-        : input.dueTime === null || input.dueTime === ''
-          ? null
-          : input.dueTime;
     const changed = await this.prisma.careTask.updateMany({
       where: { id: task.id, version: input.expectedVersion },
       data: {
