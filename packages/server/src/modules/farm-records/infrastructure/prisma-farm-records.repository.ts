@@ -41,6 +41,8 @@ const EVENT_TYPE_MAP: Record<string, string> = {
   pruning: 'PRUNING',
   manual_pest_removal: 'MANUAL_PEST_REMOVAL',
   observation: 'OBSERVATION',
+  fertilizing: 'FERTILIZING',
+  pesticide_application: 'PESTICIDE_APPLICATION',
 };
 
 @Injectable()

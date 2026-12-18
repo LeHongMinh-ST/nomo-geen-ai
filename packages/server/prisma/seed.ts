@@ -12,6 +12,13 @@ const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
 const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
 const PROFILE_MILDEW_ID = '01900000-0000-7000-8000-000000000302';
 const NEWS_ARTICLE_ID = '01900000-0000-7000-8000-000000000401';
+const PRODUCT_ABAGREEN_ID = '01900000-0000-7000-8000-000000000601';
+const PRODUCT_TOLTRAVET_ID = '01900000-0000-7000-8000-000000000602';
+const TARGET_USE_ABAGREEN_CUCUMBER_ID = '01900000-0000-7000-8000-000000000611';
+const TARGET_USE_ABAGREEN_CABBAGE_ID = '01900000-0000-7000-8000-000000000612';
+const TARGET_USE_TOLTRAVET_MEAT_ID = '01900000-0000-7000-8000-000000000613';
+const TARGET_USE_TOLTRAVET_EGG_ID = '01900000-0000-7000-8000-000000000614';
+const STANDARDS_VIETGAP_ID = '01900000-0000-7000-8000-000000000701';
 
 const referenceEntries = [
   {
@@ -430,6 +437,207 @@ async function main() {
     update: {
       validTo: new Date(demoAlertValidFrom.getTime() + 2 * 86_400_000),
       status: 'ACTIVE',
+    },
+  });
+
+  await prisma.product.upsert({
+    where: { id: PRODUCT_ABAGREEN_ID },
+    create: {
+      id: PRODUCT_ABAGREEN_ID,
+      productKey: 'ABAGREEN_3_6EC',
+      version: 1,
+      name: 'AbaGreen 3.6EC',
+      activeIngredient: 'Abamectin 3.6%',
+      productGroup: 'THUOC_BVTV',
+      manufacturer: 'Dữ liệu mẫu MVP',
+      sources: [
+        {
+          title: 'Nhãn sản phẩm mẫu nội bộ MVP',
+          publisher: 'NomoGreen',
+        },
+      ],
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {
+      name: 'AbaGreen 3.6EC',
+      activeIngredient: 'Abamectin 3.6%',
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+  });
+
+  await prisma.product.upsert({
+    where: { id: PRODUCT_TOLTRAVET_ID },
+    create: {
+      id: PRODUCT_TOLTRAVET_ID,
+      productKey: 'TOLTRAVET_5',
+      version: 1,
+      name: 'ToltraVet 5%',
+      activeIngredient: 'Toltrazuril 25 mg/ml',
+      productGroup: 'THUOC_THU_Y',
+      manufacturer: 'Dữ liệu mẫu MVP',
+      sources: [
+        {
+          title: 'Nhãn sản phẩm thú y mẫu nội bộ MVP',
+          publisher: 'NomoGreen',
+        },
+      ],
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {
+      name: 'ToltraVet 5%',
+      activeIngredient: 'Toltrazuril 25 mg/ml',
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+  });
+
+  const targetUses = [
+    {
+      id: TARGET_USE_ABAGREEN_CUCUMBER_ID,
+      productId: PRODUCT_ABAGREEN_ID,
+      speciesId: 'CROP_CUCUMBER',
+      targetLabel: 'Dưa leo',
+      targetPest: 'Sâu hại trên dưa leo',
+      outputType: 'PRODUCE' as const,
+      withholdDays: 6,
+      contraindicated: false,
+      note: 'Thời gian cách ly theo nhãn mẫu đã duyệt.',
+    },
+    {
+      id: TARGET_USE_ABAGREEN_CABBAGE_ID,
+      productId: PRODUCT_ABAGREEN_ID,
+      speciesId: 'CROP_CABBAGE_SWEET',
+      targetLabel: 'Cải ngọt',
+      targetPest: 'Sâu tơ trên rau ăn lá',
+      outputType: 'PRODUCE' as const,
+      withholdDays: 7,
+      contraindicated: false,
+      note: 'Thời gian cách ly theo nhãn mẫu đã duyệt.',
+    },
+    {
+      id: TARGET_USE_TOLTRAVET_MEAT_ID,
+      productId: PRODUCT_TOLTRAVET_ID,
+      speciesId: null,
+      targetLabel: 'Gia cầm/lợn lấy thịt',
+      outputType: 'MEAT' as const,
+      withholdDays: 14,
+      contraindicated: false,
+      note: 'Thời gian ngưng thuốc theo nhãn mẫu đã duyệt.',
+    },
+    {
+      id: TARGET_USE_TOLTRAVET_EGG_ID,
+      productId: PRODUCT_TOLTRAVET_ID,
+      speciesId: null,
+      targetLabel: 'Gà đang đẻ',
+      outputType: 'EGG' as const,
+      withholdDays: null,
+      contraindicated: true,
+      note: 'Không dùng cho gà đang đẻ trứng.',
+    },
+  ];
+  for (const use of targetUses) {
+    await prisma.productTargetUse.upsert({
+      where: { id: use.id },
+      create: use,
+      update: use,
+    });
+  }
+
+  await prisma.standardsCriteria.upsert({
+    where: { id: STANDARDS_VIETGAP_ID },
+    create: {
+      id: STANDARDS_VIETGAP_ID,
+      key: 'VIETGAP_INTERNAL',
+      version: 1,
+      title: 'Checklist VietGAP nội bộ (tham khảo)',
+      description:
+        'Bộ tiêu chí nội bộ tối thiểu để tự rà soát hồ sơ sản xuất. Kết quả chỉ mang tính tham khảo, không phải chứng nhận.',
+      requires: [
+        {
+          key: 'PRODUCTION_SITE',
+          title: 'Có hồ sơ khu vực sản xuất',
+          description: 'Đơn vị sản xuất gắn với khu vực/trang trại đã ghi.',
+          ruleType: 'SITE_RECORD',
+        },
+        {
+          key: 'JOURNAL',
+          title: 'Có nhật ký sản xuất trong vụ',
+          description:
+            'Có ít nhất một sự kiện nhật ký cho phạm vi đang kiểm tra.',
+          ruleType: 'JOURNAL_EVENT',
+        },
+        {
+          key: 'INPUT_SAFETY',
+          title: 'Vật tư hóa chất có kiểm tra an toàn',
+          description: 'Mọi lần bón/phun đã ghi đều có SafetyCheck tương ứng.',
+          ruleType: 'INPUT_SAFETY',
+        },
+        {
+          key: 'HARVEST_WITHHOLD',
+          title: 'Không còn thời gian cách ly hiệu lực',
+          description:
+            'Không có SafetyWindow đang còn hiệu lực tại thời điểm kiểm tra.',
+          ruleType: 'NO_ACTIVE_WITHHOLD',
+        },
+      ],
+      sources: [
+        {
+          title: 'Bộ tiêu chí VietGAP nội bộ mẫu MVP',
+          publisher: 'NomoGreen',
+        },
+      ],
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {
+      title: 'Checklist VietGAP nội bộ (tham khảo)',
+      description:
+        'Bộ tiêu chí nội bộ tối thiểu để tự rà soát hồ sơ sản xuất. Kết quả chỉ mang tính tham khảo, không phải chứng nhận.',
+      requires: [
+        {
+          key: 'PRODUCTION_SITE',
+          title: 'Có hồ sơ khu vực sản xuất',
+          description: 'Đơn vị sản xuất gắn với khu vực/trang trại đã ghi.',
+          ruleType: 'SITE_RECORD',
+        },
+        {
+          key: 'JOURNAL',
+          title: 'Có nhật ký sản xuất trong vụ',
+          description:
+            'Có ít nhất một sự kiện nhật ký cho phạm vi đang kiểm tra.',
+          ruleType: 'JOURNAL_EVENT',
+        },
+        {
+          key: 'INPUT_SAFETY',
+          title: 'Vật tư hóa chất có kiểm tra an toàn',
+          description: 'Mọi lần bón/phun đã ghi đều có SafetyCheck tương ứng.',
+          ruleType: 'INPUT_SAFETY',
+        },
+        {
+          key: 'HARVEST_WITHHOLD',
+          title: 'Không còn thời gian cách ly hiệu lực',
+          description:
+            'Không có SafetyWindow đang còn hiệu lực tại thời điểm kiểm tra.',
+          ruleType: 'NO_ACTIVE_WITHHOLD',
+        },
+      ],
+      sources: [
+        {
+          title: 'Bộ tiêu chí VietGAP nội bộ mẫu MVP',
+          publisher: 'NomoGreen',
+        },
+      ],
+      status: 'APPROVED',
+      approvedBy: admin.id,
+      approvedAt: new Date(),
     },
   });
 

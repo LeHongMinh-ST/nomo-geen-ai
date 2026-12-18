@@ -15,6 +15,7 @@ import { KnowledgeModule } from './modules/knowledge/knowledge.module.js';
 import { MediaAssetsModule } from './modules/media-assets/media-assets.module.js';
 import { NewsModule } from './modules/news/news.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { SafetyDecisionModule } from './modules/safety-decision/safety-decision.module.js';
 import { SpeechModule } from './modules/speech/speech.module.js';
 import { WeatherModule } from './modules/weather/weather.module.js';
 import { JwtAuthGuard } from './shared/auth/jwt-auth.guard.js';
@@ -55,6 +56,7 @@ import { OutboxModule } from './shared/outbox/outbox.module.js';
     WeatherModule,
     NewsModule,
     NotificationsModule,
+    SafetyDecisionModule,
   ],
   controllers: [AppController],
   providers: [

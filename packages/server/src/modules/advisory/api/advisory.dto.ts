@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { FeedbackRating, MessageModality } from '@prisma/client';
+import { FeedbackRating, MessageModality, OutputType } from '@prisma/client';
 import {
   IsEnum,
   IsOptional,
@@ -37,6 +37,16 @@ export class AskQuestionDto {
   @IsString()
   @MaxLength(80)
   screen?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  unitId?: string;
+
+  @ApiPropertyOptional({ enum: OutputType })
+  @IsOptional()
+  @IsEnum(OutputType)
+  outputType?: OutputType;
 }
 
 export class AnswerFeedbackDto {

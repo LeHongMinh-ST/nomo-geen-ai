@@ -3,11 +3,16 @@ import type {
   KnowledgeKind,
   KnowledgeStatus,
   PestDiseaseProfile,
+  Product,
+  ProductTargetUse,
   ReferenceEntry,
   ReferenceKind,
+  StandardsCriteria,
   UnansweredQuestion,
   UnansweredStatus,
 } from '@prisma/client';
+
+export type ProductWithUses = Product & { targetUses: ProductTargetUse[] };
 
 export const KNOWLEDGE_REPOSITORY = Symbol('KNOWLEDGE_REPOSITORY');
 
@@ -102,4 +107,15 @@ export interface KnowledgeRepository {
     input: { status?: UnansweredStatus; assignedTo?: string | null },
   ): Promise<UnansweredQuestion>;
   findUnansweredById(id: string): Promise<UnansweredQuestion | null>;
+
+  findProductByKey(
+    productKey: string,
+    version?: number,
+  ): Promise<ProductWithUses | null>;
+  listApprovedProducts(): Promise<Product[]>;
+  findProductById(id: string): Promise<ProductWithUses | null>;
+  findStandardsCriteria(
+    key: string,
+    version?: number,
+  ): Promise<StandardsCriteria | null>;
 }

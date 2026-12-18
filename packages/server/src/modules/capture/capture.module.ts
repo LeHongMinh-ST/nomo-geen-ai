@@ -4,6 +4,7 @@ import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
 import { CarePlanningModule } from '../care-planning/care-planning.module.js';
 import { FarmRecordsModule } from '../farm-records/farm-records.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
+import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
 import { CaptureController } from './api/capture.controller.js';
 import { CaptureService } from './application/capture.service.js';
 import { CAPTURE_REPOSITORY } from './domain/capture.repository.js';
@@ -16,6 +17,7 @@ import { PrismaCaptureRepository } from './infrastructure/prisma-capture.reposit
     CarePlanningModule,
     KnowledgeModule,
     FarmRecordsModule,
+    SafetyDecisionModule,
   ],
   controllers: [CaptureController],
   providers: [
