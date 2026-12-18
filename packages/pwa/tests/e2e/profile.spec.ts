@@ -15,7 +15,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByText('Xem thông tin cá nhân')).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: 'Quản lý cá nhân' })).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name: 'Cài đặt & hỗ trợ' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Vườn nhà tôi' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Vườn nhà tôi' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Tiện ích' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Lịch sử hỏi đáp' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Nhật ký' })).toBeVisible();
@@ -27,8 +27,9 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 			'page',
 		);
 
-		await page.getByRole('button', { name: 'Vườn nhà tôi' }).click();
-		await expect(page.getByText('Vườn nhà tôi đang được hoàn thiện.')).toBeVisible();
+		await page.getByRole('link', { name: 'Vườn nhà tôi' }).click();
+		await expect(page).toHaveURL(/\/farm$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
 	});
 
 	test('Xem thông tin cá nhân, đổi ảnh và nói để sửa thông tin', async ({ page }) => {

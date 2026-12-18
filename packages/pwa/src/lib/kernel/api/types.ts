@@ -613,6 +613,285 @@ export interface AssistantResponse {
 	policyVersion?: string;
 }
 
+export interface FarmProfileProvenanceEntry {
+	path: string;
+	value: unknown;
+	source: string;
+	status: string;
+	confidence?: number;
+	rawValue?: unknown;
+	updatedAt?: string;
+	updatedBy?: string;
+}
+
+export interface FarmLocation {
+	provinceCode: string;
+	communeCode: string;
+}
+
+export interface FarmProfileFarm {
+	id: string;
+	householdId: string;
+	displayName: string;
+	provinceCode: string | null;
+	communeCode: string | null;
+	type: string;
+	status: string;
+	isDefault: boolean;
+	areaM2: number | null;
+	purpose: string | null;
+	soilType: string | null;
+	soilNotes: string | null;
+	baselineInputNote: string | null;
+	expectedStartAt: string | null;
+	waterSource: string | null;
+	profileProvenance: FarmProfileProvenanceEntry[];
+	profileVersion: number;
+	updatedBy: string | null;
+	createdAt: string;
+	updatedAt: string;
+	location: FarmLocation | null;
+}
+
+export interface FarmProfileUnit {
+	id: string;
+	siteId: string;
+	domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | string;
+	speciesId: string | null;
+	speciesLabel: string;
+	catalogStatus: string;
+	variety: string | null;
+	purpose: string | null;
+	startDate: string;
+	plantingMethod: string | null;
+	areaM2: number | null;
+	plantCount: number | null;
+	status: 'ACTIVE' | 'HARVESTED' | 'CLOSED' | string;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface FarmProfileSite {
+	id: string;
+	farmId: string;
+	type: string;
+	name: string;
+	areaM2: number | null;
+	areaPrecision: string;
+	status: string;
+	createdAt: string;
+	updatedAt: string;
+	units: FarmProfileUnit[];
+}
+
+export interface FarmRecordEvent {
+	id: string;
+	householdId: string;
+	unitId: string | null;
+	siteId: string | null;
+	eventType: string;
+	occurredAt: string;
+	timePrecision: string;
+	source: string;
+	payload: Record<string, unknown> | null;
+	correctsEventId: string | null;
+	createdAt: string;
+}
+
+export interface DiagnosisHealthCandidate {
+	candidateId: string;
+	profileId: string | null;
+	knowledgeVersion: number | null;
+	label: string;
+	confidence: number;
+	severity: string | null;
+	observedSymptoms: string[];
+	adviceRefs: string[];
+	chemicalAllowed: boolean;
+	rank: number;
+}
+
+export interface DiagnosisHealthFeedback {
+	id: string;
+	rating: DiagnosisRating | string;
+	actualResult: string | null;
+	note: string | null;
+	createdAt: string;
+}
+
+export interface DiagnosisHealthCase {
+	caseId: string;
+	status: string;
+	subjectDomain: string;
+	unitId: string | null;
+	siteId: string | null;
+	originConversationId: string | null;
+	selectedCandidateId: string | null;
+	createdAt: string;
+	completedAt: string | null;
+	primaryCandidate: DiagnosisHealthCandidate | null;
+	feedback: DiagnosisHealthFeedback | null;
+}
+
+export interface DiagnosisHealthSummary {
+	totalCases: number;
+	recentCaseCount: number;
+	latestCaseId: string | null;
+	latestStatus: string | null;
+	latestAt: string | null;
+	statusCounts: Record<string, number>;
+	riskLevel: string;
+	warnings: string[];
+}
+
+export interface DiagnosisHealthView {
+	available: boolean;
+	summary: DiagnosisHealthSummary;
+	cases: DiagnosisHealthCase[];
+}
+
+export interface FarmProfilePlanBlock {
+	available: boolean;
+	items: unknown[];
+}
+
+export interface FarmProfileSafetyBlock {
+	available: boolean;
+	profile: Record<string, unknown> | null;
+	items: unknown[];
+}
+
+export interface FarmProfileResponse {
+	farm: FarmProfileFarm | null;
+	sites: FarmProfileSite[];
+	care: FarmRecordEvent[];
+	plan: FarmProfilePlanBlock;
+	safety: FarmProfileSafetyBlock;
+	health: DiagnosisHealthView;
+}
+
+export type FarmProfileSource = 'user_text' | 'user_voice' | 'user_chip';
+
+export interface PatchFarmProfileRequest {
+	profileVersion: number;
+	displayName?: string;
+	type?: string;
+	status?: string;
+	provinceCode?: string | null;
+	communeCode?: string | null;
+	areaM2?: number | null;
+	purpose?: string | null;
+	soilType?: string | null;
+	soilNotes?: string | null;
+	baselineInputNote?: string | null;
+	expectedStartAt?: string | null;
+	waterSource?: string | null;
+	source?: FarmProfileSource;
+}
+
+export interface PatchProductionUnitRequest {
+	speciesLabel?: string;
+	variety?: string | null;
+	purpose?: string | null;
+	plantingMethod?: string | null;
+	startDate?: string | null;
+	areaM2?: number | null;
+	plantCount?: number | null;
+	status?: string;
+}
+
+export interface PatchFarmSiteRequest {
+	name?: string;
+	type?: string;
+	areaM2?: number | null;
+	status?: string;
+}
+
+export interface CareTaskView {
+	id: string;
+	taskId: string;
+	planId: string;
+	unitId: string;
+	title: string;
+	taskType: string;
+	instructions: string | null;
+	dueDate: string;
+	dueTime: string | null;
+	status: string;
+	safetyRequired: boolean;
+	completedEventId: string | null;
+	completedAt: string | null;
+	skippedReason: string | null;
+	version: number;
+	unit: {
+		id: string;
+		speciesId: string | null;
+		speciesLabel: string;
+		siteId: string;
+		siteName: string | null;
+	} | null;
+	plan: {
+		id: string;
+		status: string;
+		unitId: string;
+		templateId: string;
+		templateVersion: number;
+		startDate: string;
+	} | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface CarePlanView {
+	id: string;
+	planId: string;
+	householdId: string;
+	unitId: string;
+	templateId: string;
+	templateVersion: number;
+	status: string;
+	startDate: string;
+	confirmedAt: string | null;
+	createdAt: string;
+	updatedAt: string;
+	tasks: CareTaskView[];
+}
+
+export interface CarePlansResponse {
+	items: CarePlanView[];
+}
+
+export interface SafetyWindowView {
+	windowId: string;
+	householdId: string;
+	unitId: string;
+	sourceEventId: string;
+	outputType: string;
+	productKey: string;
+	productVersion: number;
+	withholdDays: number;
+	appliedAt: string;
+	safeFrom: string;
+	status: string;
+	policyVersion: string;
+	supersedesId: string | null;
+	createdAt: string;
+}
+
+export interface SafetyStatusResponse {
+	verdict: string;
+	dataCompleteness: number;
+	reasonCodes: string[];
+	safeFrom?: string;
+	remainingDays?: number;
+	windows: SafetyWindowView[];
+	warnings: Array<{ eventId: string; checkId?: string; reasonCodes: string[] }>;
+	evidenceRefs: Array<Record<string, unknown>>;
+	policyVersion: string;
+	rulePackVersion: string;
+	disclaimer?: string;
+}
+
 export interface SpeechSynthesisRequest {
 	text: string;
 	voice?: string;
@@ -1010,6 +1289,64 @@ export interface paths {
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/farm-records/profile': {
+		get: {
+			responses: {
+				200: JsonResponse<FarmProfileResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+		patch: {
+			requestBody: JsonResponse<PatchFarmProfileRequest>;
+			responses: {
+				200: JsonResponse<FarmProfileFarm>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/farm-records/units/{id}': {
+		patch: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<PatchProductionUnitRequest>;
+			responses: {
+				200: JsonResponse<FarmProfileUnit>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/farm-records/sites/{id}': {
+		patch: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<PatchFarmSiteRequest>;
+			responses: {
+				200: JsonResponse<FarmProfileSite>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/care/plans': {
+		get: {
+			responses: {
+				200: JsonResponse<CarePlansResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/safety/status': {
+		get: {
+			responses: {
+				200: JsonResponse<SafetyStatusResponse>;
+				401: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};
