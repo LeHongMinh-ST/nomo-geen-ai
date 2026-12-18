@@ -4,8 +4,10 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { TEXT_SCALES } from '../domain/household.js';
@@ -54,6 +56,28 @@ export class UpdatePreferencesDto {
   @IsOptional()
   @IsBoolean()
   notifyCapture?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  reminderEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: '22:00', nullable: true })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  quietHoursStart?: string | null;
+
+  @ApiPropertyOptional({ example: '06:00', nullable: true })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  quietHoursEnd?: string | null;
+}
+
+export class UpdateSafetyProfileDto {
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  @IsOptional()
+  @IsObject()
+  safetyProfile?: Record<string, unknown> | null;
 }
 
 export class GrantConsentDto {

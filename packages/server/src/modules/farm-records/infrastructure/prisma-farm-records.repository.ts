@@ -7,7 +7,11 @@ import type {
   Site,
 } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import {
+  badRequest,
+  conflict,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import {
   type BundleDraft,
@@ -16,10 +20,18 @@ import {
 } from '../domain/farm-records.contract.js';
 import {
   assertEventAllowed,
+  assertFarmLocation,
+  assertPositiveNumber,
   assertSiteInput,
   assertStartDate,
   duplicateSiteError,
+  FARM_PROFILE_FIELDS,
   findDuplicateSite,
+  mergeProfileProvenance,
+  normalizeProfilePatch,
+  normalizeSitePatch,
+  normalizeUnitPatch,
+  withCatalogResetForSpeciesChange,
 } from '../domain/farm-records.js';
 
 const EVENT_TYPE_MAP: Record<string, string> = {
@@ -43,6 +55,9 @@ export class PrismaFarmRecordsRepository {
   ): Promise<CreatedRef[]> {
     const refs: CreatedRef[] = [];
     const localRefs = new Map<string, string>();
+    const profileDrafts = input.drafts.filter(
+      (draft) => draft.entityType === 'FARM_PROFILE',
+    );
     const siteDrafts = input.drafts.filter(
       (draft) => draft.entityType === 'SITE',
     );
@@ -53,25 +68,298 @@ export class PrismaFarmRecordsRepository {
       (draft) => draft.entityType === 'EVENT_LOG',
     );
 
-    if (siteDrafts.length > 0 || unitDrafts.length > 0) {
-      const farm = await this.ensureDefaultFarm(tx, input);
-      for (const draft of siteDrafts) {
-        const ref = await this.createSite(tx, farm, draft);
-        localRefs.set(String(draft.payload.localRef ?? 'site'), ref.id);
-        refs.push(ref);
-      }
-      for (const draft of unitDrafts) {
-        const ref = await this.createProductionUnit(tx, draft, localRefs);
-        localRefs.set(String(draft.payload.localRef ?? 'unit'), ref.id);
-        refs.push(ref);
-      }
+    for (const draft of profileDrafts) {
+      const ref =
+        draft.operation === 'UPDATE'
+          ? await this.updateFarmProfileFromDraft(tx, input, draft)
+          : await this.createFarmFromDraft(tx, input, draft);
+      refs.push(ref);
+    }
+
+    const needsFarm =
+      siteDrafts.some((draft) => draft.operation === 'CREATE') ||
+      unitDrafts.some((draft) => draft.operation === 'CREATE');
+    const farm = needsFarm ? await this.ensureDefaultFarm(tx, input) : null;
+    for (const draft of siteDrafts) {
+      const ref =
+        draft.operation === 'UPDATE'
+          ? await this.updateSiteFromDraft(tx, input, draft)
+          : await this.createSite(tx, farm as Farm, draft);
+      localRefs.set(String(draft.payload.localRef ?? 'site'), ref.id);
+      refs.push(ref);
+    }
+    for (const draft of unitDrafts) {
+      const ref =
+        draft.operation === 'UPDATE'
+          ? await this.updateUnitFromDraft(tx, input, draft, localRefs)
+          : await this.createProductionUnit(tx, draft, localRefs);
+      localRefs.set(String(draft.payload.localRef ?? 'unit'), ref.id);
+      refs.push(ref);
     }
 
     for (const draft of eventDrafts) {
+      if (draft.operation === 'UPDATE') {
+        throw badRequest(
+          'UNSUPPORTED_EVENT_UPDATE',
+          'Không hỗ trợ sửa trực tiếp sự kiện đã lưu.',
+        );
+      }
       const ref = await this.appendEventFromDraft(tx, input, draft, localRefs);
       refs.push(ref);
     }
     return refs;
+  }
+
+  private async createFarmFromDraft(
+    tx: Prisma.TransactionClient,
+    input: CommitBundleInput,
+    draft: BundleDraft,
+  ): Promise<CreatedRef> {
+    const patch = normalizeProfilePatch(draft.payload);
+    const displayName =
+      typeof patch.displayName === 'string' ? patch.displayName : '';
+    if (!displayName) {
+      throw badRequest('FARM_NAME_REQUIRED', 'Hồ sơ vườn cần tên vườn.');
+    }
+    const status = typeof patch.status === 'string' ? patch.status : 'ACTIVE';
+    // Declaring a profile always requires a location, including ARCHIVED drafts.
+    const location = assertFarmLocation(
+      'ACTIVE',
+      patch.provinceCode,
+      patch.communeCode,
+    );
+    const count = await tx.farm.count({
+      where: { householdId: input.householdId },
+    });
+    if (count > 0) {
+      throw conflict(
+        'FARM_PROFILE_ALREADY_EXISTS',
+        'Hộ đã có hồ sơ vườn. Vui lòng cập nhật hồ sơ hiện có.',
+      );
+    }
+    const nowIso = new Date().toISOString();
+    const provenance = mergeProfileProvenance([], provenanceFromDraft(draft), {
+      updatedAt: nowIso,
+      updatedBy: input.actorId,
+    });
+    const farm = await tx.farm.create({
+      data: {
+        id: uuidv7(),
+        householdId: input.householdId,
+        displayName,
+        type:
+          typeof patch.type === 'string'
+            ? (patch.type as Farm['type'])
+            : 'GARDEN',
+        status,
+        provinceCode: location.provinceCode,
+        communeCode: location.communeCode,
+        isDefault: count === 0,
+        areaM2: typeof patch.areaM2 === 'number' ? patch.areaM2 : null,
+        purpose: typeof patch.purpose === 'string' ? patch.purpose : null,
+        soilType: typeof patch.soilType === 'string' ? patch.soilType : null,
+        soilNotes: typeof patch.soilNotes === 'string' ? patch.soilNotes : null,
+        baselineInputNote:
+          typeof patch.baselineInputNote === 'string'
+            ? patch.baselineInputNote
+            : null,
+        expectedStartAt:
+          patch.expectedStartAt instanceof Date ? patch.expectedStartAt : null,
+        waterSource:
+          typeof patch.waterSource === 'string' ? patch.waterSource : null,
+        profileProvenance: provenance as unknown as Prisma.InputJsonValue,
+        profileVersion: 1,
+        updatedBy: input.actorId,
+      },
+    });
+    return { draftId: draft.id, entityType: 'FARM_PROFILE', id: farm.id };
+  }
+
+  private async updateFarmProfileFromDraft(
+    tx: Prisma.TransactionClient,
+    input: CommitBundleInput,
+    draft: BundleDraft,
+  ): Promise<CreatedRef> {
+    const targetId =
+      draft.targetId ??
+      (typeof draft.payload.targetId === 'string'
+        ? draft.payload.targetId
+        : undefined);
+    if (!targetId) {
+      throw badRequest(
+        'TARGET_REQUIRED',
+        'Cần xác định hồ sơ vườn cần cập nhật.',
+      );
+    }
+    const farm = await tx.farm.findFirst({
+      where: { id: targetId, householdId: input.householdId },
+    });
+    if (!farm) {
+      throw notFound('FARM_NOT_FOUND', 'Không tìm thấy hồ sơ vườn thuộc hộ.');
+    }
+    const expectedVersion =
+      typeof draft.baseVersion === 'number'
+        ? draft.baseVersion
+        : typeof draft.payload.baseVersion === 'number'
+          ? draft.payload.baseVersion
+          : undefined;
+    if (expectedVersion === undefined) {
+      throw badRequest(
+        'BASE_VERSION_REQUIRED',
+        'Cần phiên bản hồ sơ để tránh ghi đè.',
+      );
+    }
+    if (farm.profileVersion !== expectedVersion) {
+      throw conflict(
+        'PROFILE_VERSION_CONFLICT',
+        'Hồ sơ vườn đã được cập nhật ở nơi khác.',
+        {
+          currentVersion: farm.profileVersion,
+          expectedVersion,
+        },
+      );
+    }
+    const patch = normalizeProfilePatch(draft.payload);
+    const status =
+      typeof patch.status === 'string' ? patch.status : farm.status;
+    const provinceCode =
+      'provinceCode' in patch ? patch.provinceCode : farm.provinceCode;
+    const communeCode =
+      'communeCode' in patch ? patch.communeCode : farm.communeCode;
+    const location = assertFarmLocation(status, provinceCode, communeCode);
+    const data: Record<string, unknown> = profileDataFromPatch(patch);
+    data.status = status;
+    data.provinceCode = location.provinceCode;
+    data.communeCode = location.communeCode;
+    const changed = collectChangedFields(
+      farm as unknown as Record<string, unknown>,
+      data,
+    );
+    if (changed.length === 0) {
+      return { draftId: draft.id, entityType: 'FARM_PROFILE', id: farm.id };
+    }
+    const changedData: Record<string, unknown> = {};
+    for (const key of changed) changedData[key] = data[key];
+    const nowIso = new Date().toISOString();
+    const draftEntries = provenanceFromDraft(draft).filter((entry) =>
+      changed.includes(entry.path),
+    );
+    const provenance = mergeProfileProvenance(
+      farm.profileProvenance,
+      draftEntries,
+      { updatedAt: nowIso, updatedBy: input.actorId },
+    );
+    const fallbackEntries = changed
+      .filter((key) => !provenance.some((entry) => entry.path === key))
+      .map((key) => ({
+        path: key,
+        value: data[key],
+        source: 'user_text',
+        status: 'confirmed',
+      }));
+    const mergedProvenance = mergeProfileProvenance(
+      provenance,
+      fallbackEntries,
+      { updatedAt: nowIso, updatedBy: input.actorId },
+    );
+    const updated = await tx.farm.updateMany({
+      where: {
+        id: farm.id,
+        householdId: input.householdId,
+        profileVersion: expectedVersion,
+      },
+      data: {
+        ...(changedData as Prisma.FarmUpdateManyMutationInput),
+        profileProvenance: mergedProvenance as unknown as Prisma.InputJsonValue,
+        profileVersion: expectedVersion + 1,
+        updatedBy: input.actorId,
+      },
+    });
+    if (updated.count === 0) {
+      const current = await tx.farm.findUnique({ where: { id: farm.id } });
+      throw conflict(
+        'PROFILE_VERSION_CONFLICT',
+        'Hồ sơ vườn đã được cập nhật ở nơi khác.',
+        {
+          currentVersion: current?.profileVersion ?? null,
+          expectedVersion,
+        },
+      );
+    }
+    return { draftId: draft.id, entityType: 'FARM_PROFILE', id: farm.id };
+  }
+
+  private async updateSiteFromDraft(
+    tx: Prisma.TransactionClient,
+    input: CommitBundleInput,
+    draft: BundleDraft,
+  ): Promise<CreatedRef> {
+    const targetId = draftTargetId(draft, 'site');
+    if (!targetId) {
+      throw badRequest('TARGET_REQUIRED', 'Cần xác định khu vực cần cập nhật.');
+    }
+    const site = await tx.site.findFirst({
+      where: { id: targetId, farm: { householdId: input.householdId } },
+    });
+    if (!site) {
+      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+    }
+    const raw: Record<string, unknown> = { ...draft.payload };
+    if (raw.siteType !== undefined && raw.type === undefined) {
+      raw.type = raw.siteType;
+    }
+    const patch = normalizeSitePatch(raw);
+    if (Object.keys(patch).length > 0) {
+      await tx.site.update({
+        where: { id: site.id },
+        data: patch as Prisma.SiteUpdateInput,
+      });
+    }
+    return { draftId: draft.id, entityType: 'SITE', id: site.id };
+  }
+
+  private async updateUnitFromDraft(
+    tx: Prisma.TransactionClient,
+    input: CommitBundleInput,
+    draft: BundleDraft,
+    localRefs: Map<string, string>,
+  ): Promise<CreatedRef> {
+    const rawUnitId =
+      typeof draft.payload.unitId === 'string'
+        ? draft.payload.unitId
+        : undefined;
+    const targetId =
+      draft.targetId ??
+      (rawUnitId ? (localRefs.get(rawUnitId) ?? rawUnitId) : undefined);
+    if (!targetId) {
+      throw badRequest(
+        'TARGET_REQUIRED',
+        'Cần xác định đơn vị sản xuất cần cập nhật.',
+      );
+    }
+    const unit = await tx.productionUnit.findFirst({
+      where: {
+        id: targetId,
+        site: { farm: { householdId: input.householdId } },
+      },
+    });
+    if (!unit) {
+      throw notFound(
+        'PRODUCTION_UNIT_NOT_FOUND',
+        'Không tìm thấy đơn vị sản xuất thuộc hộ.',
+      );
+    }
+    const patch = withCatalogResetForSpeciesChange(
+      unit,
+      normalizeUnitPatch(draft.payload),
+    );
+    if (Object.keys(patch).length > 0) {
+      await tx.productionUnit.update({
+        where: { id: unit.id },
+        data: patch as Prisma.ProductionUnitUpdateInput,
+      });
+    }
+    return { draftId: draft.id, entityType: 'PRODUCTION_UNIT', id: unit.id };
   }
 
   async ensureDefaultFarm(
@@ -83,13 +371,18 @@ export class PrismaFarmRecordsRepository {
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
     if (existing) return existing;
+    const location = assertFarmLocation(
+      'ACTIVE',
+      input.location.provinceCode,
+      input.location.communeCode,
+    );
     const farm = await tx.farm.create({
       data: {
         id: uuidv7(),
         householdId: input.householdId,
         displayName: 'Trang trại nhà',
-        provinceCode: input.location.provinceCode,
-        communeCode: input.location.communeCode,
+        provinceCode: location.provinceCode,
+        communeCode: location.communeCode,
         isDefault: true,
       },
     });
@@ -165,16 +458,48 @@ export class PrismaFarmRecordsRepository {
         : new Date().toISOString(),
     );
     assertStartDate(startDate);
+    const speciesId =
+      typeof payload.speciesId === 'string' && payload.speciesId.trim()
+        ? payload.speciesId.trim()
+        : null;
+    const catalogStatus =
+      payload.catalogStatus === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED';
+    if (catalogStatus === 'VERIFIED' && !speciesId) {
+      throw badRequest(
+        'SPECIES_NOT_VERIFIED',
+        'Loài cây chưa có trong danh mục đã duyệt.',
+      );
+    }
+    const areaM2 =
+      payload.areaM2 === undefined || payload.areaM2 === null
+        ? null
+        : assertPositiveNumber(
+            payload.areaM2,
+            'INVALID_UNIT_AREA',
+            'Diện tích phải lớn hơn 0.',
+          );
+    let plantCount: number | null = null;
+    if (payload.plantCount !== undefined && payload.plantCount !== null) {
+      if (
+        typeof payload.plantCount !== 'number' ||
+        !Number.isInteger(payload.plantCount) ||
+        payload.plantCount <= 0
+      ) {
+        throw badRequest(
+          'INVALID_PLANT_COUNT',
+          'Số lượng cây phải là số nguyên dương.',
+        );
+      }
+      plantCount = payload.plantCount;
+    }
     const unit = await tx.productionUnit.create({
       data: {
         id: uuidv7(),
         siteId,
         domain: 'CROP',
-        speciesId:
-          typeof payload.speciesId === 'string' ? payload.speciesId : null,
+        speciesId,
         speciesLabel,
-        catalogStatus:
-          payload.catalogStatus === 'UNVERIFIED' ? 'UNVERIFIED' : 'VERIFIED',
+        catalogStatus,
         variety:
           typeof payload.variety === 'string' ? payload.variety : undefined,
         purpose:
@@ -184,6 +509,8 @@ export class PrismaFarmRecordsRepository {
           typeof payload.plantingMethod === 'string'
             ? payload.plantingMethod
             : undefined,
+        areaM2,
+        plantCount,
       },
     });
     return {
@@ -289,6 +616,187 @@ export class PrismaFarmRecordsRepository {
     return { draftId: draft.id, entityType: 'EVENT_LOG', id: event.id };
   }
 
+  async findProfileFarm(
+    householdId: string,
+    farmId?: string,
+  ): Promise<Farm | null> {
+    if (farmId) {
+      return this.prisma.farm.findFirst({
+        where: { id: farmId, householdId },
+      });
+    }
+    const active = await this.prisma.farm.findFirst({
+      where: { householdId, status: 'ACTIVE' },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+    if (active) return active;
+    return this.prisma.farm.findFirst({
+      where: { householdId },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+  }
+
+  async getProfile(householdId: string) {
+    const farm = await this.findProfileFarm(householdId);
+    const [household, sites, care] = await Promise.all([
+      this.prisma.household.findUnique({
+        where: { id: householdId },
+        select: { safetyProfile: true },
+      }),
+      farm
+        ? this.prisma.site.findMany({
+            where: { farmId: farm.id },
+            include: { units: { orderBy: { createdAt: 'asc' } } },
+            orderBy: { createdAt: 'asc' },
+          })
+        : Promise.resolve([]),
+      this.prisma.eventLog.findMany({
+        where: { householdId },
+        orderBy: { occurredAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+    return {
+      farm: farm ? farmProfileView(farm) : null,
+      sites,
+      care,
+      plan: { available: false, items: [] },
+      health: { available: false, items: [] },
+      safety: {
+        available: false,
+        profile: household?.safetyProfile ?? null,
+        items: [],
+      },
+    };
+  }
+
+  async patchProfile(
+    householdId: string,
+    actorId: string,
+    input: Record<string, unknown> & { profileVersion: number },
+  ) {
+    const farm = await this.findProfileFarm(householdId);
+    if (!farm) {
+      throw notFound('FARM_NOT_FOUND', 'Không tìm thấy hồ sơ vườn.');
+    }
+    if (farm.profileVersion !== input.profileVersion) {
+      throw conflict(
+        'PROFILE_VERSION_CONFLICT',
+        'Hồ sơ vườn đã được cập nhật ở nơi khác.',
+        {
+          currentVersion: farm.profileVersion,
+          expectedVersion: input.profileVersion,
+        },
+      );
+    }
+    const patch = normalizeProfilePatch(input);
+    const status =
+      typeof patch.status === 'string' ? patch.status : farm.status;
+    const provinceCode =
+      'provinceCode' in patch ? patch.provinceCode : farm.provinceCode;
+    const communeCode =
+      'communeCode' in patch ? patch.communeCode : farm.communeCode;
+    const location = assertFarmLocation(status, provinceCode, communeCode);
+    const data: Record<string, unknown> = profileDataFromPatch(patch);
+    data.status = status;
+    data.provinceCode = location.provinceCode;
+    data.communeCode = location.communeCode;
+    const changed = collectChangedFields(
+      farm as unknown as Record<string, unknown>,
+      data,
+    );
+    if (changed.length === 0) return farmProfileView(farm);
+    const changedData: Record<string, unknown> = {};
+    for (const key of changed) changedData[key] = data[key];
+    const source =
+      typeof input.source === 'string' ? input.source : 'user_text';
+    const nowIso = new Date().toISOString();
+    const provenance = mergeProfileProvenance(
+      farm.profileProvenance,
+      changed.map((key) => ({
+        path: key,
+        value: data[key],
+        source,
+        status: 'confirmed',
+      })),
+      { updatedAt: nowIso, updatedBy: actorId },
+    );
+    const updated = await this.prisma.farm.updateMany({
+      where: {
+        id: farm.id,
+        householdId,
+        profileVersion: farm.profileVersion,
+      },
+      data: {
+        ...(changedData as Prisma.FarmUpdateManyMutationInput),
+        profileProvenance: provenance as unknown as Prisma.InputJsonValue,
+        profileVersion: farm.profileVersion + 1,
+        updatedBy: actorId,
+      },
+    });
+    if (updated.count === 0) {
+      const current = await this.prisma.farm.findUnique({
+        where: { id: farm.id },
+      });
+      throw conflict(
+        'PROFILE_VERSION_CONFLICT',
+        'Hồ sơ vườn đã được cập nhật ở nơi khác.',
+        {
+          currentVersion: current?.profileVersion ?? null,
+          expectedVersion: farm.profileVersion,
+        },
+      );
+    }
+    const refreshed = await this.prisma.farm.findUnique({
+      where: { id: farm.id },
+    });
+    return farmProfileView(refreshed ?? farm);
+  }
+
+  async patchUnit(
+    householdId: string,
+    unitId: string,
+    input: Record<string, unknown>,
+  ) {
+    const unit = await this.prisma.productionUnit.findFirst({
+      where: { id: unitId, site: { farm: { householdId } } },
+    });
+    if (!unit) {
+      throw notFound(
+        'PRODUCTION_UNIT_NOT_FOUND',
+        'Không tìm thấy đơn vị sản xuất thuộc hộ.',
+      );
+    }
+    const patch = withCatalogResetForSpeciesChange(
+      unit,
+      normalizeUnitPatch(input),
+    );
+    if (Object.keys(patch).length === 0) return unit;
+    return this.prisma.productionUnit.update({
+      where: { id: unit.id },
+      data: patch as Prisma.ProductionUnitUpdateInput,
+    });
+  }
+
+  async patchSite(
+    householdId: string,
+    siteId: string,
+    input: Record<string, unknown>,
+  ) {
+    const site = await this.prisma.site.findFirst({
+      where: { id: siteId, farm: { householdId } },
+    });
+    if (!site) {
+      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+    }
+    const patch = normalizeSitePatch(input);
+    if (Object.keys(patch).length === 0) return site;
+    return this.prisma.site.update({
+      where: { id: site.id },
+      data: patch as Prisma.SiteUpdateInput,
+    });
+  }
+
   async listFarms(householdId: string) {
     return this.prisma.farm.findMany({
       where: { householdId },
@@ -305,15 +813,24 @@ export class PrismaFarmRecordsRepository {
       communeCode?: string;
     },
   ) {
+    const location = assertFarmLocation(
+      'ACTIVE',
+      input.provinceCode,
+      input.communeCode,
+    );
+    const displayName = input.displayName.trim();
+    if (!displayName) {
+      throw badRequest('FARM_NAME_REQUIRED', 'Tên vườn không được rỗng.');
+    }
     const count = await this.prisma.farm.count({ where: { householdId } });
     return this.prisma.farm.create({
       data: {
         id: uuidv7(),
         householdId,
-        displayName: input.displayName.trim(),
+        displayName,
         type: input.type ?? 'GARDEN',
-        provinceCode: input.provinceCode,
-        communeCode: input.communeCode,
+        provinceCode: location.provinceCode,
+        communeCode: location.communeCode,
         isDefault: count === 0,
       },
     });
@@ -388,6 +905,97 @@ export class PrismaFarmRecordsRepository {
     });
     return event;
   }
+}
+
+function farmProfileView(farm: Farm) {
+  return {
+    ...farm,
+    location:
+      farm.provinceCode && farm.communeCode
+        ? {
+            provinceCode: farm.provinceCode,
+            communeCode: farm.communeCode,
+          }
+        : null,
+  };
+}
+
+function provenanceFromDraft(draft: BundleDraft): Array<{
+  path: string;
+  value: unknown;
+  source?: unknown;
+  status?: unknown;
+  confidence?: unknown;
+  rawValue?: unknown;
+}> {
+  if (!Array.isArray(draft.fieldProvenance)) return [];
+  const entries: Array<{
+    path: string;
+    value: unknown;
+    source?: unknown;
+    status?: unknown;
+    confidence?: unknown;
+    rawValue?: unknown;
+  }> = [];
+  for (const raw of draft.fieldProvenance) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.path !== 'string' || !entry.path) continue;
+    entries.push({
+      path: entry.path,
+      value: entry.value,
+      source: entry.source,
+      status: entry.status,
+      confidence: entry.confidence,
+      rawValue: entry.rawValue,
+    });
+  }
+  return entries;
+}
+
+function profileDataFromPatch(
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const key of Object.keys(patch)) {
+    if (key === 'status' || key === 'provinceCode' || key === 'communeCode') {
+      continue;
+    }
+    if (!(FARM_PROFILE_FIELDS as readonly string[]).includes(key)) continue;
+    data[key] = patch[key];
+  }
+  return data;
+}
+
+function collectChangedFields(
+  current: Record<string, unknown>,
+  next: Record<string, unknown>,
+): string[] {
+  const changed: string[] = [];
+  for (const [key, value] of Object.entries(next)) {
+    if (!(FARM_PROFILE_FIELDS as readonly string[]).includes(key)) continue;
+    const existing = current[key];
+    const same =
+      existing instanceof Date && value instanceof Date
+        ? existing.getTime() === value.getTime()
+        : existing === value;
+    if (!same) changed.push(key);
+  }
+  return changed;
+}
+
+function draftTargetId(
+  draft: BundleDraft,
+  kind: 'site' | 'unit',
+): string | undefined {
+  if (draft.targetId) return draft.targetId;
+  if (typeof draft.payload.targetId === 'string') {
+    return draft.payload.targetId;
+  }
+  const key = kind === 'site' ? 'siteId' : 'unitId';
+  return typeof draft.payload[key] === 'string'
+    ? (draft.payload[key] as string)
+    : undefined;
 }
 
 export type { ProductionUnit, Site };

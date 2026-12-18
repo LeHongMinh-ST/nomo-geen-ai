@@ -17,6 +17,9 @@ export interface HouseholdPreferences {
   notifyWeather: boolean;
   notifyDiagnosis: boolean;
   notifyCapture: boolean;
+  reminderEnabled: boolean;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
 }
 
 export const DEFAULT_PREFERENCES: HouseholdPreferences = {
@@ -25,7 +28,39 @@ export const DEFAULT_PREFERENCES: HouseholdPreferences = {
   notifyWeather: true,
   notifyDiagnosis: true,
   notifyCapture: true,
+  reminderEnabled: true,
+  quietHoursStart: null,
+  quietHoursEnd: null,
 };
+
+const QUIET_HOURS_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function validateQuietHours(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): { quietHoursStart: string | null; quietHoursEnd: string | null } {
+  const quietHoursStart = start?.trim() ? start.trim() : null;
+  const quietHoursEnd = end?.trim() ? end.trim() : null;
+  if (!quietHoursStart && !quietHoursEnd) {
+    return { quietHoursStart: null, quietHoursEnd: null };
+  }
+  if (!quietHoursStart || !quietHoursEnd) {
+    throw badRequest(
+      'INVALID_QUIET_HOURS',
+      'Cần nhập đủ giờ bắt đầu và kết thúc yên lặng.',
+    );
+  }
+  if (
+    !QUIET_HOURS_PATTERN.test(quietHoursStart) ||
+    !QUIET_HOURS_PATTERN.test(quietHoursEnd)
+  ) {
+    throw badRequest(
+      'INVALID_QUIET_HOURS',
+      'Giờ yên lặng cần theo định dạng HH:MM.',
+    );
+  }
+  return { quietHoursStart, quietHoursEnd };
+}
 
 const LOCATION_CODE = /^[A-Za-z0-9_-]{2,10}$/;
 
@@ -86,6 +121,10 @@ export interface AccessRepository {
   updateHouseholdPreferences(
     householdId: string,
     preferences: HouseholdPreferences,
+  ): Promise<HouseholdRecord>;
+  updateHouseholdSafetyProfile(
+    householdId: string,
+    safetyProfile: Record<string, unknown> | null,
   ): Promise<HouseholdRecord>;
   findHouseholdByOwnerAccountId(
     accountId: string,

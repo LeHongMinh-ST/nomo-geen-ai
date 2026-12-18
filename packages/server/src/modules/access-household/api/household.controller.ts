@@ -18,6 +18,7 @@ import {
   UpdateLocationDto,
   UpdatePreferencesDto,
   UpdateProfileDto,
+  UpdateSafetyProfileDto,
 } from './household.dto.js';
 
 @ApiBearerAuth()
@@ -57,6 +58,17 @@ export class HouseholdController {
     @Body() body: UpdatePreferencesDto,
   ) {
     return this.households.updatePreferences(actor.householdId, body);
+  }
+
+  @Patch('safety-profile')
+  updateSafetyProfile(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: UpdateSafetyProfileDto,
+  ) {
+    return this.households.updateSafetyProfile(
+      actor.householdId,
+      body.safetyProfile ?? null,
+    );
   }
 
   @Get('consents')

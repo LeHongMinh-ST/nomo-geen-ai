@@ -17,20 +17,25 @@ import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import type { IntentExtractionPort } from '../../ai-gateway/domain/ai.ports.js';
+import type {
+  ExtractedIntent,
+  IntentExtractionPort,
+} from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
+import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import {
   CAPTURE_REPOSITORY,
   type CaptureRepository,
 } from '../domain/capture.repository.js';
-import type {
-  CaptureDraftInput,
-  CaptureIntentCode,
-  CaptureSessionContext,
-  FieldProvenance,
+import {
+  type CaptureDraftInput,
+  type CaptureIntentCode,
+  type CaptureSessionContext,
+  type FieldProvenance,
+  speciesCatalogStatus,
 } from '../domain/capture.types.js';
 import { assertTransition } from '../domain/capture-state-machine.js';
 import {
@@ -45,6 +50,7 @@ type DbDraft = EntityDraft;
 
 interface BuildContext {
   text: string;
+  item: ExtractedIntent;
   intent: CaptureIntentCode;
   source: 'user_voice' | 'user_text' | 'user_chip';
   confidence: number;
@@ -65,6 +71,7 @@ const SITE_TYPE_LABEL: Record<string, string> = {
   GIAN: 'Giàn',
   NHA_MANG: 'Nhà màng',
   RUONG: 'Ruộng',
+  VUON: 'Vườn',
 };
 
 const CARE_LABEL: Record<string, string> = {
@@ -99,6 +106,7 @@ export class CaptureService {
     const session = await this.repo.createSession({
       householdId: actor.householdId,
       accountId: actor.accountId,
+      conversationId: context.conversationId,
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
@@ -197,7 +205,9 @@ export class CaptureService {
     } else {
       const extraction = await this.ai.extract(text, {
         householdId: actor.householdId,
-        conversationId: sessionId,
+        ...(session.conversationId
+          ? { conversationId: session.conversationId }
+          : {}),
       });
       const safe = extraction.items.filter((item) =>
         isAllowedIntent(item.intent),
@@ -214,6 +224,7 @@ export class CaptureService {
         for (const item of safe) {
           const built = await this.buildDrafts({
             text,
+            item,
             intent: item.intent as CaptureIntentCode,
             source,
             confidence: item.confidence,
@@ -236,6 +247,7 @@ export class CaptureService {
           text,
           source,
           units,
+          extraction.items,
         );
       }
 
@@ -378,6 +390,7 @@ export class CaptureService {
       }
       targetInput.payload.speciesId = speciesEntry.code ?? speciesEntry.id;
       targetInput.payload.speciesLabel = speciesEntry.name;
+      targetInput.payload.catalogStatus = speciesCatalogStatus(true);
       targetInput.fieldProvenance.push(
         {
           path: 'speciesId',
@@ -516,6 +529,10 @@ export class CaptureService {
           id: draft.id ?? '',
           entityType: draft.entityType,
           operation: draft.operation,
+          ...(draft.targetId ? { targetId: draft.targetId } : {}),
+          ...(typeof draft.baseVersion === 'number'
+            ? { baseVersion: draft.baseVersion }
+            : {}),
           payload: draft.payload,
           fieldProvenance: draft.fieldProvenance,
         }));
@@ -603,23 +620,32 @@ export class CaptureService {
   }
 
   private async buildDrafts(ctx: BuildContext): Promise<CaptureDraftInput[]> {
+    if (
+      ctx.intent === 'declare_farm_profile' ||
+      ctx.intent === 'update_farm_profile'
+    ) {
+      return this.buildFarmProfileDrafts(ctx);
+    }
+    const slots = ctx.item.slots ?? {};
     if (ctx.intent === 'create_crop_planting') {
       const candidates = await this.catalog.resolveSpeciesText(ctx.text);
-      const species =
+      const catalogSpecies =
         candidates.length === 1 && !candidates[0].isGeneric
           ? candidates[0]
           : null;
-      const item = await this.ai.extract(ctx.text, {
-        householdId: ctx.householdId,
-      });
-      const areaRaw = item.items.find((i) => i.intent === ctx.intent)?.slots
-        ?.areaM2;
+      const rawLabel =
+        typeof slots.speciesLabel === 'string' ? slots.speciesLabel.trim() : '';
+      const rawId =
+        typeof slots.speciesId === 'string' ? slots.speciesId.trim() : '';
+      const speciesLabel = catalogSpecies?.name ?? rawLabel;
+      const speciesId = catalogSpecies?.speciesId ?? (rawLabel ? '' : rawId);
+      const catalogStatus = speciesCatalogStatus(Boolean(catalogSpecies));
+      const areaRaw = slots.areaM2;
       const areaM2 = typeof areaRaw === 'number' ? areaRaw : undefined;
-      const siteTypeRaw = item.items.find((i) => i.intent === ctx.intent)?.slots
-        ?.siteType;
+      const siteTypeRaw = slots.siteType;
       const siteType = typeof siteTypeRaw === 'string' ? siteTypeRaw : 'LUONG';
       const now = new Date().toISOString();
-      const siteName = `${SITE_TYPE_LABEL[siteType] ?? 'Luống'} ${species?.name ?? 'mới'}`;
+      const siteName = `${SITE_TYPE_LABEL[siteType] ?? 'Luống'} ${speciesLabel || 'mới'}`;
       const provenance: FieldProvenance[] = [
         {
           path: 'siteType',
@@ -650,23 +676,23 @@ export class CaptureService {
           confidence: ctx.confidence,
         });
       }
-      if (species) {
-        provenance.push(
-          {
+      if (speciesLabel) {
+        if (speciesId) {
+          provenance.push({
             path: 'speciesId',
-            value: species.speciesId,
+            value: speciesId,
             source: ctx.source,
             status: 'auto',
             confidence: ctx.confidence,
-          },
-          {
-            path: 'speciesLabel',
-            value: species.name,
-            source: ctx.source,
-            status: 'auto',
-            confidence: ctx.confidence,
-          },
-        );
+          });
+        }
+        provenance.push({
+          path: 'speciesLabel',
+          value: speciesLabel,
+          source: ctx.source,
+          status: 'auto',
+          confidence: ctx.confidence,
+        });
       }
       const drafts: CaptureDraftInput[] = [
         {
@@ -694,11 +720,11 @@ export class CaptureService {
             intent: 'create_crop_planting',
             localRef: 'unit',
             siteRef: 'site',
-            ...(species
+            ...(speciesLabel
               ? {
-                  speciesId: species.speciesId,
-                  speciesLabel: species.name,
-                  catalogStatus: 'VERIFIED',
+                  ...(speciesId ? { speciesId } : {}),
+                  speciesLabel,
+                  catalogStatus,
                 }
               : {}),
             startDate: now,
@@ -706,7 +732,7 @@ export class CaptureService {
           fieldProvenance: provenance.filter((entry) =>
             ['speciesId', 'speciesLabel', 'startDate'].includes(entry.path),
           ),
-          missingRequired: species ? [] : ['species'],
+          missingRequired: speciesLabel ? [] : ['species'],
           missingRecommended: [],
           warnings: [],
           status: 'DRAFT',
@@ -747,13 +773,7 @@ export class CaptureService {
       return drafts;
     }
 
-    const eventTypeRaw = await this.ai
-      .extract(ctx.text, { householdId: ctx.householdId })
-      .then(
-        (result) =>
-          result.items.find((item) => item.intent === 'log_care_event')?.slots
-            ?.eventType,
-      );
+    const eventTypeRaw = slots.eventType;
     const eventType =
       typeof eventTypeRaw === 'string' ? eventTypeRaw.toLowerCase() : '';
     let unitId =
@@ -824,11 +844,171 @@ export class CaptureService {
     return drafts;
   }
 
+  private async buildFarmProfileDrafts(
+    ctx: BuildContext,
+  ): Promise<CaptureDraftInput[]> {
+    const slots = ctx.item.slots ?? {};
+    const fields: Record<string, unknown> = {};
+    const provenance: FieldProvenance[] = [];
+    const addField = (path: string, value: unknown) => {
+      fields[path] = value;
+      provenance.push({
+        path,
+        value,
+        source: ctx.source,
+        status: 'auto',
+        confidence: ctx.confidence,
+      });
+    };
+    const textFields = profileSlotsFromText(ctx.text);
+    const stringFields = [
+      'displayName',
+      'purpose',
+      'soilType',
+      'soilNotes',
+      'baselineInputNote',
+      'waterSource',
+    ] as const;
+    for (const field of stringFields) {
+      const slotValue = slots[field];
+      const textValue = textFields[field];
+      const raw =
+        typeof slotValue === 'string'
+          ? slotValue
+          : typeof textValue === 'string'
+            ? textValue
+            : undefined;
+      const trimmed = raw?.trim();
+      if (trimmed) addField(field, trimmed);
+    }
+    const areaCandidate =
+      typeof slots.areaM2 === 'number'
+        ? slots.areaM2
+        : typeof textFields.areaM2 === 'number'
+          ? textFields.areaM2
+          : undefined;
+    if (
+      typeof areaCandidate === 'number' &&
+      Number.isFinite(areaCandidate) &&
+      areaCandidate > 0
+    ) {
+      addField('areaM2', areaCandidate);
+    }
+    const expectedStartRaw =
+      typeof slots.expectedStartAt === 'string'
+        ? slots.expectedStartAt
+        : typeof textFields.expectedStartAt === 'string'
+          ? textFields.expectedStartAt
+          : undefined;
+    if (expectedStartRaw) {
+      const parsed = new Date(expectedStartRaw);
+      if (!Number.isNaN(parsed.getTime())) {
+        addField('expectedStartAt', parsed.toISOString());
+      }
+    }
+    const slotProvince =
+      typeof slots.provinceCode === 'string' ? slots.provinceCode.trim() : '';
+    const slotCommune =
+      typeof slots.communeCode === 'string' ? slots.communeCode.trim() : '';
+    if (slotProvince && slotCommune) {
+      addField('provinceCode', slotProvince.toUpperCase());
+      addField('communeCode', slotCommune.toUpperCase());
+    } else {
+      const resolved = await this.resolveLocationFromText(ctx.text);
+      if (resolved) {
+        addField('provinceCode', resolved.provinceCode);
+        addField('communeCode', resolved.communeCode);
+      }
+    }
+    const profilePayload = Object.fromEntries(
+      Object.entries(fields).filter(([key]) =>
+        (FARM_PROFILE_FIELDS as readonly string[]).includes(key),
+      ),
+    );
+    const farm = await this.records.findProfileFarm(
+      ctx.householdId,
+      typeof ctx.sessionContext.farmId === 'string'
+        ? ctx.sessionContext.farmId
+        : undefined,
+    );
+    // A declare for a household that already owns a profile updates that farm
+    // instead of creating a hidden second farm.
+    if (ctx.intent === 'declare_farm_profile' && !farm) {
+      const draft: CaptureDraftInput = {
+        operation: 'CREATE',
+        entityType: 'FARM_PROFILE',
+        payload: { intent: 'declare_farm_profile', ...profilePayload },
+        fieldProvenance: provenance,
+        missingRequired: [],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      };
+      recomputeMissingRequired([draft]);
+      return [draft];
+    }
+    const draft: CaptureDraftInput = {
+      operation: 'UPDATE',
+      entityType: 'FARM_PROFILE',
+      ...(farm ? { targetId: farm.id, baseVersion: farm.profileVersion } : {}),
+      payload: { intent: 'update_farm_profile', ...profilePayload },
+      fieldProvenance: provenance,
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([draft]);
+    return [draft];
+  }
+
+  private async resolveLocationFromText(
+    text: string,
+  ): Promise<{ provinceCode: string; communeCode: string } | null> {
+    const normalized = normalizeText(text);
+    if (!normalized) return null;
+    const tokens = new Set(normalized.split(' '));
+    const entries = await this.catalog.list();
+    const matchesEntry = (entry: {
+      name: string;
+      code: string | null;
+      aliases: unknown;
+    }) => {
+      const names = [entry.name];
+      if (Array.isArray(entry.aliases)) {
+        for (const alias of entry.aliases) {
+          if (typeof alias === 'string') names.push(alias);
+        }
+      }
+      return (
+        names.some((name) => {
+          const normalizedName = normalizeText(name);
+          return (
+            normalizedName.length >= 2 && normalized.includes(normalizedName)
+          );
+        }) || Boolean(entry.code && tokens.has(normalizeText(entry.code)))
+      );
+    };
+    const province = entries.find(
+      (entry) => entry.kind === 'PROVINCE' && matchesEntry(entry),
+    );
+    if (!province?.code) return null;
+    const commune = entries.find(
+      (entry) =>
+        entry.kind === 'COMMUNE' &&
+        entry.parentCode === province.code &&
+        matchesEntry(entry),
+    );
+    if (!commune?.code) return null;
+    return { provinceCode: province.code, communeCode: commune.code };
+  }
+
   private async applyClarificationReply(
     drafts: CaptureDraftInput[],
     text: string,
     source: 'user_voice' | 'user_text' | 'user_chip',
     units: BuildContext['units'],
+    extractedItems: ExtractedIntent[] = [],
   ): Promise<boolean> {
     const missing = computeMissingRequired(drafts);
     let changed = false;
@@ -842,7 +1022,7 @@ export class CaptureService {
         if (unitDraft) {
           unitDraft.payload.speciesId = species.speciesId;
           unitDraft.payload.speciesLabel = species.name;
-          unitDraft.payload.catalogStatus = 'VERIFIED';
+          unitDraft.payload.catalogStatus = speciesCatalogStatus(true);
           unitDraft.fieldProvenance.push(
             {
               path: 'speciesId',
@@ -913,6 +1093,116 @@ export class CaptureService {
           status: 'confirmed',
         });
         changed = true;
+      }
+    }
+    const profileDraft = drafts.find(
+      (draft) => draft.entityType === 'FARM_PROFILE',
+    );
+    if (profileDraft) {
+      if (missing.includes('profile') && isAffirmativeReply(text)) {
+        profileDraft.operation = 'CREATE';
+        delete profileDraft.targetId;
+        delete profileDraft.baseVersion;
+        profileDraft.payload.intent = 'declare_farm_profile';
+        changed = true;
+      }
+      if (missing.includes('farmName')) {
+        const name = farmNameFromReply(text);
+        if (name) {
+          setProfileDraftField(
+            profileDraft,
+            'displayName',
+            name,
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
+      }
+      if (missing.includes('location')) {
+        const resolved = await this.resolveLocationFromText(text);
+        if (resolved) {
+          setProfileDraftField(
+            profileDraft,
+            'provinceCode',
+            resolved.provinceCode,
+            source,
+            'confirmed',
+          );
+          setProfileDraftField(
+            profileDraft,
+            'communeCode',
+            resolved.communeCode,
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
+      }
+      if (missing.includes('profileUpdate')) {
+        const slotsFromExtraction: Record<string, unknown> = {};
+        for (const item of extractedItems) {
+          if (!item.slots) continue;
+          Object.assign(slotsFromExtraction, item.slots);
+        }
+        const parsed = profileSlotsFromText(text);
+        const candidate: Record<string, unknown> = {
+          ...parsed,
+          ...slotsFromExtraction,
+        };
+        for (const field of [
+          'displayName',
+          'areaM2',
+          'purpose',
+          'soilType',
+          'soilNotes',
+          'baselineInputNote',
+          'waterSource',
+        ]) {
+          const value = candidate[field];
+          if (typeof value === 'string' && value.trim() && field !== 'areaM2') {
+            setProfileDraftField(
+              profileDraft,
+              field,
+              value.trim(),
+              source,
+              'confirmed',
+            );
+            changed = true;
+          } else if (
+            field === 'areaM2' &&
+            typeof value === 'number' &&
+            Number.isFinite(value) &&
+            value > 0
+          ) {
+            setProfileDraftField(
+              profileDraft,
+              field,
+              value,
+              source,
+              'confirmed',
+            );
+            changed = true;
+          }
+        }
+        const resolved = await this.resolveLocationFromText(text);
+        if (resolved) {
+          setProfileDraftField(
+            profileDraft,
+            'provinceCode',
+            resolved.provinceCode,
+            source,
+            'confirmed',
+          );
+          setProfileDraftField(
+            profileDraft,
+            'communeCode',
+            resolved.communeCode,
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
       }
     }
     if (changed) {
@@ -1034,6 +1324,10 @@ export class CaptureService {
       drafts.map((draft) => ({
         operation: draft.operation,
         entityType: draft.entityType,
+        ...(draft.targetId ? { targetId: draft.targetId } : {}),
+        ...(typeof draft.baseVersion === 'number'
+          ? { baseVersion: draft.baseVersion }
+          : {}),
         payload: draft.payload,
         fieldProvenance: draft.fieldProvenance,
         missingRequired: draft.missingRequired,
@@ -1104,6 +1398,7 @@ export class CaptureService {
       state: session.state,
       draftVersion: session.draftVersion,
       schemaVersion: session.schemaVersion,
+      conversationId: session.conversationId,
       context: asRecord(session.context),
       expiresAt: session.expiresAt,
       discardReason: session.discardReason,
@@ -1115,6 +1410,8 @@ export class CaptureService {
         draftId: draft.id,
         operation: draft.operation,
         entityType: draft.entityType,
+        targetId: draft.targetId,
+        baseVersion: draft.baseVersion,
         payload: asRecord(draft.payload),
         fieldProvenance: asArray(draft.fieldProvenance),
         missingRequired: asStringArray(draft.missingRequired),
@@ -1153,6 +1450,7 @@ function compactContext(
   if (context.siteId) result.siteId = context.siteId;
   if (context.unitId) result.unitId = context.unitId;
   if (context.screen) result.screen = context.screen;
+  if (context.conversationId) result.conversationId = context.conversationId;
   return result;
 }
 
@@ -1161,6 +1459,10 @@ function draftsToInputs(drafts: DbDraft[]): CaptureDraftInput[] {
     id: draft.id,
     operation: draft.operation,
     entityType: draft.entityType,
+    ...(draft.targetId ? { targetId: draft.targetId } : {}),
+    ...(typeof draft.baseVersion === 'number'
+      ? { baseVersion: draft.baseVersion }
+      : {}),
     payload: asRecord(draft.payload),
     fieldProvenance: asArray(draft.fieldProvenance).filter(
       (entry): entry is FieldProvenance =>
@@ -1189,6 +1491,27 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
           }.`,
         );
       }
+    } else if (draft.entityType === 'FARM_PROFILE') {
+      const name =
+        typeof payload.displayName === 'string' ? payload.displayName : 'Vườn';
+      const details: string[] = [];
+      if (typeof payload.areaM2 === 'number') {
+        details.push(`${payload.areaM2} m²`);
+      }
+      if (typeof payload.soilType === 'string') {
+        details.push(`đất ${payload.soilType}`);
+      }
+      if (typeof payload.waterSource === 'string') {
+        details.push(`nguồn nước ${payload.waterSource}`);
+      }
+      if (typeof payload.purpose === 'string') {
+        details.push(`mục đích ${payload.purpose}`);
+      }
+      lines.push(
+        draft.operation === 'UPDATE'
+          ? `Cập nhật hồ sơ vườn${details.length ? `: ${details.join(', ')}` : ''}.`
+          : `Lưu hồ sơ vườn ${name}${details.length ? ` (${details.join(', ')})` : ''}.`,
+      );
     } else if (draft.entityType === 'EVENT_LOG') {
       const eventType = String(payload.eventType ?? '');
       lines.push(
@@ -1218,6 +1541,90 @@ function matchUnitFromText(
   });
   const only = matches.length === 1 ? matches.at(0) : undefined;
   return only ?? null;
+}
+
+function isAffirmativeReply(text: string): boolean {
+  const normalized = normalizeText(text);
+  if (!normalized) return false;
+  if (/\b(khong|khong co|khong muon|chua|huy|thoi)\b/.test(normalized)) {
+    return false;
+  }
+  return /\b(co|vang|ok|duoc|dong y|muon|khai bao)\b/.test(normalized);
+}
+
+function farmNameFromReply(text: string): string | null {
+  const explicit = profileSlotsFromText(text).displayName;
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+  const cleaned = text
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  if (!cleaned) return null;
+  if (/[,;:]/.test(cleaned)) return null;
+  const normalized = normalizeText(cleaned);
+  if (/\b(o|tai|gan|thuoc)\b/.test(normalized)) return null;
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 8) return null;
+  if (/^vuon cua (toi|minh|em|anh|chi|nha toi)\b/.test(normalized)) {
+    return null;
+  }
+  return cleaned;
+}
+
+function setProfileDraftField(
+  draft: CaptureDraftInput,
+  path: string,
+  value: unknown,
+  source: FieldProvenance['source'],
+  status: FieldProvenance['status'],
+): void {
+  draft.payload[path] = value;
+  const existing = draft.fieldProvenance.find((entry) => entry.path === path);
+  if (existing) {
+    existing.value = value;
+    existing.source = source;
+    existing.status = status;
+  } else {
+    draft.fieldProvenance.push({ path, value, source, status });
+  }
+}
+
+function profileSlotsFromText(text: string): Record<string, unknown> {
+  const slots: Record<string, unknown> = {};
+  const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(text);
+  if (area?.[1]) {
+    const value = Number(area[1].replace(',', '.'));
+    if (Number.isFinite(value) && value > 0) slots.areaM2 = value;
+  }
+  const soil =
+    /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
+      text,
+    );
+  if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
+  const water =
+    /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
+      text,
+    );
+  if (water?.[1]) slots.waterSource = water[1].toLowerCase();
+  const purpose =
+    /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
+      text,
+    );
+  if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
+  const nameMatch =
+    /(?:tên\s+(?:hồ\s+sơ\s+)?vườn|đặt\s+tên(?:\s+vườn)?)\s*(?:là|:)?\s*([^,.;\n]+)/i.exec(
+      text,
+    );
+  if (nameMatch?.[1]) {
+    const name = nameMatch[1].trim();
+    if (name && normalizeText(name).length >= 2) {
+      slots.displayName = name;
+    }
+  }
+  return slots;
 }
 
 function setNestedValue(

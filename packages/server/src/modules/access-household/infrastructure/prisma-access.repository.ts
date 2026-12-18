@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import type {
@@ -80,6 +81,21 @@ export class PrismaAccessRepository implements AccessRepository {
     return this.prisma.household.update({
       where: { id: householdId },
       data: preferences,
+    });
+  }
+
+  updateHouseholdSafetyProfile(
+    householdId: string,
+    safetyProfile: Record<string, unknown> | null,
+  ): Promise<HouseholdRecord> {
+    return this.prisma.household.update({
+      where: { id: householdId },
+      data: {
+        safetyProfile:
+          safetyProfile === null
+            ? Prisma.DbNull
+            : (safetyProfile as Prisma.InputJsonValue),
+      },
     });
   }
 

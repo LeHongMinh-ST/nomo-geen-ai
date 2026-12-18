@@ -133,6 +133,7 @@ enum CaptureEntityType {
   SITE
   PRODUCTION_UNIT
   EVENT_LOG
+  FARM_PROFILE
 }
 
 enum DraftStatus {
@@ -161,6 +162,7 @@ enum SiteType {
   GIAN
   NHA_MANG
   RUONG
+  VUON
   CHUONG
   AO
 }
@@ -323,6 +325,10 @@ model Household {
   notifyWeather   Boolean         @default(true)
   notifyDiagnosis Boolean         @default(true)
   notifyCapture   Boolean         @default(true)
+  reminderEnabled Boolean         @default(true)
+  quietHoursStart String?         @db.VarChar(5)
+  quietHoursEnd   String?         @db.VarChar(5)
+  safetyProfile   Json?
   status          HouseholdStatus @default(ACTIVE)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -619,6 +625,7 @@ model CaptureSession {
   id               String       @id @default(uuid(7)) @db.Uuid
   householdId      String       @db.Uuid
   accountId        String       @db.Uuid
+  conversationId   String?      @db.Uuid
   context          Json         @default("{}")
   locale           String       @default("vi-VN") @db.VarChar(20)
   timezone         String       @default("Asia/Ho_Chi_Minh") @db.VarChar(60)
@@ -663,6 +670,8 @@ model EntityDraft {
   sessionId          String            @db.Uuid
   operation          CaptureOperation  @default(CREATE)
   entityType         CaptureEntityType
+  targetId           String?           @db.Uuid
+  baseVersion        Int?
   payload            Json              @default("{}")
   fieldProvenance    Json              @default("[]")
   missingRequired    Json              @default("[]")
@@ -703,16 +712,26 @@ model CaptureCommit {
 // ---------------------------------------------------------------------------
 
 model Farm {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  householdId  String   @db.Uuid
-  displayName  String   @db.VarChar(160)
-  provinceCode String?  @db.VarChar(10)
-  communeCode  String?  @db.VarChar(10)
-  type         FarmType @default(GARDEN)
-  status       String   @default("ACTIVE") @db.VarChar(20)
-  isDefault    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String    @id @default(uuid(7)) @db.Uuid
+  householdId       String    @db.Uuid
+  displayName       String    @db.VarChar(160)
+  provinceCode      String?   @db.VarChar(10)
+  communeCode       String?   @db.VarChar(10)
+  type              FarmType  @default(GARDEN)
+  status            String    @default("ACTIVE") @db.VarChar(20)
+  isDefault         Boolean   @default(false)
+  areaM2            Float?
+  purpose           String?   @db.VarChar(160)
+  soilType          String?   @db.VarChar(80)
+  soilNotes         String?   @db.Text
+  baselineInputNote String?   @db.Text
+  expectedStartAt   DateTime?
+  waterSource       String?   @db.VarChar(80)
+  profileProvenance Json      @default("[]")
+  profileVersion    Int       @default(1)
+  updatedBy         String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   sites Site[]
 
@@ -743,11 +762,13 @@ model ProductionUnit {
   domain         ProductionDomain @default(CROP)
   speciesId      String?          @db.VarChar(80)
   speciesLabel   String           @db.VarChar(160)
-  catalogStatus  CatalogStatus    @default(VERIFIED)
+  catalogStatus  CatalogStatus    @default(UNVERIFIED)
   variety        String?          @db.VarChar(160)
   purpose        String?          @db.VarChar(80)
   startDate      DateTime
   plantingMethod String?          @db.VarChar(80)
+  areaM2         Float?
+  plantCount     Int?
   status         ProductionStatus @default(ACTIVE)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt

@@ -63,7 +63,23 @@ export class LocalAiProvider implements AiProvider {
       });
     }
 
-    if (/\btrong\b/.test(normalized)) {
+    const hasProfileAttribute =
+      /\b(dien tich|nguon nuoc|muc dich|loai dat|chat dat|dat trong|mat do|so luong cay)\b/.test(
+        normalized,
+      );
+    const hasProfileWord = /\b(ho so|khu vuon|vuon nha|vuon)\b/.test(
+      normalized,
+    );
+    const profileTrigger =
+      /\bho so\s+(?:vuon|nha|khu vuon)\b/.test(normalized) ||
+      (/\bkhai bao\b/.test(normalized) &&
+        /\b(ho so|vuon|khu vuon)\b/.test(normalized)) ||
+      (/\bcap nhat\b/.test(normalized) &&
+        /\b(ho so|vuon|khu vuon)\b/.test(normalized) &&
+        (/\bho so\b/.test(normalized) || hasProfileAttribute)) ||
+      (hasProfileWord && hasProfileAttribute);
+
+    if (!profileTrigger && /\btrong\b/.test(normalized)) {
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
         text,
@@ -98,12 +114,54 @@ export class LocalAiProvider implements AiProvider {
       [/\bbat sau\b/, 'manual_pest_removal'],
       [/\b(quan sat|ghi chu)\b/, 'observation'],
     ];
-    for (const [pattern, eventType] of careRules) {
-      if (pattern.test(normalized)) {
+    if (!profileTrigger) {
+      for (const [pattern, eventType] of careRules) {
+        if (pattern.test(normalized)) {
+          items.push({
+            intent: 'log_care_event',
+            slots: { eventType, rawText: text },
+            confidence: 0.85,
+            rawQuote: text,
+          });
+        }
+      }
+    }
+
+    if (profileTrigger) {
+      const slots: Record<string, unknown> = { rawText: text };
+      const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
+        text,
+      );
+      if (area?.[1]) {
+        slots.areaM2 = Number(area[1].replace(',', '.'));
+      }
+      const soil =
+        /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
+          text,
+        );
+      if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
+      const water =
+        /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
+          text,
+        );
+      if (water?.[1]) slots.waterSource = water[1].toLowerCase();
+      const purpose =
+        /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
+          text,
+        );
+      if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
+      if (/\b(cap nhat|sua|doi|thay doi|dieu chinh)\b/.test(normalized)) {
         items.push({
-          intent: 'log_care_event',
-          slots: { eventType, rawText: text },
-          confidence: 0.85,
+          intent: 'update_farm_profile',
+          slots,
+          confidence: 0.87,
+          rawQuote: text,
+        });
+      } else {
+        items.push({
+          intent: 'declare_farm_profile',
+          slots,
+          confidence: 0.87,
           rawQuote: text,
         });
       }

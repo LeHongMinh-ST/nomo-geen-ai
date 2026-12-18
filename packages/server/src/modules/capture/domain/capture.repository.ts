@@ -10,6 +10,7 @@ export const CAPTURE_REPOSITORY = Symbol('CAPTURE_REPOSITORY');
 export interface CreateCaptureSessionInput {
   householdId: string;
   accountId: string;
+  conversationId?: string;
   context: Record<string, unknown>;
   expiresAt: Date;
 }
@@ -49,6 +50,8 @@ export interface CaptureRepository {
     drafts: Array<{
       operation: EntityDraft['operation'];
       entityType: EntityDraft['entityType'];
+      targetId?: string | null;
+      baseVersion?: number | null;
       payload: Record<string, unknown>;
       fieldProvenance: unknown[];
       missingRequired: string[];
@@ -60,6 +63,8 @@ export interface CaptureRepository {
   updateDraft(
     id: string,
     data: {
+      targetId?: string | null;
+      baseVersion?: number | null;
       payload?: Record<string, unknown>;
       fieldProvenance?: unknown[];
       missingRequired?: string[];
@@ -75,6 +80,8 @@ export interface DraftViewModel {
   draftId: string;
   operation: EntityDraft['operation'];
   entityType: EntityDraft['entityType'];
+  targetId?: string | null;
+  baseVersion?: number | null;
   payload: Record<string, unknown>;
   fieldProvenance: unknown[];
   missingRequired: string[];

@@ -34,6 +34,11 @@ export class CreateCaptureSessionDto {
   @IsString()
   @MaxLength(80)
   screen?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  conversationId?: string;
 }
 
 export class ChipSelectionDto {
