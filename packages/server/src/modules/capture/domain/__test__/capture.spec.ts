@@ -228,6 +228,41 @@ describe('Capture domain', () => {
     expect(isSafetyBlocked('Hướng dẫn dùng thuốc trừ sâu')).toBe(true);
   });
 
+  it('rejects impossible appliedAt calendar datetime in input application draft', () => {
+    const draft: CaptureDraftInput = {
+      operation: 'CREATE',
+      entityType: 'EVENT_LOG',
+      payload: {
+        intent: 'record_input_application',
+        eventType: 'pesticide_application',
+        unitId: 'unit-1',
+        productKey: 'TEST_PRODUCT',
+        appliedAt: '2026-02-31T10:00',
+        outputType: 'PRODUCE',
+      },
+      fieldProvenance: [
+        {
+          path: 'productKey',
+          value: 'TEST_PRODUCT',
+          source: 'user_text',
+          status: 'confirmed',
+        },
+        {
+          path: 'appliedAt',
+          value: '2026-02-31T10:00',
+          source: 'user_text',
+          status: 'confirmed',
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([draft]);
+    expect(() => assertValidDrafts([draft])).toThrow(/hợp lệ/);
+  });
+
   it('rejects unsafe chemical payload', () => {
     const drafts: CaptureDraftInput[] = [
       {

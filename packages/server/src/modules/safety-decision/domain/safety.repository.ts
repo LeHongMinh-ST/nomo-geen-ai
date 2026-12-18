@@ -104,12 +104,12 @@ export interface SafetyRepository {
   ): Promise<SafetyWindow>;
   listWindows(
     householdId: string,
-    filters: { unitId?: string; outputType?: OutputType },
+    filters: { unitId?: string; siteId?: string; outputType?: OutputType },
   ): Promise<SafetyWindow[]>;
   expireWindows(
     householdId: string,
     now: Date,
-    filters: { unitId?: string; outputType?: OutputType },
+    filters: { unitId?: string; siteId?: string; outputType?: OutputType },
   ): Promise<number>;
   listEventsForScope(
     householdId: string,
@@ -130,7 +130,12 @@ export interface SafetyRepository {
   ): Promise<SafetyWindow[]>;
   listLatestChecks(
     householdId: string,
-    filters: { unitId?: string; checkType?: SafetyCheckType; limit?: number },
+    filters: {
+      unitId?: string;
+      siteId?: string;
+      checkType?: SafetyCheckType;
+      limit?: number;
+    },
   ): Promise<SafetyCheck[]>;
   listTargetUseSnapshot(productId: string): Promise<ProductTargetUse[]>;
 }

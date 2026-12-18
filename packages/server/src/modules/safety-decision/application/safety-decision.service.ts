@@ -6,7 +6,8 @@ import type {
   SafetyCheckType,
   SafetyWindow,
 } from '@prisma/client';
-import { notFound } from '../../../shared/errors/domain-error.js';
+import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { inferOutputTypeFromText } from '../../../shared/utils/output-type.util.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
@@ -160,6 +161,7 @@ export class SafetyDecisionService {
       householdId: string;
       unitId?: string | null;
       siteId?: string | null;
+      checkType: SafetyCheckType;
       actionType?: string | null;
       sourceEventId?: string | null;
       prepared: PreparedApplication;
@@ -172,7 +174,7 @@ export class SafetyDecisionService {
         householdId: input.householdId,
         unitId: input.unitId ?? null,
         siteId: input.siteId ?? null,
-        checkType: 'PRE_ACTION',
+        checkType: input.checkType,
         actionType: input.actionType ?? null,
         verdict: decision.verdict,
         dataCompleteness: decision.dataCompleteness,
@@ -256,6 +258,7 @@ export class SafetyDecisionService {
       householdId: actor.householdId,
       unitId: input.unitId,
       siteId: input.siteId,
+      checkType: 'PRE_ACTION',
       actionType: input.actionType,
       prepared: input.prepared,
     });
@@ -304,7 +307,8 @@ export class SafetyDecisionService {
       this.repo.listLatestChecks(householdId, { limit: 20 }),
     ]);
     const scopedWindows = windows.filter((window) => {
-      if (window.status === 'SUPERSEDED') return false;
+      if (window.status !== 'ACTIVE') return false;
+      if (window.safeFrom.getTime() <= now.getTime()) return false;
       return unitIds.length === 0 || unitIds.includes(window.unitId);
     });
     const latestCheck =
@@ -372,8 +376,8 @@ export class SafetyDecisionService {
     }
     const outputType =
       input.outputType ??
-      inferOutputTypeFromQuestion(input.question) ??
-      inferOutputTypeFromDomain(matchedUnit?.domain);
+      inferOutputTypeFromDomain(matchedUnit?.domain) ??
+      inferOutputTypeFromText(input.question);
     const status = await this.computeStatus(
       householdId,
       { unitId, outputType },
@@ -400,6 +404,7 @@ export class SafetyDecisionService {
         householdId: actor.householdId,
         unitId: prepared.unitId,
         siteId: prepared.siteId,
+        checkType: 'PRE_ACTION',
         actionType:
           input.actionType ??
           (prepared.decision.outputType ? 'INPUT_APPLICATION' : undefined),
@@ -428,6 +433,7 @@ export class SafetyDecisionService {
           householdId: actor.householdId,
           unitId: prepared.unitId,
           siteId: prepared.siteId,
+          checkType: 'PRE_HARVEST',
           actionType: input.actionType ?? 'HARVEST_CHECK',
           prepared,
         },
@@ -437,18 +443,32 @@ export class SafetyDecisionService {
     const unit = input.unitId
       ? await this.requireUnit(actor.householdId, input.unitId)
       : null;
+    const site = input.siteId
+      ? await this.requireSite(actor.householdId, input.siteId)
+      : null;
+    if (unit && site && unit.siteId !== site.id) {
+      throw badRequest(
+        'SITE_UNIT_MISMATCH',
+        'Khu vực không chứa đơn vị sản xuất đã chọn.',
+      );
+    }
+    const siteId = unit?.siteId ?? site?.id;
     const outputType =
       input.outputType ?? inferOutputTypeFromDomain(unit?.domain);
     const status = await this.computeStatus(
       actor.householdId,
-      { unitId: unit?.id, outputType },
+      {
+        unitId: unit?.id,
+        ...(unit ? {} : site ? { siteId: site.id } : {}),
+        outputType,
+      },
       now,
     );
     const check = await this.repo.createSafetyCheck({
       id: uuidv7(),
       householdId: actor.householdId,
       unitId: unit?.id ?? null,
-      siteId: input.siteId ?? unit?.siteId ?? null,
+      siteId: siteId ?? null,
       checkType: 'PRE_HARVEST',
       actionType: input.actionType ?? 'HARVEST_CHECK',
       verdict: status.verdict,
@@ -463,7 +483,7 @@ export class SafetyDecisionService {
       },
       inputSnapshot: {
         unitId: unit?.id ?? null,
-        siteId: input.siteId ?? null,
+        siteId: siteId ?? null,
         outputType: outputType ?? null,
       },
       evidenceRefs: status.evidenceRefs,
@@ -484,11 +504,19 @@ export class SafetyDecisionService {
       ? await this.requireUnit(actor.householdId, input.unitId)
       : null;
     const site = input.siteId
-      ? await this.repo.findSiteScope(actor.householdId, input.siteId)
+      ? await this.requireSite(actor.householdId, input.siteId)
       : null;
-    if (input.siteId && !site) {
-      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+    if (unit && site && unit.siteId !== site.id) {
+      throw badRequest(
+        'SITE_UNIT_MISMATCH',
+        'Khu vực không chứa đơn vị sản xuất đã chọn.',
+      );
     }
+    const siteId = unit?.siteId ?? site?.id;
+    const scopeFilters = {
+      unitId: unit?.id,
+      ...(unit ? {} : site ? { siteId: site.id } : {}),
+    };
     const criteriaKey = input.criteriaKey?.trim() || DEFAULT_STANDARDS_KEY;
     const criteria = await this.catalog.findStandardsCriteria(
       criteriaKey,
@@ -517,8 +545,7 @@ export class SafetyDecisionService {
       );
     }
     const events = await this.repo.listEventsForScope(actor.householdId, {
-      unitId: unit?.id,
-      siteId: input.siteId,
+      ...scopeFilters,
     });
     const inputEventsRaw = events.filter(
       (event) =>
@@ -530,7 +557,7 @@ export class SafetyDecisionService {
       this.repo.listChecksBySourceEventIds(actor.householdId, eventIds),
       this.repo.listWindowsBySourceEventIds(actor.householdId, eventIds),
       this.repo.listLatestChecks(actor.householdId, {
-        unitId: unit?.id,
+        ...scopeFilters,
         limit: 100,
       }),
     ]);
@@ -542,18 +569,21 @@ export class SafetyDecisionService {
     }
     const windowByEvent = new Map<string, SafetyWindow>();
     for (const window of windowsRaw) {
-      if (!windowByEvent.has(window.sourceEventId)) {
+      if (
+        window.status !== 'SUPERSEDED' &&
+        !windowByEvent.has(window.sourceEventId)
+      ) {
         windowByEvent.set(window.sourceEventId, window);
       }
     }
-    await this.repo.expireWindows(actor.householdId, now, {
-      unitId: unit?.id,
-    });
-    const allHouseholdWindows = await this.repo.listWindows(actor.householdId, {
-      unitId: unit?.id,
-    });
-    const activeWindows = allHouseholdWindows.filter(
-      (window) => window.safeFrom.getTime() > now.getTime(),
+    await this.repo.expireWindows(actor.householdId, now, scopeFilters);
+    const scopedWindows = await this.repo.listWindows(
+      actor.householdId,
+      scopeFilters,
+    );
+    const activeWindows = scopedWindows.filter(
+      (window) =>
+        window.status === 'ACTIVE' && window.safeFrom.getTime() > now.getTime(),
     );
     const siteRef = unit?.site
       ? { siteId: unit.site.id, farmId: unit.site.farmId }
@@ -622,7 +652,7 @@ export class SafetyDecisionService {
       id: uuidv7(),
       householdId: actor.householdId,
       unitId: unit?.id ?? null,
-      siteId: input.siteId ?? unit?.siteId ?? null,
+      siteId: siteId ?? null,
       checkType: 'STANDARDS',
       actionType: 'STANDARDS_CHECK',
       verdict: evaluation.verdict,
@@ -633,7 +663,7 @@ export class SafetyDecisionService {
         criteriaKey: criteria.key,
         criteriaVersion: criteria.version,
         unitId: unit?.id ?? null,
-        siteId: input.siteId ?? null,
+        siteId: siteId ?? null,
       },
       evidenceRefs: evaluation.evidenceRefs,
       rulePackVersion: SAFETY_RULE_PACK_VERSION,
@@ -733,11 +763,14 @@ export class SafetyDecisionService {
     const unit = input.unitId
       ? await this.requireUnit(householdId, input.unitId)
       : null;
-    if (input.siteId) {
-      const site = await this.repo.findSiteScope(householdId, input.siteId);
-      if (!site) {
-        throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
-      }
+    const site = input.siteId
+      ? await this.requireSite(householdId, input.siteId)
+      : null;
+    if (unit && site && unit.siteId !== site.id) {
+      throw badRequest(
+        'SITE_UNIT_MISMATCH',
+        'Khu vực không chứa đơn vị sản xuất đã chọn.',
+      );
     }
     const product = input.productKey
       ? await this.catalog.findProductByKey(
@@ -782,13 +815,14 @@ export class SafetyDecisionService {
 
   private async computeStatus(
     householdId: string,
-    filters: { unitId?: string; outputType?: OutputType },
+    filters: { unitId?: string; siteId?: string; outputType?: OutputType },
     now: Date,
   ): Promise<SafetyStatusResult> {
     await this.repo.expireWindows(householdId, now, filters);
     const windows = await this.repo.listWindows(householdId, filters);
     const events = await this.repo.listEventsForScope(householdId, {
       unitId: filters.unitId,
+      siteId: filters.siteId,
       inputOnly: true,
     });
     const filteredEvents = filters.outputType
@@ -858,7 +892,8 @@ export class SafetyDecisionService {
       (window) => window.status !== 'SUPERSEDED',
     );
     const activeWindows = applicableWindows.filter(
-      (window) => window.safeFrom.getTime() > now.getTime(),
+      (window) =>
+        window.status === 'ACTIVE' && window.safeFrom.getTime() > now.getTime(),
     );
     const reasonCodes: string[] = [];
     let verdict: SafetyCheck['verdict'] = 'A';
@@ -1159,6 +1194,14 @@ export class SafetyDecisionService {
     }
     return unit;
   }
+
+  private async requireSite(householdId: string, siteId: string) {
+    const site = await this.repo.findSiteScope(householdId, siteId);
+    if (!site) {
+      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+    }
+    return site;
+  }
 }
 
 function inferOutputTypeFromDomain(
@@ -1175,16 +1218,6 @@ function inferSingleOutputType(
   if (!product) return undefined;
   const types = [...new Set(product.targetUses.map((use) => use.outputType))];
   return types.length === 1 ? types[0] : undefined;
-}
-
-function inferOutputTypeFromQuestion(question: string): OutputType | undefined {
-  const normalized = normalizeText(question);
-  if (/\b(trung|ga de)\b/.test(normalized)) return 'EGG';
-  if (/\b(sua)\b/.test(normalized)) return 'MILK';
-  if (/\b(thit|xuat chuong|mo thit|gio mo)\b/.test(normalized)) return 'MEAT';
-  if (/\b(ca|ao|thuy san)\b/.test(normalized)) return 'AQUA';
-  if (/\b(rau|qua|thu hoach|an duoc|hai)\b/.test(normalized)) return 'PRODUCE';
-  return undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

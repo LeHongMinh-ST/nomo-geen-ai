@@ -7,6 +7,8 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const LOCAL_DATETIME_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
+const ISO_DATETIME_PARTS =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(?:Z|([+-])(\d{2}):?(\d{2}))?$/;
 
 export interface ParsedAppliedAt {
   appliedAt: Date;
@@ -56,12 +58,45 @@ export function parseSingleAppliedAt(raw: string): ParsedAppliedAt {
     validateCalendarDate(raw, value);
     return { appliedAt: value, timePrecision: 'DAY', dateOnly: true };
   }
+  validateDateTimeParts(raw);
   const normalized = LOCAL_DATETIME_PATTERN.test(raw) ? `${raw}+07:00` : raw;
   const value = new Date(normalized);
   if (Number.isNaN(value.getTime())) {
     throw badRequest('INVALID_APPLIED_AT', 'Thời điểm sử dụng không hợp lệ.');
   }
   return { appliedAt: value, timePrecision: 'EXACT', dateOnly: false };
+}
+
+function validateDateTimeParts(raw: string): void {
+  const match = ISO_DATETIME_PARTS.exec(raw);
+  if (!match) return;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  const offsetHour = match[9] ? Number(match[9]) : 0;
+  const offsetMinute = match[10] ? Number(match[10]) : 0;
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > daysInMonth(year, month) ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    offsetHour > 23 ||
+    offsetMinute > 59
+  ) {
+    throw badRequest('INVALID_APPLIED_AT', 'Thời điểm sử dụng không hợp lệ.');
+  }
+}
+
+function daysInMonth(year: number, month: number): number {
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return days[month - 1] ?? 0;
 }
 
 export function computeSafeFrom(appliedAt: Date, withholdDays: number): Date {

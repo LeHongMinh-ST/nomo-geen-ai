@@ -78,6 +78,23 @@ describe('SafetyDecision time rules', () => {
 
   it('rejects impossible calendar dates', () => {
     expect(() => parseSingleAppliedAt('2026-02-30')).toThrow(/không hợp lệ/);
+    expect(() => parseSingleAppliedAt('2026-02-31T10:00')).toThrow(
+      /không hợp lệ/,
+    );
+    expect(() => parseSingleAppliedAt('2026-02-31T10:00:00+07:00')).toThrow(
+      /không hợp lệ/,
+    );
+    expect(() => parseSingleAppliedAt('2026-13-01T10:00')).toThrow(
+      /không hợp lệ/,
+    );
+    expect(() => parseSingleAppliedAt('2026-12-01T25:00')).toThrow(
+      /không hợp lệ/,
+    );
+  });
+
+  it('accepts valid leap-day datetime', () => {
+    const parsed = parseSingleAppliedAt('2024-02-29T10:00');
+    expect(parsed.appliedAt.toISOString()).toBe('2024-02-29T03:00:00.000Z');
   });
 });
 

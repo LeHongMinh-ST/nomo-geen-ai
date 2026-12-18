@@ -13,6 +13,7 @@ import {
   parseSingleAppliedAt,
   toVnDateString,
 } from '../../domain/safety-time.js';
+import { SafetyDecisionService } from '../safety-decision.service.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -577,10 +578,16 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       appliedAt: recentIso,
     });
     expect(preHarvestActive.json().verdict).toBe('C');
+    expect(preHarvestActive.json().checkType).toBe('PRE_HARVEST');
     expect(preHarvestActive.json().reasonCodes).toContain(
       'ACTIVE_WITHHOLD_WINDOW',
     );
     expect(preHarvestActive.json().remainingDays).toBeGreaterThan(0);
+    const storedActive = await prisma.safetyCheck.findUniqueOrThrow({
+      where: { id: preHarvestActive.json().checkId },
+    });
+    expect(storedActive.checkType).toBe('PRE_HARVEST');
+    expect(produce.json().checkType).toBe('PRE_ACTION');
 
     const oldIso = new Date(Date.now() - 30 * DAY_MS).toISOString();
     const preHarvestSafe = await postCheck(household, {
@@ -592,10 +599,238 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       appliedAt: oldIso,
     });
     expect(preHarvestSafe.json().verdict).toBe('A');
+    expect(preHarvestSafe.json().checkType).toBe('PRE_HARVEST');
     expect(preHarvestSafe.json().reasonCodes).toContain(
       'SAFE_PER_RECORDED_DATA',
     );
     expect(preHarvestSafe.json().remainingDays).toBe(0);
+  });
+
+  it('rejects impossible appliedAt calendar datetime with 400', async () => {
+    const household = await registerHousehold('baddate');
+    const unit = await createUnit(household);
+    const invalid = await postCheck(household, {
+      checkType: 'PRE_ACTION',
+      unitId: unit.unitId,
+      productKey: cropProductKey,
+      productVersion: 1,
+      outputType: 'PRODUCE',
+      appliedAt: '2026-02-31T10:00',
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json().code).toBe('INVALID_APPLIED_AT');
+  });
+
+  it('scopes siteId ownership and active windows by site, excluding SUPERSEDED', async () => {
+    const household = await registerHousehold('sitescope');
+    const unitA = await createUnit(household, { siteName: 'Khu A' });
+    const unitB = await createUnit(household, { siteName: 'Khu B' });
+    const other = await registerHousehold('sitescope-other');
+    const otherUnit = await createUnit(other, { siteName: 'Khu khác' });
+
+    const windowId = uuidv7();
+    await prisma.safetyWindow.create({
+      data: {
+        id: windowId,
+        householdId: household.householdId,
+        unitId: unitA.unitId,
+        sourceEventId: uuidv7(),
+        outputType: 'PRODUCE',
+        productKey: cropProductKey,
+        productVersion: 1,
+        withholdDays: 6,
+        appliedAt: new Date(),
+        safeFrom: new Date(Date.now() + 5 * DAY_MS),
+        status: 'ACTIVE',
+        policyVersion: 'safety.mvp1.1',
+      },
+    });
+
+    const crossStandards = await postCheck(household, {
+      checkType: 'STANDARDS',
+      siteId: otherUnit.siteId,
+      criteriaKey,
+      criteriaVersion: 1,
+    });
+    expect(crossStandards.statusCode).toBe(404);
+
+    const crossPreHarvest = await postCheck(household, {
+      checkType: 'PRE_HARVEST',
+      siteId: otherUnit.siteId,
+      outputType: 'PRODUCE',
+    });
+    expect(crossPreHarvest.statusCode).toBe(404);
+
+    const crossPreAction = await postCheck(household, {
+      checkType: 'PRE_ACTION',
+      siteId: otherUnit.siteId,
+      productKey: cropProductKey,
+      productVersion: 1,
+      outputType: 'PRODUCE',
+      appliedAt: '2026-12-15',
+    });
+    expect(crossPreAction.statusCode).toBe(404);
+
+    const siteBStandards = await postCheck(household, {
+      checkType: 'STANDARDS',
+      siteId: unitB.siteId,
+      criteriaKey,
+      criteriaVersion: 1,
+    });
+    expect(siteBStandards.statusCode).toBe(201);
+    expect(siteBStandards.json().reasonCodes).not.toContain(
+      'ACTIVE_WITHHOLD_WINDOW',
+    );
+    const harvestRuleB = siteBStandards
+      .json()
+      .checklist.find(
+        (item: { key: string }) => item.key === 'HARVEST_WITHHOLD',
+      );
+    expect(harvestRuleB?.reasonCodes).not.toContain('ACTIVE_WITHHOLD_WINDOW');
+
+    const siteBPreHarvest = await postCheck(household, {
+      checkType: 'PRE_HARVEST',
+      siteId: unitB.siteId,
+      outputType: 'PRODUCE',
+    });
+    expect(siteBPreHarvest.statusCode).toBe(201);
+    expect(siteBPreHarvest.json().reasonCodes).toContain('NO_SAFETY_DATA');
+    expect(siteBPreHarvest.json().reasonCodes).not.toContain(
+      'ACTIVE_WITHHOLD_WINDOW',
+    );
+    const storedSiteBCheck = await prisma.safetyCheck.findUniqueOrThrow({
+      where: { id: siteBPreHarvest.json().checkId },
+    });
+    expect(storedSiteBCheck.siteId).toBe(unitB.siteId);
+
+    const siteAStandards = await postCheck(household, {
+      checkType: 'STANDARDS',
+      siteId: unitA.siteId,
+      criteriaKey,
+      criteriaVersion: 1,
+    });
+    expect(siteAStandards.statusCode).toBe(201);
+    const harvestRuleA = siteAStandards
+      .json()
+      .checklist.find(
+        (item: { key: string }) => item.key === 'HARVEST_WITHHOLD',
+      );
+    expect(harvestRuleA?.reasonCodes).toContain('ACTIVE_WITHHOLD_WINDOW');
+    expect(harvestRuleA?.status).toBe('Thiếu');
+
+    await prisma.safetyWindow.update({
+      where: { id: windowId },
+      data: { status: 'SUPERSEDED' },
+    });
+    const afterSuperseded = await postCheck(household, {
+      checkType: 'STANDARDS',
+      siteId: unitA.siteId,
+      criteriaKey,
+      criteriaVersion: 1,
+    });
+    expect(afterSuperseded.statusCode).toBe(201);
+    const harvestAfterSuperseded = afterSuperseded
+      .json()
+      .checklist.find(
+        (item: { key: string }) => item.key === 'HARVEST_WITHHOLD',
+      );
+    expect(harvestAfterSuperseded?.reasonCodes).not.toContain(
+      'ACTIVE_WITHHOLD_WINDOW',
+    );
+
+    await prisma.safetyWindow.update({
+      where: { id: windowId },
+      data: { status: 'EXPIRED' },
+    });
+    const contextState = await app
+      .get(SafetyDecisionService)
+      .getLatestSafetyState(household.householdId, [unitA.unitId]);
+    expect(contextState.windows).toEqual([]);
+  });
+
+  it('captures cà chua/cà rốt as PRODUCE with windows and answers harvest question', async () => {
+    const household = await registerHousehold('produce');
+    const tomato = await createUnit(household, {
+      siteName: 'Vườn cà chua',
+      speciesLabel: 'Cà chua',
+    });
+    const carrot = await createUnit(household, {
+      siteName: 'Vườn cà rốt',
+      speciesLabel: 'Cà rốt',
+    });
+    for (const [unit, label] of [
+      [tomato, 'cà chua'],
+      [carrot, 'cà rốt'],
+    ] as const) {
+      const sessionResponse = await app.inject({
+        method: 'POST',
+        url: '/api/v1/capture/sessions',
+        headers: household.headers,
+        payload: { unitId: unit.unitId },
+      });
+      expect(sessionResponse.statusCode).toBe(201);
+      const sessionId = sessionResponse.json().sessionId as string;
+      const turnResponse = await app.inject({
+        method: 'POST',
+        url: `/api/v1/capture/sessions/${sessionId}/turns`,
+        headers: household.headers,
+        payload: { text: `Hôm qua phun ${cropProductName} cho ${label}` },
+      });
+      expect(turnResponse.statusCode).toBe(201);
+      const turn = turnResponse.json();
+      expect(turn.drafts[0].payload).toMatchObject({
+        intent: 'record_input_application',
+        outputType: 'PRODUCE',
+        productKey: cropProductKey,
+        unitId: unit.unitId,
+      });
+      const confirmResponse = await app.inject({
+        method: 'POST',
+        url: `/api/v1/capture/sessions/${sessionId}/confirm`,
+        headers: household.headers,
+        payload: {
+          draftVersion: turn.draftVersion,
+          idempotencyKey: `capture-produce-${uuidv7()}`,
+        },
+      });
+      expect(confirmResponse.statusCode).toBe(201);
+      const window = await prisma.safetyWindow.findFirst({
+        where: {
+          householdId: household.householdId,
+          unitId: unit.unitId,
+        },
+      });
+      expect(window?.outputType).toBe('PRODUCE');
+    }
+
+    const askByUnit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/advisory/questions',
+      headers: household.headers,
+      payload: {
+        question:
+          'Tôi đã phun thuốc hôm qua cho cà chua, bao giờ thu hoạch được?',
+        unitId: tomato.unitId,
+      },
+    });
+    expect(askByUnit.statusCode).toBe(201);
+    expect(askByUnit.json().answer.answerKind).toBe('REFUSED');
+    expect(askByUnit.json().answer.text).toContain('PRODUCE');
+    expect(askByUnit.json().answer.text).toContain('Thời gian cách ly đến');
+
+    const askByText = await app.inject({
+      method: 'POST',
+      url: '/api/v1/advisory/questions',
+      headers: household.headers,
+      payload: {
+        question:
+          'Tôi trồng cà chua, đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+      },
+    });
+    expect(askByText.statusCode).toBe(201);
+    expect(askByText.json().answer.answerKind).toBe('REFUSED');
+    expect(askByText.json().answer.text).toContain('PRODUCE');
+    expect(askByText.json().answer.text).not.toContain('AQUA');
   });
 
   it('commits Capture record_input_application with EventLog + SafetyWindow + outbox, then answers harvest question with data', async () => {

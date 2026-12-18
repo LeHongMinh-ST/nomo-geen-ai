@@ -161,14 +161,41 @@ export class PrismaSafetyRepository implements SafetyRepository {
     });
   }
 
-  listWindows(
+  private async unitIdsForSite(
     householdId: string,
-    filters: { unitId?: string; outputType?: SafeWindowFilters['outputType'] },
+    siteId: string,
+  ): Promise<string[]> {
+    const units = await this.prisma.productionUnit.findMany({
+      where: { siteId, site: { farm: { householdId } } },
+      select: { id: true },
+    });
+    return units.map((unit) => unit.id);
+  }
+
+  private async siteUnitIdsScope(
+    householdId: string,
+    filters: { unitId?: string; siteId?: string },
+  ): Promise<string[] | undefined> {
+    if (filters.unitId) return [filters.unitId];
+    if (filters.siteId) {
+      return this.unitIdsForSite(householdId, filters.siteId);
+    }
+    return undefined;
+  }
+
+  async listWindows(
+    householdId: string,
+    filters: {
+      unitId?: string;
+      siteId?: string;
+      outputType?: SafeWindowFilters['outputType'];
+    },
   ): Promise<SafetyWindow[]> {
+    const unitIds = await this.siteUnitIdsScope(householdId, filters);
     return this.prisma.safetyWindow.findMany({
       where: {
         householdId,
-        ...(filters.unitId ? { unitId: filters.unitId } : {}),
+        ...(unitIds ? { unitId: { in: unitIds } } : {}),
         ...(filters.outputType ? { outputType: filters.outputType } : {}),
       },
       orderBy: [{ safeFrom: 'desc' }, { createdAt: 'desc' }],
@@ -178,14 +205,19 @@ export class PrismaSafetyRepository implements SafetyRepository {
   async expireWindows(
     householdId: string,
     now: Date,
-    filters: { unitId?: string; outputType?: SafeWindowFilters['outputType'] },
+    filters: {
+      unitId?: string;
+      siteId?: string;
+      outputType?: SafeWindowFilters['outputType'];
+    },
   ): Promise<number> {
+    const unitIds = await this.siteUnitIdsScope(householdId, filters);
     const result = await this.prisma.safetyWindow.updateMany({
       where: {
         householdId,
         status: 'ACTIVE',
         safeFrom: { lte: now },
-        ...(filters.unitId ? { unitId: filters.unitId } : {}),
+        ...(unitIds ? { unitId: { in: unitIds } } : {}),
         ...(filters.outputType ? { outputType: filters.outputType } : {}),
       },
       data: { status: 'EXPIRED' },
@@ -257,14 +289,39 @@ export class PrismaSafetyRepository implements SafetyRepository {
     householdId: string,
     filters: {
       unitId?: string;
+      siteId?: string;
       checkType?: SafetyCheck['checkType'];
       limit?: number;
     },
   ): Promise<SafetyCheck[]> {
+    return this.findLatestChecks(householdId, filters);
+  }
+
+  private async findLatestChecks(
+    householdId: string,
+    filters: {
+      unitId?: string;
+      siteId?: string;
+      checkType?: SafetyCheck['checkType'];
+      limit?: number;
+    },
+  ): Promise<SafetyCheck[]> {
+    const unitIds =
+      filters.siteId && !filters.unitId
+        ? await this.unitIdsForSite(householdId, filters.siteId)
+        : undefined;
+    const orScopes: Prisma.SafetyCheckWhereInput[] = [];
+    if (filters.siteId && !filters.unitId) {
+      if (unitIds && unitIds.length > 0) {
+        orScopes.push({ unitId: { in: unitIds } });
+      }
+      orScopes.push({ siteId: filters.siteId });
+    }
     return this.prisma.safetyCheck.findMany({
       where: {
         householdId,
         ...(filters.unitId ? { unitId: filters.unitId } : {}),
+        ...(orScopes.length > 0 ? { OR: orScopes } : {}),
         ...(filters.checkType ? { checkType: filters.checkType } : {}),
       },
       orderBy: { createdAt: 'desc' },

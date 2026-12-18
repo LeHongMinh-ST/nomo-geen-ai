@@ -16,6 +16,7 @@ import {
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { inferOutputTypeFromText } from '../../../shared/utils/output-type.util.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -832,6 +833,7 @@ export class CaptureService {
               householdId: actor.householdId,
               unitId,
               siteId,
+              checkType: 'PRE_ACTION',
               actionType,
               sourceEventId: eventId,
               prepared,
@@ -995,10 +997,10 @@ export class CaptureService {
     }
     const product = await this.products.findApprovedProductByText(ctx.text);
     const applied = parseAppliedAtFromText(ctx.text, new Date());
-    const outputType =
-      inferOutputTypeFromText(normalized) ??
-      inferOutputTypeFromDomain(matchedUnit?.domain) ??
-      inferProductOutputType(product);
+    const domainOutputType = inferOutputTypeFromDomain(matchedUnit?.domain);
+    const productOutputType = inferProductOutputType(product);
+    const textOutputType = inferOutputTypeFromText(ctx.text);
+    const outputType = domainOutputType ?? productOutputType ?? textOutputType;
     const quantity = parseQuantityFromText(normalized);
     const provenance: FieldProvenance[] = [
       {
@@ -1068,11 +1070,12 @@ export class CaptureService {
       provenance.push({
         path: 'outputType',
         value: outputType,
-        source: inferOutputTypeFromText(normalized)
-          ? ctx.source
-          : matchedUnit
-            ? 'context'
-            : 'default',
+        source:
+          textOutputType && !domainOutputType && !productOutputType
+            ? ctx.source
+            : matchedUnit || product
+              ? 'context'
+              : 'default',
         status: 'auto',
       });
     }
@@ -1734,7 +1737,7 @@ export class CaptureService {
       }
     }
     if (applicationDraft && missing.includes('outputType')) {
-      const outputType = inferOutputTypeFromText(normalizeText(text));
+      const outputType = inferOutputTypeFromText(text);
       if (outputType) {
         applicationDraft.payload.outputType = outputType;
         applicationDraft.fieldProvenance.push({
@@ -2520,15 +2523,6 @@ function inferProductOutputType(
   if (!product) return undefined;
   const types = [...new Set(product.targetUses.map((use) => use.outputType))];
   return types.length === 1 ? types[0] : undefined;
-}
-
-function inferOutputTypeFromText(normalizedText: string): string | undefined {
-  if (/\b(trung|ga de)\b/.test(normalizedText)) return 'EGG';
-  if (/\b(sua)\b/.test(normalizedText)) return 'MILK';
-  if (/\b(thit|xuat chuong)\b/.test(normalizedText)) return 'MEAT';
-  if (/\b(ca|ao)\b/.test(normalizedText)) return 'AQUA';
-  if (/\b(rau|qua|thu hoach|an duoc)\b/.test(normalizedText)) return 'PRODUCE';
-  return undefined;
 }
 
 function parseQuantityFromText(normalizedText: string): string | undefined {

@@ -10,6 +10,7 @@ import {
   FARM_PROFILE_META_KEYS,
   normalizeProfilePatch,
 } from '../../farm-records/domain/farm-records.js';
+import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.js';
 import {
   ALLOWED_CAPTURE_INTENTS,
   CARE_EVENT_TYPES,
@@ -445,11 +446,9 @@ function validateInputApplicationDraft(draft: CaptureDraftInput): void {
       'Cần xác định loại sản phẩm thu hoạch để tra thời gian cách ly.',
     );
   }
-  if (
-    Number.isNaN(
-      new Date(normalizeDateForValidation(payload.appliedAt)).getTime(),
-    )
-  ) {
+  try {
+    parseSingleAppliedAt(payload.appliedAt.trim());
+  } catch {
     throw badRequest('INVALID_APPLIED_AT', 'Thời điểm bón/phun không hợp lệ.');
   }
   for (const path of ['productKey', 'appliedAt']) {
@@ -462,16 +461,6 @@ function validateInputApplicationDraft(draft: CaptureDraftInput): void {
       );
     }
   }
-}
-
-function normalizeDateForValidation(value: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return `${value}T23:59:00+07:00`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) {
-    return `${value}+07:00`;
-  }
-  return value;
 }
 
 function validateCareDraft(draft: CaptureDraftInput): void {
