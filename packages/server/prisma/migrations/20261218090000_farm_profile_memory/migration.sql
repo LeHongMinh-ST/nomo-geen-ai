@@ -24,14 +24,45 @@ ALTER TABLE "Farm"
   ADD COLUMN "profileVersion" INTEGER NOT NULL DEFAULT 1,
   ADD COLUMN "updatedBy" UUID;
 
--- Backfill ACTIVE farms missing a location from their household location
+-- Backfill ACTIVE farms missing a location from their household location.
+-- Legacy rows may store blank strings instead of NULL, so treat blanks as missing.
 UPDATE "Farm" AS f
-SET "provinceCode" = COALESCE(f."provinceCode", h."provinceCode"),
-    "communeCode" = COALESCE(f."communeCode", h."communeCode")
+SET "provinceCode" = COALESCE(
+      NULLIF(btrim(f."provinceCode"), ''),
+      NULLIF(btrim(h."provinceCode"), '')
+    ),
+    "communeCode" = COALESCE(
+      NULLIF(btrim(f."communeCode"), ''),
+      NULLIF(btrim(h."communeCode"), '')
+    )
 FROM "Household" AS h
 WHERE f."householdId" = h."id"
   AND f."status" = 'ACTIVE'
-  AND (f."provinceCode" IS NULL OR f."communeCode" IS NULL);
+  AND (
+    f."provinceCode" IS NULL
+    OR btrim(f."provinceCode") = ''
+    OR f."communeCode" IS NULL
+    OR btrim(f."communeCode") = ''
+  );
+
+-- Fail with an actionable message before adding the CHECK constraint when
+-- legacy data has no usable location in either the farm or its household.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM "Farm"
+    WHERE "status" = 'ACTIVE'
+      AND (
+        "provinceCode" IS NULL
+        OR btrim("provinceCode") = ''
+        OR "communeCode" IS NULL
+        OR btrim("communeCode") = ''
+      )
+  ) THEN
+    RAISE EXCEPTION 'Farm_active_location_check precheck failed: ACTIVE farms still have missing/blank provinceCode or communeCode after household backfill';
+  END IF;
+END $$;
 
 -- Enforce location requirement for ACTIVE farms at database level as well
 ALTER TABLE "Farm"

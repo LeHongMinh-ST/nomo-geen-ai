@@ -145,6 +145,39 @@ describe('Capture domain', () => {
     };
     recomputeMissingRequired([updateWithoutVersion]);
     expect(updateWithoutVersion.missingRequired).toEqual(['profile']);
+
+    const archivedWithoutLocation: CaptureDraftInput = {
+      operation: 'CREATE',
+      entityType: 'FARM_PROFILE',
+      payload: {
+        intent: 'declare_farm_profile',
+        displayName: 'Vườn cũ',
+        status: 'ARCHIVED',
+      },
+      fieldProvenance: [
+        {
+          path: 'displayName',
+          value: 'Vườn cũ',
+          source: 'user_text',
+          status: 'auto',
+        },
+        {
+          path: 'status',
+          value: 'ARCHIVED',
+          source: 'user_text',
+          status: 'auto',
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([archivedWithoutLocation]);
+    expect(archivedWithoutLocation.missingRequired).toEqual(['location']);
+    expect(() => assertValidDrafts([archivedWithoutLocation])).toThrow(
+      /thiếu thông tin/i,
+    );
   });
 
   it('allows unverified species but rejects marking them VERIFIED', () => {

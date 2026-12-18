@@ -190,6 +190,10 @@ describeDb('Capture farm profile + memory integration', () => {
       text: 'Khai báo hồ sơ vườn: tên vườn Nhà Lan, diện tích 200 m2, đất thịt, mục đích trồng rau',
     });
     expect(extractMock).toHaveBeenCalledTimes(1);
+    expect(extractMock).toHaveBeenCalledWith(expect.any(String), {
+      householdId: h.householdId,
+      conversationId,
+    });
     expect(first.state).toBe('CLARIFYING');
     expect(first.assistantQuestion).toMatch(/tỉnh|xã/i);
     expect(first.drafts).toHaveLength(1);
@@ -350,6 +354,208 @@ describeDb('Capture farm profile + memory integration', () => {
       available: false,
       profile: null,
       items: [],
+    });
+  });
+
+  it('updates the existing active farm instead of creating a hidden second farm on declare', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const existingFarmId = uuidv7();
+    await prisma.farm.create({
+      data: {
+        id: existingFarmId,
+        householdId: h.householdId,
+        displayName: 'Trang trại nhà',
+        provinceCode: '01',
+        communeCode: '00001',
+        type: 'GARDEN',
+        status: 'ACTIVE',
+        isDefault: true,
+        profileVersion: 1,
+      },
+    });
+
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: { displayName: 'Vườn Nhà Lan', areaM2: 200 },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const turn = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Khai báo hồ sơ vườn nhà tôi: tên vườn là Vườn Nhà Lan, diện tích 200 m2',
+    });
+    expect(turn.state).toBe('CONFIRMING');
+    const draft = turn.drafts[0];
+    if (!draft) throw new Error('Missing draft');
+    expect(draft).toMatchObject({
+      operation: 'UPDATE',
+      entityType: 'FARM_PROFILE',
+      targetId: existingFarmId,
+      baseVersion: 1,
+    });
+    expect(draft.payload.intent).toBe('update_farm_profile');
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(1);
+
+    const commit = await capture.confirm(actor, session.sessionId, {
+      draftVersion: turn.draftVersion,
+      idempotencyKey: `idem-${uuidv7()}`,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(1);
+    const updated = await prisma.farm.findUniqueOrThrow({
+      where: { id: existingFarmId },
+    });
+    expect(updated).toMatchObject({
+      displayName: 'Vườn Nhà Lan',
+      areaM2: 200,
+      profileVersion: 2,
+      updatedBy: h.accountId,
+    });
+    const provenance = updated.profileProvenance as Array<{
+      path: string;
+      value: unknown;
+      updatedBy?: string;
+    }>;
+    expect(provenance.find((entry) => entry.path === 'areaM2')).toMatchObject({
+      value: 200,
+      updatedBy: h.accountId,
+    });
+    const profile = await records.getProfile(h.householdId);
+    expect(profile.farm).toMatchObject({
+      id: existingFarmId,
+      displayName: 'Vườn Nhà Lan',
+      areaM2: 200,
+      profileVersion: 2,
+    });
+
+    // A stray CREATE draft cannot create a second farm for the household.
+    await expect(
+      prisma.$transaction((tx) =>
+        records.commitCaptureBundle(tx, {
+          sessionId: session.sessionId,
+          householdId: h.householdId,
+          actorId: h.accountId,
+          source: 'VOICE_CAPTURE',
+          location: { provinceCode: '01', communeCode: '00001' },
+          drafts: [
+            {
+              id: uuidv7(),
+              entityType: 'FARM_PROFILE',
+              operation: 'CREATE',
+              payload: {
+                intent: 'declare_farm_profile',
+                displayName: 'Vườn trùng',
+                provinceCode: '01',
+                communeCode: '00001',
+              },
+              fieldProvenance: [],
+            },
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'FARM_PROFILE_ALREADY_EXISTS' });
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(1);
+  });
+
+  it('asks to declare a new profile when update_farm_profile has no farm and handles a yes reply', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const session = await capture.createSession(actor, { screen: 'voice' });
+
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'update_farm_profile',
+          slots: { areaM2: 150 },
+          confidence: 0.88,
+        },
+      ],
+      ...modelMeta,
+    });
+    const first = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Cập nhật hồ sơ vườn: diện tích 150 m2',
+    });
+    expect(first.state).toBe('CLARIFYING');
+    expect(first.assistantQuestion).toMatch(/chưa có hồ sơ/i);
+    expect(first.drafts[0]?.missingRequired).toEqual(['profile']);
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(0);
+
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const yes = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Có',
+    });
+    expect(yes.state).toBe('CLARIFYING');
+    expect(yes.assistantQuestion).toMatch(/đặt tên hồ sơ vườn/i);
+    const converted = yes.drafts[0];
+    if (!converted) throw new Error('Missing converted draft');
+    expect(converted).toMatchObject({
+      operation: 'CREATE',
+      entityType: 'FARM_PROFILE',
+    });
+    expect(converted.targetId).toBeNull();
+    expect(converted.baseVersion).toBeNull();
+    expect(converted.payload.intent).toBe('declare_farm_profile');
+    expect(converted.payload.areaM2).toBe(150);
+    expect(converted.missingRequired).toEqual(
+      expect.arrayContaining(['farmName', 'location']),
+    );
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(0);
+
+    // A full sentence must not be stored verbatim as the farm name; its
+    // location can still be captured.
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const sentence = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Vườn nhà Lan ở Hà Nội, Phúc Xá',
+    });
+    expect(sentence.state).toBe('CLARIFYING');
+    expect(sentence.drafts[0]?.payload.displayName).toBeUndefined();
+    expect(sentence.drafts[0]?.payload).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00001',
+    });
+    expect(sentence.assistantQuestion).toMatch(/đặt tên hồ sơ vườn/i);
+
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const named = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Tên vườn là Vườn Nhà Lan',
+    });
+    expect(named.state).toBe('CONFIRMING');
+    expect(named.drafts[0]?.payload.displayName).toBe('Vườn Nhà Lan');
+
+    const commit = await capture.confirm(actor, session.sessionId, {
+      draftVersion: named.draftVersion,
+      idempotencyKey: `idem-${uuidv7()}`,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    const farm = await prisma.farm.findFirstOrThrow({
+      where: { householdId: h.householdId },
+    });
+    expect(farm).toMatchObject({
+      displayName: 'Vườn Nhà Lan',
+      areaM2: 150,
+      provinceCode: '01',
+      communeCode: '00001',
+      isDefault: true,
     });
   });
 

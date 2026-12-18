@@ -397,6 +397,89 @@ describeDb('FarmRecords profile API integration', () => {
     expect(otherPatch.json()).toMatchObject({ code: 'FARM_NOT_FOUND' });
   });
 
+  it('PATCH units resets catalog identity when a VERIFIED unit changes species label', async () => {
+    await prisma.productionUnit.update({
+      where: { id: unitA },
+      data: {
+        speciesId: 'CROP_TOMATO',
+        speciesLabel: 'Cà chua',
+        catalogStatus: 'VERIFIED',
+      },
+    });
+    const renamed = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: { speciesLabel: 'Rau lạ' },
+    });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json()).toMatchObject({
+      speciesLabel: 'Rau lạ',
+      speciesId: null,
+      catalogStatus: 'UNVERIFIED',
+    });
+
+    await prisma.productionUnit.update({
+      where: { id: unitA },
+      data: {
+        speciesId: 'CROP_TOMATO',
+        speciesLabel: 'Cà chua',
+        catalogStatus: 'VERIFIED',
+      },
+    });
+    const unchanged = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: { speciesLabel: 'Cà chua', areaM2: 12 },
+    });
+    expect(unchanged.statusCode).toBe(200);
+    expect(unchanged.json()).toMatchObject({
+      speciesLabel: 'Cà chua',
+      speciesId: 'CROP_TOMATO',
+      catalogStatus: 'VERIFIED',
+      areaM2: 12,
+    });
+
+    // Capture bundle unit updates share the same catalog reset rule.
+    await prisma.productionUnit.update({
+      where: { id: unitA },
+      data: {
+        speciesId: 'CROP_TOMATO',
+        speciesLabel: 'Cà chua',
+        catalogStatus: 'VERIFIED',
+      },
+    });
+    const records = app.get(FarmRecordsService);
+    await prisma.$transaction((tx) =>
+      records.commitCaptureBundle(tx, {
+        sessionId: uuidv7(),
+        householdId: householdA,
+        actorId: accountA,
+        source: 'VOICE_CAPTURE',
+        location: { provinceCode: '01', communeCode: '00001' },
+        drafts: [
+          {
+            id: uuidv7(),
+            entityType: 'PRODUCTION_UNIT',
+            operation: 'UPDATE',
+            targetId: unitA,
+            payload: { speciesLabel: 'Rau lạ' },
+            fieldProvenance: [],
+          },
+        ],
+      }),
+    );
+    const bundled = await prisma.productionUnit.findUniqueOrThrow({
+      where: { id: unitA },
+    });
+    expect(bundled).toMatchObject({
+      speciesLabel: 'Rau lạ',
+      speciesId: null,
+      catalogStatus: 'UNVERIFIED',
+    });
+  });
+
   it('PATCH units/sites validates fields, enums, positive numbers and ownership', async () => {
     const forbiddenField = await app.inject({
       method: 'PATCH',

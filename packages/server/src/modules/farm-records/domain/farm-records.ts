@@ -337,6 +337,23 @@ export function mergeProfileProvenance(
   return [...byPath.values()];
 }
 
+/**
+ * Changing a unit's species label invalidates any catalog identity it carried.
+ * Callers must reset speciesId/catalogStatus unless the label is unchanged.
+ */
+export function withCatalogResetForSpeciesChange(
+  current: { speciesLabel: string },
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  if (typeof patch.speciesLabel !== 'string') return patch;
+  if (patch.speciesLabel === current.speciesLabel) return patch;
+  return {
+    ...patch,
+    speciesId: null,
+    catalogStatus: 'UNVERIFIED',
+  };
+}
+
 export function normalizeUnitPatch(
   raw: Record<string, unknown>,
 ): Record<string, unknown> {

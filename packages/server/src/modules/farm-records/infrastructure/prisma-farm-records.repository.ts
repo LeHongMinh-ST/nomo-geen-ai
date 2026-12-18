@@ -31,6 +31,7 @@ import {
   normalizeProfilePatch,
   normalizeSitePatch,
   normalizeUnitPatch,
+  withCatalogResetForSpeciesChange,
 } from '../domain/farm-records.js';
 
 const EVENT_TYPE_MAP: Record<string, string> = {
@@ -121,14 +122,21 @@ export class PrismaFarmRecordsRepository {
       throw badRequest('FARM_NAME_REQUIRED', 'Hồ sơ vườn cần tên vườn.');
     }
     const status = typeof patch.status === 'string' ? patch.status : 'ACTIVE';
+    // Declaring a profile always requires a location, including ARCHIVED drafts.
     const location = assertFarmLocation(
-      status,
+      'ACTIVE',
       patch.provinceCode,
       patch.communeCode,
     );
     const count = await tx.farm.count({
       where: { householdId: input.householdId },
     });
+    if (count > 0) {
+      throw conflict(
+        'FARM_PROFILE_ALREADY_EXISTS',
+        'Hộ đã có hồ sơ vườn. Vui lòng cập nhật hồ sơ hiện có.',
+      );
+    }
     const nowIso = new Date().toISOString();
     const provenance = mergeProfileProvenance([], provenanceFromDraft(draft), {
       updatedAt: nowIso,
@@ -341,7 +349,10 @@ export class PrismaFarmRecordsRepository {
         'Không tìm thấy đơn vị sản xuất thuộc hộ.',
       );
     }
-    const patch = normalizeUnitPatch(draft.payload);
+    const patch = withCatalogResetForSpeciesChange(
+      unit,
+      normalizeUnitPatch(draft.payload),
+    );
     if (Object.keys(patch).length > 0) {
       await tx.productionUnit.update({
         where: { id: unit.id },
@@ -756,7 +767,10 @@ export class PrismaFarmRecordsRepository {
         'Không tìm thấy đơn vị sản xuất thuộc hộ.',
       );
     }
-    const patch = normalizeUnitPatch(input);
+    const patch = withCatalogResetForSpeciesChange(
+      unit,
+      normalizeUnitPatch(input),
+    );
     if (Object.keys(patch).length === 0) return unit;
     return this.prisma.productionUnit.update({
       where: { id: unit.id },

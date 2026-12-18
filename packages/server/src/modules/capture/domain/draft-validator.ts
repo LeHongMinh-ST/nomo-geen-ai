@@ -363,8 +363,8 @@ function validateFarmProfileDraft(
       );
     }
   } else {
-    const status = typeof patch.status === 'string' ? patch.status : 'ACTIVE';
-    assertFarmLocation(status, patch.provinceCode, patch.communeCode);
+    // Declaring a profile always requires a location, including ARCHIVED drafts.
+    assertFarmLocation('ACTIVE', patch.provinceCode, patch.communeCode);
   }
   for (const key of Object.keys(payload)) {
     if (FARM_PROFILE_META_KEYS[key]) continue;

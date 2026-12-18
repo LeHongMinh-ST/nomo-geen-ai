@@ -63,12 +63,21 @@ export class LocalAiProvider implements AiProvider {
       });
     }
 
-    const profileTrigger =
-      /\b(khai bao|ho so|cap nhat ho so|vuon nha|khu vuon)\b/.test(
+    const hasProfileAttribute =
+      /\b(dien tich|nguon nuoc|muc dich|loai dat|chat dat|dat trong|mat do|so luong cay)\b/.test(
         normalized,
-      ) ||
-      (/\bvuon\b/.test(normalized) &&
-        /\b(dien tich|dat|nguon nuoc|muc dich)\b/.test(normalized));
+      );
+    const hasProfileWord = /\b(ho so|khu vuon|vuon nha|vuon)\b/.test(
+      normalized,
+    );
+    const profileTrigger =
+      /\bho so\s+(?:vuon|nha|khu vuon)\b/.test(normalized) ||
+      (/\bkhai bao\b/.test(normalized) &&
+        /\b(ho so|vuon|khu vuon)\b/.test(normalized)) ||
+      (/\bcap nhat\b/.test(normalized) &&
+        /\b(ho so|vuon|khu vuon)\b/.test(normalized) &&
+        (/\bho so\b/.test(normalized) || hasProfileAttribute)) ||
+      (hasProfileWord && hasProfileAttribute);
 
     if (!profileTrigger && /\btrong\b/.test(normalized)) {
       const slots: Record<string, unknown> = { rawText: text };

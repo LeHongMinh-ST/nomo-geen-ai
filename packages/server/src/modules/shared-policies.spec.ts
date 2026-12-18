@@ -110,6 +110,20 @@ describe('Supporting domain policies', () => {
     expect(care.items.some((item) => item.intent === 'log_care_event')).toBe(
       true,
     );
+    const careInGarden = await provider.extract('Tưới nước vườn nhà');
+    expect(careInGarden.items).toEqual([
+      expect.objectContaining({
+        intent: 'log_care_event',
+        slots: expect.objectContaining({ eventType: 'watering' }),
+      }),
+    ]);
+    const weedingInGarden = await provider.extract('Làm cỏ khu vườn');
+    expect(weedingInGarden.items).toEqual([
+      expect.objectContaining({
+        intent: 'log_care_event',
+        slots: expect.objectContaining({ eventType: 'weeding' }),
+      }),
+    ]);
     const unsafe = await provider.extract('Phun thuốc trừ sâu cho cải');
     expect(unsafe.items.some((item) => item.intent === 'unsafe_action')).toBe(
       true,
@@ -139,6 +153,12 @@ describe('Supporting domain policies', () => {
     );
     expect(
       updated.items.some((item) => item.intent === 'update_farm_profile'),
+    ).toBe(true);
+    const updatedByArea = await provider.extract(
+      'Cập nhật diện tích vườn: 150 m2',
+    );
+    expect(
+      updatedByArea.items.some((item) => item.intent === 'update_farm_profile'),
     ).toBe(true);
   });
 

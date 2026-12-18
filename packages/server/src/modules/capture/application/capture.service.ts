@@ -205,7 +205,9 @@ export class CaptureService {
     } else {
       const extraction = await this.ai.extract(text, {
         householdId: actor.householdId,
-        conversationId: sessionId,
+        ...(session.conversationId
+          ? { conversationId: session.conversationId }
+          : {}),
       });
       const safe = extraction.items.filter((item) =>
         isAllowedIntent(item.intent),
@@ -923,7 +925,15 @@ export class CaptureService {
         (FARM_PROFILE_FIELDS as readonly string[]).includes(key),
       ),
     );
-    if (ctx.intent === 'declare_farm_profile') {
+    const farm = await this.records.findProfileFarm(
+      ctx.householdId,
+      typeof ctx.sessionContext.farmId === 'string'
+        ? ctx.sessionContext.farmId
+        : undefined,
+    );
+    // A declare for a household that already owns a profile updates that farm
+    // instead of creating a hidden second farm.
+    if (ctx.intent === 'declare_farm_profile' && !farm) {
       const draft: CaptureDraftInput = {
         operation: 'CREATE',
         entityType: 'FARM_PROFILE',
@@ -937,12 +947,6 @@ export class CaptureService {
       recomputeMissingRequired([draft]);
       return [draft];
     }
-    const farm = await this.records.findProfileFarm(
-      ctx.householdId,
-      typeof ctx.sessionContext.farmId === 'string'
-        ? ctx.sessionContext.farmId
-        : undefined,
-    );
     const draft: CaptureDraftInput = {
       operation: 'UPDATE',
       entityType: 'FARM_PROFILE',
@@ -1095,8 +1099,15 @@ export class CaptureService {
       (draft) => draft.entityType === 'FARM_PROFILE',
     );
     if (profileDraft) {
+      if (missing.includes('profile') && isAffirmativeReply(text)) {
+        profileDraft.operation = 'CREATE';
+        delete profileDraft.targetId;
+        delete profileDraft.baseVersion;
+        profileDraft.payload.intent = 'declare_farm_profile';
+        changed = true;
+      }
       if (missing.includes('farmName')) {
-        const name = text.trim();
+        const name = farmNameFromReply(text);
         if (name) {
           setProfileDraftField(
             profileDraft,
@@ -1530,6 +1541,37 @@ function matchUnitFromText(
   });
   const only = matches.length === 1 ? matches.at(0) : undefined;
   return only ?? null;
+}
+
+function isAffirmativeReply(text: string): boolean {
+  const normalized = normalizeText(text);
+  if (!normalized) return false;
+  if (/\b(khong|khong co|khong muon|chua|huy|thoi)\b/.test(normalized)) {
+    return false;
+  }
+  return /\b(co|vang|ok|duoc|dong y|muon|khai bao)\b/.test(normalized);
+}
+
+function farmNameFromReply(text: string): string | null {
+  const explicit = profileSlotsFromText(text).displayName;
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+  const cleaned = text
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  if (!cleaned) return null;
+  if (/[,;:]/.test(cleaned)) return null;
+  const normalized = normalizeText(cleaned);
+  if (/\b(o|tai|gan|thuoc)\b/.test(normalized)) return null;
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 8) return null;
+  if (/^vuon cua (toi|minh|em|anh|chi|nha toi)\b/.test(normalized)) {
+    return null;
+  }
+  return cleaned;
 }
 
 function setProfileDraftField(

@@ -10,6 +10,7 @@ import {
   normalizeProfilePatch,
   normalizeSitePatch,
   normalizeUnitPatch,
+  withCatalogResetForSpeciesChange,
 } from '../farm-records.js';
 
 describe('FarmRecords domain policies', () => {
@@ -73,6 +74,31 @@ describe('FarmRecords domain policies', () => {
     expect(() => normalizeUnitPatch({ status: 'LOST' })).toThrow(
       /không hợp lệ/,
     );
+  });
+
+  it('resets catalog identity only when a unit species label changes', () => {
+    expect(
+      withCatalogResetForSpeciesChange(
+        { speciesLabel: 'Cà chua' },
+        { speciesLabel: 'Rau lạ' },
+      ),
+    ).toEqual({
+      speciesLabel: 'Rau lạ',
+      speciesId: null,
+      catalogStatus: 'UNVERIFIED',
+    });
+    expect(
+      withCatalogResetForSpeciesChange(
+        { speciesLabel: 'Cà chua' },
+        { speciesLabel: 'Cà chua', areaM2: 12 },
+      ),
+    ).toEqual({ speciesLabel: 'Cà chua', areaM2: 12 });
+    expect(
+      withCatalogResetForSpeciesChange(
+        { speciesLabel: 'Cà chua' },
+        { areaM2: 12 },
+      ),
+    ).toEqual({ areaM2: 12 });
   });
 
   it('enforces ACTIVE farm location and normalizes profile patches', () => {
