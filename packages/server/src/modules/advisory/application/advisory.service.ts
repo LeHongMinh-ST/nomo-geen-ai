@@ -325,6 +325,10 @@ export class AdvisoryService {
     return this.repo.listConversations(householdId);
   }
 
+  createConversation(householdId: string) {
+    return this.repo.createConversation(householdId, { screen: 'ai' });
+  }
+
   async getConversation(householdId: string, id: string) {
     const conversation = await this.repo.findConversationById(id);
     if (!conversation || conversation.householdId !== householdId) {

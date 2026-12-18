@@ -55,6 +55,11 @@ function diagnosisCase(mediaId: string): DiagnosisCaseResponse {
 		caseId: 'case-1',
 		status: 'ANALYZING',
 		subjectDomain: 'CROP',
+		unitId: null,
+		siteId: null,
+		speciesId: null,
+		originConversationId: null,
+		selectedCandidateId: null,
 		mediaIds: [mediaId],
 		quality: null,
 		candidates: [],
@@ -78,6 +83,7 @@ function makeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 		uploadMediaAsset: vi.fn(),
 		listDiagnosisCases: vi.fn().mockResolvedValue([]),
 		createDiagnosisCase: vi.fn(),
+		createAdvisoryConversation: vi.fn(),
 		...overrides,
 	} as unknown as ApiClient;
 }
@@ -369,15 +375,21 @@ describe('capture and diagnosis offline outbox integration', () => {
 	});
 
 	it('uploads a diagnosis photo once and does not create a duplicate case after a lost response', async () => {
-		const cases: DiagnosisCaseResponse[] = [];
+		const cases = new Map<string, DiagnosisCaseResponse>();
 		const uploadMediaAsset = vi.fn().mockResolvedValue({ mediaId: 'media-1' });
-		const listDiagnosisCases = vi.fn(async () => cases.map((item) => ({ ...item })));
-		const createDiagnosisCase = vi.fn(async ({ mediaIds }: { mediaIds: string[] }) => {
-			const created = diagnosisCase(mediaIds[0] ?? '');
-			cases.push(created);
-			// Simulate the server creating the case but the response being lost.
-			throw new TypeError('Failed to fetch');
-		});
+		const listDiagnosisCases = vi.fn(async () => [...cases.values()]);
+		const createDiagnosisCase = vi.fn(
+			async ({ mediaIds, idempotencyKey }: { mediaIds: string[]; idempotencyKey?: string }) => {
+				const existing = idempotencyKey ? cases.get(idempotencyKey) : undefined;
+				const created = existing ?? diagnosisCase(mediaIds[0] ?? '');
+				if (idempotencyKey) cases.set(idempotencyKey, created);
+				// Simulate the server creating the case but the response being lost once.
+				if (createDiagnosisCase.mock.calls.length === 1) {
+					throw new TypeError('Failed to fetch');
+				}
+				return created;
+			},
+		);
 		const client = makeClient({
 			uploadMediaAsset,
 			listDiagnosisCases,
@@ -397,6 +409,8 @@ describe('capture and diagnosis offline outbox integration', () => {
 				file: new Blob(['leaf']),
 				filename: 'leaf.png',
 				purpose: 'DIAGNOSIS_PHOTO',
+				unitId: 'unit-1',
+				originConversationId: 'conv-1',
 			},
 		});
 
@@ -404,6 +418,12 @@ describe('capture and diagnosis offline outbox integration', () => {
 
 		expect(uploadMediaAsset).toHaveBeenCalledTimes(1);
 		expect(createDiagnosisCase).toHaveBeenCalledTimes(1);
+		expect(createDiagnosisCase).toHaveBeenCalledWith({
+			mediaIds: ['media-1'],
+			unitId: 'unit-1',
+			originConversationId: 'conv-1',
+			idempotencyKey: 'photo-key-1',
+		});
 		const pending = outbox.list()[0];
 		expect(pending).toMatchObject({ status: 'pending', attempts: 1 });
 		expect(pending?.payload).toMatchObject({ mediaId: 'media-1' });
@@ -411,8 +431,46 @@ describe('capture and diagnosis offline outbox integration', () => {
 		await outbox.drain();
 
 		expect(uploadMediaAsset).toHaveBeenCalledTimes(1);
-		expect(createDiagnosisCase).toHaveBeenCalledTimes(1);
-		expect(cases).toHaveLength(1);
+		expect(createDiagnosisCase).toHaveBeenCalledTimes(2);
+		expect(cases.size).toBe(1);
+		expect(outbox.list()).toHaveLength(0);
+		outbox.dispose();
+	});
+
+	it('creates one linked conversation before creating a queued AI Center diagnosis case', async () => {
+		const createAdvisoryConversation = vi.fn().mockResolvedValue({ id: 'conv-new' });
+		const createDiagnosisCase = vi.fn(async () => diagnosisCase('media-1'));
+		const client = makeClient({
+			uploadMediaAsset: vi.fn().mockResolvedValue({ mediaId: 'media-1' }),
+			createAdvisoryConversation,
+			createDiagnosisCase,
+		});
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => true,
+			autoDrain: false,
+		});
+		await outbox.enqueue({
+			clientTurnId: 'photo-ai',
+			idempotencyKey: 'photo-ai-key',
+			modality: 'image',
+			payload: {
+				kind: 'diagnosis_photo',
+				file: new Blob(['leaf']),
+				filename: 'leaf.png',
+				purpose: 'DIAGNOSIS_PHOTO',
+				linkConversation: true,
+			},
+		});
+
+		await outbox.drain();
+
+		expect(createAdvisoryConversation).toHaveBeenCalledTimes(1);
+		expect(createDiagnosisCase).toHaveBeenCalledWith({
+			mediaIds: ['media-1'],
+			originConversationId: 'conv-new',
+			idempotencyKey: 'photo-ai-key',
+		});
 		expect(outbox.list()).toHaveLength(0);
 		outbox.dispose();
 	});

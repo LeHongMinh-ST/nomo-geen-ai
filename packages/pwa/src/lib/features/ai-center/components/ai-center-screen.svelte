@@ -9,6 +9,7 @@
 		Icon,
 		IconButton,
 		InlineBanner,
+		SelectCombobox,
 		SkeletonRow,
 	} from '#lib/components';
 	import {
@@ -19,6 +20,13 @@
 		SuggestedQuestionChips,
 	} from '#lib/features/assistant';
 	import { type CaptureChoice, OptionChipGroup } from '#lib/features/capture';
+	import {
+		diagnosisCopy,
+		pickCapturedImageFile,
+		pickImageFile,
+		previewUrlForBlob,
+		revokePreviewUrl,
+	} from '#lib/features/diagnosis';
 	import { VoiceWaveform } from '#lib/features/voice';
 	import { type ApiClient, api } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
@@ -36,6 +44,7 @@
 	} from '../assistant-conversation';
 	import { initialQuestionFromSearch } from '../initial-question';
 	import { createVoiceInput } from '../voice-input.svelte';
+	import DiagnosisTurnCard from './DiagnosisTurnCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
 	interface Props {
@@ -45,8 +54,11 @@
 
 	let { client }: Props = $props();
 	const apiClient = untrack(() => client ?? api);
-	const controller = createAiCenterController(apiClient);
+	const controller = createAiCenterController(apiClient, {
+		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
+	});
 	const readAloud = createReadAloud(() => apiClient);
+	const photoCopy = aiCenterCopy.diagnosis;
 
 	let draft = $state('');
 	let online = $state(isNavigatorOnline());
@@ -54,6 +66,13 @@
 	let openingId = $state<string | null>(null);
 	let failedConversationId = $state<string | null>(null);
 	let scrollEl = $state<HTMLElement | null>(null);
+	let photoOpen = $state(false);
+	let photoFile = $state<File | null>(null);
+	let photoFilename = $state('');
+	let photoPreviewUrl = $state('');
+	let photoUnitId = $state('');
+	let photoUnits = $state<Array<{ value: string; label: string }>>([]);
+	let photoUnitsLoading = $state(false);
 
 	function handleOnline(): void {
 		online = true;
@@ -93,8 +112,77 @@
 		window.removeEventListener('offline', handleOffline);
 		voiceInput.cancel();
 		readAloud.stop();
+		revokePreviewUrl(photoPreviewUrl);
 		controller.dispose();
 	});
+
+	function resetPhotoDraft(): void {
+		revokePreviewUrl(photoPreviewUrl);
+		photoPreviewUrl = '';
+		photoFile = null;
+		photoFilename = '';
+		photoUnitId = '';
+	}
+
+	function openPhotoSheet(): void {
+		readAloud.stop();
+		resetPhotoDraft();
+		photoOpen = true;
+		void loadPhotoUnits();
+	}
+
+	async function loadPhotoUnits(): Promise<void> {
+		photoUnitsLoading = true;
+		try {
+			const profile = await apiClient.getFarmProfile();
+			photoUnits = profile.sites.flatMap((site) =>
+				(site.units ?? []).map((unit) => ({
+					value: unit.id,
+					label: site.name ? `${unit.speciesLabel} · ${site.name}` : unit.speciesLabel,
+				})),
+			);
+		} catch {
+			photoUnits = [];
+		} finally {
+			photoUnitsLoading = false;
+		}
+	}
+
+	async function choosePhoto(source: 'camera' | 'gallery'): Promise<void> {
+		try {
+			const file =
+				source === 'camera' ? await pickCapturedImageFile() : await pickImageFile();
+			if (!file) return;
+			revokePreviewUrl(photoPreviewUrl);
+			photoFile = file;
+			photoFilename = file.name || diagnosisCopy.camera.photoFilename;
+			photoPreviewUrl = previewUrlForBlob(file);
+		} catch {
+			clearSelectedPhoto();
+		}
+	}
+
+	function clearSelectedPhoto(): void {
+		revokePreviewUrl(photoPreviewUrl);
+		photoPreviewUrl = '';
+		photoFile = null;
+		photoFilename = '';
+	}
+
+	async function submitPhoto(): Promise<void> {
+		const file = photoFile;
+		if (!file) return;
+		const unitId = photoUnitId || undefined;
+		const filename = photoFilename || diagnosisCopy.camera.photoFilename;
+		photoOpen = false;
+		resetPhotoDraft();
+		await controller.scanPhoto({ file, filename, ...(unitId ? { unitId } : {}) });
+	}
+
+	function openCaseDetail(caseId: string): void {
+		if (!caseId) return;
+		void goto(`${resolve(aiCenterRoutes.diagnosis)}?case=${encodeURIComponent(caseId)}`);
+	}
 
 	async function sendText(value: string, modality: 'TEXT' | 'VOICE' | 'CHIP' = 'TEXT') {
 		const text = value.trim();
@@ -243,6 +331,14 @@
 							{/if}
 						</div>
 					</div>
+				{:else if turn.diagnosis}
+					<DiagnosisTurnCard
+						turn={turn}
+						onRetake={openPhotoSheet}
+						onOpenCase={openCaseDetail}
+						onRetry={(turnId) => void controller.retryDiagnosis(turnId)}
+						onDiscard={(turnId) => void controller.discardQueuedDiagnosis(turnId)}
+					/>
 				{:else if turn.kind === 'ANSWER' && turn.answer}
 					<AiAnswerCard
 						data={turn.answer}
@@ -400,7 +496,8 @@
 			bind:value={draft}
 			placeholder={aiCenterCopy.composerPlaceholder}
 			onSend={(text) => void sendText(text, 'TEXT')}
-			onCamera={() => void goto(resolve(aiCenterRoutes.diagnosis))}
+			onCamera={openPhotoSheet}
+			cameraDisabled={controller.scanningPhoto}
 			onVoice={toggleVoice}
 		/>
 	</footer>
@@ -441,6 +538,47 @@
 			emptyTitle={aiCenterCopy.history.emptyTitle}
 			emptyDescription={aiCenterCopy.history.emptyDescription}
 			onselect={(item) => void selectConversation(item)}
+		/>
+	</div>
+</BottomSheet>
+
+<BottomSheet
+	bind:open={photoOpen}
+	title={photoCopy.sheetTitle}
+	description={photoCopy.sheetDescription}
+>
+	<div class="mt-1 flex flex-col gap-3 overflow-y-auto">
+		{#if photoFile}
+			<img
+				src={photoPreviewUrl}
+				alt={photoCopy.previewAlt}
+				class="h-44 w-full rounded-thumb-lg object-cover"
+			/>
+			<div class="flex flex-wrap gap-2">
+				<Button variant="primary" size="l" full onclick={() => void submitPhoto()}>
+					{photoCopy.usePhoto}
+				</Button>
+				<Button variant="tonal-green" size="m" onclick={clearSelectedPhoto}>
+					{photoCopy.otherPhoto}
+				</Button>
+			</div>
+		{:else}
+			<div class="flex flex-col gap-2">
+				<Button variant="primary" size="l" full onclick={() => void choosePhoto('camera')}>
+					{photoCopy.captureButton}
+				</Button>
+				<Button variant="tonal-green" size="l" full onclick={() => void choosePhoto('gallery')}>
+					{photoCopy.galleryButton}
+				</Button>
+			</div>
+		{/if}
+		<SelectCombobox
+			label={photoCopy.unitLabel}
+			options={[{ value: '', label: photoCopy.unitPlaceholder }, ...photoUnits]}
+			bind:value={photoUnitId}
+			placeholder={photoCopy.unitPlaceholder}
+			loading={photoUnitsLoading}
+			searchable
 		/>
 	</div>
 </BottomSheet>

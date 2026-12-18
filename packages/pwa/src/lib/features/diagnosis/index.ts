@@ -5,6 +5,13 @@
 export { default as DiagnosisScreen } from './components/diagnosis-screen.svelte';
 export { diagnosisCopy, diagnosisRoutes, diagnosisTabs } from './constants';
 export {
+	captureFrameFromStream,
+	pickCapturedImageFile,
+	pickImageFile,
+	previewUrlForBlob,
+	revokePreviewUrl,
+} from './media';
+export {
 	candidateSourceLabel,
 	caseVersionSummary,
 	confidencePercent,

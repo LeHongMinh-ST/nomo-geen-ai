@@ -41,6 +41,11 @@ export class AdvisoryController {
     return this.advisory.listConversations(actor.householdId);
   }
 
+  @Post('conversations')
+  create(@CurrentAccount() actor: AuthenticatedActor) {
+    return this.advisory.createConversation(actor.householdId);
+  }
+
   @Get('conversations/:id')
   get(
     @CurrentAccount() actor: AuthenticatedActor,
