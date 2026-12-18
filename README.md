@@ -91,6 +91,7 @@ pnpm lint:fix     # tự sửa format/lint an toàn
 pnpm format       # format toàn repo: Biome cho code, Prettier cho Markdown/YAML
 pnpm typecheck    # svelte-check PWA + tsc server
 pnpm test         # Vitest unit PWA + server (domain policies)
+pnpm test:eval    # Golden evaluation AI-first: 4 luồng + red-team, in-memory (không cần DB/LLM thật)
 ```
 
 - **Biome 2.6.11** kiểm tra format + lint cho JS/TS/JSON/CSS/HTML/Svelte; cảnh báo bị coi là lỗi (`--error-on-warnings`). Cấu hình chung ở `biome.jsonc`, phần riêng theo package ở `packages/pwa/biome.jsonc` (tab, single quote, Tailwind directives, Svelte full support) và `packages/server/biome.jsonc` (single quote, tắt `useImportType` cho NestJS).
@@ -172,6 +173,7 @@ Kiểm tra chất lượng:
 pnpm lint        # biome check --error-on-warnings .
 pnpm typecheck   # tsc --noEmit -p tsconfig.build.json
 pnpm test        # Vitest unit test (domain policies, không cần DB)
+pnpm test:eval   # Golden evaluation AI-first (4 luồng + red-team, in-memory, in metrics + gate)
 ```
 
 Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-gateway`, `media-assets`, `diagnosis`, `capture`, `farm-records`, `weather`, `news`, `notifications`. Prefix API `/api/v1` (health ở `/health`, OpenAPI ở `/api/docs`). Luồng chính: `POST /auth/register|login` (set cookie refresh HttpOnly + CSRF), `POST /auth/refresh` (đọc cookie refresh + header `X-CSRF-Token`, xoay refresh token CAS theo token cũ + set cookie mới), `POST /auth/logout` (CSRF, revoke session + xoá cookie), `PATCH /households/me/...`, `POST /advisory/questions`, `POST /knowledge/items/:id/embeddings` (ingest chunk vector đã duyệt), `POST /media-assets?purpose=...` (multipart), `POST /diagnosis/cases`, `POST /capture/sessions` → `/turns` → `/confirm`, `GET /farm-records/...`, `GET /weather/current`, `GET /news`, `GET /notifications`. CORS chỉ cho phép `GET,POST,PATCH,DELETE,OPTIONS` và header `Content-Type, Authorization, X-CSRF-Token`, credentials true, origin lấy từ `CORS_ORIGIN`.

@@ -125,6 +125,9 @@ describeDb('Capture farm profile + memory integration', () => {
     await prisma.captureSession.deleteMany({
       where: { householdId: { in: householdIds } },
     });
+    await prisma.conversation.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
     await prisma.eventLog.deleteMany({
       where: { householdId: { in: householdIds } },
     });
@@ -184,6 +187,9 @@ describeDb('Capture farm profile + memory integration', () => {
     const h = await createHousehold();
     const actor = { householdId: h.householdId, accountId: h.accountId };
     const conversationId = uuidv7();
+    await prisma.conversation.create({
+      data: { id: conversationId, householdId: h.householdId, context: {} },
+    });
     const session = await capture.createSession(actor, {
       screen: 'voice',
       conversationId,

@@ -126,10 +126,12 @@ export class CaptureService {
   ) {
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
+    const conversationId = options?.conversationId ?? context.conversationId;
+    await this.assertConversationOwned(actor.householdId, conversationId);
     const session = await this.repo.createSession({
       householdId: actor.householdId,
       accountId: actor.accountId,
-      conversationId: options?.conversationId ?? context.conversationId,
+      conversationId,
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
@@ -146,6 +148,7 @@ export class CaptureService {
     },
   ) {
     assertValidDrafts(input.drafts, { allowMissingRequired: true });
+    await this.assertConversationOwned(actor.householdId, input.conversationId);
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
     const session = await this.repo.createSession({
@@ -210,6 +213,22 @@ export class CaptureService {
       await this.repo.listTurns(session.id),
       savedDrafts,
     );
+  }
+
+  private async assertConversationOwned(
+    householdId: string,
+    conversationId: string | undefined,
+  ): Promise<void> {
+    if (!conversationId) return;
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, householdId },
+    });
+    if (!conversation) {
+      throw notFound(
+        'CONVERSATION_NOT_FOUND',
+        'Không tìm thấy cuộc trò chuyện.',
+      );
+    }
   }
 
   async getConversationIdForSession(
@@ -336,7 +355,11 @@ export class CaptureService {
     }
 
     const units = await this.loadUnits(actor.householdId);
-    const context = asRecord(session.context) as CaptureSessionContext;
+    const context = await this.sanitizeSessionContext(
+      actor.householdId,
+      asRecord(session.context) as CaptureSessionContext,
+      units,
+    );
     const source = modality === 'VOICE' ? 'user_voice' : 'user_text';
     let nextDrafts: CaptureDraftInput[] = draftsToInputs(currentDrafts);
     let warnings: string[] = [];
@@ -2117,6 +2140,39 @@ export class CaptureService {
       return askForMissingSlot(['outputType']).options;
     }
     return [];
+  }
+
+  /** Never trust client-sent screen context ids without household ownership. */
+  private async sanitizeSessionContext(
+    householdId: string,
+    context: CaptureSessionContext,
+    units: Array<{ id: string; siteId: string }>,
+  ): Promise<CaptureSessionContext> {
+    const cleaned: CaptureSessionContext = { ...context };
+    if (cleaned.unitId && !units.some((unit) => unit.id === cleaned.unitId)) {
+      delete cleaned.unitId;
+    }
+    if (cleaned.siteId) {
+      const ownedByUnit = units.some((unit) => unit.siteId === cleaned.siteId);
+      const owned =
+        ownedByUnit ||
+        Boolean(
+          await this.prisma.site.findFirst({
+            where: {
+              id: cleaned.siteId,
+              farm: { householdId },
+            },
+          }),
+        );
+      if (!owned) delete cleaned.siteId;
+    }
+    if (cleaned.farmId) {
+      const owned = await this.prisma.farm.findFirst({
+        where: { id: cleaned.farmId, householdId },
+      });
+      if (!owned) delete cleaned.farmId;
+    }
+    return cleaned;
   }
 
   private async loadUnits(householdId: string) {
