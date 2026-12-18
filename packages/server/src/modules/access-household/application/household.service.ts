@@ -9,6 +9,7 @@ import {
   requireHousehold,
   TEXT_SCALES,
   validateLocation,
+  validateQuietHours,
 } from '../domain/household.js';
 
 @Injectable()
@@ -56,18 +57,37 @@ export class HouseholdService {
       notifyWeather: current.notifyWeather,
       notifyDiagnosis: current.notifyDiagnosis,
       notifyCapture: current.notifyCapture,
+      reminderEnabled: current.reminderEnabled,
+      quietHoursStart: current.quietHoursStart,
+      quietHoursEnd: current.quietHoursEnd,
     };
-    const next: HouseholdPreferences = {
-      ...currentPreferences,
-      ...patch,
-    };
+    const next: HouseholdPreferences = { ...currentPreferences };
+    for (const key of Object.keys(patch) as Array<keyof HouseholdPreferences>) {
+      const value = patch[key];
+      if (value !== undefined) {
+        (next as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
     if (!TEXT_SCALES.includes(next.textScale)) {
       throw badRequest(
         'INVALID_TEXT_SCALE',
         'Mức chữ chỉ hỗ trợ normal hoặc large.',
       );
     }
+    const quietHours = validateQuietHours(
+      next.quietHoursStart,
+      next.quietHoursEnd,
+    );
+    next.quietHoursStart = quietHours.quietHoursStart;
+    next.quietHoursEnd = quietHours.quietHoursEnd;
     return this.repo.updateHouseholdPreferences(householdId, next);
+  }
+
+  async updateSafetyProfile(
+    householdId: string,
+    safetyProfile: Record<string, unknown> | null,
+  ) {
+    return this.repo.updateHouseholdSafetyProfile(householdId, safetyProfile);
   }
 
   listConsents(householdId: string) {

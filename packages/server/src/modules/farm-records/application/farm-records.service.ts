@@ -17,6 +17,42 @@ export class FarmRecordsService {
     return this.repo.commitBundle(tx, input);
   }
 
+  getProfile(householdId: string) {
+    return this.repo.getProfile(householdId);
+  }
+
+  patchProfile(
+    householdId: string,
+    actorId: string,
+    input: { profileVersion: number } & object,
+  ) {
+    return this.repo.patchProfile(
+      householdId,
+      actorId,
+      input as unknown as Record<string, unknown> & { profileVersion: number },
+    );
+  }
+
+  findProfileFarm(householdId: string, farmId?: string) {
+    return this.repo.findProfileFarm(householdId, farmId);
+  }
+
+  patchUnit(householdId: string, unitId: string, input: object) {
+    return this.repo.patchUnit(
+      householdId,
+      unitId,
+      input as Record<string, unknown>,
+    );
+  }
+
+  patchSite(householdId: string, siteId: string, input: object) {
+    return this.repo.patchSite(
+      householdId,
+      siteId,
+      input as Record<string, unknown>,
+    );
+  }
+
   listFarms(householdId: string) {
     return this.repo.listFarms(householdId);
   }

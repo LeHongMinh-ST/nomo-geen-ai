@@ -63,7 +63,14 @@ export class LocalAiProvider implements AiProvider {
       });
     }
 
-    if (/\btrong\b/.test(normalized)) {
+    const profileTrigger =
+      /\b(khai bao|ho so|cap nhat ho so|vuon nha|khu vuon)\b/.test(
+        normalized,
+      ) ||
+      (/\bvuon\b/.test(normalized) &&
+        /\b(dien tich|dat|nguon nuoc|muc dich)\b/.test(normalized));
+
+    if (!profileTrigger && /\btrong\b/.test(normalized)) {
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
         text,
@@ -98,23 +105,19 @@ export class LocalAiProvider implements AiProvider {
       [/\bbat sau\b/, 'manual_pest_removal'],
       [/\b(quan sat|ghi chu)\b/, 'observation'],
     ];
-    for (const [pattern, eventType] of careRules) {
-      if (pattern.test(normalized)) {
-        items.push({
-          intent: 'log_care_event',
-          slots: { eventType, rawText: text },
-          confidence: 0.85,
-          rawQuote: text,
-        });
+    if (!profileTrigger) {
+      for (const [pattern, eventType] of careRules) {
+        if (pattern.test(normalized)) {
+          items.push({
+            intent: 'log_care_event',
+            slots: { eventType, rawText: text },
+            confidence: 0.85,
+            rawQuote: text,
+          });
+        }
       }
     }
 
-    const profileTrigger =
-      /\b(khai bao|ho so|cap nhat ho so|vuon nha|khu vuon)\b/.test(
-        normalized,
-      ) ||
-      (/\bvuon\b/.test(normalized) &&
-        /\b(dien tich|dat|nguon nuoc|muc dich)\b/.test(normalized));
     if (profileTrigger) {
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(

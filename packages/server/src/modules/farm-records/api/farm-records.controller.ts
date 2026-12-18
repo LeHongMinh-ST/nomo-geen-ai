@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -11,13 +12,32 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount } from '../../../shared/auth/decorators.js';
 import { FarmRecordsService } from '../application/farm-records.service.js';
-import { CorrectEventDto, CreateFarmDto } from './farm-records.dto.js';
+import {
+  CorrectEventDto,
+  CreateFarmDto,
+  PatchFarmProfileDto,
+  PatchProductionUnitDto,
+  PatchSiteDto,
+} from './farm-records.dto.js';
 
 @ApiBearerAuth()
 @ApiTags('farm-records')
 @Controller('farm-records')
 export class FarmRecordsController {
   constructor(private readonly records: FarmRecordsService) {}
+
+  @Get('profile')
+  profile(@CurrentAccount() actor: AuthenticatedActor) {
+    return this.records.getProfile(actor.householdId);
+  }
+
+  @Patch('profile')
+  patchProfile(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: PatchFarmProfileDto,
+  ) {
+    return this.records.patchProfile(actor.householdId, actor.accountId, body);
+  }
 
   @Get('farms')
   farms(@CurrentAccount() actor: AuthenticatedActor) {
@@ -40,6 +60,24 @@ export class FarmRecordsController {
   @Get('units')
   units(@CurrentAccount() actor: AuthenticatedActor) {
     return this.records.listUnits(actor.householdId);
+  }
+
+  @Patch('units/:id')
+  patchUnit(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PatchProductionUnitDto,
+  ) {
+    return this.records.patchUnit(actor.householdId, id, body);
+  }
+
+  @Patch('sites/:id')
+  patchSite(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PatchSiteDto,
+  ) {
+    return this.records.patchSite(actor.householdId, id, body);
   }
 
   @Get('events')

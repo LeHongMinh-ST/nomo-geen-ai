@@ -40,6 +40,13 @@ export const FIELD_STATUSES = [
 
 export type FieldStatus = (typeof FIELD_STATUSES)[number];
 
+/** Species is VERIFIED only when resolved from the active reference catalog. */
+export function speciesCatalogStatus(
+  resolvedFromCatalog: boolean,
+): 'VERIFIED' | 'UNVERIFIED' {
+  return resolvedFromCatalog ? 'VERIFIED' : 'UNVERIFIED';
+}
+
 export interface FieldProvenance {
   path: string;
   rawValue?: unknown;

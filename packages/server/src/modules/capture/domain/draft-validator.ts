@@ -1,6 +1,12 @@
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import {
+  assertFarmLocation,
+  FARM_PROFILE_FIELDS,
+  FARM_PROFILE_META_KEYS,
+  normalizeProfilePatch,
+} from '../../farm-records/domain/farm-records.js';
+import {
   ALLOWED_CAPTURE_INTENTS,
   CARE_EVENT_TYPES,
   type CaptureDraftInput,
@@ -40,14 +46,19 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
     const missing: string[] = [];
     if (
       intent === 'create_crop_planting' &&
-      draft.entityType === 'PRODUCTION_UNIT'
+      draft.entityType === 'PRODUCTION_UNIT' &&
+      draft.operation !== 'UPDATE'
     ) {
-      if (
-        typeof payload.speciesId !== 'string' ||
-        !payload.speciesId.trim() ||
-        typeof payload.speciesLabel !== 'string' ||
-        !payload.speciesLabel.trim()
-      ) {
+      const hasLabel =
+        typeof payload.speciesLabel === 'string' &&
+        payload.speciesLabel.trim().length > 0;
+      const verifiedLike =
+        payload.catalogStatus !== 'UNVERIFIED' &&
+        typeof payload.speciesId === 'string' &&
+        payload.speciesId.trim().length > 0;
+      const unverifiedSpecies =
+        payload.catalogStatus === 'UNVERIFIED' && hasLabel;
+      if (!hasLabel || (!verifiedLike && !unverifiedSpecies)) {
         missing.push('species');
       }
     }
@@ -59,6 +70,41 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
         typeof payload.siteId !== 'string'
       ) {
         missing.push('target');
+      }
+    }
+    if (
+      (intent === 'declare_farm_profile' || intent === 'update_farm_profile') &&
+      draft.entityType === 'FARM_PROFILE'
+    ) {
+      if (intent === 'declare_farm_profile') {
+        if (
+          typeof payload.displayName !== 'string' ||
+          !payload.displayName.trim()
+        ) {
+          missing.push('farmName');
+        }
+        if (
+          typeof payload.provinceCode !== 'string' ||
+          !payload.provinceCode.trim() ||
+          typeof payload.communeCode !== 'string' ||
+          !payload.communeCode.trim()
+        ) {
+          missing.push('location');
+        }
+      } else {
+        if (
+          typeof draft.targetId !== 'string' ||
+          !draft.targetId.trim() ||
+          typeof draft.baseVersion !== 'number'
+        ) {
+          missing.push('profile');
+        }
+        const hasProfileField = FARM_PROFILE_FIELDS.some((field) =>
+          Object.hasOwn(payload, field),
+        );
+        if (!hasProfileField) {
+          missing.push('profileUpdate');
+        }
       }
     }
     draft.missingRequired = missing;
@@ -89,6 +135,27 @@ export function askForMissingSlot(
         { value: 'manual_pest_removal', label: 'Bắt sâu thủ công' },
         { value: 'observation', label: 'Ghi quan sát' },
       ],
+    };
+  }
+  if (slot === 'farmName') {
+    return { question: 'Bạn muốn đặt tên hồ sơ vườn là gì?', options };
+  }
+  if (slot === 'location') {
+    return {
+      question: 'Vườn của bạn ở tỉnh và xã nào ạ?',
+      options,
+    };
+  }
+  if (slot === 'profile') {
+    return {
+      question: 'Bạn chưa có hồ sơ vườn. Bạn muốn khai báo hồ sơ mới không?',
+      options,
+    };
+  }
+  if (slot === 'profileUpdate') {
+    return {
+      question: 'Bạn muốn cập nhật thông tin nào của hồ sơ vườn?',
+      options,
     };
   }
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
@@ -122,6 +189,11 @@ export function assertValidDrafts(drafts: CaptureDraftInput[]): void {
       validatePlantingDraft(draft);
     } else if (intent === 'log_care_event') {
       validateCareDraft(draft);
+    } else if (
+      intent === 'declare_farm_profile' ||
+      intent === 'update_farm_profile'
+    ) {
+      validateFarmProfileDraft(draft, intent);
     }
   }
 }
@@ -171,7 +243,10 @@ function assertNoUnsafeKeys(payload: Record<string, unknown>): void {
 function validatePlantingDraft(draft: CaptureDraftInput): void {
   const payload = draft.payload;
   if (draft.entityType === 'SITE') {
-    if (typeof payload.name !== 'string' || !payload.name.trim()) {
+    if (
+      draft.operation !== 'UPDATE' &&
+      (typeof payload.name !== 'string' || !payload.name.trim())
+    ) {
       throw badRequest('SITE_NAME_REQUIRED', 'Tên khu vực không được rỗng.');
     }
     if (
@@ -184,14 +259,34 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
     }
   }
   if (draft.entityType === 'PRODUCTION_UNIT') {
+    const hasSpeciesLabel =
+      typeof payload.speciesLabel === 'string' &&
+      payload.speciesLabel.trim().length > 0;
+    const hasSpeciesId =
+      typeof payload.speciesId === 'string' &&
+      payload.speciesId.trim().length > 0;
     if (
-      typeof payload.speciesId !== 'string' ||
-      typeof payload.speciesLabel !== 'string' ||
-      !payload.speciesLabel.trim()
+      draft.operation !== 'UPDATE' &&
+      (!hasSpeciesLabel ||
+        (payload.catalogStatus !== 'UNVERIFIED' && !hasSpeciesId))
     ) {
       throw badRequest('SPECIES_REQUIRED', 'Cần loài cây để tạo bản nháp.');
     }
-    if (payload.catalogStatus === 'UNVERIFIED') {
+    if (
+      payload.catalogStatus !== undefined &&
+      payload.catalogStatus !== 'VERIFIED' &&
+      payload.catalogStatus !== 'UNVERIFIED'
+    ) {
+      throw badRequest(
+        'INVALID_CATALOG_STATUS',
+        'Trạng thái danh mục loài không hợp lệ.',
+      );
+    }
+    if (
+      draft.operation !== 'UPDATE' &&
+      payload.catalogStatus === 'VERIFIED' &&
+      (typeof payload.speciesId !== 'string' || !payload.speciesId.trim())
+    ) {
       throw badRequest(
         'SPECIES_NOT_VERIFIED',
         'Loài cây chưa có trong danh mục đã duyệt.',
@@ -227,5 +322,65 @@ function validateCareDraft(draft: CaptureDraftInput): void {
       'TARGET_REQUIRED',
       'Cần chọn khu vực hoặc cây để ghi sự kiện.',
     );
+  }
+}
+
+function validateFarmProfileDraft(
+  draft: CaptureDraftInput,
+  intent: 'declare_farm_profile' | 'update_farm_profile',
+): void {
+  if (draft.entityType !== 'FARM_PROFILE') {
+    throw badRequest(
+      'ENTITY_TYPE_MISMATCH',
+      'Hồ sơ vườn cần loại thực thể FARM_PROFILE.',
+    );
+  }
+  if (intent === 'declare_farm_profile' && draft.operation !== 'CREATE') {
+    throw badRequest(
+      'OPERATION_MISMATCH',
+      'Khai báo hồ sơ vườn cần thao tác tạo mới.',
+    );
+  }
+  if (intent === 'update_farm_profile' && draft.operation !== 'UPDATE') {
+    throw badRequest(
+      'OPERATION_MISMATCH',
+      'Cập nhật hồ sơ vườn cần thao tác cập nhật.',
+    );
+  }
+  const payload = draft.payload;
+  const patch = normalizeProfilePatch(payload);
+  if (intent === 'update_farm_profile') {
+    if (
+      typeof draft.targetId !== 'string' ||
+      !draft.targetId.trim() ||
+      typeof draft.baseVersion !== 'number' ||
+      !Number.isInteger(draft.baseVersion) ||
+      draft.baseVersion < 1
+    ) {
+      throw badRequest(
+        'PROFILE_TARGET_REQUIRED',
+        'Bản nháp cập nhật hồ sơ cần targetId và baseVersion.',
+      );
+    }
+  } else {
+    const status = typeof patch.status === 'string' ? patch.status : 'ACTIVE';
+    assertFarmLocation(status, patch.provinceCode, patch.communeCode);
+  }
+  for (const key of Object.keys(payload)) {
+    if (FARM_PROFILE_META_KEYS[key]) continue;
+    if (!(FARM_PROFILE_FIELDS as readonly string[]).includes(key)) {
+      throw badRequest(
+        'INVALID_PROFILE_FIELD',
+        'Trường hồ sơ vườn không hợp lệ.',
+        { field: key },
+      );
+    }
+    if (!draft.fieldProvenance.some((entry) => entry.path === key)) {
+      throw badRequest(
+        'PROVENANCE_REQUIRED',
+        'Thiếu nguồn gốc trường dữ liệu hồ sơ vườn.',
+        { field: key },
+      );
+    }
   }
 }

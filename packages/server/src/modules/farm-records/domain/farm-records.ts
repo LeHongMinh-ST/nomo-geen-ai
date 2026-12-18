@@ -1,6 +1,7 @@
-import { EventType, SiteType } from '@prisma/client';
+import { EventType, FarmType, SiteType } from '@prisma/client';
 import { badRequest, conflict } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
+import { validateLocation } from '../../access-household/domain/household.js';
 
 export const ALLOWED_EVENT_TYPES: Record<string, true> = {
   [EventType.PLANTING]: true,
@@ -17,7 +18,454 @@ export const ALLOWED_SITE_TYPES: Record<string, true> = {
   [SiteType.GIAN]: true,
   [SiteType.NHA_MANG]: true,
   [SiteType.RUONG]: true,
+  [SiteType.VUON]: true,
 };
+
+export const FARM_PROFILE_FIELDS = [
+  'displayName',
+  'type',
+  'status',
+  'provinceCode',
+  'communeCode',
+  'areaM2',
+  'purpose',
+  'soilType',
+  'soilNotes',
+  'baselineInputNote',
+  'expectedStartAt',
+  'waterSource',
+] as const;
+
+export const FARM_PROFILE_META_KEYS: Record<string, true> = {
+  intent: true,
+  localRef: true,
+  rawText: true,
+  targetId: true,
+  baseVersion: true,
+  profileVersion: true,
+};
+
+export interface ProfileProvenanceEntry {
+  path: string;
+  value: unknown;
+  source: string;
+  status: string;
+  confidence?: number;
+  rawValue?: unknown;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+const FARM_TYPES: Record<string, true> = Object.fromEntries(
+  Object.values(FarmType).map((value) => [value, true]),
+);
+const FARM_STATUSES: Record<string, true> = {
+  ACTIVE: true,
+  ARCHIVED: true,
+};
+const UNIT_STATUSES: Record<string, true> = {
+  ACTIVE: true,
+  HARVESTED: true,
+  CLOSED: true,
+};
+
+/** DTO class instances carry explicit undefined fields; treat them as absent. */
+function stripUndefined(raw: Record<string, unknown>): Record<string, unknown> {
+  const defined: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value !== undefined) defined[key] = value;
+  }
+  return defined;
+}
+const SITE_STATUSES: Record<string, true> = {
+  ACTIVE: true,
+  ARCHIVED: true,
+};
+
+export function assertPositiveNumber(
+  value: unknown,
+  code = 'INVALID_AREA',
+  message = 'Diện tích phải lớn hơn 0.',
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw badRequest(code, message);
+  }
+  return value;
+}
+
+function normalizeNullableString(
+  value: unknown,
+  maxLength: number,
+  code: string,
+  message: string,
+): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') throw badRequest(code, message);
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.length > maxLength) throw badRequest(code, message);
+  return trimmed;
+}
+
+function normalizeRequiredString(
+  value: unknown,
+  maxLength: number,
+  code: string,
+  message: string,
+): string {
+  if (typeof value !== 'string') throw badRequest(code, message);
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > maxLength) {
+    throw badRequest(code, message);
+  }
+  return trimmed;
+}
+
+function normalizeLocationCode(
+  value: unknown,
+  code = 'INVALID_LOCATION',
+): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') {
+    throw badRequest(code, 'Mã tỉnh/xã không hợp lệ.');
+  }
+  const trimmed = value.trim().toUpperCase();
+  if (!trimmed) return null;
+  return trimmed;
+}
+
+function normalizeDateValue(
+  value: unknown,
+  code: string,
+  message: string,
+): Date | null {
+  if (value === null || value === undefined || value === '') return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) throw badRequest(code, message);
+  return date;
+}
+
+/**
+ * Validate and normalize profile fields from a PATCH payload or capture draft.
+ * Absent keys are omitted; nullable fields can be cleared with null.
+ */
+export function normalizeProfilePatch(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  raw = stripUndefined(raw);
+  const out: Record<string, unknown> = {};
+  if (Object.hasOwn(raw, 'displayName')) {
+    out.displayName = normalizeRequiredString(
+      raw.displayName,
+      160,
+      'INVALID_FARM_NAME',
+      'Tên vườn cần từ 1 đến 160 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'type')) {
+    if (typeof raw.type !== 'string' || !FARM_TYPES[raw.type]) {
+      throw badRequest('INVALID_FARM_TYPE', 'Loại vườn không hợp lệ.');
+    }
+    out.type = raw.type;
+  }
+  if (Object.hasOwn(raw, 'status')) {
+    if (typeof raw.status !== 'string' || !FARM_STATUSES[raw.status]) {
+      throw badRequest('INVALID_FARM_STATUS', 'Trạng thái vườn không hợp lệ.');
+    }
+    out.status = raw.status;
+  }
+  if (Object.hasOwn(raw, 'provinceCode')) {
+    out.provinceCode = normalizeLocationCode(raw.provinceCode);
+  }
+  if (Object.hasOwn(raw, 'communeCode')) {
+    out.communeCode = normalizeLocationCode(raw.communeCode);
+  }
+  if (Object.hasOwn(raw, 'areaM2')) {
+    out.areaM2 =
+      raw.areaM2 === null || raw.areaM2 === undefined
+        ? null
+        : assertPositiveNumber(raw.areaM2);
+  }
+  if (Object.hasOwn(raw, 'purpose')) {
+    out.purpose = normalizeNullableString(
+      raw.purpose,
+      160,
+      'INVALID_FARM_PURPOSE',
+      'Mục đích tối đa 160 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'soilType')) {
+    out.soilType = normalizeNullableString(
+      raw.soilType,
+      80,
+      'INVALID_SOIL_TYPE',
+      'Loại đất tối đa 80 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'soilNotes')) {
+    out.soilNotes = normalizeNullableString(
+      raw.soilNotes,
+      2000,
+      'INVALID_SOIL_NOTES',
+      'Ghi chú đất tối đa 2000 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'baselineInputNote')) {
+    out.baselineInputNote = normalizeNullableString(
+      raw.baselineInputNote,
+      2000,
+      'INVALID_BASELINE_INPUT_NOTE',
+      'Ghi chú nền dinh dưỡng tối đa 2000 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'expectedStartAt')) {
+    out.expectedStartAt = normalizeDateValue(
+      raw.expectedStartAt,
+      'INVALID_EXPECTED_START_AT',
+      'Ngày dự kiến bắt đầu không hợp lệ.',
+    );
+  }
+  if (Object.hasOwn(raw, 'waterSource')) {
+    out.waterSource = normalizeNullableString(
+      raw.waterSource,
+      80,
+      'INVALID_WATER_SOURCE',
+      'Nguồn nước tối đa 80 ký tự.',
+    );
+  }
+  return out;
+}
+
+export function assertFarmLocation(
+  status: string,
+  provinceCode: unknown,
+  communeCode: unknown,
+): { provinceCode: string | null; communeCode: string | null } {
+  const province =
+    typeof provinceCode === 'string' && provinceCode.trim()
+      ? provinceCode.trim()
+      : null;
+  const commune =
+    typeof communeCode === 'string' && communeCode.trim()
+      ? communeCode.trim()
+      : null;
+  if (!province && !commune) {
+    if (status === 'ACTIVE') {
+      throw badRequest(
+        'FARM_LOCATION_REQUIRED',
+        'Trang trại đang hoạt động cần tỉnh và xã.',
+      );
+    }
+    return { provinceCode: null, communeCode: null };
+  }
+  if (!province || !commune) {
+    if (status === 'ACTIVE') {
+      throw badRequest(
+        'FARM_LOCATION_REQUIRED',
+        'Trang trại đang hoạt động cần đủ tỉnh và xã.',
+      );
+    }
+    throw badRequest('INVALID_LOCATION', 'Mã tỉnh/xã không hợp lệ.');
+  }
+  const location = validateLocation(province, commune);
+  return location;
+}
+
+function normalizeProvenanceValue(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  return value;
+}
+
+function isProvenanceEntry(value: unknown): value is ProfileProvenanceEntry {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'path' in value &&
+    typeof value.path === 'string' &&
+    'source' in value &&
+    typeof value.source === 'string'
+  );
+}
+
+export function mergeProfileProvenance(
+  existing: unknown,
+  incoming: Array<{
+    path: string;
+    value: unknown;
+    source?: unknown;
+    status?: unknown;
+    confidence?: unknown;
+    rawValue?: unknown;
+  }>,
+  meta?: { updatedAt?: string; updatedBy?: string },
+): ProfileProvenanceEntry[] {
+  const byPath = new Map<string, ProfileProvenanceEntry>();
+  if (Array.isArray(existing)) {
+    for (const entry of existing) {
+      if (isProvenanceEntry(entry)) {
+        byPath.set(entry.path, entry);
+      }
+    }
+  }
+  for (const entry of incoming) {
+    if (!entry.path) continue;
+    const source =
+      typeof entry.source === 'string' && entry.source
+        ? entry.source
+        : 'user_text';
+    const status =
+      typeof entry.status === 'string' && entry.status
+        ? entry.status
+        : 'confirmed';
+    const next: ProfileProvenanceEntry = {
+      path: entry.path,
+      value: normalizeProvenanceValue(entry.value),
+      source,
+      status,
+      ...(typeof entry.confidence === 'number'
+        ? { confidence: entry.confidence }
+        : {}),
+      ...(entry.rawValue !== undefined
+        ? { rawValue: normalizeProvenanceValue(entry.rawValue) }
+        : {}),
+      ...(meta?.updatedAt ? { updatedAt: meta.updatedAt } : {}),
+      ...(meta?.updatedBy ? { updatedBy: meta.updatedBy } : {}),
+    };
+    byPath.set(entry.path, next);
+  }
+  return [...byPath.values()];
+}
+
+export function normalizeUnitPatch(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  raw = stripUndefined(raw);
+  const out: Record<string, unknown> = {};
+  if (Object.hasOwn(raw, 'speciesLabel')) {
+    out.speciesLabel = normalizeRequiredString(
+      raw.speciesLabel,
+      160,
+      'INVALID_SPECIES_LABEL',
+      'Tên loài cần từ 1 đến 160 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'variety')) {
+    out.variety = normalizeNullableString(
+      raw.variety,
+      160,
+      'INVALID_VARIETY',
+      'Giống tối đa 160 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'purpose')) {
+    out.purpose = normalizeNullableString(
+      raw.purpose,
+      80,
+      'INVALID_UNIT_PURPOSE',
+      'Mục đích tối đa 80 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'plantingMethod')) {
+    out.plantingMethod = normalizeNullableString(
+      raw.plantingMethod,
+      80,
+      'INVALID_PLANTING_METHOD',
+      'Phương thức trồng tối đa 80 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'startDate')) {
+    const date = normalizeDateValue(
+      raw.startDate,
+      'INVALID_START_DATE',
+      'Ngày bắt đầu không hợp lệ.',
+    );
+    if (!date) {
+      throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
+    }
+    out.startDate = date;
+  }
+  if (Object.hasOwn(raw, 'areaM2')) {
+    out.areaM2 =
+      raw.areaM2 === null || raw.areaM2 === undefined
+        ? null
+        : assertPositiveNumber(
+            raw.areaM2,
+            'INVALID_UNIT_AREA',
+            'Diện tích phải lớn hơn 0.',
+          );
+  }
+  if (Object.hasOwn(raw, 'plantCount')) {
+    if (raw.plantCount === null || raw.plantCount === undefined) {
+      out.plantCount = null;
+    } else if (
+      typeof raw.plantCount !== 'number' ||
+      !Number.isInteger(raw.plantCount) ||
+      raw.plantCount <= 0
+    ) {
+      throw badRequest(
+        'INVALID_PLANT_COUNT',
+        'Số lượng cây phải là số nguyên dương.',
+      );
+    } else {
+      out.plantCount = raw.plantCount;
+    }
+  }
+  if (Object.hasOwn(raw, 'status')) {
+    if (typeof raw.status !== 'string' || !UNIT_STATUSES[raw.status]) {
+      throw badRequest(
+        'INVALID_UNIT_STATUS',
+        'Trạng thái đơn vị sản xuất không hợp lệ.',
+      );
+    }
+    out.status = raw.status;
+  }
+  return out;
+}
+
+export function normalizeSitePatch(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  raw = stripUndefined(raw);
+  const out: Record<string, unknown> = {};
+  if (Object.hasOwn(raw, 'name')) {
+    out.name = normalizeRequiredString(
+      raw.name,
+      160,
+      'INVALID_SITE_NAME',
+      'Tên khu vực cần từ 1 đến 160 ký tự.',
+    );
+  }
+  if (Object.hasOwn(raw, 'type')) {
+    if (typeof raw.type !== 'string' || !ALLOWED_SITE_TYPES[raw.type]) {
+      throw badRequest(
+        'UNSUPPORTED_SITE_TYPE',
+        'Loại khu vực chưa được hỗ trợ trong MVP-1.',
+      );
+    }
+    out.type = raw.type;
+  }
+  if (Object.hasOwn(raw, 'areaM2')) {
+    out.areaM2 =
+      raw.areaM2 === null || raw.areaM2 === undefined
+        ? null
+        : assertPositiveNumber(
+            raw.areaM2,
+            'INVALID_SITE_AREA',
+            'Diện tích phải lớn hơn 0.',
+          );
+  }
+  if (Object.hasOwn(raw, 'status')) {
+    if (typeof raw.status !== 'string' || !SITE_STATUSES[raw.status]) {
+      throw badRequest(
+        'INVALID_SITE_STATUS',
+        'Trạng thái khu vực không hợp lệ.',
+      );
+    }
+    out.status = raw.status;
+  }
+  return out;
+}
 
 const UNSAFE_PAYLOAD_KEYS = [
   'chemical',

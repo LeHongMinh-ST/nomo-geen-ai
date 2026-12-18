@@ -116,6 +116,32 @@ describe('Supporting domain policies', () => {
     );
   });
 
+  it('local AI extractor routes farm profile declarations and updates', async () => {
+    const provider = new LocalAiProvider(new ConfigService({}));
+    const declared = await provider.extract(
+      'Khai báo hồ sơ vườn nhà tôi ở Hà Nội, diện tích 120 m2, đất thịt, nguồn nước giếng khoan, mục đích trồng rau',
+    );
+    const declare = declared.items.find(
+      (item) => item.intent === 'declare_farm_profile',
+    );
+    expect(declare?.slots).toMatchObject({
+      areaM2: 120,
+      soilType: 'đất thịt',
+      waterSource: 'giếng khoan',
+      purpose: 'trồng rau',
+    });
+    expect(
+      declared.items.some((item) => item.intent === 'create_crop_planting'),
+    ).toBe(false);
+
+    const updated = await provider.extract(
+      'Cập nhật hồ sơ vườn: diện tích 150 m2',
+    );
+    expect(
+      updated.items.some((item) => item.intent === 'update_farm_profile'),
+    ).toBe(true);
+  });
+
   it('local LLM only cites supplied approved knowledge', async () => {
     const provider = new LocalAiProvider(new ConfigService({}));
     const answer = await provider.generateAnswer({
