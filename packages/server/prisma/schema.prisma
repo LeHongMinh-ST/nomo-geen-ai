@@ -134,6 +134,7 @@ enum CaptureEntityType {
   PRODUCTION_UNIT
   EVENT_LOG
   FARM_PROFILE
+  CARE_PLAN
 }
 
 enum DraftStatus {
@@ -243,6 +244,8 @@ enum NotificationCategory {
   DIAGNOSIS_RESULT
   CAPTURE_SAVED
   SYSTEM
+  CARE_REMINDER
+  SAFETY_ALERT
 }
 
 enum NotificationPriority {
@@ -250,6 +253,28 @@ enum NotificationPriority {
   NORMAL
   HIGH
   URGENT
+}
+
+enum CareTemplateStatus {
+  DRAFT
+  REVIEW
+  APPROVED
+  RETIRED
+}
+
+enum CarePlanStatus {
+  ACTIVE
+  COMPLETED
+  SUPERSEDED
+  CANCELLED
+}
+
+enum CareTaskStatus {
+  PENDING
+  DONE
+  SKIPPED
+  OVERDUE
+  CANCELLED
 }
 
 enum MediaPurpose {
@@ -889,6 +914,73 @@ model Notification {
 
   @@unique([householdId, sourceEventId, category])
   @@index([householdId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// CarePlanning
+// ---------------------------------------------------------------------------
+
+model CareTemplate {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  code        String             @unique @db.VarChar(80)
+  name        String             @db.VarChar(200)
+  status      CareTemplateStatus @default(DRAFT)
+  version     Int                @default(1)
+  scope       Json               @default("{}")
+  stages      Json               @default("[]")
+  approvedBy  String?            @db.Uuid
+  approvedAt  DateTime?
+  retiredAt   DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, version])
+}
+
+model CarePlan {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  householdId     String         @db.Uuid
+  unitId          String         @db.Uuid
+  templateId      String         @db.Uuid
+  templateVersion Int
+  status          CarePlanStatus @default(ACTIVE)
+  startDate       DateTime       @db.Date
+  contextSnapshot Json           @default("{}")
+  confirmedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  tasks CareTask[]
+
+  @@index([householdId, status])
+  @@index([unitId, status])
+  @@index([templateId, templateVersion])
+}
+
+model CareTask {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  planId           String         @db.Uuid
+  unitId           String         @db.Uuid
+  title            String         @db.VarChar(240)
+  taskType         String         @db.VarChar(40)
+  instructions     String?        @db.Text
+  dueDate          DateTime       @db.Date
+  dueTime          String?        @db.VarChar(5)
+  status           CareTaskStatus @default(PENDING)
+  safetyRequired   Boolean        @default(false)
+  completedEventId String?        @db.Uuid
+  completedAt      DateTime?
+  skippedReason    String?        @db.VarChar(500)
+  idempotencyKey   String?        @unique @db.VarChar(160)
+  version          Int            @default(1)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  plan CarePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, status, dueDate])
+  @@index([unitId, status, dueDate])
+  @@index([dueDate, status])
 }
 
 // ---------------------------------------------------------------------------

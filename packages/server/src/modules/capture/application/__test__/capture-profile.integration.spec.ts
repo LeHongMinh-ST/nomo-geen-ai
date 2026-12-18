@@ -98,6 +98,7 @@ describeDb('Capture farm profile + memory integration', () => {
       catalog,
       households,
       records,
+      {} as never,
     );
   });
 

@@ -1,4 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
+import type { NotificationCategory } from '@prisma/client';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { NotificationsService } from './notifications.service.js';
@@ -20,6 +21,15 @@ export class NotificationsConsumer implements OnModuleInit {
     );
     this.handlers.register('weather.alert.raised', (event) =>
       this.onWeatherAlert(event),
+    );
+    this.handlers.register('care.task.due', (event) =>
+      this.onCareTaskReminder(event, 'due'),
+    );
+    this.handlers.register('care.task.overdue', (event) =>
+      this.onCareTaskReminder(event, 'overdue'),
+    );
+    this.handlers.register('safety.alert.raised', (event) =>
+      this.onSafetyAlert(event),
     );
   }
 
@@ -76,6 +86,104 @@ export class NotificationsConsumer implements OnModuleInit {
           ? `Ứng viên hàng đầu: ${topCandidate}. Mở ứng dụng để xem chi tiết và nguồn.`
           : 'Đã có kết quả chẩn đoán. Mở ứng dụng để xem chi tiết.',
       payloadRefs: { caseId },
+    });
+  }
+
+  private async onCareTaskReminder(
+    event: {
+      id: string;
+      householdId: string | null;
+      payload: Record<string, unknown>;
+    },
+    kind: 'due' | 'overdue',
+  ): Promise<void> {
+    if (!event.householdId) return;
+    const payload = event.payload;
+    const taskId =
+      typeof payload.taskId === 'string' ? payload.taskId : undefined;
+    const dueDate =
+      typeof payload.dueDate === 'string' ? payload.dueDate : undefined;
+    if (!taskId || !dueDate) return;
+    const taskTitle =
+      typeof payload.title === 'string' && payload.title.trim()
+        ? payload.title.trim()
+        : 'việc chăm sóc';
+    const dueTime =
+      typeof payload.dueTime === 'string' ? payload.dueTime : null;
+    const safetyRequired = payload.safetyRequired === true;
+    const category: NotificationCategory = safetyRequired
+      ? 'SAFETY_ALERT'
+      : 'CARE_REMINDER';
+    const title = safetyRequired
+      ? `Cần xử lý an toàn: ${taskTitle}`
+      : kind === 'overdue'
+        ? `Việc chăm sóc quá hạn: ${taskTitle}`
+        : `Đến lịch chăm sóc: ${taskTitle}`;
+    const body = safetyRequired
+      ? `Việc "${taskTitle}" đến hạn ngày ${dueDate}${dueTime ? ` lúc ${dueTime}` : ''} cần xác nhận qua luồng an toàn trước khi hoàn thành.`
+      : kind === 'overdue'
+        ? `Việc "${taskTitle}" đến hạn ngày ${dueDate}${dueTime ? ` lúc ${dueTime}` : ''} và đang quá hạn. Hoàn thành hoặc dời lịch để cập nhật.`
+        : `Hôm nay bạn cần: ${taskTitle}${dueTime ? ` lúc ${dueTime}` : ''}.`;
+    await this.notifications.createForHousehold({
+      householdId: event.householdId,
+      category,
+      sourceEventId: `care.task:${taskId}:${dueDate}`,
+      title,
+      body,
+      payloadRefs: {
+        taskId,
+        planId: payload.planId,
+        unitId: payload.unitId,
+        dueDate,
+        dueTime,
+        taskType: payload.taskType,
+        safetyRequired,
+        action: safetyRequired ? 'SAFETY_FLOW' : 'COMPLETE',
+        ...(safetyRequired ? { intent: 'record_input_application' } : {}),
+      },
+    });
+  }
+
+  private async onSafetyAlert(event: {
+    id: string;
+    householdId: string | null;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
+    if (!event.householdId) return;
+    const payload = event.payload;
+    const alertId =
+      typeof payload.alertId === 'string'
+        ? payload.alertId
+        : typeof payload.windowId === 'string'
+          ? payload.windowId
+          : typeof payload.checkId === 'string'
+            ? payload.checkId
+            : event.id;
+    const title =
+      typeof payload.title === 'string' && payload.title.trim()
+        ? payload.title.trim()
+        : 'Cảnh báo an toàn';
+    const body =
+      typeof payload.message === 'string' && payload.message.trim()
+        ? payload.message.trim()
+        : typeof payload.body === 'string' && payload.body.trim()
+          ? payload.body.trim()
+          : 'Có cảnh báo an toàn mới cần bạn kiểm tra.';
+    await this.notifications.createForHousehold({
+      householdId: event.householdId,
+      category: 'SAFETY_ALERT',
+      sourceEventId: `safety:${String(alertId)}`,
+      title,
+      body,
+      payloadRefs: {
+        alertId,
+        unitId: payload.unitId,
+        taskId: payload.taskId,
+        windowId: payload.windowId,
+        checkId: payload.checkId,
+      },
+      severity:
+        typeof payload.severity === 'string' ? payload.severity : undefined,
     });
   }
 

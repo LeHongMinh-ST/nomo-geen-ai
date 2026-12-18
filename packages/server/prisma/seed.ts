@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { type Prisma, PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
 import { normalizeText } from '../src/shared/utils/text.util.js';
 
 const prisma = new PrismaClient();
@@ -461,6 +462,30 @@ async function main() {
     },
     update: {},
   });
+
+  for (const template of SEED_CARE_TEMPLATES) {
+    await prisma.careTemplate.upsert({
+      where: { id: template.id },
+      create: {
+        id: template.id,
+        code: template.code,
+        name: template.name,
+        status: template.status,
+        version: template.version,
+        scope: template.scope,
+        stages: template.stages as unknown as Prisma.InputJsonValue,
+        approvedBy: admin.id,
+        approvedAt: new Date(),
+      },
+      update: {
+        name: template.name,
+        status: template.status,
+        version: template.version,
+        scope: template.scope,
+        stages: template.stages as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   console.log('Seed MVP-1 hoàn tất.');
 }

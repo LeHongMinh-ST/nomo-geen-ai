@@ -61,6 +61,8 @@ export const envSchema = z.object({
     .default(60),
   CONFIDENCE_POLICY_JSON: z.string().optional(),
   CAPTURE_SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(60),
+  CARE_REMINDER_ENABLED: booleanFromString.default(true),
+  CARE_REMINDER_POLL_SECONDS: z.coerce.number().int().positive().default(60),
   SPEECH_TTS_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
   SPEECH_TTS_CACHE_TTL_HOURS: z.coerce.number().int().positive().default(24),
   OUTBOX_WORKER_ENABLED: booleanFromString.default(true),

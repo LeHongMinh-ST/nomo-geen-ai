@@ -196,7 +196,10 @@ Xem đầy đủ ở `packages/server/.env.example`. Nhóm chính:
 | `AI_ROUTING_JSON`                                                         | (không đặt)                                                | Routing động theo capability/provider/fallback; ưu tiên hơn `AI_PROVIDER`; xem `.env.example` |
 | `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                 | Nguồn thời tiết và TTL snapshot                                                               |
 | `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                        | Worker outbox chạy nền trong process                                                          |
+| `CARE_REMINDER_ENABLED`, `CARE_REMINDER_POLL_SECONDS`                     | `true`, `60`                                               | Scheduler nhắc việc chăm sóc theo giờ Việt Nam (outbox `care.task.due/overdue`)               |
 | `CORS_ORIGIN`                                                             | `http://localhost:5173`                                    | Danh sách origin PWA cụ thể (phân tách dấu phẩy) được phép gọi API, credentials true          |
+
+- **Care planning & reminders (#26):** module `care-planning` sở hữu `CareTemplate` (seed APPROVED rau cải/rau muống), `CarePlan` (tối đa 1 `ACTIVE`/đơn vị, không có `DRAFT`), `CareTask`; Capture intent `request_care_plan` + entity `CARE_PLAN` chỉ tạo plan/task sau `POST /capture/sessions/:id/confirm`. API: `GET /care/today`, `GET /care/plans`, `GET /care/plans/:id`, `POST /care/tasks/:id/complete|skip|reschedule`; task bón/phun/thu hoạch có `safetyRequired=true` bị chặn complete generic và chuyển hướng `record_input_application`. Notification có thêm `CARE_REMINDER`/`SAFETY_ALERT`; scheduler dedupe qua outbox + `sourceEventId`, tôn trọng `reminderEnabled` và quiet hours hộ.
 
 ## Quy ước phát triển
 

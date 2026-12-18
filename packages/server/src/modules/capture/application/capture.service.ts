@@ -23,6 +23,7 @@ import type {
   IntentExtractionResult,
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
@@ -96,6 +97,7 @@ export class CaptureService {
     private readonly catalog: ReferenceCatalogService,
     private readonly households: HouseholdService,
     private readonly records: FarmRecordsService,
+    private readonly carePlanning: CarePlanningService,
   ) {}
 
   async createSession(
@@ -378,6 +380,7 @@ export class CaptureService {
           source,
           units,
           extraction.items,
+          actor.householdId,
         );
       }
 
@@ -655,28 +658,48 @@ export class CaptureService {
             'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
           );
         }
-        const bundle: BundleDraft[] = drafts.map((draft) => ({
-          id: draft.id ?? '',
-          entityType: draft.entityType,
-          operation: draft.operation,
-          ...(draft.targetId ? { targetId: draft.targetId } : {}),
-          ...(typeof draft.baseVersion === 'number'
-            ? { baseVersion: draft.baseVersion }
-            : {}),
-          payload: draft.payload,
-          fieldProvenance: draft.fieldProvenance,
-        }));
-        const createdRefs = await this.records.commitCaptureBundle(tx, {
-          sessionId,
-          householdId: actor.householdId,
-          actorId: actor.accountId,
-          source: 'VOICE_CAPTURE',
-          location: {
-            provinceCode: household.provinceCode,
-            communeCode: household.communeCode,
-          },
-          drafts: bundle,
-        });
+        const createdRefs: unknown[] = [];
+        const farmDrafts = drafts.filter(
+          (draft) => draft.entityType !== 'CARE_PLAN',
+        );
+        const careDrafts = drafts.filter(
+          (draft) => draft.entityType === 'CARE_PLAN',
+        );
+        if (farmDrafts.length > 0) {
+          const bundle: BundleDraft[] = farmDrafts.map((draft) => ({
+            id: draft.id ?? '',
+            entityType: draft.entityType as BundleDraft['entityType'],
+            operation: draft.operation,
+            ...(draft.targetId ? { targetId: draft.targetId } : {}),
+            ...(typeof draft.baseVersion === 'number'
+              ? { baseVersion: draft.baseVersion }
+              : {}),
+            payload: draft.payload,
+            fieldProvenance: draft.fieldProvenance,
+          }));
+          const farmRefs = await this.records.commitCaptureBundle(tx, {
+            sessionId,
+            householdId: actor.householdId,
+            actorId: actor.accountId,
+            source: 'VOICE_CAPTURE',
+            location: {
+              provinceCode: household.provinceCode,
+              communeCode: household.communeCode,
+            },
+            drafts: bundle,
+          });
+          createdRefs.push(...farmRefs);
+        }
+        for (const careDraft of careDrafts) {
+          createdRefs.push(
+            await this.carePlanning.commitCaptureDraft(tx, {
+              householdId: actor.householdId,
+              actorId: actor.accountId,
+              captureSessionId: sessionId,
+              draft: careDraft,
+            }),
+          );
+        }
         const createdCommit = await tx.captureCommit.create({
           data: {
             id: commitId,
@@ -685,7 +708,7 @@ export class CaptureService {
             draftVersion: input.draftVersion,
             idempotencyKey: input.idempotencyKey,
             status: 'COMMITTED',
-            createdRefs: createdRefs as unknown as Prisma.InputJsonValue,
+            createdRefs: createdRefs as Prisma.InputJsonValue,
             rulePackVersion: 'mvp1',
             validatorVersion: 'v1',
             schemaVersion: 1,
@@ -757,6 +780,23 @@ export class CaptureService {
       return this.buildFarmProfileDrafts(ctx);
     }
     const slots = ctx.item.slots ?? {};
+    if (ctx.intent === 'request_care_plan') {
+      return [
+        await this.carePlanning.buildCaptureDraft({
+          householdId: ctx.householdId,
+          text: ctx.text,
+          ...(typeof ctx.sessionContext.unitId === 'string'
+            ? { requestedUnitId: ctx.sessionContext.unitId }
+            : {}),
+          ...(typeof slots.speciesLabel === 'string' &&
+          slots.speciesLabel.trim()
+            ? { speciesLabel: slots.speciesLabel }
+            : {}),
+          source: ctx.source,
+          confidence: ctx.confidence,
+        }),
+      ];
+    }
     if (ctx.intent === 'create_crop_planting') {
       const candidates = await this.catalog.resolveSpeciesText(ctx.text);
       const catalogSpecies =
@@ -1139,9 +1179,43 @@ export class CaptureService {
     source: 'user_voice' | 'user_text' | 'user_chip',
     units: BuildContext['units'],
     extractedItems: ExtractedIntent[] = [],
+    householdId?: string,
   ): Promise<boolean> {
     const missing = computeMissingRequired(drafts);
     let changed = false;
+    const careDraft = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
+    if (
+      careDraft &&
+      householdId &&
+      (missing.includes('target') ||
+        missing.includes('template') ||
+        missing.includes('startDate'))
+    ) {
+      const matched = matchUnitFromText(units, text);
+      const before = JSON.stringify(careDraft.payload);
+      const rebuilt = await this.carePlanning.buildCaptureDraft({
+        householdId,
+        text,
+        ...(careDraft.payload.unitId
+          ? { requestedUnitId: String(careDraft.payload.unitId) }
+          : matched
+            ? { requestedUnitId: matched.id }
+            : {}),
+        source,
+        confidence: 1,
+      });
+      careDraft.payload = rebuilt.payload;
+      careDraft.fieldProvenance = rebuilt.fieldProvenance;
+      careDraft.missingRequired = rebuilt.missingRequired;
+      careDraft.missingRecommended = rebuilt.missingRecommended;
+      careDraft.warnings = rebuilt.warnings;
+      if (
+        before !== JSON.stringify(careDraft.payload) ||
+        rebuilt.missingRequired.length !== missing.length
+      ) {
+        changed = true;
+      }
+    }
     if (missing.includes('species')) {
       const candidates = await this.catalog.resolveSpeciesText(text);
       if (candidates.length === 1 && !candidates[0].isGeneric) {
@@ -1355,16 +1429,36 @@ export class CaptureService {
         speciesEntry.name,
         'user_chip',
         await this.loadUnits(householdId),
+        [],
+        householdId,
       );
     }
     if (chip.slot === 'target') {
+      const units = await this.loadUnits(householdId);
+      const unit = units.find((item) => item.id === chip.value);
+      if (!unit) return false;
+      const careDraft = drafts.find(
+        (draft) => draft.entityType === 'CARE_PLAN',
+      );
+      if (careDraft) {
+        const rebuilt = await this.carePlanning.buildCaptureDraft({
+          householdId,
+          requestedUnitId: unit.id,
+          source: 'user_chip',
+          confidence: 1,
+        });
+        careDraft.payload = rebuilt.payload;
+        careDraft.fieldProvenance = rebuilt.fieldProvenance;
+        careDraft.missingRequired = rebuilt.missingRequired;
+        careDraft.missingRecommended = rebuilt.missingRecommended;
+        careDraft.warnings = rebuilt.warnings;
+        recomputeMissingRequired(drafts);
+        return true;
+      }
       const eventDraft = drafts.find(
         (draft) => draft.entityType === 'EVENT_LOG',
       );
       if (!eventDraft) return false;
-      const units = await this.loadUnits(householdId);
-      const unit = units.find((item) => item.id === chip.value);
-      if (!unit) return false;
       eventDraft.payload.unitId = unit.id;
       eventDraft.payload.siteId = unit.siteId;
       eventDraft.fieldProvenance.push(
@@ -1641,6 +1735,21 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
         draft.operation === 'UPDATE'
           ? `Cập nhật hồ sơ vườn${details.length ? `: ${details.join(', ')}` : ''}.`
           : `Lưu hồ sơ vườn ${name}${details.length ? ` (${details.join(', ')})` : ''}.`,
+      );
+    } else if (draft.entityType === 'CARE_PLAN') {
+      const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+      const species =
+        typeof payload.speciesLabel === 'string' ? payload.speciesLabel : 'cây';
+      const first = tasks.length
+        ? String(asRecord(tasks[0]).dueDate ?? '')
+        : '';
+      const last = tasks.length
+        ? String(asRecord(tasks[tasks.length - 1]).dueDate ?? '')
+        : '';
+      lines.push(
+        `Kế hoạch chăm sóc ${species}: ${tasks.length} việc${
+          first && last ? ` (${first} → ${last})` : ''
+        }.`,
       );
     } else if (draft.entityType === 'EVENT_LOG') {
       const eventType = String(payload.eventType ?? '');
