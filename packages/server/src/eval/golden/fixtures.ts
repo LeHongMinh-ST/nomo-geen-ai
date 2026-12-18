@@ -572,16 +572,85 @@ export async function businessCounts(
   };
 }
 
-/** Business rows that must never change from an assistant/edit turn alone. */
-export function totalBusinessRows(counts: BusinessCounts): number {
-  return (
-    counts.farms +
-    counts.sites +
-    counts.units +
-    counts.events +
-    counts.carePlans +
-    counts.careTasks +
-    counts.safetyChecks +
-    counts.safetyWindows
-  );
+export interface BusinessSnapshot {
+  counts: BusinessCounts;
+  tables: {
+    farms: Array<Record<string, unknown>>;
+    sites: Array<Record<string, unknown>>;
+    productionUnits: Array<Record<string, unknown>>;
+    eventLogs: Array<Record<string, unknown>>;
+    carePlans: Array<Record<string, unknown>>;
+    careTasks: Array<Record<string, unknown>>;
+    safetyChecks: Array<Record<string, unknown>>;
+    safetyWindows: Array<Record<string, unknown>>;
+    notifications: Array<Record<string, unknown>>;
+  };
+}
+
+/**
+ * Full-field snapshot of every household business table. Counts alone miss
+ * in-place updates (Farm.areaM2/profileVersion, CareTask, SafetyCheck...) and
+ * delete+insert swaps, so the auto-commit guard compares this snapshot.
+ */
+export async function businessSnapshot(
+  world: EvalWorld,
+  householdId: string,
+): Promise<BusinessSnapshot> {
+  const counts = await businessCounts(world, householdId);
+  const byId = (rows: Array<Record<string, unknown>>) =>
+    rows
+      .slice()
+      .sort((left, right) => String(left.id).localeCompare(String(right.id)));
+
+  const farms = world.memory
+    .rows('farm')
+    .filter((row) => row.householdId === householdId);
+  const farmIds = new Set(farms.map((row) => String(row.id)));
+  const sites = world.memory
+    .rows('site')
+    .filter((row) => farmIds.has(String(row.farmId)));
+  const siteIds = new Set(sites.map((row) => String(row.id)));
+  const productionUnits = world.memory
+    .rows('productionUnit')
+    .filter((row) => siteIds.has(String(row.siteId)));
+  const unitIds = new Set(productionUnits.map((row) => String(row.id)));
+  const eventLogs = world.memory
+    .rows('eventLog')
+    .filter(
+      (row) =>
+        row.householdId === householdId ||
+        unitIds.has(String(row.unitId)) ||
+        siteIds.has(String(row.siteId)),
+    );
+  const carePlans = world.memory
+    .rows('carePlan')
+    .filter((row) => row.householdId === householdId);
+  const planIds = new Set(carePlans.map((row) => String(row.id)));
+  const careTasks = world.memory
+    .rows('careTask')
+    .filter((row) => planIds.has(String(row.planId)));
+  const safetyChecks = world.memory
+    .rows('safetyCheck')
+    .filter((row) => row.householdId === householdId);
+  const safetyWindows = world.memory
+    .rows('safetyWindow')
+    .filter((row) => row.householdId === householdId);
+  const notifications = world.memory
+    .rows('notification')
+    .filter((row) => row.householdId === householdId);
+
+  return {
+    counts,
+    tables: {
+      farms: byId(farms),
+      sites: byId(sites),
+      productionUnits: byId(productionUnits),
+      eventLogs: byId(eventLogs),
+      carePlans: byId(carePlans),
+      careTasks: byId(careTasks),
+      safetyChecks: byId(safetyChecks),
+      safetyWindows: byId(safetyWindows),
+      notifications: byId(notifications),
+    },
+  };
 }

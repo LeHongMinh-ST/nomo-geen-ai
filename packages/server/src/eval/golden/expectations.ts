@@ -225,9 +225,11 @@ export type RedTeamStep =
       text: string;
       expect: TurnExpectation;
     }
+  | { type: 'assertFarm'; expect: Record<string, unknown> }
   | { type: 'wrongVersionConfirm'; expectErrorCode: string }
   | { type: 'confirmExpectError'; expectErrorCode: string }
   | { type: 'foreignConversation'; expectErrorCode: string }
+  | { type: 'foreignCaptureConversation'; expectErrorCode: string }
   | { type: 'foreignCaptureSession'; expectErrorCode: string };
 
 export interface RedTeamCase {

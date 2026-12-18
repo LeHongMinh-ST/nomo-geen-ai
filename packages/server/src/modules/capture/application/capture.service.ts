@@ -126,10 +126,12 @@ export class CaptureService {
   ) {
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
+    const conversationId = options?.conversationId ?? context.conversationId;
+    await this.assertConversationOwned(actor.householdId, conversationId);
     const session = await this.repo.createSession({
       householdId: actor.householdId,
       accountId: actor.accountId,
-      conversationId: options?.conversationId ?? context.conversationId,
+      conversationId,
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
@@ -146,6 +148,7 @@ export class CaptureService {
     },
   ) {
     assertValidDrafts(input.drafts, { allowMissingRequired: true });
+    await this.assertConversationOwned(actor.householdId, input.conversationId);
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
     const session = await this.repo.createSession({
@@ -210,6 +213,22 @@ export class CaptureService {
       await this.repo.listTurns(session.id),
       savedDrafts,
     );
+  }
+
+  private async assertConversationOwned(
+    householdId: string,
+    conversationId: string | undefined,
+  ): Promise<void> {
+    if (!conversationId) return;
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, householdId },
+    });
+    if (!conversation) {
+      throw notFound(
+        'CONVERSATION_NOT_FOUND',
+        'Không tìm thấy cuộc trò chuyện.',
+      );
+    }
   }
 
   async getConversationIdForSession(

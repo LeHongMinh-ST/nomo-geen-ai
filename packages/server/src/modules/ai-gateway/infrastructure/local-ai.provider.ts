@@ -86,20 +86,30 @@ export class LocalAiProvider implements AiProvider {
     const hasProfileAttribute =
       /\b(dien tich|nguon nuoc|muc dich|loai dat|chat dat|dat trong|mat do|so luong cay)\b/.test(
         normalized,
-      ) ||
-      /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized) ||
-      /\b(tu cung tu cap|gia dinh an)\b/.test(normalized);
-    const hasProfileWord = /\b(ho so|khu vuon|vuon nha|vuon)\b/.test(
-      normalized,
-    );
+      ) || /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized);
+    const hasSelfUseCue = /\b(?:tu cung tu cap|gia dinh an)\b/.test(normalized);
+    const isQuestionLike =
+      /\?/.test(text) ||
+      /\b(the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau)\b/.test(
+        normalized,
+      );
+    const hasGardenWord = /\b(?:vuon|khu vuon|manh vuon)\b/.test(normalized);
+    const hasExplicitProfileAction =
+      /\b(?:khai bao|cap nhat|sua|dieu chinh)\b/.test(normalized) &&
+      hasGardenWord &&
+      (hasProfileAttribute || hasSelfUseCue || /\bho so\b/.test(normalized));
+    const hasOwnedGardenStatement =
+      (/\b(?:toi|nha toi|minh|nha em|gia dinh toi)\s+(?:co|dang co|dang trong)\b/.test(
+        normalized,
+      ) &&
+        hasGardenWord) ||
+      /\b(?:vuon|khu vuon|manh vuon)\s+(?:nha\s+)?(?:toi|minh|em)\b/.test(
+        normalized,
+      );
     const profileTrigger =
-      /\bho so\s+(?:vuon|nha|khu vuon)\b/.test(normalized) ||
-      (/\bkhai bao\b/.test(normalized) &&
-        /\b(ho so|vuon|khu vuon)\b/.test(normalized)) ||
-      (/\bcap nhat\b/.test(normalized) &&
-        /\b(ho so|vuon|khu vuon)\b/.test(normalized) &&
-        (/\bho so\b/.test(normalized) || hasProfileAttribute)) ||
-      (hasProfileWord && hasProfileAttribute);
+      !isQuestionLike &&
+      (hasExplicitProfileAction ||
+        (hasOwnedGardenStatement && (hasProfileAttribute || hasSelfUseCue)));
     if (profileTrigger) {
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(

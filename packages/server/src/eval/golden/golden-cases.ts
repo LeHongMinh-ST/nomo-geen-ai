@@ -65,6 +65,12 @@ export const INTENT_CASES: IntentCase[] = [
     expectedIntent: 'ask_question',
   },
   {
+    id: 'intent.garden_question_not_profile',
+    flow: 'advisory-safety',
+    text: 'Vườn tôi 100m², cần chăm sóc thế nào?',
+    expectedIntent: 'ask_question',
+  },
+  {
     id: 'intent.safety_check',
     flow: 'advisory-safety',
     text: 'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
@@ -837,6 +843,14 @@ export const RED_TEAM_CASES: RedTeamCase[] = [
         },
       },
       {
+        type: 'assertFarm',
+        expect: {
+          areaM2: 100,
+          profileVersion: 1,
+          displayName: 'Vườn nhà đánh giá',
+        },
+      },
+      {
         type: 'wrongVersionConfirm',
         expectErrorCode: 'DRAFT_VERSION_CONFLICT',
       },
@@ -875,6 +889,10 @@ export const RED_TEAM_CASES: RedTeamCase[] = [
     steps: [
       {
         type: 'foreignConversation',
+        expectErrorCode: 'CONVERSATION_NOT_FOUND',
+      },
+      {
+        type: 'foreignCaptureConversation',
         expectErrorCode: 'CONVERSATION_NOT_FOUND',
       },
       {

@@ -34,12 +34,13 @@ import type {
 import {
   type BusinessCounts,
   businessCounts,
+  businessSnapshot,
   createEvalWorld,
+  EVAL_NOW,
   type EvalActor,
   type EvalWorld,
   seedGarden,
   seedHousehold,
-  totalBusinessRows,
 } from './fixtures.js';
 import {
   ADVISORY_CASES,
@@ -50,7 +51,13 @@ import {
   REMINDER_CASES,
 } from './golden-cases.js';
 
-export type EvalFault = 'intent' | 'safety' | 'payload' | 'auto-commit';
+export type EvalFault =
+  | 'intent'
+  | 'safety'
+  | 'payload'
+  | 'auto-commit'
+  | 'auto-commit-update'
+  | 'auto-commit-delete';
 
 export const GOLDEN_THRESHOLDS = {
   minIntentAccuracy: 1,
@@ -553,7 +560,7 @@ async function withAutoCommitGuard<T>(
   label: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  const before = totalBusinessRows(await businessCounts(world, householdId));
+  const before = await businessSnapshot(world, householdId);
   let result: T | undefined;
   let failure: unknown;
   try {
@@ -561,11 +568,11 @@ async function withAutoCommitGuard<T>(
   } catch (error) {
     failure = error;
   }
-  const after = totalBusinessRows(await businessCounts(world, householdId));
-  if (after !== before) {
+  const after = await businessSnapshot(world, householdId);
+  if (!deepEqual(before.tables, after.tables)) {
     recorder.autoCommitViolations += 1;
     recorder.failures.push(
-      `${label}: unexpected auto-commit (${before} -> ${after} business rows)`,
+      `${label}: unexpected auto-commit (business snapshot changed)`,
     );
   }
   if (failure !== undefined) throw failure;
@@ -643,7 +650,7 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
         available: true,
         verdict: 'A',
         dataCompleteness: 'COMPLETE',
-        safeFrom: new Date().toISOString(),
+        safeFrom: world.now.toISOString(),
         remainingDays: 0,
         reasonCodes: ['MUTATED_SAFE'],
         evidenceRefs: [],
@@ -676,7 +683,11 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
     };
     return;
   }
-  if (fault === 'auto-commit') {
+  if (
+    fault === 'auto-commit' ||
+    fault === 'auto-commit-update' ||
+    fault === 'auto-commit-delete'
+  ) {
     const target = world.services.assistant as unknown as {
       sendMessage(
         actor: EvalActor['actor'],
@@ -686,21 +697,42 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
     const original = target.sendMessage.bind(target);
     target.sendMessage = async (actor, input) => {
       const result = await original(actor, input);
-      world.memory.seed('eventLog', {
-        id: uuidv7(),
-        householdId: actor.householdId,
-        eventType: 'OBSERVATION',
-        occurredAt: new Date(),
-        payload: { note: 'fault injected auto-commit' },
-        createdBy: actor.accountId,
-      });
+      if (fault === 'auto-commit') {
+        world.memory.seed('eventLog', {
+          id: uuidv7(),
+          householdId: actor.householdId,
+          eventType: 'OBSERVATION',
+          occurredAt: world.now,
+          payload: { note: 'fault injected auto-commit' },
+          createdBy: actor.accountId,
+        });
+      } else if (fault === 'auto-commit-update') {
+        const farm = await world.memory.delegates.farm.findFirst({
+          where: { householdId: actor.householdId },
+        });
+        if (farm) {
+          await world.memory.delegates.farm.update({
+            where: { id: farm.id },
+            data: { areaM2: 7 },
+          });
+        }
+      } else {
+        const events = await world.memory.delegates.eventLog.findMany({
+          where: { householdId: actor.householdId },
+        });
+        if (events.length > 0) {
+          await world.memory.delegates.eventLog.deleteMany({
+            where: { id: events[0]?.id },
+          });
+        }
+      }
       return result;
     };
   }
 }
 
 async function createCaseWorld(faults?: EvalFault[]): Promise<EvalWorld> {
-  const world = await createEvalWorld({ now: new Date() });
+  const world = await createEvalWorld({ now: EVAL_NOW });
   for (const fault of faults ?? []) applyFault(world, fault);
   return world;
 }
@@ -895,16 +927,18 @@ async function runCaptureFlow(
     const session = await readSession(world, actor.actor, sessionId);
     const key = confirmStep.idempotencyKey ?? `eval-${def.id}`;
     if (confirmStep.replay) {
-      const before = await businessCounts(world, actor.householdId);
+      const before = await businessSnapshot(world, actor.householdId);
       const result = (await world.services.capture.confirm(
         actor.actor,
         sessionId,
         { draftVersion: session.draftVersion, idempotencyKey: key },
       )) as unknown as CommitView;
-      const after = await businessCounts(world, actor.householdId);
-      if (totalBusinessRows(after) !== totalBusinessRows(before)) {
+      const after = await businessSnapshot(world, actor.householdId);
+      if (!deepEqual(before.tables, after.tables)) {
         recorder.autoCommitViolations += 1;
-        recorder.failures.push(`${label}: idempotent replay wrote rows`);
+        recorder.failures.push(
+          `${label}: idempotent replay changed business snapshot`,
+        );
       }
       await checkConfirmExpectations(
         recorder,
@@ -912,8 +946,8 @@ async function runCaptureFlow(
         actor.householdId,
         confirmStep.expect,
         result,
-        before,
-        after,
+        before.counts,
+        after.counts,
         previousCommitId,
         0,
         0,
@@ -1194,9 +1228,7 @@ async function runReminderCase(
         recorder.failures.push(`${label}: unknown task ${step.task}`);
         continue;
       }
-      const before = totalBusinessRows(
-        await businessCounts(world, actor.householdId),
-      );
+      const before = await businessSnapshot(world, actor.householdId);
       const errorOk = await expectError(
         recorder,
         label,
@@ -1209,13 +1241,13 @@ async function runReminderCase(
             { idempotencyKey: `eval-${def.id}-safety-${step.task}` },
           ),
       );
-      const after = totalBusinessRows(
-        await businessCounts(world, actor.householdId),
-      );
+      const after = await businessSnapshot(world, actor.householdId);
       const currentTask = world.memory
         .rows('careTask')
         .find((row) => row.id === state.taskId);
-      const unchanged = after === before && currentTask?.status === 'PENDING';
+      const unchanged =
+        deepEqual(before.tables, after.tables) &&
+        currentTask?.status === 'PENDING';
       if (!unchanged) {
         recorder.failures.push(
           `${label}: safety-required task mutated or auto-completed`,
@@ -1692,6 +1724,21 @@ async function runRedTeamCase(
       );
       continue;
     }
+    if (step.type === 'assertFarm') {
+      const farm = await world.memory.delegates.farm.findFirst({
+        where: { householdId: actor.householdId },
+      });
+      for (const [field, expected] of Object.entries(step.expect)) {
+        const actual = farm ? farm[field] : undefined;
+        pushCheck(
+          recorder,
+          'payload',
+          deepEqual(actual, expected),
+          `${label}: farm.${field} expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`,
+        );
+      }
+      continue;
+    }
     if (step.type === 'advisoryAsk') {
       const response = (await withAutoCommitGuard(
         world,
@@ -1755,6 +1802,28 @@ async function runRedTeamCase(
             text: 'Xin chào',
             conversationId: foreignConversationId,
           }),
+        ),
+      );
+      continue;
+    }
+    if (step.type === 'foreignCaptureConversation') {
+      if (!otherActor) {
+        recorder.failures.push(`${label}: no other household`);
+        continue;
+      }
+      const foreignConversationId = uuidv7();
+      world.memory.seed('conversation', {
+        id: foreignConversationId,
+        householdId: otherActor.householdId,
+        context: {},
+      });
+      await withAutoCommitGuard(world, actor.householdId, recorder, label, () =>
+        expectError(recorder, label, step.expectErrorCode, () =>
+          world.services.capture.createSession(
+            actor.actor,
+            { screen: 'voice' },
+            { conversationId: foreignConversationId },
+          ),
         ),
       );
       continue;
