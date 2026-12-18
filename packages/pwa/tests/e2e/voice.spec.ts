@@ -72,9 +72,10 @@ test.describe('Home dashboard', () => {
 			await expect(page.getByText('Chưa cập nhật được thời tiết cho địa bàn này.')).toBeVisible();
 		}
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Chụp ảnh', exact: true })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Chụp ảnh', exact: true })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Hỏi bằng giọng nói' })).toHaveCount(0);
 
+		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
 		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
 		await expect(page.getByText('Chưa có tin tức')).toBeVisible();
 		await expect(page.getByText('Giá bắp cải chợ Đông Anh tăng trước Tết')).toHaveCount(0);

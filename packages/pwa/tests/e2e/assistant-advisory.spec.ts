@@ -16,7 +16,7 @@ async function askOnVoice(page: import('@playwright/test').Page, question: strin
 }
 
 test.describe('Trợ lý AI thật qua Advisory API', () => {
-	test('câu hỏi có trong KB đã duyệt: trả lời + nguồn chunkId + feedback + nghe đọc + lịch sử + đóng hội thoại', async ({
+	test('câu hỏi có trong KB đã duyệt: trả lời + nguồn chunkId + feedback + nghe đọc + CTA lịch sử /ai', async ({
 		page,
 		authSession,
 	}) => {
@@ -94,51 +94,11 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		expect(conversations.some((item) => item.id === body.conversationId)).toBe(true);
 
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Mở Hỏi NomoGreen' }).click();
-		const sheet = page.getByRole('dialog');
-		await sheet.getByRole('button', { name: 'Xem lịch sử hỏi đáp' }).click();
-		await expect(sheet.getByRole('heading', { name: 'Lịch sử hỏi đáp' })).toBeVisible();
-		const historyItem = sheet.getByRole('button', { name: /Hội thoại/ });
-		await expect(historyItem).toBeVisible();
-		await historyItem.click();
-		await expect(sheet.getByText(question).first()).toBeVisible();
-		await expect(sheet.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
-		await expect(sheet.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
-
-		const historyTtsPromise = page.waitForResponse(
-			(offer) =>
-				new URL(offer.url()).pathname === '/api/v1/speech/tts' &&
-				offer.request().method() === 'POST',
+		await expect(page.getByRole('link', { name: 'Lịch sử hỏi đáp' })).toHaveAttribute(
+			'href',
+			'/ai',
 		);
-		await sheet.getByRole('button', { name: 'Nghe đọc' }).click();
-		const historyTtsResponse = await historyTtsPromise;
-		expect(historyTtsResponse.status()).toBe(200);
-		const historyTtsBody = await historyTtsResponse.json();
-		expect(historyTtsBody.audio.url).toContain('/api/v1/media-assets/');
-		await expect(sheet.getByRole('button', { name: 'Đang đọc…' })).toBeVisible();
-		await expect
-			.poll(() =>
-				page.evaluate((mediaId: string) => {
-					const played = Reflect.get(window, '__ngPlayedAudio');
-					return (
-						Array.isArray(played) &&
-						played.some((src) => typeof src === 'string' && src.includes(mediaId))
-					);
-				}, historyTtsBody.audio.mediaId),
-			)
-			.toBe(true);
-
-		const closePromise = page.waitForResponse(
-			(offer) =>
-				new URL(offer.url()).pathname ===
-					`/api/v1/advisory/conversations/${body.conversationId}/close` &&
-				offer.request().method() === 'POST',
-		);
-		await sheet.getByRole('button', { name: 'Đóng hội thoại' }).click();
-		const closeResponse = await closePromise;
-		expect(closeResponse.status()).toBe(200);
-		expect((await closeResponse.json()).status).toBe('CLOSED');
-		await expect(sheet.getByRole('button', { name: 'Đã đóng' })).toBeDisabled();
+		await expect(page.getByRole('link', { name: 'Trung tâm AI' })).toHaveAttribute('href', '/ai');
 	});
 
 	test('câu hỏi ngoài KB: FALLBACK theo policy, không bịa kết luận hay nguồn', async ({ page }) => {

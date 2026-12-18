@@ -1,4 +1,8 @@
+import type { TaskAction, TaskStatus, TodayTask } from '#lib/features/farm';
 import type {
+	CareTaskActionState,
+	CareTaskApiItem,
+	CareTodayResponse,
 	HouseholdRecord,
 	NewsArticleDetail,
 	NewsArticleSummary,
@@ -57,6 +61,32 @@ export interface NewsDetailView {
 	author: string;
 	paragraphs: string[];
 	sources: string[];
+}
+
+export type CareGroupKey = 'today' | 'tomorrow' | 'overdue';
+
+/** API care task mapped onto TodayTask for the read-only farm task components. */
+export interface CareTaskView extends TodayTask {
+	dueDate: string;
+	dueTime: string | null;
+	instructions: string | null;
+	safetyRequired: boolean;
+	actions: CareTaskActionState;
+	version: number;
+	rawStatus: string;
+}
+
+export interface CareGroupView {
+	key: CareGroupKey;
+	title: string;
+	tasks: CareTaskView[];
+}
+
+export interface CareTodayView {
+	dateLabel: string;
+	groups: CareGroupView[];
+	total: number;
+	tasksById: Record<string, CareTaskView>;
 }
 
 function numberValue(value: unknown): number | null {
@@ -223,6 +253,117 @@ export function newsCardFromApi(article: NewsArticleSummary, now = new Date()): 
 
 export function newsCardsFromApi(articles: NewsArticleSummary[], now = new Date()): NewsCardView[] {
 	return articles.map((article) => newsCardFromApi(article, now));
+}
+
+const careActionByTaskType: Record<string, TaskAction> = {
+	watering: 'water',
+	water: 'water',
+	fertilize: 'fertilize',
+	fertilizing: 'fertilize',
+	spray: 'spray',
+	spraying: 'spray',
+	medicine: 'medicine',
+	vaccine: 'vaccine',
+	vaccination: 'vaccine',
+	feed: 'feed',
+	feeding: 'feed',
+	harvest: 'harvest',
+	egg: 'egg',
+	egg_collection: 'egg',
+	weigh: 'weigh',
+	weighing: 'weigh',
+};
+
+/** Format a backend `YYYY-MM-DD` date without timezone shifts. */
+export function formatCareDate(value: string): string {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+	if (!match) return value;
+	return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function careTaskStatus(task: CareTaskApiItem, groupKey: CareGroupKey): TaskStatus {
+	if (task.status === 'DONE') return 'done';
+	if (task.status === 'SKIPPED' || task.status === 'CANCELLED') return 'skipped';
+	if (groupKey === 'overdue' || task.status === 'OVERDUE') return 'overdue';
+	return 'pending';
+}
+
+function careTargetName(task: CareTaskApiItem): string | undefined {
+	const parts = [task.unit?.speciesLabel, task.unit?.siteName]
+		.map((part) => part?.trim())
+		.filter((part): part is string => Boolean(part));
+	return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+export function careTaskViewModel(task: CareTaskApiItem, groupKey: CareGroupKey): CareTaskView {
+	const safetyRequired = task.safetyRequired === true || task.actions?.safetyFlowRequired === true;
+	const dueTime = task.dueTime?.trim() || null;
+	const timeLabel =
+		groupKey === 'overdue'
+			? `${formatCareDate(task.dueDate)} · ${dueTime ?? homeCopy.careNoTime}`
+			: (dueTime ?? homeCopy.careNoTime);
+	const action = careActionByTaskType[task.taskType.trim().toLowerCase()];
+	return {
+		id: task.id,
+		timeLabel,
+		title: task.title,
+		action,
+		targetName: careTargetName(task),
+		note: task.instructions?.trim() || undefined,
+		status: careTaskStatus(task, groupKey),
+		requiresAiCheck: safetyRequired,
+		dueDate: task.dueDate,
+		dueTime,
+		instructions: task.instructions?.trim() || null,
+		safetyRequired,
+		actions: {
+			...(task.actions ?? {
+				action: 'NONE',
+				canComplete: false,
+				canSkip: false,
+				canReschedule: false,
+				safetyFlowRequired: false,
+				safetyFlowIntent: null,
+			}),
+			canComplete: task.actions?.canComplete === true && !safetyRequired,
+		},
+		version: task.version,
+		rawStatus: task.status,
+	};
+}
+
+export function careTodayViewModel(response: CareTodayResponse): CareTodayView {
+	const groups: CareGroupView[] = [
+		{
+			key: 'today',
+			title: homeCopy.careGroupToday,
+			tasks: (response.today ?? []).map((task) => careTaskViewModel(task, 'today')),
+		},
+		{
+			key: 'tomorrow',
+			title: homeCopy.careGroupTomorrow,
+			tasks: (response.tomorrow ?? []).map((task) => careTaskViewModel(task, 'tomorrow')),
+		},
+		{
+			key: 'overdue',
+			title: homeCopy.careGroupOverdue,
+			tasks: (response.overdue ?? []).map((task) => careTaskViewModel(task, 'overdue')),
+		},
+	];
+	const tasks = groups.flatMap((group) => group.tasks);
+	return {
+		dateLabel: formatCareDate(response.date ?? ''),
+		groups,
+		total: tasks.length,
+		tasksById: Object.fromEntries(tasks.map((task) => [task.id, task])),
+	};
+}
+
+export function careStatusLabel(status: TaskStatus): string {
+	if (status === 'done') return homeCopy.careStatusDone;
+	if (status === 'skipped') return homeCopy.careStatusSkipped;
+	if (status === 'overdue') return homeCopy.careStatusOverdue;
+	return homeCopy.careStatusPending;
 }
 
 export function newsDetailViewModel(detail: NewsArticleDetail, now = new Date()): NewsDetailView {

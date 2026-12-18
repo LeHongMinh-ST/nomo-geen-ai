@@ -83,9 +83,9 @@ test.describe('Native-like route transitions', () => {
 		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
 
 		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
-		await nav.getByRole('button', { name: 'Chuyên gia' }).click();
-		await expect(page).toHaveURL(/\/expert$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Hỏi đáp chuyên gia' })).toBeVisible();
+		await nav.getByRole('button', { name: 'Cá nhân' }).click();
+		await expect(page).toHaveURL(/\/profile$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Nguyễn Thị Lan' })).toBeVisible();
 
 		await nav.getByRole('button', { name: 'Trang chủ' }).click();
 		await expect(page).toHaveURL(/\/home$/);

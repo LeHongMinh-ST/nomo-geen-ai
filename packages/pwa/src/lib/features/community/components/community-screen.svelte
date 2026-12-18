@@ -11,10 +11,8 @@
 		TextAreaField,
 		Toast,
 	} from '#lib/components';
-	import { AssistantSheet } from '#lib/features/assistant';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		communityCategories,
@@ -40,7 +38,6 @@
 	let posts = $state<CommunityPost[]>(
 		communityPosts.map((post) => ({ ...post, tags: [...post.tags] }))
 	);
-	let assistantOpen = $state(false);
 	let composerOpen = $state(false);
 	let draftContent = $state('');
 	let toastOpen = $state(false);
@@ -61,11 +58,6 @@
 	function notify(message: string): void {
 		toastMessage = message;
 		toastOpen = true;
-	}
-
-	function voiceHref(text = ''): string {
-		const base = resolve(communityRoutes.voice);
-		return text ? `${base}?q=${encodeURIComponent(text)}` : base;
 	}
 
 	function closeComposer(): void {
@@ -109,7 +101,7 @@
 			return;
 		}
 		if (value === 'ai') {
-			assistantOpen = true;
+			navigatePrimaryPage('/ai');
 			return;
 		}
 		if (value === 'cong-dong') {
@@ -311,13 +303,6 @@
 		</form>
 	</BottomSheet>
 
-	<AssistantSheet
-		bind:open={assistantOpen}
-		onAsk={() => void goto(voiceHref())}
-		onDiagnose={() => notify(communityCopy.toasts.cameraPending)}
-		onRecent={(question) => void goto(voiceHref(question))}
-		onHistory={() => notify(communityCopy.toasts.historyEmpty)}
-	/>
 	<Toast
 		bind:open={toastOpen}
 		message={toastMessage}

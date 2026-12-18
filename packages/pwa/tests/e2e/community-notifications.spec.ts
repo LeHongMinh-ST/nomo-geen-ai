@@ -4,17 +4,13 @@ test.describe('Cộng đồng, Thông báo và header sticky', () => {
 	test('Cộng đồng lọc bài viết, đăng bài mới và chuyển tab Tin tức', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 520 });
 		await page.goto('/home');
-		await page
-			.getByRole('navigation', { name: 'Điều hướng chính' })
-			.getByRole('button', { name: 'Cộng đồng' })
-			.click();
+		await page.getByRole('link', { name: 'Cộng đồng' }).click();
 
 		await expect(page).toHaveURL(/\/community$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Cộng đồng' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Cộng đồng' })).toHaveAttribute(
-			'aria-current',
-			'page',
-		);
+		await expect(
+			page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button'),
+		).toHaveText(['Trang chủ', 'AI', 'Cá nhân']);
 		await expect(page.getByRole('tab', { name: 'Diễn đàn' })).toHaveAttribute(
 			'aria-selected',
 			'true',
@@ -140,6 +136,7 @@ test.describe('Cộng đồng, Thông báo và header sticky', () => {
 		expect(scrollStyles.railOverscroll).toBe('contain');
 
 		await page.goto('/home');
+		await page.locator('summary', { hasText: 'Tin tức nhà nông' }).click();
 		await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
 		const entering = page.locator('#tin-tuc .animate-tab-in-next');
 		await expect(entering).toBeVisible();

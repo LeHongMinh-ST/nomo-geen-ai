@@ -7,7 +7,6 @@
 		type NavValue,
 		Toast,
 	} from '#lib/components';
-	import { AssistantSheet } from '#lib/features/assistant';
 	import { authState, logout as logoutSession } from '#lib/features/auth';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
@@ -15,7 +14,6 @@
 	import { profileCopy, profileRoutes } from '../constants';
 	import ProfileMenuRow from './profile-menu-row.svelte';
 
-	let assistantOpen = $state(false);
 	let logoutOpen = $state(false);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
@@ -38,7 +36,7 @@
 			return;
 		}
 		if (value === 'ai') {
-			assistantOpen = true;
+			navigatePrimaryPage('/ai');
 			return;
 		}
 		if (value === 'cong-dong') {
@@ -52,11 +50,6 @@
 		logoutOpen = false;
 		await logoutSession();
 		await goto(resolve(profileRoutes.login), { replaceState: true });
-	}
-
-	function voiceHref(question = ''): string {
-		const base = resolve(profileRoutes.voice);
-		return question ? `${base}?q=${encodeURIComponent(question)}` : base;
 	}
 </script>
 
@@ -177,14 +170,6 @@
 		cancelLabel={profileCopy.logout.cancelLabel}
 		icon="dang-xuat"
 		onConfirm={() => void logout()}
-	/>
-
-	<AssistantSheet
-		bind:open={assistantOpen}
-		onAsk={() => void goto(voiceHref())}
-		onDiagnose={() => notify(profileCopy.toasts.cameraPending)}
-		onRecent={(question) => void goto(voiceHref(question))}
-		onHistory={() => notify(profileCopy.toasts.historyPending)}
 	/>
 
 	<Toast
