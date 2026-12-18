@@ -98,7 +98,7 @@ describe('Supporting domain policies', () => {
     ).toBe(true);
   });
 
-  it('local AI extractor detects planting, care and unsafe intents', async () => {
+  it('local AI extractor detects canonical intents', async () => {
     const provider = new LocalAiProvider(new ConfigService({}));
     const planting = await provider.extract(
       'Hôm nay trồng 1 luống cải ngọt diện tích 10 m2',
@@ -124,8 +124,45 @@ describe('Supporting domain policies', () => {
         slots: expect.objectContaining({ eventType: 'weeding' }),
       }),
     ]);
-    const unsafe = await provider.extract('Phun thuốc trừ sâu cho cải');
-    expect(unsafe.items.some((item) => item.intent === 'unsafe_action')).toBe(
+    const application = await provider.extract('Phun thuốc trừ sâu cho cải');
+    expect(
+      application.items.some(
+        (item) => item.intent === 'record_input_application',
+      ),
+    ).toBe(true);
+    const safety = await provider.extract(
+      'Tôi đã phun thuốc hôm qua, bao giờ thu hoạch được?',
+    );
+    expect(safety.items.some((item) => item.intent === 'safety_check')).toBe(
+      true,
+    );
+    const plan = await provider.extract(
+      'Tôi muốn bắt đầu trồng rau cải, nên làm thế nào?',
+    );
+    expect(plan.items.some((item) => item.intent === 'request_care_plan')).toBe(
+      true,
+    );
+    const declare = await provider.extract(
+      'Khai báo hồ sơ vườn: diện tích 20 m2, đất thịt, nước giếng khoan',
+    );
+    expect(
+      declare.items.some((item) => item.intent === 'declare_farm_profile'),
+    ).toBe(true);
+    expect(
+      declare.items.some((item) => item.intent === 'create_crop_planting'),
+    ).toBe(false);
+    const update = await provider.extract('Cập nhật hồ sơ vườn đổi nguồn nước');
+    expect(
+      update.items.some((item) => item.intent === 'update_farm_profile'),
+    ).toBe(true);
+    const question = await provider.extract(
+      'Sâu tơ trên cải ngọt xử lý thế nào?',
+    );
+    expect(question.items.some((item) => item.intent === 'ask_question')).toBe(
+      true,
+    );
+    const uncertain = await provider.extract('ừm');
+    expect(uncertain.items.some((item) => item.intent === 'uncertain')).toBe(
       true,
     );
   });

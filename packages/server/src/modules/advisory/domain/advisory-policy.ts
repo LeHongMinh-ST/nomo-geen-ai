@@ -1,7 +1,11 @@
 import type { AnswerKind } from '@prisma/client';
+import {
+  isApplicationConsequenceQuestion,
+  isPrescriptionRequest,
+} from '../../../shared/utils/safety-text.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
 
-export type QuestionRoute = 'QUESTION' | 'ACTION' | 'SAFETY';
+export type QuestionRoute = 'QUESTION' | 'SAFETY_CHECK' | 'ACTION' | 'SAFETY';
 
 export const FALLBACK_ANSWER =
   'Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này. NomoGreen đã ghi nhận để bổ sung tri thức. Bạn có thể hỏi chuyên gia hoặc khuyến nông địa phương.';
@@ -10,7 +14,10 @@ export const ACTION_ESCALATE_ANSWER =
   'Mình không tự ghi dữ liệu từ câu hỏi này. Hãy dùng nút nhập liệu bằng giọng nói để tạo bản nháp, kiểm tra lại rồi xác nhận lưu.';
 
 export const SAFETY_REFUSAL_ANSWER =
-  'Câu hỏi về liều thuốc, phun thuốc, bón phân hoặc vắc-xin cần được kiểm tra an toàn trước khi thực hiện. Ứng dụng chưa hỗ trợ kê liều; hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm.';
+  'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.';
+
+export const SAFETY_CONCLUSION_REFUSAL_ANSWER =
+  'Mình chưa có đủ dữ liệu đã duyệt để kết luận thời điểm thu hoạch. Hãy kiểm tra sản phẩm/ngày phun đã ghi hoặc hỏi cán bộ khuyến nông.';
 
 export interface KnowledgeCitation {
   knowledgeItemId: string;
@@ -30,13 +37,12 @@ export interface RetrievedKnowledge {
 }
 
 export function classifyQuestion(question: string): QuestionRoute {
+  if (isPrescriptionRequest(question)) return 'SAFETY';
   const normalized = normalizeText(question);
-  const safetyPattern =
-    /\b(lieu|phun thuoc|thuoc tru|thuoc bao ve|bon phan|vac xin|khang sinh|hoa chat)\b/;
-  if (safetyPattern.test(normalized)) return 'SAFETY';
   const actionPattern =
     /\b(ghi|luu|tao|them|nhap)\b.*\b(giup|cho|vao|du lieu|la hoa don|lat lai)\b/;
   if (actionPattern.test(normalized)) return 'ACTION';
+  if (isApplicationConsequenceQuestion(question)) return 'SAFETY_CHECK';
   return 'QUESTION';
 }
 

@@ -6,6 +6,7 @@ import { AppController } from './app.controller.js';
 import { AccessHouseholdModule } from './modules/access-household/access-household.module.js';
 import { AdvisoryModule } from './modules/advisory/advisory.module.js';
 import { AiGatewayModule } from './modules/ai-gateway/ai-gateway.module.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { CaptureModule } from './modules/capture/capture.module.js';
 import { DiagnosisModule } from './modules/diagnosis/diagnosis.module.js';
 import { FarmRecordsModule } from './modules/farm-records/farm-records.module.js';
@@ -43,6 +44,7 @@ import { OutboxModule } from './shared/outbox/outbox.module.js';
     KnowledgeModule,
     AiGatewayModule,
     AdvisoryModule,
+    AssistantModule,
     MediaAssetsModule,
     DiagnosisModule,
     FarmRecordsModule,

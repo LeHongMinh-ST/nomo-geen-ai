@@ -5,6 +5,7 @@ import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import type {
   AdvisoryRepository,
   AppendExchangeInput,
+  AppendTurnInput,
 } from '../domain/advisory.repository.js';
 
 const json = (value: unknown): Prisma.InputJsonValue =>
@@ -77,6 +78,7 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
           role: 'USER',
           content: input.question,
           modality: input.modality,
+          clientMessageId: input.clientMessageId ?? null,
         },
       });
       const assistantMessage = await tx.conversationMessage.create({
@@ -89,6 +91,8 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
           citations: json(input.citations),
           answerLogId: answerLog.id,
           metadata: json({
+            ...input.metadata,
+            replyToMessageId: userMessage.id,
             answerKind: input.answerKind,
             modelVersion: input.modelVersion,
             promptVersion: input.promptVersion,
@@ -101,6 +105,85 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
         data: { updatedAt: new Date() },
       });
       return { answerLog, userMessage, assistantMessage };
+    });
+  }
+
+  async appendTurn(input: AppendTurnInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const conversation = await tx.conversation.findUniqueOrThrow({
+        where: { id: input.conversationId },
+      });
+      if (conversation.status === 'CLOSED') {
+        throw new Error('CONVERSATION_CLOSED');
+      }
+      const userMessage = await tx.conversationMessage.create({
+        data: {
+          id: uuidv7(),
+          conversationId: input.conversationId,
+          role: 'USER',
+          content: input.question,
+          modality: input.modality,
+          clientMessageId: input.clientMessageId ?? null,
+        },
+      });
+      const answerLog = input.answerKind
+        ? await tx.aiAnswerLog.create({
+            data: {
+              id: uuidv7(),
+              conversationId: input.conversationId,
+              householdId: input.householdId,
+              question: input.question,
+              citations: json(input.citations),
+              answerKind: input.answerKind,
+              modelVersion: input.modelVersion,
+              promptVersion: input.promptVersion,
+              kbVersion: input.kbVersion,
+            },
+          })
+        : null;
+      const assistantMessage = await tx.conversationMessage.create({
+        data: {
+          id: uuidv7(),
+          conversationId: input.conversationId,
+          role: 'ASSISTANT',
+          content: input.answerText,
+          modality: 'TEXT',
+          citations: json(input.citations),
+          answerLogId: answerLog?.id ?? null,
+          metadata: json({
+            ...input.metadata,
+            replyToMessageId: userMessage.id,
+            ...(input.answerKind ? { answerKind: input.answerKind } : {}),
+            modelVersion: input.modelVersion,
+            promptVersion: input.promptVersion,
+            kbVersion: input.kbVersion,
+          }),
+        },
+      });
+      await tx.conversation.update({
+        where: { id: input.conversationId },
+        data: { updatedAt: new Date() },
+      });
+      return { answerLog, userMessage, assistantMessage };
+    });
+  }
+
+  findMessageByClientMessageId(
+    conversationId: string,
+    clientMessageId: string,
+  ) {
+    return this.prisma.conversationMessage.findFirst({
+      where: { conversationId, clientMessageId },
+    });
+  }
+
+  findAssistantReply(conversationId: string, userMessageId: string) {
+    return this.prisma.conversationMessage.findFirst({
+      where: {
+        conversationId,
+        role: 'ASSISTANT',
+        metadata: { path: ['replyToMessageId'], equals: userMessageId },
+      },
     });
   }
 

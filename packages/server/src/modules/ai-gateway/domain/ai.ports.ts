@@ -3,6 +3,7 @@ import type {
   EmbeddingDescriptor,
   EmbeddingPurpose,
 } from '../../../shared/ai/embedding.types.js';
+import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import type { AiCallContext } from './ai-routing.types.js';
 
 export type {
@@ -37,6 +38,7 @@ export interface LlmAnswerInput {
   question: string;
   knowledge: KnowledgeContext[];
   location?: { provinceCode: string; communeCode: string };
+  context?: ContextSnapshot;
 }
 
 export interface LlmAnswer extends ModelMeta {

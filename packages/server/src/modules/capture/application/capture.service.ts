@@ -20,6 +20,7 @@ import { HouseholdService } from '../../access-household/application/household.s
 import type {
   ExtractedIntent,
   IntentExtractionPort,
+  IntentExtractionResult,
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
@@ -100,17 +101,138 @@ export class CaptureService {
   async createSession(
     actor: { householdId: string; accountId: string },
     context: CaptureSessionContext,
+    options?: { conversationId?: string },
   ) {
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
     const session = await this.repo.createSession({
       householdId: actor.householdId,
       accountId: actor.accountId,
-      conversationId: context.conversationId,
+      conversationId: options?.conversationId ?? context.conversationId,
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
     return this.present(session, [], []);
+  }
+
+  async createProposalSession(
+    actor: { householdId: string; accountId: string },
+    input: {
+      conversationId: string;
+      context: CaptureSessionContext;
+      drafts: CaptureDraftInput[];
+      question: string;
+    },
+  ) {
+    assertValidDrafts(input.drafts, { allowMissingRequired: true });
+    const ttlMinutes =
+      this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
+    const session = await this.repo.createSession({
+      householdId: actor.householdId,
+      accountId: actor.accountId,
+      conversationId: input.conversationId,
+      context: compactContext({
+        ...input.context,
+        conversationId: input.conversationId,
+      }) as Record<string, unknown>,
+      expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
+    });
+    for (const draft of input.drafts) {
+      draft.status = 'AWAITING_CONFIRM';
+      recomputeMissingRequired([draft]);
+    }
+    const missing = computeMissingRequired(input.drafts);
+    if (missing.length > 0) {
+      const savedDrafts = await this.persistDrafts(
+        session.id,
+        input.drafts,
+        'DRAFT',
+      );
+      const updated = await this.repo.updateSession(session.id, {
+        state: 'CLARIFYING',
+        draftVersion: 1,
+        lastActivityAt: new Date(),
+      });
+      const prompt = askForMissingSlot(
+        missing,
+        await this.optionsForMissing(actor.householdId, missing),
+      );
+      await this.appendAssistant(
+        session.id,
+        0,
+        prompt.question,
+        prompt.options,
+      );
+      return this.present(
+        updated,
+        await this.repo.listTurns(session.id),
+        savedDrafts,
+      );
+    }
+    const savedDrafts = await this.persistDrafts(
+      session.id,
+      input.drafts,
+      'AWAITING_CONFIRM',
+    );
+    const updated = await this.repo.updateSession(session.id, {
+      state: 'CONFIRMING',
+      draftVersion: 1,
+      lastActivityAt: new Date(),
+    });
+    await this.appendAssistant(session.id, 0, input.question, []);
+    return this.present(
+      updated,
+      await this.repo.listTurns(session.id),
+      savedDrafts,
+    );
+  }
+
+  async getConversationIdForSession(
+    actor: { householdId: string },
+    sessionId: string,
+  ): Promise<string | null> {
+    const session = await this.repo.findSessionById(sessionId);
+    if (!session || session.householdId !== actor.householdId) {
+      throw notFound(
+        'CAPTURE_SESSION_NOT_FOUND',
+        'Không tìm thấy phiên nhập liệu.',
+      );
+    }
+    return session.conversationId;
+  }
+
+  async findContinuableSession(
+    actor: { householdId: string },
+    conversationId: string,
+    captureSessionId?: string,
+  ): Promise<{ sessionId: string } | null> {
+    const session = captureSessionId
+      ? await this.repo.findSessionById(captureSessionId)
+      : await this.repo.findOpenSessionByConversation(conversationId);
+    if (!session) {
+      if (captureSessionId) {
+        throw notFound(
+          'CAPTURE_SESSION_NOT_FOUND',
+          'Không tìm thấy phiên nhập liệu.',
+        );
+      }
+      return null;
+    }
+    if (
+      session.householdId !== actor.householdId ||
+      (session.conversationId && session.conversationId !== conversationId)
+    ) {
+      throw notFound(
+        'CAPTURE_SESSION_NOT_FOUND',
+        'Không tìm thấy phiên nhập liệu.',
+      );
+    }
+    if (!['COLLECTING', 'CLARIFYING', 'CONFIRMING'].includes(session.state)) {
+      return null;
+    }
+    const current = await this.expireIfNeeded(session);
+    if (current.state === 'DISCARDED') return null;
+    return { sessionId: current.id };
   }
 
   async getSession(actor: { householdId: string }, sessionId: string) {
@@ -132,6 +254,10 @@ export class CaptureService {
       transcript?: string;
       modality?: 'TEXT' | 'VOICE' | 'CHIP';
       chip?: { slot: string; value: unknown; label?: string };
+    },
+    turnOptions?: {
+      preExtracted?: IntentExtractionResult;
+      skipUserTurn?: boolean;
     },
   ) {
     let session = await this.requireSession(actor, sessionId);
@@ -171,16 +297,18 @@ export class CaptureService {
       );
     }
 
-    await this.repo.addTurn({
-      sessionId,
-      clientTurnId: input.clientTurnId,
-      turnIndex: turns.length,
-      role: 'USER',
-      modality: input.chip ? 'CHIP' : modality,
-      transcript: modality === 'VOICE' ? text || undefined : undefined,
-      normalizedText: text || undefined,
-      extractedSlots: input.chip ? input.chip : undefined,
-    });
+    if (!turnOptions?.skipUserTurn) {
+      await this.repo.addTurn({
+        sessionId,
+        clientTurnId: input.clientTurnId,
+        turnIndex: turns.length,
+        role: 'USER',
+        modality: input.chip ? 'CHIP' : modality,
+        transcript: modality === 'VOICE' ? text || undefined : undefined,
+        normalizedText: text || undefined,
+        extractedSlots: input.chip ? input.chip : undefined,
+      });
+    }
 
     const units = await this.loadUnits(actor.householdId);
     const context = asRecord(session.context) as CaptureSessionContext;
@@ -203,17 +331,19 @@ export class CaptureService {
         recomputeMissingRequired(nextDrafts);
       }
     } else {
-      const extraction = await this.ai.extract(text, {
-        householdId: actor.householdId,
-        ...(session.conversationId
-          ? { conversationId: session.conversationId }
-          : {}),
-      });
+      const extraction =
+        turnOptions?.preExtracted ??
+        (await this.ai.extract(text, {
+          householdId: actor.householdId,
+          ...(session.conversationId
+            ? { conversationId: session.conversationId }
+            : {}),
+        }));
       const safe = extraction.items.filter((item) =>
         isAllowedIntent(item.intent),
       );
       const blocked = extraction.items.filter(
-        (item) => !isAllowedIntent(item.intent),
+        (item) => item.intent === 'record_input_application',
       );
       warnings = blocked.map(
         () => 'Yêu cầu dùng thuốc/bón phân/hóa chất chưa được lưu.',

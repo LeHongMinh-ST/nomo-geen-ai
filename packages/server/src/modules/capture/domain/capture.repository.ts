@@ -18,6 +18,9 @@ export interface CreateCaptureSessionInput {
 export interface CaptureRepository {
   createSession(input: CreateCaptureSessionInput): Promise<CaptureSession>;
   findSessionById(id: string): Promise<CaptureSession | null>;
+  findOpenSessionByConversation(
+    conversationId: string,
+  ): Promise<CaptureSession | null>;
   updateSession(
     id: string,
     data: {

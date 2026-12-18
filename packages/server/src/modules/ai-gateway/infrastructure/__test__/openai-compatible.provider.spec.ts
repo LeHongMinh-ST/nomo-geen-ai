@@ -94,6 +94,164 @@ describe('OpenAiCompatibleProvider', () => {
     expect(requestBody.messages.at(-1)?.content).toContain('JSON/schema');
   });
 
+  it('prompts all canonical intents, rejects unknown intents and repairs once', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        fakeResponse({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    {
+                      intent: 'unsafe_action',
+                      slots: {},
+                      confidence: 0.9,
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        fakeResponse({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    {
+                      intent: 'record_input_application',
+                      slots: { rawText: 'Phun thuốc trừ sâu cho cải' },
+                      confidence: 0.9,
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = makeProvider();
+    const result = await provider.extract('Phun thuốc trừ sâu cho cải');
+    expect(result.items[0]?.intent).toBe('record_input_application');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as { messages: Array<{ content: string }> };
+    const systemPrompt = firstBody.messages[0]?.content ?? '';
+    for (const intent of [
+      'declare_farm_profile',
+      'update_farm_profile',
+      'create_crop_planting',
+      'log_care_event',
+      'record_input_application',
+      'request_care_plan',
+      'ask_question',
+      'safety_check',
+      'uncertain',
+    ]) {
+      expect(systemPrompt).toContain(intent);
+    }
+    expect(systemPrompt).toContain('ConfirmCapture');
+  });
+
+  it('passes bounded household context to the advisory prompt', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      fakeResponse({
+        model: 'deepseek-flash',
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                conclusion: 'Theo hồ sơ và tri thức đã duyệt.',
+                steps: ['Bước 1'],
+                citedKnowledgeIds: ['kb-1'],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = makeProvider();
+    await provider.generateAnswer({
+      question: 'Trồng rau cải thế nào?',
+      knowledge: [
+        {
+          id: 'kb-1',
+          version: 1,
+          title: 'Cải ngọt',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'GUIDE',
+        },
+      ],
+      context: {
+        version: 'context.v1',
+        builtAt: '2026-12-18T00:00:00.000Z',
+        household: {
+          householdId: 'hh-1',
+          provinceCode: '01',
+          communeCode: '00001',
+        },
+        farm: {
+          id: 'farm-1',
+          displayName: 'Vườn nhà',
+          type: 'GARDEN',
+          status: 'ACTIVE',
+          isDefault: true,
+          provinceCode: '01',
+          communeCode: '00001',
+        },
+        sites: [],
+        units: [],
+        events: [],
+        carePlan: {
+          available: false,
+          policyVersion: 'care.not-available.v1',
+          activePlan: null,
+          upcomingTasks: [],
+        },
+        weather: { available: false, alerts: [] },
+        safety: {
+          available: false,
+          policyVersion: 'safety.not-available.v1',
+          windows: [],
+          latestCheck: null,
+        },
+        refs: [{ type: 'FARM', id: 'farm-1' }],
+        limits: {
+          maxSites: 20,
+          maxUnits: 20,
+          maxEventsPerUnit: 5,
+          maxEventsTotal: 20,
+          eventWindowDays: 30,
+          maxWeatherAlerts: 5,
+          maxChars: 12000,
+          maxEstimatedTokens: 3000,
+          truncated: false,
+        },
+        size: { chars: 100, estimatedTokens: 25, truncated: false },
+      },
+    });
+    const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    const userPrompt = request.messages[1]?.content ?? '';
+    expect(userPrompt).toContain('<<<CONTEXT>>>');
+    expect(userPrompt).toContain('Vườn nhà');
+    expect(userPrompt).toContain('context.v1');
+  });
+
   it('passes approved label catalog to vision prompt and parses retake result', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       fakeResponse({

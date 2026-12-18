@@ -78,5 +78,4 @@ export interface CaptureSessionContext {
   conversationId?: string;
 }
 
-export const SAFETY_BLOCK_PATTERN =
-  /\b(phun thuoc|thuoc tru|thuoc bao ve|bon phan|tiem vac|vac xin|khang sinh|hoa chat)\b/;
+export { SAFETY_BLOCK_PATTERN } from '../../../shared/utils/safety-text.js';

@@ -1,5 +1,5 @@
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { isPrescriptionRequest } from '../../../shared/utils/safety-text.js';
 import {
   assertFarmLocation,
   FARM_PROFILE_FIELDS,
@@ -13,7 +13,6 @@ import {
   type CaptureIntentCode,
   FIELD_SOURCES,
   type FieldProvenance,
-  SAFETY_BLOCK_PATTERN,
 } from './capture.types.js';
 
 const ALLOWED_SOURCES = new Set<string>(FIELD_SOURCES);
@@ -26,7 +25,7 @@ export function isAllowedIntent(intent: string): intent is CaptureIntentCode {
 }
 
 export function isSafetyBlocked(text: string): boolean {
-  return SAFETY_BLOCK_PATTERN.test(normalizeText(text));
+  return isPrescriptionRequest(text);
 }
 
 export function computeMissingRequired(drafts: CaptureDraftInput[]): string[] {
@@ -161,7 +160,10 @@ export function askForMissingSlot(
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }
 
-export function assertValidDrafts(drafts: CaptureDraftInput[]): void {
+export function assertValidDrafts(
+  drafts: CaptureDraftInput[],
+  options?: { allowMissingRequired?: boolean },
+): void {
   if (drafts.length === 0) {
     throw badRequest('DRAFT_EMPTY', 'Chưa có bản nháp dữ liệu để lưu.');
   }
@@ -179,6 +181,7 @@ export function assertValidDrafts(drafts: CaptureDraftInput[]): void {
     assertNoUnsafeKeys(payload);
     recomputeMissingRequired([draft]);
     if (draft.missingRequired.length > 0) {
+      if (options?.allowMissingRequired) continue;
       throw badRequest(
         'DRAFT_MISSING_REQUIRED',
         'Bản nháp còn thiếu thông tin bắt buộc.',
