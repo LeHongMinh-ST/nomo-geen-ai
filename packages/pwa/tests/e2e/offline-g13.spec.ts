@@ -253,6 +253,54 @@ test.describe('Offline G-13: cache đọc Home/hồ sơ và queue việc chăm s
 		expect(completeRequests).toHaveLength(1);
 	});
 
+	test('banner offline nằm trong flow: bấm được Quay lại ở /farm và Thông báo ở Home', async ({
+		page,
+		context,
+	}) => {
+		await page.goto('/farm');
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await prepareOfflineReload(page);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+
+		await context.setOffline(true);
+		await expect(page.getByText('Đang offline').first()).toBeVisible();
+		const back = page.getByRole('button', { name: 'Quay lại' });
+		const backBox = await back.boundingBox();
+		expect(backBox).not.toBeNull();
+		if (!backBox) throw new Error('Missing Quay lại button box');
+		const backHit = await page.evaluate(
+			({ x, y }) =>
+				document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null,
+			{ x: backBox.x + backBox.width / 2, y: backBox.y + backBox.height / 2 },
+		);
+		expect(backHit).toBe('Quay lại');
+		await back.click();
+		await expect(page).toHaveURL(/\/profile$/);
+
+		await context.setOffline(false);
+		await page.goto('/home');
+		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
+		await prepareOfflineReload(page);
+		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
+		await context.setOffline(true);
+		await expect(page.getByText('Đang offline').first()).toBeVisible();
+		const notifications = page.getByRole('button', { name: /^Thông báo/ });
+		const notificationsBox = await notifications.boundingBox();
+		expect(notificationsBox).not.toBeNull();
+		if (!notificationsBox) throw new Error('Missing notifications button box');
+		const notificationsHit = await page.evaluate(
+			({ x, y }) =>
+				document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null,
+			{
+				x: notificationsBox.x + notificationsBox.width / 2,
+				y: notificationsBox.y + notificationsBox.height / 2,
+			},
+		);
+		expect(notificationsHit).toMatch(/^Thông báo/);
+		await notifications.click();
+		await expect(page).toHaveURL(/\/notifications$/);
+	});
+
 	test('logout xoá cache và hộ B không thấy dữ liệu cache của hộ A', async ({
 		page,
 		context,

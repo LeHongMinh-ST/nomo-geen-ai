@@ -127,7 +127,7 @@
 
 	function retry(id?: string): void {
 		if (id === undefined) {
-			void appOutbox.drain();
+			void appOutbox.retryAll();
 			return;
 		}
 		const numericId = Number(id);
@@ -141,10 +141,10 @@
 </script>
 
 {#if hasSession}
-	<div
-		class="pointer-events-none fixed inset-x-0 top-0 z-50 mx-auto flex w-full max-w-[520px] flex-col px-3 pt-[calc(env(safe-area-inset-top,0px)+8px)]"
-	>
-		<div class="pointer-events-auto">
+	{#if offline || pendingCount > 0 || syncing}
+		<div
+			class="mx-auto flex w-full max-w-[520px] flex-col px-3 pt-[calc(env(safe-area-inset-top,0px)+8px)] pb-1"
+		>
 			<OfflineBanner
 				{offline}
 				{pendingCount}
@@ -154,7 +154,7 @@
 				onOpenQueue={() => (queueOpen = true)}
 			/>
 		</div>
-	</div>
+	{/if}
 
 	<SyncQueueSheet
 		bind:open={queueOpen}

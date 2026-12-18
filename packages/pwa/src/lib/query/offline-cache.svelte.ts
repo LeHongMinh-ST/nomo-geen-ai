@@ -1,4 +1,6 @@
+import { ApiError } from '#lib/kernel/api/errors';
 import { readCache } from '#lib/offline/read-cache';
+import { isOfflineCacheHouseholdActive } from './session-cache';
 
 export type OfflineCacheResource = 'household' | 'weather' | 'careToday' | 'farmProfile';
 
@@ -46,27 +48,46 @@ export function formatOfflineCacheTime(updatedAt: number): string {
 	return `${pad(date.getHours())}:${pad(date.getMinutes())} ${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
 }
 
+function isCacheFallbackError(error: unknown): boolean {
+	if (error instanceof ApiError) {
+		return (
+			error.code === 'NETWORK_ERROR' ||
+			error.status === 0 ||
+			(error.status >= 500 && error.status < 600)
+		);
+	}
+	return error instanceof TypeError;
+}
+
 async function runWithOfflineCache<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
 ): Promise<T> {
 	const key = offlineCacheKey(householdId, resource);
-	if (!key) return fetcher();
+	if (!key || !householdId) return fetcher();
+	if (!isOfflineCacheHouseholdActive(householdId)) return fetcher();
 	const { ttlMs } = offlineCacheResources[resource];
 	try {
 		const data = await fetcher();
+		if (!isOfflineCacheHouseholdActive(householdId)) return data;
 		const now = Date.now();
 		await readCache.write(key, data, ttlMs, now);
+		if (!isOfflineCacheHouseholdActive(householdId)) {
+			// Logout/switch raced the cache write; do not leave the old household's data behind.
+			await readCache.remove(key);
+			return data;
+		}
 		statusByKey[key] = { updatedAt: now, fromCache: false };
 		return data;
 	} catch (error) {
-		const cached = await readCache.read<T>(key);
-		if (cached) {
-			statusByKey[key] = { updatedAt: cached.updatedAt, fromCache: true };
-			return cached.value;
+		if (!isCacheFallbackError(error) || !isOfflineCacheHouseholdActive(householdId)) {
+			throw error;
 		}
-		throw error;
+		const cached = await readCache.read<T>(key);
+		if (!cached || !isOfflineCacheHouseholdActive(householdId)) throw error;
+		statusByKey[key] = { updatedAt: cached.updatedAt, fromCache: true };
+		return cached.value;
 	}
 }
 

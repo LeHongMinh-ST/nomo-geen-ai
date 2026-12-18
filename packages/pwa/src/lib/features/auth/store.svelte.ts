@@ -10,12 +10,13 @@ import {
 } from '#lib/kernel/api';
 // Deep module import avoids a cycle: app-outbox -> auth -> offline/index -> app-outbox.
 import { clearOutboxForSession, resumeOutboxForSession } from '#lib/offline/outbox-session';
-import { clearQueryCache } from '#lib/query/session-cache';
+import { clearQueryCache, registerOfflineCacheHouseholdScope } from '#lib/query/session-cache';
 import { authRoutes } from './constants';
 
 const SESSION_CACHE_KEY = 'nomogreen.session-profile';
 
 export const authState = $state<{ session: AuthSession | null }>({ session: null });
+registerOfflineCacheHouseholdScope(() => authState.session?.household.householdId ?? null);
 
 let initialized = false;
 let restoreCompleted = false;

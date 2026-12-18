@@ -69,6 +69,7 @@ export interface OutboxService {
 	enqueue(input: OutboxEnqueueInput): Promise<OutboxItem>;
 	drain(): Promise<void>;
 	retry(id: number): Promise<void>;
+	retryAll(): Promise<void>;
 	discard(id: number): Promise<void>;
 	discardByKey(idempotencyKey: string): Promise<void>;
 	clear(): Promise<void>;
@@ -320,6 +321,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 			if (getScope && !scope) {
 				throw new Error('Phiên đăng nhập chưa sẵn sàng để lưu hàng đợi offline.');
 			}
+			await pruneExpired();
 			let clientTurnId = input.clientTurnId ?? input.idempotencyKey ?? createOutboxKey('client');
 			let idempotencyKey =
 				input.idempotencyKey ??
@@ -333,7 +335,6 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 			if (existingByKey) idempotencyKey = createOutboxKey('idem');
 			if (existingByTurn) clientTurnId = createOutboxKey('client');
 
-			await pruneExpired();
 			const now = Date.now();
 			const sizeBytes = estimateOutboxPayloadSize(input.payload);
 			assertOutboxPayloadAllowed(input.payload, sizeBytes);
@@ -500,6 +501,21 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		if (isOnline()) await drain();
 	}
 
+	async function retryAll(): Promise<void> {
+		await load();
+		await serialize(async () => {
+			const failed = allItems.filter(
+				(item) => item.id !== undefined && item.status === 'failed' && matchesCurrentScope(item),
+			);
+			for (const item of failed) {
+				if (item.id === undefined) continue;
+				await applyUpdate(item.id, { status: 'pending', lastError: undefined });
+			}
+		});
+		notifyChanged();
+		if (isOnline()) await drain();
+	}
+
 	async function discard(id: number): Promise<void> {
 		await load();
 		const item = allItems.find((entry) => entry.id === id && matchesCurrentScope(entry));
@@ -563,6 +579,7 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		enqueue,
 		drain,
 		retry,
+		retryAll,
 		discard,
 		discardByKey,
 		clear,

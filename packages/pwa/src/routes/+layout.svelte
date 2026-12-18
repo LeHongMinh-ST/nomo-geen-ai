@@ -49,7 +49,7 @@
 	});
 </script>
 
-{@render children()}
 {#if OfflineShell}
 	<OfflineShell />
 {/if}
+{@render children()}

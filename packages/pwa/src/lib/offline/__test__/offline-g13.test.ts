@@ -94,6 +94,38 @@ describe('offline outbox policy (G-13)', () => {
 		outbox.dispose();
 	});
 
+	it('prunes an expired item with the same idempotency key before dedupe', async () => {
+		vi.useFakeTimers();
+		try {
+			const start = 1_760_000_000_000;
+			vi.setSystemTime(start);
+			const store = createMemoryOutboxStore();
+			const outbox = createOutbox({ store, autoDrain: false });
+			await outbox.ready();
+			const original = await outbox.enqueue({
+				clientTurnId: 'care-old',
+				idempotencyKey: 'care-same-key',
+				modality: 'care',
+				payload: completionPayload,
+			});
+			expect(outbox.list()).toHaveLength(1);
+
+			vi.setSystemTime(start + OFFLINE_OUTBOX_POLICY.textTtlMs + 1000);
+			const renewed = await outbox.enqueue({
+				clientTurnId: 'care-new',
+				idempotencyKey: 'care-same-key',
+				modality: 'care',
+				payload: completionPayload,
+			});
+			expect(renewed.id).not.toBe(original.id);
+			expect(renewed.clientTurnId).toBe('care-new');
+			expect(outbox.list()).toHaveLength(1);
+			outbox.dispose();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('rejects queueing when total stored bytes exceed the limit', async () => {
 		const store = createMemoryOutboxStore([
 			{
@@ -249,6 +281,35 @@ describe('care task offline queue handlers', () => {
 		expect(completeCareTask).toHaveBeenCalledTimes(1);
 		expect(outbox.list()[0]).toMatchObject({ status: 'failed', attempts: 1 });
 		expect(outbox.list()[0]?.lastError).toContain('Việc đã hoàn thành');
+		outbox.dispose();
+	});
+
+	it('retryAll requeues failed items and syncs them with pending items', async () => {
+		const completeCareTask = vi
+			.fn()
+			.mockRejectedValueOnce(
+				new ApiError('CARE_TASK_ALREADY_COMPLETED', 'Việc đã hoàn thành.', 409),
+			)
+			.mockResolvedValueOnce({ task: { id: 'task-1' }, event: null, replayed: false });
+		const client = careClient({ completeCareTask });
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => true,
+			autoDrain: false,
+		});
+		await outbox.enqueue({
+			clientTurnId: 'care-complete-task-1-v1',
+			idempotencyKey: 'care-complete-task-1-v1',
+			modality: 'care',
+			payload: completionPayload,
+		});
+
+		await outbox.drain();
+		expect(outbox.list()[0]).toMatchObject({ status: 'failed' });
+
+		await outbox.retryAll();
+		expect(completeCareTask).toHaveBeenCalledTimes(2);
+		expect(outbox.list()).toHaveLength(0);
 		outbox.dispose();
 	});
 });
