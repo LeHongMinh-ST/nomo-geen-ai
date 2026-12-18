@@ -4,6 +4,7 @@ export const ALLOWED_CAPTURE_INTENTS = [
   'declare_farm_profile',
   'update_farm_profile',
   'request_care_plan',
+  'record_input_application',
 ] as const;
 
 export type CaptureIntentCode = (typeof ALLOWED_CAPTURE_INTENTS)[number];
@@ -17,6 +18,14 @@ export const CARE_EVENT_TYPES = [
 ] as const;
 
 export type CareEventType = (typeof CARE_EVENT_TYPES)[number];
+
+export const INPUT_APPLICATION_EVENT_TYPES = [
+  'fertilizing',
+  'pesticide_application',
+] as const;
+
+export type InputApplicationEventType =
+  (typeof INPUT_APPLICATION_EVENT_TYPES)[number];
 
 export const FIELD_SOURCES = [
   'user_voice',
@@ -85,3 +94,6 @@ export interface CaptureSessionContext {
 }
 
 export { SAFETY_BLOCK_PATTERN } from '../../../shared/utils/safety-text.js';
+
+export const INPUT_APPLICATION_PATTERN =
+  /\b(phun|bon phan|phan bon|bon|thuoc tru|thuoc bao ve|hoa chat|che pham sinh hoc)\b/;

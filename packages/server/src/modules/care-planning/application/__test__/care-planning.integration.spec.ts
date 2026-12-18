@@ -34,6 +34,7 @@ import { CAPTURE_REPOSITORY } from '../../../capture/domain/capture.repository.j
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
+import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import { KNOWLEDGE_REPOSITORY } from '../../../knowledge/domain/knowledge.repository.js';
 import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
@@ -41,6 +42,9 @@ import { NotificationsConsumer } from '../../../notifications/application/notifi
 import { NotificationsService } from '../../../notifications/application/notifications.service.js';
 import { NOTIFICATION_REPOSITORY } from '../../../notifications/domain/notification.repository.js';
 import { PrismaNotificationRepository } from '../../../notifications/infrastructure/prisma-notification.repository.js';
+import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
+import { SAFETY_REPOSITORY } from '../../../safety-decision/domain/safety.repository.js';
+import { PrismaSafetyRepository } from '../../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { CareController } from '../../api/care.controller.js';
 import { SEED_CARE_TEMPLATE_IDS } from '../../domain/care-template-seed.js';
 import { CarePlanningAdapter } from '../../infrastructure/care-planning.adapter.js';
@@ -347,11 +351,14 @@ describeDb('CarePlanning + reminders integration', () => {
           useClass: PrismaNotificationRepository,
         },
         HouseholdService,
+        ProductCatalogService,
         ReferenceCatalogService,
         FarmRecordsService,
         PrismaFarmRecordsRepository,
         CarePlanningService,
         CarePlanningAdapter,
+        SafetyDecisionService,
+        { provide: SAFETY_REPOSITORY, useClass: PrismaSafetyRepository },
         CaptureService,
         NotificationsService,
       ],

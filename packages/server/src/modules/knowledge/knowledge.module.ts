@@ -5,6 +5,7 @@ import { KnowledgeService } from './application/knowledge.service.js';
 import { KnowledgeChunkService } from './application/knowledge-chunk.service.js';
 import { KnowledgeSearchService } from './application/knowledge-search.service.js';
 import { PestDiseaseService } from './application/pest-disease.service.js';
+import { ProductCatalogService } from './application/product-catalog.service.js';
 import { ReferenceCatalogService } from './application/reference-catalog.service.js';
 import { UnansweredQuestionService } from './application/unanswered-question.service.js';
 import { KNOWLEDGE_REPOSITORY } from './domain/knowledge.repository.js';
@@ -23,6 +24,7 @@ import { PrismaKnowledgeChunkIndex } from './infrastructure/prisma-knowledge-chu
     KnowledgeChunkService,
     KnowledgeSearchService,
     PestDiseaseService,
+    ProductCatalogService,
     ReferenceCatalogService,
     UnansweredQuestionService,
     {
@@ -43,6 +45,7 @@ import { PrismaKnowledgeChunkIndex } from './infrastructure/prisma-knowledge-chu
     KnowledgeChunkService,
     KNOWLEDGE_SEARCH_PORT,
     PestDiseaseService,
+    ProductCatalogService,
     ReferenceCatalogService,
     UnansweredQuestionService,
   ],

@@ -17,10 +17,21 @@ import {
   type CaptureIntentCode,
   FIELD_SOURCES,
   type FieldProvenance,
+  INPUT_APPLICATION_EVENT_TYPES,
 } from './capture.types.js';
 
 const ALLOWED_SOURCES = new Set<string>(FIELD_SOURCES);
 const ALLOWED_CARE = new Set<string>(CARE_EVENT_TYPES);
+const ALLOWED_INPUT_APPLICATION = new Set<string>(
+  INPUT_APPLICATION_EVENT_TYPES,
+);
+const ALLOWED_OUTPUT_TYPES = new Set<string>([
+  'PRODUCE',
+  'MEAT',
+  'EGG',
+  'MILK',
+  'AQUA',
+]);
 const UNSAFE_KEY_PATTERN =
   /(chemical|pesticide|fertilizer|herbicide|fungicide|dosage|dose|thuoc|phan bon|hoa chat)/i;
 
@@ -110,6 +121,27 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
         }
       }
     }
+    if (
+      intent === 'record_input_application' &&
+      draft.entityType === 'EVENT_LOG'
+    ) {
+      const eventType = String(payload.eventType ?? '').toLowerCase();
+      if (!ALLOWED_INPUT_APPLICATION.has(eventType)) missing.push('eventType');
+      if (typeof payload.unitId !== 'string' || !payload.unitId.trim()) {
+        missing.push('target');
+      }
+      if (
+        typeof payload.productKey !== 'string' ||
+        !payload.productKey.trim()
+      ) {
+        missing.push('product');
+      }
+      if (typeof payload.appliedAt !== 'string' || !payload.appliedAt.trim()) {
+        missing.push('appliedAt');
+      }
+      const outputType = String(payload.outputType ?? '').toUpperCase();
+      if (!ALLOWED_OUTPUT_TYPES.has(outputType)) missing.push('outputType');
+    }
     if (intent === 'request_care_plan' && draft.entityType === 'CARE_PLAN') {
       const hasUnit =
         typeof payload.unitId === 'string' && payload.unitId.trim().length > 0;
@@ -198,6 +230,30 @@ export function askForMissingSlot(
       options,
     };
   }
+  if (slot === 'product') {
+    return {
+      question: 'Bạn đã dùng sản phẩm nào (tên/nhãn đã có trong danh mục)?',
+      options,
+    };
+  }
+  if (slot === 'appliedAt') {
+    return {
+      question: 'Bạn đã bón/phun vào ngày hoặc lúc nào?',
+      options: [],
+    };
+  }
+  if (slot === 'outputType') {
+    return {
+      question: 'Bạn cần kiểm tra an toàn cho sản phẩm thu hoạch nào?',
+      options: [
+        { value: 'PRODUCE', label: 'Rau/quả (PRODUCE)' },
+        { value: 'MEAT', label: 'Thịt (MEAT)' },
+        { value: 'EGG', label: 'Trứng (EGG)' },
+        { value: 'MILK', label: 'Sữa (MILK)' },
+        { value: 'AQUA', label: 'Thủy sản (AQUA)' },
+      ],
+    };
+  }
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }
 
@@ -240,6 +296,8 @@ export function assertValidDrafts(
       validateFarmProfileDraft(draft, intent);
     } else if (intent === 'request_care_plan') {
       validateCarePlanDraft(draft);
+    } else if (intent === 'record_input_application') {
+      validateInputApplicationDraft(draft);
     }
   }
 }
@@ -347,6 +405,73 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
       );
     }
   }
+}
+
+function validateInputApplicationDraft(draft: CaptureDraftInput): void {
+  if (draft.entityType !== 'EVENT_LOG') {
+    throw badRequest(
+      'INVALID_APPLICATION_ENTITY',
+      'Bản ghi sử dụng thuốc/phân phải là EVENT_LOG.',
+    );
+  }
+  const payload = draft.payload;
+  const eventType = String(payload.eventType ?? '').toLowerCase();
+  if (!ALLOWED_INPUT_APPLICATION.has(eventType)) {
+    throw badRequest(
+      'INPUT_APPLICATION_EVENT_NOT_ALLOWED',
+      'Loại sự kiện bón/phun chưa được hỗ trợ.',
+      { eventType },
+    );
+  }
+  if (typeof payload.unitId !== 'string' || !payload.unitId.trim()) {
+    throw badRequest(
+      'APPLICATION_TARGET_REQUIRED',
+      'Cần chọn đơn vị sản xuất để ghi nhận bón/phun.',
+    );
+  }
+  if (typeof payload.productKey !== 'string' || !payload.productKey.trim()) {
+    throw badRequest(
+      'PRODUCT_REQUIRED',
+      'Cần sản phẩm đã được duyệt trong danh mục.',
+    );
+  }
+  if (typeof payload.appliedAt !== 'string' || !payload.appliedAt.trim()) {
+    throw badRequest('APPLIED_AT_REQUIRED', 'Cần thời điểm đã bón/phun.');
+  }
+  const outputType = String(payload.outputType ?? '').toUpperCase();
+  if (!ALLOWED_OUTPUT_TYPES.has(outputType)) {
+    throw badRequest(
+      'OUTPUT_TYPE_REQUIRED',
+      'Cần xác định loại sản phẩm thu hoạch để tra thời gian cách ly.',
+    );
+  }
+  if (
+    Number.isNaN(
+      new Date(normalizeDateForValidation(payload.appliedAt)).getTime(),
+    )
+  ) {
+    throw badRequest('INVALID_APPLIED_AT', 'Thời điểm bón/phun không hợp lệ.');
+  }
+  for (const path of ['productKey', 'appliedAt']) {
+    const entry = draft.fieldProvenance.find((item) => item.path === path);
+    if (entry && (entry.source === 'default' || entry.source === 'context')) {
+      throw badRequest(
+        'SAFETY_FIELD_SOURCE_INVALID',
+        'Thông tin an toàn bắt buộc phải do người dùng xác nhận.',
+        { path, source: entry.source },
+      );
+    }
+  }
+}
+
+function normalizeDateForValidation(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return `${value}T23:59:00+07:00`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) {
+    return `${value}+07:00`;
+  }
+  return value;
 }
 
 function validateCareDraft(draft: CaptureDraftInput): void {

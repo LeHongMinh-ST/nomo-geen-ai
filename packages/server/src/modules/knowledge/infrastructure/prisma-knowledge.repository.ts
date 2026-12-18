@@ -6,6 +6,7 @@ import {
   Prisma,
   type ReferenceEntry,
   type ReferenceKind,
+  type StandardsCriteria,
   type UnansweredStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -14,6 +15,7 @@ import type {
   CreateKnowledgeItemInput,
   CreateProfileInput,
   KnowledgeRepository,
+  ProductWithUses,
   UpdateKnowledgeItemInput,
 } from '../domain/knowledge.repository.js';
 
@@ -295,5 +297,56 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
 
   findUnansweredById(id: string) {
     return this.prisma.unansweredQuestion.findUnique({ where: { id } });
+  }
+
+  findProductByKey(
+    productKey: string,
+    version?: number,
+  ): Promise<ProductWithUses | null> {
+    return this.prisma.product.findFirst({
+      where: {
+        productKey,
+        ...(version !== undefined ? { version } : {}),
+      },
+      include: { targetUses: true },
+      orderBy: { version: 'desc' },
+    });
+  }
+
+  listApprovedProducts() {
+    return this.prisma.product.findMany({
+      where: { status: 'APPROVED' },
+      orderBy: [{ productKey: 'asc' }, { version: 'desc' }],
+    });
+  }
+
+  findProductById(id: string): Promise<ProductWithUses | null> {
+    return this.prisma.product.findUnique({
+      where: { id },
+      include: { targetUses: true },
+    });
+  }
+
+  findStandardsCriteria(
+    key: string,
+    version?: number,
+  ): Promise<StandardsCriteria | null> {
+    if (version !== undefined) {
+      return this.prisma.standardsCriteria.findUnique({
+        where: { key_version: { key, version } },
+      });
+    }
+    return this.prisma.standardsCriteria
+      .findFirst({
+        where: { key, status: 'APPROVED' },
+        orderBy: { version: 'desc' },
+      })
+      .then(async (approved) => {
+        if (approved) return approved;
+        return this.prisma.standardsCriteria.findFirst({
+          where: { key },
+          orderBy: { version: 'desc' },
+        });
+      });
   }
 }

@@ -10,6 +10,8 @@ export const ALLOWED_EVENT_TYPES: Record<string, true> = {
   [EventType.PRUNING]: true,
   [EventType.MANUAL_PEST_REMOVAL]: true,
   [EventType.OBSERVATION]: true,
+  [EventType.FERTILIZING]: true,
+  [EventType.PESTICIDE_APPLICATION]: true,
 };
 
 export const ALLOWED_SITE_TYPES: Record<string, true> = {
@@ -540,6 +542,10 @@ export function assertEventAllowed(
       'Loại sự kiện chưa được hỗ trợ trong MVP-1.',
     );
   }
+  const isInputApplication =
+    eventType === EventType.FERTILIZING ||
+    eventType === EventType.PESTICIDE_APPLICATION;
+  if (isInputApplication) return;
   for (const key of Object.keys(payload)) {
     if (UNSAFE_PAYLOAD_KEYS.includes(key)) {
       throw badRequest(

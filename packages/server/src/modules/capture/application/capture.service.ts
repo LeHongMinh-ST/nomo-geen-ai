@@ -5,6 +5,7 @@ import type {
   CaptureSession,
   CaptureTurn,
   EntityDraft,
+  OutputType,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -12,6 +13,7 @@ import {
   badRequest,
   conflict,
   notFound,
+  unprocessable,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { normalizeText } from '../../../shared/utils/text.util.js';
@@ -26,9 +28,21 @@ import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { matchCareUnitByText } from '../../care-planning/domain/care-unit-match.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
-import type { BundleDraft } from '../../farm-records/domain/farm-records.contract.js';
+import type {
+  BundleDraft,
+  CreatedRef,
+} from '../../farm-records/domain/farm-records.contract.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
+import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
+import type { PreparedApplication } from '../../safety-decision/application/safety-decision.service.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
+import { REASON } from '../../safety-decision/domain/safety-policy.js';
+import {
+  DAY_MS,
+  parseSingleAppliedAt,
+  toVnDateString,
+} from '../../safety-decision/domain/safety-time.js';
 import {
   CAPTURE_REPOSITORY,
   type CaptureRepository,
@@ -64,6 +78,7 @@ interface BuildContext {
     id: string;
     speciesLabel: string;
     siteId: string;
+    domain: string;
     site: { id: string; name: string; type: string };
   }>;
 }
@@ -99,6 +114,8 @@ export class CaptureService {
     private readonly households: HouseholdService,
     private readonly records: FarmRecordsService,
     private readonly carePlanning: CarePlanningService,
+    private readonly products: ProductCatalogService,
+    private readonly safety: SafetyDecisionService,
   ) {}
 
   async createSession(
@@ -350,10 +367,10 @@ export class CaptureService {
         isAllowedIntent(item.intent),
       );
       const blocked = extraction.items.filter(
-        (item) => item.intent === 'record_input_application',
+        (item) => !isAllowedIntent(item.intent),
       );
       warnings = blocked.map(
-        () => 'Yêu cầu dùng thuốc/bón phân/hóa chất chưa được lưu.',
+        () => 'Yêu cầu này chưa được hỗ trợ nên chưa được lưu.',
       );
 
       if (safe.length > 0) {
@@ -414,14 +431,21 @@ export class CaptureService {
     }
 
     if (blockedOnly && nextDrafts.length === 0) {
-      const refusal =
-        'Thao tác dùng thuốc, bón phân hoặc hóa chất chưa được hỗ trợ ở giai đoạn này nên mình không lưu.';
+      const clarification =
+        'Mình chưa hỗ trợ việc ghi này ở phiên bản hiện tại. Bạn có thể ghi nhật ký chăm sóc hoặc ghi nhận bón/phun với sản phẩm đã có trong danh mục.';
+      if (session.state !== 'CLARIFYING') {
+        assertTransition(session.state, 'CLARIFYING');
+      }
       session = await this.repo.updateSession(sessionId, {
-        state: 'DISCARDED',
-        discardReason: 'SAFETY_HANDOFF_NOT_AVAILABLE',
+        state: 'CLARIFYING',
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(sessionId, turns.length + 1, refusal, []);
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        clarification,
+        [],
+      );
       return this.getSession(actor, sessionId);
     }
 
@@ -653,6 +677,80 @@ export class CaptureService {
     const drafts = draftsToInputs(dbDrafts);
     assertValidDrafts(drafts);
 
+    const applicationDrafts = drafts.filter(
+      (draft) => draft.payload.intent === 'record_input_application',
+    );
+    const preparedByDraftId = new Map<string, PreparedApplication>();
+    for (const draft of applicationDrafts) {
+      const payload = draft.payload;
+      const actionType = String(payload.eventType ?? '').toUpperCase();
+      const prepared = await this.safety.evaluateForCapture(actor.householdId, {
+        unitId: typeof payload.unitId === 'string' ? payload.unitId : undefined,
+        siteId: typeof payload.siteId === 'string' ? payload.siteId : undefined,
+        productKey:
+          typeof payload.productKey === 'string'
+            ? payload.productKey
+            : undefined,
+        productVersion:
+          typeof payload.productVersion === 'number'
+            ? payload.productVersion
+            : undefined,
+        outputType:
+          typeof payload.outputType === 'string'
+            ? (payload.outputType.toUpperCase() as OutputType)
+            : undefined,
+        appliedAt:
+          typeof payload.appliedAt === 'string' ? payload.appliedAt : undefined,
+        quantity:
+          typeof payload.quantity === 'string' ? payload.quantity : undefined,
+        actionType,
+      });
+      const blockingReasons: string[] = [
+        REASON.PRODUCT_REQUIRED,
+        REASON.PRODUCT_NOT_FOUND,
+        REASON.PRODUCT_NOT_APPROVED,
+        REASON.APPLIED_AT_REQUIRED,
+        REASON.OUTPUT_TYPE_REQUIRED,
+      ];
+      const hasBlockingReason = prepared.decision.reasonCodes.some((code) =>
+        blockingReasons.includes(code),
+      );
+      if (prepared.decision.verdict === 'C' || hasBlockingReason) {
+        const rejectedCheck = await this.safety.recordRejectedCheck(actor, {
+          unitId: prepared.unitId,
+          siteId: prepared.siteId,
+          actionType,
+          prepared,
+        });
+        if (prepared.decision.verdict === 'C') {
+          throw unprocessable(
+            'SAFETY_CONTRAINDICATED',
+            'Sản phẩm bị chống chỉ định cho đối tượng/sản phẩm thu hoạch này; không ghi nhận bón/phun.',
+            {
+              checkId: rejectedCheck.id,
+              verdict: rejectedCheck.verdict,
+              reasonCodes: rejectedCheck.reasonCodes,
+            },
+          );
+        }
+        throw badRequest(
+          'SAFETY_DATA_REQUIRED',
+          'Thiếu dữ liệu an toàn bắt buộc hoặc sản phẩm chưa được duyệt; chưa ghi nhận bón/phun.',
+          {
+            checkId: rejectedCheck.id,
+            verdict: rejectedCheck.verdict,
+            reasonCodes: rejectedCheck.reasonCodes,
+          },
+        );
+      }
+      if (prepared.decision.appliedAt) {
+        draft.payload.occurredAt = prepared.decision.appliedAt.toISOString();
+        draft.payload.timePrecision =
+          prepared.decision.timePrecision ?? 'EXACT';
+      }
+      preparedByDraftId.set(draft.id ?? '', prepared);
+    }
+
     const { household } = await this.households.getHousehold(actor.householdId);
     const commitId = uuidv7();
     try {
@@ -672,6 +770,7 @@ export class CaptureService {
           );
         }
         const createdRefs: unknown[] = [];
+        let farmRefs: CreatedRef[] = [];
         const farmDrafts = drafts.filter(
           (draft) => draft.entityType !== 'CARE_PLAN',
         );
@@ -690,7 +789,7 @@ export class CaptureService {
             payload: draft.payload,
             fieldProvenance: draft.fieldProvenance,
           }));
-          const farmRefs = await this.records.commitCaptureBundle(tx, {
+          farmRefs = await this.records.commitCaptureBundle(tx, {
             sessionId,
             householdId: actor.householdId,
             actorId: actor.accountId,
@@ -702,6 +801,88 @@ export class CaptureService {
             drafts: bundle,
           });
           createdRefs.push(...farmRefs);
+        }
+        for (const draft of applicationDrafts) {
+          const prepared = preparedByDraftId.get(draft.id ?? '');
+          const eventId = farmRefs.find(
+            (ref) => ref.draftId === draft.id && ref.entityType === 'EVENT_LOG',
+          )?.id;
+          if (!prepared || !eventId) continue;
+          const unitId =
+            typeof draft.payload.unitId === 'string'
+              ? draft.payload.unitId
+              : prepared.unitId;
+          if (!unitId) {
+            throw badRequest(
+              'APPLICATION_TARGET_REQUIRED',
+              'Cần chọn đơn vị sản xuất để ghi nhận bón/phun.',
+            );
+          }
+          const siteId =
+            typeof draft.payload.siteId === 'string'
+              ? draft.payload.siteId
+              : prepared.siteId;
+          const actionType = String(
+            draft.payload.eventType ?? '',
+          ).toUpperCase();
+          const check = await this.safety.recordApplicationCheck(
+            tx,
+            actor.accountId,
+            {
+              householdId: actor.householdId,
+              unitId,
+              siteId,
+              actionType,
+              sourceEventId: eventId,
+              prepared,
+            },
+          );
+          const window = await this.safety.openWindowForApplication(tx, {
+            householdId: actor.householdId,
+            unitId,
+            sourceEventId: eventId,
+            prepared,
+          });
+          await this.outbox.add(tx, {
+            type: 'safety.application.recorded',
+            aggregateId: eventId,
+            householdId: actor.householdId,
+            payload: {
+              eventId,
+              checkId: check.id,
+              unitId,
+              siteId: siteId ?? null,
+              outputType: prepared.decision.outputType ?? null,
+              productKey: prepared.decision.productKey ?? null,
+              productVersion: prepared.decision.productVersion ?? null,
+              appliedAt: prepared.decision.appliedAt
+                ? prepared.decision.appliedAt.toISOString()
+                : null,
+              withholdDays: prepared.decision.withholdDays ?? null,
+              verdict: check.verdict,
+              reasonCodes: check.reasonCodes,
+            },
+          });
+          if (window) {
+            await this.outbox.add(tx, {
+              type: 'safety.window.opened',
+              aggregateId: window.id,
+              householdId: actor.householdId,
+              payload: {
+                windowId: window.id,
+                sourceEventId: eventId,
+                eventId,
+                unitId,
+                outputType: window.outputType,
+                productKey: window.productKey,
+                productVersion: window.productVersion,
+                withholdDays: window.withholdDays,
+                appliedAt: window.appliedAt.toISOString(),
+                safeFrom: window.safeFrom.toISOString(),
+                policyVersion: window.policyVersion,
+              },
+            });
+          }
         }
         for (const careDraft of careDrafts) {
           createdRefs.push(
@@ -785,7 +966,183 @@ export class CaptureService {
     return this.getSession(actor, sessionId);
   }
 
+  private async buildInputApplicationDraft(
+    ctx: BuildContext,
+  ): Promise<CaptureDraftInput[]> {
+    const normalized = normalizeText(ctx.text);
+    const eventType = detectInputEventType(normalized);
+    let unitId =
+      typeof ctx.sessionContext.unitId === 'string'
+        ? ctx.sessionContext.unitId
+        : undefined;
+    let siteId =
+      typeof ctx.sessionContext.siteId === 'string'
+        ? ctx.sessionContext.siteId
+        : undefined;
+    let targetSource: FieldProvenance['source'] = 'context';
+    let matchedUnit = unitId
+      ? (ctx.units.find((unit) => unit.id === unitId) ?? null)
+      : null;
+    if (!unitId && !siteId) {
+      matchedUnit = matchCareUnitByText(ctx.units, ctx.text);
+      if (matchedUnit) {
+        unitId = matchedUnit.id;
+        siteId = matchedUnit.siteId;
+        targetSource = ctx.source;
+      }
+    } else if (matchedUnit && !siteId) {
+      siteId = matchedUnit.siteId;
+    }
+    const product = await this.products.findApprovedProductByText(ctx.text);
+    const applied = parseAppliedAtFromText(ctx.text, new Date());
+    const outputType =
+      inferOutputTypeFromText(normalized) ??
+      inferOutputTypeFromDomain(matchedUnit?.domain) ??
+      inferProductOutputType(product);
+    const quantity = parseQuantityFromText(normalized);
+    const provenance: FieldProvenance[] = [
+      {
+        path: 'eventType',
+        value: eventType,
+        source: ctx.source,
+        status: 'confirmed',
+        confidence: ctx.confidence,
+      },
+    ];
+    if (unitId) {
+      provenance.push({
+        path: 'unitId',
+        value: unitId,
+        source: targetSource,
+        status: targetSource === 'context' ? 'auto' : 'confirmed',
+      });
+    }
+    if (siteId) {
+      provenance.push({
+        path: 'siteId',
+        value: siteId,
+        source: targetSource,
+        status: targetSource === 'context' ? 'auto' : 'confirmed',
+      });
+    }
+    if (product) {
+      provenance.push(
+        {
+          path: 'productKey',
+          value: product.productKey,
+          source: ctx.source,
+          status: 'confirmed',
+          confidence: ctx.confidence,
+        },
+        {
+          path: 'productVersion',
+          value: product.version,
+          source: ctx.source,
+          status: 'confirmed',
+        },
+        {
+          path: 'productText',
+          value: product.name,
+          source: ctx.source,
+          status: 'confirmed',
+        },
+      );
+    }
+    if (applied) {
+      provenance.push(
+        {
+          path: 'appliedAt',
+          value: applied.value,
+          source: ctx.source,
+          status: 'confirmed',
+        },
+        {
+          path: 'timePrecision',
+          value: applied.timePrecision,
+          source: ctx.source,
+          status: 'confirmed',
+        },
+      );
+    }
+    if (outputType) {
+      provenance.push({
+        path: 'outputType',
+        value: outputType,
+        source: inferOutputTypeFromText(normalized)
+          ? ctx.source
+          : matchedUnit
+            ? 'context'
+            : 'default',
+        status: 'auto',
+      });
+    }
+    if (quantity) {
+      provenance.push({
+        path: 'quantity',
+        value: quantity,
+        source: ctx.source,
+        status: 'approx',
+      });
+    }
+    const body: Record<string, unknown> = {
+      ...(product
+        ? {
+            productKey: product.productKey,
+            productVersion: product.version,
+            productText: product.name,
+          }
+        : { productText: ctx.text }),
+      ...(outputType ? { outputType } : {}),
+      ...(applied
+        ? {
+            appliedAt: applied.value,
+            timePrecision: applied.timePrecision,
+          }
+        : {}),
+      ...(quantity ? { quantity } : {}),
+      note: ctx.text,
+    };
+    const draft: CaptureDraftInput = {
+      operation: 'CREATE',
+      entityType: 'EVENT_LOG',
+      payload: {
+        intent: 'record_input_application',
+        eventType,
+        ...(unitId ? { unitId } : {}),
+        ...(siteId ? { siteId } : {}),
+        ...(product
+          ? {
+              productKey: product.productKey,
+              productVersion: product.version,
+              productText: product.name,
+            }
+          : { productText: ctx.text }),
+        ...(applied
+          ? {
+              appliedAt: applied.value,
+              timePrecision: applied.timePrecision,
+              occurredAt: applied.at.toISOString(),
+            }
+          : {}),
+        ...(outputType ? { outputType } : {}),
+        ...(quantity ? { quantity } : {}),
+        note: ctx.text,
+        body,
+      },
+      fieldProvenance: provenance,
+      missingRequired: [],
+      missingRecommended: quantity ? [] : ['quantity'],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([draft]);
+    return [draft];
+  }
+
   private async buildDrafts(ctx: BuildContext): Promise<CaptureDraftInput[]> {
+    if (ctx.intent === 'record_input_application') {
+      return this.buildInputApplicationDraft(ctx);
+    }
     if (
       ctx.intent === 'declare_farm_profile' ||
       ctx.intent === 'update_farm_profile'
@@ -1291,6 +1648,101 @@ export class CaptureService {
             status: 'confirmed',
           },
         );
+        if (
+          eventDraft.payload.intent === 'record_input_application' &&
+          !eventDraft.payload.outputType
+        ) {
+          const outputType = inferOutputTypeFromDomain(matched.domain);
+          if (outputType) {
+            eventDraft.payload.outputType = outputType;
+            eventDraft.fieldProvenance.push({
+              path: 'outputType',
+              value: outputType,
+              source: 'context',
+              status: 'auto',
+            });
+          }
+        }
+        changed = true;
+      }
+    }
+    const applicationDraft = drafts.find(
+      (draft) => draft.payload.intent === 'record_input_application',
+    );
+    if (applicationDraft && missing.includes('product')) {
+      const product = await this.products.findApprovedProductByText(text);
+      if (product) {
+        applicationDraft.payload.productKey = product.productKey;
+        applicationDraft.payload.productVersion = product.version;
+        applicationDraft.payload.productText = product.name;
+        applicationDraft.fieldProvenance.push(
+          {
+            path: 'productKey',
+            value: product.productKey,
+            source,
+            status: 'confirmed',
+          },
+          {
+            path: 'productVersion',
+            value: product.version,
+            source,
+            status: 'confirmed',
+          },
+          {
+            path: 'productText',
+            value: product.name,
+            source,
+            status: 'confirmed',
+          },
+        );
+        if (!applicationDraft.payload.outputType) {
+          const outputType = inferProductOutputType(product);
+          if (outputType) {
+            applicationDraft.payload.outputType = outputType;
+            applicationDraft.fieldProvenance.push({
+              path: 'outputType',
+              value: outputType,
+              source: 'context',
+              status: 'auto',
+            });
+          }
+        }
+        changed = true;
+      }
+    }
+    if (applicationDraft && missing.includes('appliedAt')) {
+      const applied = parseAppliedAtFromText(text, new Date());
+      if (applied) {
+        applicationDraft.payload.appliedAt = applied.value;
+        applicationDraft.payload.timePrecision = applied.timePrecision;
+        applicationDraft.payload.occurredAt = applied.at.toISOString();
+        applicationDraft.fieldProvenance.push(
+          {
+            path: 'appliedAt',
+            value: applied.value,
+            source,
+            status: 'confirmed',
+          },
+          {
+            path: 'timePrecision',
+            value: applied.timePrecision,
+            source,
+            status: 'confirmed',
+          },
+        );
+        changed = true;
+      }
+    }
+    if (applicationDraft && missing.includes('outputType')) {
+      const outputType = inferOutputTypeFromText(normalizeText(text));
+      if (outputType) {
+        applicationDraft.payload.outputType = outputType;
+        applicationDraft.fieldProvenance.push({
+          path: 'outputType',
+          value: outputType,
+          source,
+          status: 'confirmed',
+        });
         changed = true;
       }
     }
@@ -1496,6 +1948,82 @@ export class CaptureService {
           status: 'confirmed',
         },
       );
+      if (
+        eventDraft.payload.intent === 'record_input_application' &&
+        !eventDraft.payload.outputType
+      ) {
+        const outputType = inferOutputTypeFromDomain(unit.domain);
+        if (outputType) eventDraft.payload.outputType = outputType;
+      }
+      recomputeMissingRequired(drafts);
+      return true;
+    }
+    if (chip.slot === 'product') {
+      const applicationDraft = drafts.find(
+        (draft) => draft.payload.intent === 'record_input_application',
+      );
+      if (!applicationDraft) return false;
+      const product = await this.products.findProductByKey(String(chip.value));
+      if (product?.status !== 'APPROVED') return false;
+      applicationDraft.payload.productKey = product.productKey;
+      applicationDraft.payload.productVersion = product.version;
+      applicationDraft.payload.productText = product.name;
+      applicationDraft.fieldProvenance.push(
+        {
+          path: 'productKey',
+          value: product.productKey,
+          source: 'user_chip',
+          status: 'confirmed',
+        },
+        {
+          path: 'productVersion',
+          value: product.version,
+          source: 'user_chip',
+          status: 'confirmed',
+        },
+      );
+      if (!applicationDraft.payload.outputType) {
+        const outputType = inferProductOutputType(product);
+        if (outputType) applicationDraft.payload.outputType = outputType;
+      }
+      recomputeMissingRequired(drafts);
+      return true;
+    }
+    if (chip.slot === 'appliedAt') {
+      const applicationDraft = drafts.find(
+        (draft) => draft.payload.intent === 'record_input_application',
+      );
+      if (!applicationDraft) return false;
+      try {
+        const parsed = parseSingleAppliedAt(String(chip.value));
+        applicationDraft.payload.appliedAt = String(chip.value);
+        applicationDraft.payload.timePrecision = parsed.timePrecision;
+        applicationDraft.payload.occurredAt = parsed.appliedAt.toISOString();
+        applicationDraft.fieldProvenance.push({
+          path: 'appliedAt',
+          value: chip.value,
+          source: 'user_chip',
+          status: 'confirmed',
+        });
+        recomputeMissingRequired(drafts);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (chip.slot === 'outputType') {
+      const applicationDraft = drafts.find(
+        (draft) => draft.payload.intent === 'record_input_application',
+      );
+      if (!applicationDraft) return false;
+      const value = String(chip.value).toUpperCase();
+      applicationDraft.payload.outputType = value;
+      applicationDraft.fieldProvenance.push({
+        path: 'outputType',
+        value,
+        source: 'user_chip',
+        status: 'confirmed',
+      });
       recomputeMissingRequired(drafts);
       return true;
     }
@@ -1569,6 +2097,22 @@ export class CaptureService {
     if (missing.includes('eventType')) {
       return askForMissingSlot(['eventType']).options;
     }
+    if (missing.includes('product')) {
+      const products = await this.products.listApprovedProducts();
+      const latest = new Map<string, (typeof products)[number]>();
+      for (const product of products) {
+        if (!latest.has(product.productKey)) {
+          latest.set(product.productKey, product);
+        }
+      }
+      return [...latest.values()].slice(0, 5).map((product) => ({
+        value: product.productKey,
+        label: product.name,
+      }));
+    }
+    if (missing.includes('outputType')) {
+      return askForMissingSlot(['outputType']).options;
+    }
     return [];
   }
 
@@ -1578,6 +2122,7 @@ export class CaptureService {
       id: unit.id,
       speciesLabel: unit.speciesLabel,
       siteId: unit.siteId,
+      domain: unit.domain,
       site: {
         id: unit.site.id,
         name: unit.site.name,
@@ -1788,6 +2333,18 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
           ? `Cập nhật hồ sơ vườn${details.length ? `: ${details.join(', ')}` : ''}.`
           : `Lưu hồ sơ vườn ${name}${details.length ? ` (${details.join(', ')})` : ''}.`,
       );
+    } else if (payload.intent === 'record_input_application') {
+      const action =
+        String(payload.eventType) === 'fertilizing' ? 'bón phân' : 'phun thuốc';
+      const productLabel =
+        typeof payload.productText === 'string'
+          ? payload.productText
+          : typeof payload.productKey === 'string'
+            ? payload.productKey
+            : 'sản phẩm';
+      lines.push(
+        `Ghi nhận ${action} ${productLabel} lúc ${String(payload.appliedAt ?? '')} cho đơn vị đã chọn (${String(payload.outputType ?? '')}).`,
+      );
     } else if (draft.entityType === 'CARE_PLAN') {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
       const species =
@@ -1941,6 +2498,110 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
+}
+
+function detectInputEventType(normalizedText: string): string {
+  return /\b(bon phan|phan bon|bon)\b/.test(normalizedText)
+    ? 'fertilizing'
+    : 'pesticide_application';
+}
+
+function inferOutputTypeFromDomain(
+  domain: string | undefined,
+): string | undefined {
+  if (domain === 'CROP') return 'PRODUCE';
+  if (domain === 'AQUA') return 'AQUA';
+  return undefined;
+}
+
+function inferProductOutputType(
+  product: { targetUses: Array<{ outputType: string }> } | null,
+): string | undefined {
+  if (!product) return undefined;
+  const types = [...new Set(product.targetUses.map((use) => use.outputType))];
+  return types.length === 1 ? types[0] : undefined;
+}
+
+function inferOutputTypeFromText(normalizedText: string): string | undefined {
+  if (/\b(trung|ga de)\b/.test(normalizedText)) return 'EGG';
+  if (/\b(sua)\b/.test(normalizedText)) return 'MILK';
+  if (/\b(thit|xuat chuong)\b/.test(normalizedText)) return 'MEAT';
+  if (/\b(ca|ao)\b/.test(normalizedText)) return 'AQUA';
+  if (/\b(rau|qua|thu hoach|an duoc)\b/.test(normalizedText)) return 'PRODUCE';
+  return undefined;
+}
+
+function parseQuantityFromText(normalizedText: string): string | undefined {
+  const match = /(\d+(?:[.,]\d+)?)\s*(ml|lit|l|kg|g|gam|muong|nap|binh)\b/.exec(
+    normalizedText,
+  );
+  if (!match?.[1] || !match[2]) return undefined;
+  return `${match[1].replace(',', '.')} ${match[2]}`;
+}
+
+function parseAppliedAtFromText(
+  text: string,
+  now: Date,
+): { value: string; at: Date; timePrecision: 'EXACT' | 'DAY' } | null {
+  const normalized = normalizeText(text);
+  let dateStr: string | undefined;
+  if (/\bhom qua\b/.test(normalized)) {
+    dateStr = toVnDateString(new Date(now.getTime() - DAY_MS));
+  } else if (
+    /\b(hom nay|toi nay|sang nay|chieu nay|bay gio)\b/.test(normalized)
+  ) {
+    dateStr = toVnDateString(now);
+  } else {
+    const iso = /\b(\d{4}-\d{2}-\d{2})\b/.exec(text);
+    if (iso?.[1]) {
+      dateStr = iso[1];
+    } else {
+      const dmy = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(text);
+      if (dmy?.[1] && dmy[2]) {
+        const day = dmy[1].padStart(2, '0');
+        const month = dmy[2].padStart(2, '0');
+        let year = dmy[3]
+          ? dmy[3].length === 2
+            ? `20${dmy[3]}`
+            : dmy[3]
+          : toVnDateString(now).slice(0, 4);
+        const candidate = `${year}-${month}-${day}`;
+        const parsed = new Date(`${candidate}T00:00:00+07:00`);
+        if (
+          !Number.isNaN(parsed.getTime()) &&
+          parsed.getTime() > now.getTime() + DAY_MS
+        ) {
+          year = String(Number(year) - 1);
+        }
+        dateStr = `${year}-${month}-${day}`;
+      }
+    }
+  }
+  if (!dateStr) return null;
+  const timeMatch = /\b(\d{1,2})(?::|h|gio)\s*(\d{1,2})?\b/.exec(normalized);
+  if (timeMatch?.[1]) {
+    const hour = Number(timeMatch[1]);
+    const minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    if (hour <= 23 && minute <= 59) {
+      const value = `${dateStr}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+      try {
+        const parsed = parseSingleAppliedAt(value);
+        return {
+          value,
+          at: parsed.appliedAt,
+          timePrecision: 'EXACT',
+        };
+      } catch {
+        return null;
+      }
+    }
+  }
+  try {
+    const parsed = parseSingleAppliedAt(dateStr);
+    return { value: dateStr, at: parsed.appliedAt, timePrecision: 'DAY' };
+  } catch {
+    return null;
+  }
 }
 
 function isUniqueViolation(error: unknown): boolean {

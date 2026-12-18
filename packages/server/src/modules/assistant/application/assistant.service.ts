@@ -455,24 +455,6 @@ export class AssistantService {
       return this.captureFlow(input, snapshot);
     }
 
-    if (primaryIntent === 'record_input_application') {
-      return {
-        core: {
-          kind: 'BLOCKED',
-          blockedReason: 'SAFETY_HANDOFF_NOT_AVAILABLE',
-          policyVersion: 'safety.not-available.v1',
-          answer: {
-            text: 'Thao tác ghi nhận dùng thuốc/bón phân/hóa chất cần kiểm tra an toàn trước khi lưu. Mình chưa lưu gì cả; hãy dùng đúng luồng an toàn khi được bật.',
-            citations: [],
-            answerKind: 'FALLBACK',
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: 'safety:not-available.v1',
-      };
-    }
-
     if (isAllowedIntent(primaryIntent)) {
       return this.captureFlow(input, snapshot);
     }
@@ -578,7 +560,7 @@ export class AssistantService {
       return {
         core: {
           kind: 'BLOCKED',
-          blockedReason: result.discardReason ?? 'SAFETY_HANDOFF_NOT_AVAILABLE',
+          blockedReason: result.discardReason ?? 'CAPTURE_SESSION_DISCARDED',
           policyVersion: 'safety.not-available.v1',
           answer: {
             text:

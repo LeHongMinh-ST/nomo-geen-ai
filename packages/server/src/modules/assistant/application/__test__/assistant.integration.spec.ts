@@ -37,12 +37,15 @@ import { CarePlanningService } from '../../../care-planning/application/care-pla
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
+import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import type {
   KnowledgeSearchPort,
   KnowledgeSearchResult,
 } from '../../../knowledge/domain/knowledge-search.port.js';
 import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
+import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
+import { PrismaSafetyRepository } from '../../../safety-decision/infrastructure/prisma-safety.repository.js';
 import type {
   CarePlanningPort,
   CarePlanningRequest,
@@ -192,6 +195,12 @@ function createHarness(prisma: PrismaService): Harness {
     households,
     { now: () => new Date() },
   );
+  const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
+  const productCatalog = new ProductCatalogService(knowledgeRepo);
+  const safetyService = new SafetyDecisionService(
+    new PrismaSafetyRepository(prisma),
+    productCatalog,
+  );
   const capture = new CaptureService(
     captureRepo,
     prisma,
@@ -202,6 +211,8 @@ function createHarness(prisma: PrismaService): Harness {
     households,
     records,
     carePlanningService,
+    productCatalog,
+    safetyService,
   );
   const contextBuilder = new ContextBuilder(
     prisma,
@@ -828,7 +839,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       data: {
         id: eventId,
         householdId: a.householdId,
-        eventType: 'OBSERVATION',
+        eventType: 'PESTICIDE_APPLICATION',
         occurredAt: new Date(),
         source: 'MANUAL',
         payload: { note: 'Đã phun thuốc hôm qua' },
@@ -836,26 +847,32 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       },
     });
     created.events.push(eventId);
-    const adapter = new PrismaSafetyDecisionAdapter(prisma);
+    const adapter = new PrismaSafetyDecisionAdapter(
+      new SafetyDecisionService(
+        new PrismaSafetyRepository(prisma),
+        new ProductCatalogService(new PrismaKnowledgeRepository(prisma)),
+      ),
+    );
     const resultA = await adapter.evaluatePreHarvest({
       householdId: a.householdId,
       question: 'Đã phun thuốc hôm qua, bao giờ thu hoạch được?',
     });
-    expect(resultA.available).toBe(false);
-    expect(resultA.verdict).toBeNull();
+    expect(resultA.available).toBe(true);
+    expect(resultA.verdict).toBe('B');
     expect(resultA.safeFrom).toBeUndefined();
     expect(resultA.dataCompleteness).toBe('PARTIAL');
-    expect(resultA.reasonCodes).toContain('NO_WITHHOLD_DATA');
+    expect(resultA.reasonCodes).toContain('INPUT_EVENT_MISSING_RULE_DATA');
     expect(resultA.evidenceRefs).toEqual([{ type: 'EVENT_LOG', id: eventId }]);
     const resultB = await adapter.evaluatePreHarvest({
       householdId: b.householdId,
       question: 'Đã phun thuốc hôm qua, bao giờ thu hoạch được?',
     });
+    expect(resultB.verdict).toBe('B');
     expect(resultB.dataCompleteness).toBe('MISSING');
     expect(resultB.evidenceRefs).toEqual([]);
     const contextA = await adapter.getLatestSafetyState(a.householdId, []);
     expect(contextA).toMatchObject({
-      available: false,
+      available: true,
       windows: [],
       latestCheck: null,
     });

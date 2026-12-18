@@ -197,6 +197,34 @@ enum EventType {
   PRUNING
   MANUAL_PEST_REMOVAL
   OBSERVATION
+  FERTILIZING
+  PESTICIDE_APPLICATION
+}
+
+enum OutputType {
+  PRODUCE
+  MEAT
+  EGG
+  MILK
+  AQUA
+}
+
+enum SafetyWindowStatus {
+  ACTIVE
+  SUPERSEDED
+  EXPIRED
+}
+
+enum SafetyCheckType {
+  PRE_ACTION
+  PRE_HARVEST
+  STANDARDS
+}
+
+enum SafetyVerdict {
+  A
+  B
+  C
 }
 
 enum TimePrecision {
@@ -496,6 +524,120 @@ model KnowledgeChunk {
   @@unique([knowledgeItemId, knowledgeVersion, chunkIndex, contentHash])
   @@index([knowledgeItemId, knowledgeVersion, isActive])
   @@index([isActive])
+}
+
+// ---------------------------------------------------------------------------
+// SafetyDecision (Knowledge catalog + append-only checks/windows)
+// ---------------------------------------------------------------------------
+
+model Product {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  productKey       String          @db.VarChar(120)
+  version          Int             @default(1)
+  name             String          @db.VarChar(240)
+  activeIngredient String          @db.VarChar(300)
+  productGroup     String?         @db.VarChar(120)
+  manufacturer     String?         @db.VarChar(240)
+  importer         String?         @db.VarChar(240)
+  sources          Json            @default("[]")
+  status           KnowledgeStatus @default(DRAFT)
+  approvedBy       String?         @db.Uuid
+  approvedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  targetUses ProductTargetUse[]
+
+  @@unique([productKey, version])
+  @@index([status, productKey])
+}
+
+model ProductTargetUse {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  productId        String     @db.Uuid
+  speciesId        String?    @db.VarChar(80)
+  targetLabel      String     @db.VarChar(200)
+  targetPest       String?    @db.VarChar(240)
+  outputType       OutputType
+  dosageGuidance   String?    @db.Text
+  // null = chưa có dữ liệu thời gian cách ly, KHÔNG phải 0.
+  withholdDays     Int?
+  contraindicated  Boolean    @default(false)
+  note             String?    @db.Text
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, outputType])
+  @@index([speciesId, outputType])
+}
+
+model StandardsCriteria {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  key         String          @db.VarChar(120)
+  version     Int             @default(1)
+  title       String          @db.VarChar(240)
+  description String          @db.Text
+  requires    Json            @default("[]")
+  sources     Json            @default("[]")
+  status      KnowledgeStatus @default(DRAFT)
+  approvedBy  String?         @db.Uuid
+  approvedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([key, version])
+  @@index([status, key])
+}
+
+model SafetyWindow {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  householdId    String             @db.Uuid
+  unitId         String             @db.Uuid
+  sourceEventId  String             @db.Uuid
+  outputType     OutputType
+  productKey     String             @db.VarChar(120)
+  productVersion Int
+  withholdDays   Int
+  appliedAt      DateTime
+  safeFrom       DateTime
+  status         SafetyWindowStatus @default(ACTIVE)
+  policyVersion  String             @db.VarChar(80)
+  supersedesId   String?            @db.Uuid
+  createdAt      DateTime           @default(now())
+
+  @@index([householdId, unitId, outputType, status])
+  @@index([householdId, safeFrom])
+  @@index([sourceEventId])
+}
+
+model SafetyCheck {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  householdId      String          @db.Uuid
+  unitId           String?         @db.Uuid
+  siteId           String?         @db.Uuid
+  checkType        SafetyCheckType
+  actionType       String?         @db.VarChar(80)
+  verdict          SafetyVerdict
+  dataCompleteness Int
+  reasonCodes      String[]        @default([])
+  details          Json            @default("{}")
+  inputSnapshot    Json            @default("{}")
+  evidenceRefs     Json            @default("[]")
+  rulePackVersion  String          @db.VarChar(80)
+  policyVersion    String          @db.VarChar(80)
+  productKey       String?         @db.VarChar(120)
+  productVersion   Int?
+  criteriaKey      String?         @db.VarChar(120)
+  criteriaVersion  Int?
+  sourceEventId    String?         @db.Uuid
+  createdBy        String          @db.Uuid
+  createdAt        DateTime        @default(now())
+
+  @@index([householdId, createdAt])
+  @@index([householdId, unitId, checkType])
+  @@index([sourceEventId])
 }
 
 // ---------------------------------------------------------------------------

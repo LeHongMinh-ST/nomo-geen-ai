@@ -31,6 +31,45 @@ export class NotificationsConsumer implements OnModuleInit {
     this.handlers.register('safety.alert.raised', (event) =>
       this.onSafetyAlert(event),
     );
+    this.handlers.register('safety.window.opened', (event) =>
+      this.onSafetyWindowOpened(event),
+    );
+  }
+
+  private async onSafetyWindowOpened(event: {
+    householdId: string | null;
+    payload: Record<string, unknown>;
+  }): Promise<void> {
+    if (!event.householdId) return;
+    const windowId =
+      typeof event.payload.windowId === 'string'
+        ? event.payload.windowId
+        : undefined;
+    if (!windowId) return;
+    const safeFrom =
+      typeof event.payload.safeFrom === 'string'
+        ? event.payload.safeFrom
+        : undefined;
+    const withholdDays =
+      typeof event.payload.withholdDays === 'number'
+        ? event.payload.withholdDays
+        : undefined;
+    await this.notifications.createForHousehold({
+      householdId: event.householdId,
+      category: 'SAFETY_ALERT',
+      sourceEventId: `safety.window:${windowId}`,
+      title: 'Bắt đầu thời gian cách ly',
+      body:
+        `Đã mở cửa sổ an toàn${withholdDays !== undefined ? ` ${withholdDays} ngày` : ''}` +
+        `${safeFrom ? `, an toàn từ ${safeFrom}` : ''}. Không thu hoạch/xuất bán trước thời điểm an toàn.`,
+      payloadRefs: {
+        windowId,
+        sourceEventId: event.payload.sourceEventId,
+        eventId: event.payload.eventId,
+        unitId: event.payload.unitId,
+        safeFrom,
+      },
+    });
   }
 
   private async onCaptureCommitted(event: {

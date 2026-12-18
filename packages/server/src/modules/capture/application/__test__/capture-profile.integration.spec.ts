@@ -19,8 +19,11 @@ import { HouseholdService } from '../../../access-household/application/househol
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
+import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
+import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
+import { PrismaSafetyRepository } from '../../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { PrismaCaptureRepository } from '../../infrastructure/prisma-capture.repository.js';
 import { CaptureService } from '../capture.service.js';
 
@@ -89,6 +92,12 @@ describeDb('Capture farm profile + memory integration', () => {
     extractMock = vi.fn();
     records = new FarmRecordsService(new PrismaFarmRecordsRepository(prisma));
     const households = new HouseholdService(new PrismaAccessRepository(prisma));
+    const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
+    const productCatalog = new ProductCatalogService(knowledgeRepo);
+    const safetyService = new SafetyDecisionService(
+      new PrismaSafetyRepository(prisma),
+      productCatalog,
+    );
     capture = new CaptureService(
       new PrismaCaptureRepository(prisma),
       prisma,
@@ -99,6 +108,8 @@ describeDb('Capture farm profile + memory integration', () => {
       households,
       records,
       {} as never,
+      productCatalog,
+      safetyService,
     );
   });
 
