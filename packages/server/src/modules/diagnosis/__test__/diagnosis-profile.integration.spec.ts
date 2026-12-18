@@ -20,25 +20,33 @@ import {
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { integrationDatabaseUrl } from '../../../shared/testing/integration-db.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import type { VisionAnalyzerPort } from '../../ai-gateway/domain/ai.ports.js';
 import { FarmRecordsController } from '../../farm-records/api/farm-records.controller.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
+import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import { PrismaKnowledgeRepository } from '../../knowledge/infrastructure/prisma-knowledge.repository.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
 import { MEDIA_REPOSITORY } from '../../media-assets/domain/media.repository.js';
 import { LocalMediaStorage } from '../../media-assets/infrastructure/local-media.storage.js';
 import { PrismaMediaRepository } from '../../media-assets/infrastructure/prisma-media.repository.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
+import { PrismaSafetyRepository } from '../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { DiagnosisController } from '../api/diagnosis.controller.js';
 import { DiagnosisService } from '../application/diagnosis.service.js';
+import { DiagnosisAnalysisHandler } from '../application/diagnosis-analysis.handler.js';
 import { DIAGNOSIS_REPOSITORY } from '../domain/diagnosis.repository.js';
 import { DIAGNOSIS_HEALTH_READ_PORT } from '../domain/diagnosis-health.port.js';
 import { IMAGE_QUALITY_PORT } from '../domain/image-quality.port.js';
 import { BasicImageQualityProvider } from '../infrastructure/basic-image-quality.provider.js';
+import { ConfidencePolicyConfigService } from '../infrastructure/confidence-policy.config.js';
 import { PrismaDiagnosisRepository } from '../infrastructure/prisma-diagnosis.repository.js';
 import { PrismaDiagnosisHealthReader } from '../infrastructure/prisma-diagnosis-health.reader.js';
+import { PrismaDiagnosisSafetyAdapter } from '../infrastructure/prisma-diagnosis-safety.adapter.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -300,6 +308,12 @@ describeDb('Diagnosis + health profile integration', () => {
       where: { householdId: { in: householdIds } },
     });
     await prisma.conversation.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
+    await prisma.safetyWindow.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
+    await prisma.safetyCheck.deleteMany({
       where: { householdId: { in: householdIds } },
     });
     await prisma.mediaAsset.deleteMany({
@@ -842,6 +856,150 @@ describeDb('Diagnosis + health profile integration', () => {
         warnings: [],
       },
       cases: [],
+    });
+  });
+
+  it('reads real SafetyDecision status through the diagnosis port for chemical guidance', async () => {
+    const chemicalProfile = {
+      id: uuidv7(),
+      version: 1,
+      knowledgeVersion: 2,
+      commonName: 'Sâu tơ',
+      severity: 'MEDIUM',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CHEMICAL',
+          safety: {
+            dosage: 'Theo nhãn',
+            safeReentryHours: 24,
+            preHarvestDays: 7,
+          },
+        },
+      ],
+    };
+    const safetyService = new SafetyDecisionService(
+      new PrismaSafetyRepository(prisma),
+      new ProductCatalogService(new PrismaKnowledgeRepository(prisma)),
+    );
+    const adapter = new PrismaDiagnosisSafetyAdapter(safetyService);
+    const outbox = new OutboxService();
+    const handler = new DiagnosisAnalysisHandler(
+      new PrismaDiagnosisRepository(prisma),
+      {
+        readForHousehold: vi.fn().mockResolvedValue({
+          asset: { mime: 'image/jpeg' },
+          data: Buffer.from([1, 2, 3]),
+        }),
+      } as unknown as MediaService,
+      {
+        listApprovedProfiles: vi.fn().mockResolvedValue([chemicalProfile]),
+      } as unknown as PestDiseaseService,
+      {
+        analyze: vi.fn().mockResolvedValue({
+          candidates: [
+            {
+              profileId: chemicalProfile.id,
+              label: chemicalProfile.commonName,
+              confidence: 0.9,
+              observedSymptoms: ['lỗ trên lá'],
+            },
+          ],
+          providerAvailable: true,
+          modelVersion: 'vision-test',
+          promptVersion: 'vision.test.v1',
+          needsRetake: false,
+        }),
+      } as unknown as VisionAnalyzerPort,
+      prisma,
+      outbox,
+      new OutboxHandlers(),
+      new ConfidencePolicyConfigService(new ConfigService({})),
+      adapter,
+    );
+    const createAnalyzingCase = async () => {
+      const id = uuidv7();
+      await prisma.diagnosisCase.create({
+        data: {
+          id,
+          householdId: householdA,
+          unitId: unitA,
+          siteId: siteA,
+          status: 'ANALYZING',
+          mediaIds: [mediaA],
+          subjectRef: { speciesId: 'CROP_CABBAGE_SWEET' },
+        },
+      });
+      return id;
+    };
+    const createWindow = async (safeFrom: Date) => {
+      await prisma.safetyWindow.create({
+        data: {
+          id: uuidv7(),
+          householdId: householdA,
+          unitId: unitA,
+          sourceEventId: uuidv7(),
+          outputType: 'PRODUCE',
+          productKey: 'TEST_PRODUCT',
+          productVersion: 1,
+          withholdDays: 7,
+          appliedAt: new Date('2026-11-01T00:00:00.000Z'),
+          safeFrom,
+          status: 'ACTIVE',
+          policyVersion: 'safety.mvp1.1',
+        },
+      });
+    };
+
+    const safeStatus = await adapter.getHarvestSafety({
+      householdId: householdA,
+      unitId: unitA,
+      siteId: siteA,
+    });
+    expect(safeStatus).toMatchObject({
+      harvestWindowKnown: false,
+      verdict: 'B',
+      dataCompleteness: 0,
+    });
+
+    await createWindow(new Date('2026-11-08T00:00:00.000Z'));
+    const safeCaseId = await createAnalyzingCase();
+    await handler.handle({
+      aggregateId: safeCaseId,
+      householdId: householdA,
+      payload: {},
+    });
+    const safeCase = await prisma.diagnosisCase.findUnique({
+      where: { id: safeCaseId },
+      include: { candidates: true },
+    });
+    expect(safeCase?.status).toBe('COMPLETED');
+    expect(safeCase?.candidates[0]).toMatchObject({
+      profileId: chemicalProfile.id,
+      knowledgeVersion: 2,
+      chemicalAllowed: true,
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: safeCaseId, type: 'diagnosis.completed' },
+      }),
+    ).toBe(1);
+
+    await createWindow(new Date('2027-01-08T00:00:00.000Z'));
+    const unsafeCaseId = await createAnalyzingCase();
+    await handler.handle({
+      aggregateId: unsafeCaseId,
+      householdId: householdA,
+      payload: {},
+    });
+    const unsafeCase = await prisma.diagnosisCase.findUnique({
+      where: { id: unsafeCaseId },
+      include: { candidates: true },
+    });
+    expect(unsafeCase?.status).toBe('COMPLETED');
+    expect(unsafeCase?.candidates[0]).toMatchObject({
+      profileId: chemicalProfile.id,
+      chemicalAllowed: false,
     });
   });
 

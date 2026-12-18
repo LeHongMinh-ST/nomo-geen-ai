@@ -96,6 +96,11 @@ export class SafetyStatusQueryDto {
   @IsUUID()
   unitId?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  siteId?: string;
+
   @ApiPropertyOptional({ enum: OutputType })
   @IsOptional()
   @IsEnum(OutputType)

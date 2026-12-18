@@ -32,6 +32,8 @@ import { CaptureController } from '../../../capture/api/capture.controller.js';
 import { CaptureService } from '../../../capture/application/capture.service.js';
 import { CAPTURE_REPOSITORY } from '../../../capture/domain/capture.repository.js';
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
+import { DIAGNOSIS_HEALTH_READ_PORT } from '../../../diagnosis/domain/diagnosis-health.port.js';
+import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
@@ -355,6 +357,10 @@ describeDb('CarePlanning + reminders integration', () => {
         ReferenceCatalogService,
         FarmRecordsService,
         PrismaFarmRecordsRepository,
+        {
+          provide: DIAGNOSIS_HEALTH_READ_PORT,
+          useClass: PrismaDiagnosisHealthReader,
+        },
         CarePlanningService,
         CarePlanningAdapter,
         SafetyDecisionService,
