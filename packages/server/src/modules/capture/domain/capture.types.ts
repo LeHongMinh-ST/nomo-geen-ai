@@ -1,6 +1,8 @@
 export const ALLOWED_CAPTURE_INTENTS = [
   'create_crop_planting',
   'log_care_event',
+  'declare_farm_profile',
+  'update_farm_profile',
 ] as const;
 
 export type CaptureIntentCode = (typeof ALLOWED_CAPTURE_INTENTS)[number];
@@ -50,7 +52,9 @@ export interface FieldProvenance {
 export interface CaptureDraftInput {
   id?: string;
   operation: 'CREATE' | 'UPDATE';
-  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE';
+  targetId?: string;
+  baseVersion?: number;
   payload: Record<string, unknown>;
   fieldProvenance: FieldProvenance[];
   missingRequired: string[];
@@ -64,6 +68,7 @@ export interface CaptureSessionContext {
   siteId?: string;
   unitId?: string;
   screen?: string;
+  conversationId?: string;
 }
 
 export const SAFETY_BLOCK_PATTERN =

@@ -2,8 +2,10 @@ import type { EventSource, EventType, SiteType } from '@prisma/client';
 
 export interface BundleDraft {
   id: string;
-  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE';
   operation: 'CREATE' | 'UPDATE';
+  targetId?: string;
+  baseVersion?: number;
   payload: Record<string, unknown>;
   fieldProvenance: unknown[];
 }
@@ -19,7 +21,7 @@ export interface CommitBundleInput {
 
 export interface CreatedRef {
   draftId: string;
-  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+  entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE';
   id: string;
 }
 

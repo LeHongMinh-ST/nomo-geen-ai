@@ -109,6 +109,52 @@ export class LocalAiProvider implements AiProvider {
       }
     }
 
+    const profileTrigger =
+      /\b(khai bao|ho so|cap nhat ho so|vuon nha|khu vuon)\b/.test(
+        normalized,
+      ) ||
+      (/\bvuon\b/.test(normalized) &&
+        /\b(dien tich|dat|nguon nuoc|muc dich)\b/.test(normalized));
+    if (profileTrigger) {
+      const slots: Record<string, unknown> = { rawText: text };
+      const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
+        text,
+      );
+      if (area?.[1]) {
+        slots.areaM2 = Number(area[1].replace(',', '.'));
+      }
+      const soil =
+        /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
+          text,
+        );
+      if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
+      const water =
+        /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
+          text,
+        );
+      if (water?.[1]) slots.waterSource = water[1].toLowerCase();
+      const purpose =
+        /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
+          text,
+        );
+      if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
+      if (/\b(cap nhat|sua|doi|thay doi|dieu chinh)\b/.test(normalized)) {
+        items.push({
+          intent: 'update_farm_profile',
+          slots,
+          confidence: 0.87,
+          rawQuote: text,
+        });
+      } else {
+        items.push({
+          intent: 'declare_farm_profile',
+          slots,
+          confidence: 0.87,
+          rawQuote: text,
+        });
+      }
+    }
+
     return {
       items,
       modelVersion: this.modelVersion(),

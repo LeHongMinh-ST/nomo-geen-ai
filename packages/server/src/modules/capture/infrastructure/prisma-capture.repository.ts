@@ -20,6 +20,7 @@ export class PrismaCaptureRepository implements CaptureRepository {
         id: uuidv7(),
         householdId: input.householdId,
         accountId: input.accountId,
+        conversationId: input.conversationId,
         context: json(input.context),
         expiresAt: input.expiresAt,
       },
@@ -107,7 +108,9 @@ export class PrismaCaptureRepository implements CaptureRepository {
     sessionId: string,
     drafts: Array<{
       operation: 'CREATE' | 'UPDATE';
-      entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+      entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE';
+      targetId?: string | null;
+      baseVersion?: number | null;
       payload: Record<string, unknown>;
       fieldProvenance: unknown[];
       missingRequired: string[];
@@ -132,6 +135,8 @@ export class PrismaCaptureRepository implements CaptureRepository {
               sessionId,
               operation: draft.operation,
               entityType: draft.entityType,
+              targetId: draft.targetId ?? null,
+              baseVersion: draft.baseVersion ?? null,
               payload: json(draft.payload),
               fieldProvenance: json(draft.fieldProvenance),
               missingRequired: json(draft.missingRequired),
@@ -149,6 +154,8 @@ export class PrismaCaptureRepository implements CaptureRepository {
   updateDraft(
     id: string,
     data: {
+      targetId?: string | null;
+      baseVersion?: number | null;
       payload?: Record<string, unknown>;
       fieldProvenance?: unknown[];
       missingRequired?: string[];
@@ -165,6 +172,10 @@ export class PrismaCaptureRepository implements CaptureRepository {
     return this.prisma.entityDraft.update({
       where: { id },
       data: {
+        ...(data.targetId !== undefined ? { targetId: data.targetId } : {}),
+        ...(data.baseVersion !== undefined
+          ? { baseVersion: data.baseVersion }
+          : {}),
         ...(data.payload !== undefined ? { payload: json(data.payload) } : {}),
         ...(data.fieldProvenance !== undefined
           ? { fieldProvenance: json(data.fieldProvenance) }
