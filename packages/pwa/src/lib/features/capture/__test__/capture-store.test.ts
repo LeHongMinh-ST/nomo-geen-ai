@@ -152,4 +152,20 @@ describe('capture store', () => {
 		expect(nextKey.draftVersion).toBe(3);
 		expect(nextKey.idempotencyKey).not.toBe(staleKey.idempotencyKey);
 	});
+
+	it('loads an existing assistant proposal session without creating or committing anything', async () => {
+		const client = fakeClient({
+			getCaptureSession: vi.fn().mockResolvedValue(session),
+		});
+		const store = createCaptureStore(client);
+
+		const loaded = await store.load('sess-1');
+
+		expect(loaded?.sessionId).toBe('sess-1');
+		expect(client.getCaptureSession).toHaveBeenCalledWith('sess-1');
+		expect(client.createCaptureSession).not.toHaveBeenCalled();
+		expect(client.confirmCapture).not.toHaveBeenCalled();
+		expect(store.draft?.draft_version).toBe(2);
+		expect(store.commit).toBeNull();
+	});
 });

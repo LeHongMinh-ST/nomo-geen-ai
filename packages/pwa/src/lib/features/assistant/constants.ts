@@ -10,23 +10,8 @@ export const assistantCopy = {
 	historyLabel: 'Lịch sử',
 	historyActionLabel: 'Xem lịch sử hỏi đáp',
 	actions: [
-		{ id: 'ask', label: 'Hỏi AI', icon: 'chat', tone: 'green' },
-		{ id: 'diagnose', label: 'Chụp\nchẩn đoán', icon: 'camera', tone: 'blue' },
-		// Temporarily hidden while only photo capture and asking are in scope.
-		{
-			id: 'label',
-			label: 'Đọc nhãn\nvật tư',
-			icon: 'vat-tu',
-			tone: 'orange',
-			temporarilyHidden: true,
-		},
-		{
-			id: 'check',
-			label: 'Kiểm tra trước\nkhi dùng thuốc',
-			icon: 'an-toan',
-			tone: 'red',
-			temporarilyHidden: true,
-		},
+		{ id: 'ask', label: 'Hỏi AI', icon: 'chat' },
+		{ id: 'diagnose', label: 'Chụp\nchẩn đoán', icon: 'camera' },
 	],
 	recent: [
 		{

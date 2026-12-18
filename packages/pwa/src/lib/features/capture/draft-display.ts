@@ -8,15 +8,18 @@ import type {
 
 const ENTITY_LABELS: Record<string, string> = {
 	FARM: 'Trang trại',
+	FARM_PROFILE: 'Hồ sơ vườn',
 	SITE: 'Khu vực',
 	PRODUCTION_UNIT: 'Cây trồng / đàn / ao',
 	EVENT_LOG: 'Nhật ký',
 	REMINDER: 'Nhắc việc',
 	HARVEST: 'Thu hoạch',
+	CARE_PLAN: 'Kế hoạch chăm sóc',
 };
 
 const KEY_LABELS: Record<string, string> = {
 	name: 'Tên',
+	displayName: 'Tên vườn',
 	type: 'Loại',
 	siteType: 'Loại khu vực',
 	area_m2: 'Diện tích',
@@ -42,6 +45,13 @@ const KEY_LABELS: Record<string, string> = {
 	time_precision: 'Độ chính xác thời gian',
 	count: 'Số lượng',
 	purpose: 'Mục đích',
+	soilType: 'Loại đất',
+	soilNotes: 'Ghi chú đất',
+	waterSource: 'Nguồn nước',
+	baselineInputNote: 'Ghi chú vật tư nền',
+	expectedStartAt: 'Bắt đầu dự kiến',
+	provinceCode: 'Tỉnh/thành',
+	communeCode: 'Xã/phường',
 	product_id: 'Vật tư',
 	dose: 'Liều',
 	unit: 'Đơn vị',
@@ -64,6 +74,13 @@ const HIDDEN_KEYS: Record<string, true> = {
 	reuseSiteId: true,
 	rawText: true,
 	area_precision: true,
+	unit: true,
+	tasks: true,
+	contextSnapshot: true,
+	templateId: true,
+	templateVersion: true,
+	templateCode: true,
+	plantingSkipped: true,
 };
 
 const DOMAIN_LABELS: Record<string, string> = {

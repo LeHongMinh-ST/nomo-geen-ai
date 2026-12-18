@@ -8,6 +8,7 @@ import type {
 	AdvisoryFeedback,
 	AskAdvisoryQuestionRequest,
 	AskAdvisoryQuestionResponse,
+	AssistantResponse,
 	AuthResponse,
 	AuthTokens,
 	CaptureCommitResponse,
@@ -30,6 +31,7 @@ import type {
 	NotificationsResponse,
 	paths,
 	RegisterRequest,
+	SendAssistantMessageRequest,
 	SpeechSynthesisRequest,
 	SpeechSynthesisResponse,
 	SpeechTranscriptionResponse,
@@ -72,6 +74,7 @@ export interface ApiClient {
 	cancelCapture(sessionId: string): Promise<CaptureSessionResponse>;
 	transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse>;
 	synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse>;
+	sendAssistantMessage(body: SendAssistantMessageRequest): Promise<AssistantResponse>;
 	askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse>;
 	submitAdvisoryFeedback(
 		answerId: string,
@@ -384,6 +387,9 @@ export function createApiClient({
 		},
 		async synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse> {
 			return unwrap(client.POST('/speech/tts', { body }));
+		},
+		sendAssistantMessage(body: SendAssistantMessageRequest): Promise<AssistantResponse> {
+			return unwrap(client.POST('/assistant/messages', { body }));
 		},
 		askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse> {
 			return unwrap(client.POST('/advisory/questions', { body }));

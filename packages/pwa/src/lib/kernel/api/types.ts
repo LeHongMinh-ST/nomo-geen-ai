@@ -127,7 +127,7 @@ export interface CaptureFieldProvenance {
 export interface CaptureDraft {
 	draftId: string;
 	operation: 'CREATE' | 'UPDATE';
-	entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG';
+	entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE' | 'CARE_PLAN';
 	payload: Record<string, unknown>;
 	fieldProvenance: CaptureFieldProvenance[];
 	missingRequired: string[];
@@ -473,6 +473,60 @@ export interface AdvisoryConversationDetail {
 	messages: AdvisoryConversationMessage[];
 }
 
+export type AssistantModality = 'TEXT' | 'VOICE' | 'CHIP';
+export type AssistantKind = 'ANSWER' | 'CLARIFY' | 'PROPOSAL' | 'BLOCKED';
+export type AssistantAnswerKind = 'GROUNDED' | 'FALLBACK' | 'ESCALATE' | 'REFUSED';
+
+export interface AssistantAnswer {
+	text: string;
+	citations: unknown[];
+	answerKind: AssistantAnswerKind;
+	modelVersion?: string;
+	promptVersion?: string;
+	kbVersion?: string;
+}
+
+export interface AssistantClarificationOption {
+	value: string;
+	label: string;
+}
+
+export interface AssistantClarification {
+	question: string;
+	options: AssistantClarificationOption[];
+}
+
+export interface AssistantScreenContext {
+	screen?: string;
+	farmId?: string;
+	siteId?: string;
+	unitId?: string;
+	speciesId?: string;
+}
+
+export interface SendAssistantMessageRequest {
+	conversationId?: string;
+	captureSessionId?: string;
+	clientMessageId?: string;
+	text?: string;
+	transcript?: string;
+	modality?: AssistantModality;
+	screenContext?: AssistantScreenContext;
+}
+
+export interface AssistantResponse {
+	kind: AssistantKind;
+	conversationId: string;
+	messageId?: string;
+	answerId?: string;
+	answer?: AssistantAnswer;
+	clarification?: AssistantClarification;
+	captureSessionId?: string;
+	draftVersion?: number;
+	blockedReason?: string;
+	policyVersion?: string;
+}
+
 export interface SpeechSynthesisRequest {
 	text: string;
 	voice?: string;
@@ -759,6 +813,17 @@ export interface paths {
 			};
 			responses: {
 				200: JsonResponse<AdvisoryConversation>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/assistant/messages': {
+		post: {
+			requestBody: JsonResponse<SendAssistantMessageRequest>;
+			responses: {
+				200: JsonResponse<AssistantResponse>;
+				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
 			};

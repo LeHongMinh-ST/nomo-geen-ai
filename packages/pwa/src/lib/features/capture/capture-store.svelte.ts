@@ -44,6 +44,8 @@ export interface CaptureStore {
 	readonly queued: boolean;
 	readonly commit: CaptureCommitResponse | null;
 	start(context?: CreateCaptureSessionRequest): Promise<CaptureSessionResponse>;
+	/** Adopt an existing proposal session (e.g. captureSessionId from the Assistant). */
+	load(sessionId: string): Promise<CaptureSessionResponse | null>;
 	submitTurn(input: SubmitCaptureTurnRequest): Promise<CaptureSessionResponse | null>;
 	submitVoiceAudio(audio: Blob): Promise<void>;
 	correctField(input: CorrectCaptureFieldRequest): Promise<CaptureSessionResponse | null>;
@@ -301,6 +303,24 @@ export function createCaptureStore(
 		}
 	}
 
+	async function load(sessionId: string): Promise<CaptureSessionResponse | null> {
+		loading = true;
+		try {
+			const next = await client.getCaptureSession(sessionId);
+			setSession(next);
+			error = '';
+			stale = false;
+			commit = null;
+			pendingConfirmation = null;
+			return next;
+		} catch (cause) {
+			error = apiErrorMessage(cause);
+			throw cause;
+		} finally {
+			loading = false;
+		}
+	}
+
 	async function submitTurn(
 		input: SubmitCaptureTurnRequest,
 	): Promise<CaptureSessionResponse | null> {
@@ -509,7 +529,9 @@ export function createCaptureStore(
 			return commit;
 		},
 		start,
+		load,
 		submitTurn,
+
 		submitVoiceAudio: queueVoiceAudio,
 		correctField,
 		confirm,
