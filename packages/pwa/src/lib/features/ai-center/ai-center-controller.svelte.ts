@@ -120,6 +120,9 @@ export function createAiCenterController(
 	let sendSeq = 0;
 	let openSeq = 0;
 	let disposed = false;
+	// Fresh boot/reload may restore a queued diagnosis' conversation; "new conversation"
+	// clears this so old queued items cannot hijack the blank screen.
+	let allowBootConversationRestore = true;
 
 	const diagnosisAttempts = new Map<string, DiagnosisAttempt>();
 	const pollTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -326,6 +329,14 @@ export function createAiCenterController(
 	function restoreQueuedDiagnosisTurns(): void {
 		if (!outbox) return;
 		const items = outbox.list().filter((item) => isAiDiagnosisPhotoPayload(item.payload));
+		if (!conversationId && allowBootConversationRestore) {
+			const owned = items.find(
+				(item) => (item.payload as DiagnosisPhotoPayload).originConversationId,
+			);
+			if (owned) {
+				conversationId = (owned.payload as DiagnosisPhotoPayload).originConversationId ?? null;
+			}
+		}
 		for (const item of items) {
 			const payload = item.payload as DiagnosisPhotoPayload;
 			if (payload.originConversationId && payload.originConversationId !== conversationId) continue;
@@ -683,6 +694,7 @@ export function createAiCenterController(
 	function startNewConversation(): void {
 		sendSeq += 1;
 		openSeq += 1;
+		allowBootConversationRestore = false;
 		conversationId = null;
 		turns = [];
 		sending = false;

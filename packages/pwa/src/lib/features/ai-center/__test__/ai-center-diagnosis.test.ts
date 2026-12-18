@@ -481,6 +481,79 @@ describe('AI Center controller photo diagnosis', () => {
 		controller.dispose();
 	});
 
+	it('restores a queued diagnosis after reload from the same outbox and shows the result on drain', async () => {
+		let online = true;
+		const createDiagnosisCase = vi.fn(async (request: { mediaIds: string[] }) =>
+			makeCase({
+				caseId: 'case-reload',
+				status: 'ANALYZING',
+				mediaIds: request.mediaIds,
+				originConversationId: 'conv-1',
+				candidates: [],
+				completedAt: null,
+			}),
+		);
+		const getDiagnosisCase = vi.fn(async (caseId: string) =>
+			makeCase({
+				caseId,
+				status: 'COMPLETED',
+				mediaIds: ['media-1'],
+				originConversationId: 'conv-1',
+			}),
+		);
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			uploadMediaAsset: vi.fn().mockResolvedValue(mediaAsset),
+			createDiagnosisCase,
+			getDiagnosisCase,
+		});
+		const outbox = createAppOutbox(client, {
+			store: createMemoryOutboxStore(),
+			isOnline: () => online,
+			autoDrain: false,
+		});
+		const subscribe = vi.spyOn(outbox, 'subscribe');
+		const controllerA = createAiCenterController(client, {
+			isOnline: () => online,
+			pollIntervalMs: 1,
+			loadOutbox: async () => outbox,
+		});
+		await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+
+		await controllerA.sendMessage('Hội thoại trước khi reload');
+		expect(controllerA.conversationId).toBe('conv-1');
+		online = false;
+		await controllerA.scanPhoto({ file: photoFile, filename: 'pending.png' });
+		expect(outbox.list()).toHaveLength(1);
+		controllerA.dispose();
+
+		const controllerB = createAiCenterController(client, {
+			isOnline: () => online,
+			pollIntervalMs: 1,
+			loadOutbox: async () => outbox,
+		});
+		await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(controllerB.conversationId).toBe('conv-1'));
+		let diagnosisTurns = controllerB.turns.filter((turn) => turn.diagnosis);
+		expect(diagnosisTurns).toHaveLength(1);
+		expect(diagnosisTurns[0]?.diagnosis?.phase).toBe('QUEUED');
+		expect(diagnosisTurns[0]?.diagnosis?.outboxKey).toMatch(/^key-photo-/);
+
+		online = true;
+		await outbox.drain();
+		await vi.waitFor(() =>
+			expect(controllerB.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
+		);
+		diagnosisTurns = controllerB.turns.filter((turn) => turn.diagnosis);
+		expect(diagnosisTurns).toHaveLength(1);
+		expect(controllerB.conversationId).toBe('conv-1');
+		expect(createDiagnosisCase).toHaveBeenCalledWith(
+			expect.objectContaining({ originConversationId: 'conv-1' }),
+		);
+		controllerB.dispose();
+		outbox.dispose();
+	});
+
 	it('ignores old queued conversation after startNewConversation when retrying the real app outbox', async () => {
 		let online = true;
 		let conversationSeq = 0;
