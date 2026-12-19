@@ -19,6 +19,13 @@
 	height: 1420px;
 }
 
+.ng-frame--flow {
+	display: flex;
+	flex-direction: column;
+	height: auto;
+	min-height: 844px;
+}
+
 .ng-btn {
 	appearance: none;
 	-webkit-appearance: none;

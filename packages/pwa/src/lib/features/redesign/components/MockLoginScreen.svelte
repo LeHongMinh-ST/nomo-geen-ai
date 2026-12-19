@@ -67,7 +67,7 @@
 	<meta name="description" content={authCopy.metaDescription} />
 </svelte:head>
 
-<div class="ng-frame">
+<div class="ng-frame ng-frame--flow">
 	<svg
 		width="390"
 		height="260"
@@ -99,7 +99,7 @@
 	<form
 		onsubmit={submitAccount}
 		novalidate
-		style="position:absolute;left:16px;right:16px;top:200px;box-sizing:border-box;margin:0;background:rgb(255,255,255);border-radius:22px;padding:20px 18px 18px;box-shadow:rgba(30,60,30,0.08) 0 4px 16px;"
+		style="position:relative;margin:200px 16px 0;box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:20px 18px 18px;box-shadow:rgba(30,60,30,0.08) 0 4px 16px;"
 	>
 		<label
 			for="ng-login-phone"
@@ -195,7 +195,7 @@
 				onclick={() => handleSocial('Zalo')}
 				style="height:52px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:26px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:700;color:rgb(31,42,31);"
 			>
-				<svg width="22" height="22" viewBox="0 0 22 22" role="img" aria-label="Zalo">
+				<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
 					<rect width="22" height="22" rx="6" fill="#0068FF" />
 					<text
 						x="11"
@@ -242,19 +242,19 @@
 				{errorMessage}
 			</p>
 		{/if}
+
+		{#if notice}
+			<div
+				role="status"
+				aria-live="polite"
+				style="margin-top:10px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
+			>
+				{notice}
+			</div>
+		{/if}
 	</form>
 
-	{#if notice}
-		<div
-			role="status"
-			aria-live="polite"
-			style="position:absolute;left:24px;right:24px;bottom:112px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 6px 18px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
-		>
-			{notice}
-		</div>
-	{/if}
-
-	<div style="position:absolute;left:24px;right:24px;bottom:44px;text-align:center;">
+	<div style="margin:auto 24px 44px;padding-top:12px;box-sizing:border-box;text-align:center;">
 		<div style="font-size:15px;color:rgb(74,92,71);">
 			Chưa có tài khoản?{' '}
 			<button

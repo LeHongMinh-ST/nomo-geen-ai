@@ -82,7 +82,7 @@
 	<meta name="description" content="Tạo tài khoản NomoGreen AI." />
 </svelte:head>
 
-<div class="ng-frame">
+<div class="ng-frame ng-frame--flow">
 	<svg
 		width="390"
 		height="230"
@@ -114,7 +114,7 @@
 	<form
 		onsubmit={submitRegister}
 		novalidate
-		style="position:absolute;left:16px;right:16px;top:158px;box-sizing:border-box;margin:0;background:rgb(255,255,255);border-radius:22px;padding:18px 18px 16px;box-shadow:rgba(30,60,30,0.08) 0 4px 16px;"
+		style="position:relative;margin:158px 16px 0;box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:18px 18px 16px;box-shadow:rgba(30,60,30,0.08) 0 4px 16px;"
 	>
 		<label for="ng-reg-name" class="ng-fl" style="display:block;">Họ và tên</label>
 		<div class="ng-in ng-field">
@@ -232,7 +232,7 @@
 
 		<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
 			<button type="button" class="ng-btn ng-soc" onclick={() => handleSocial('Zalo')}>
-				<svg width="22" height="22" viewBox="0 0 22 22" role="img" aria-label="Zalo">
+				<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
 					<rect width="22" height="22" rx="6" fill="#0068FF" />
 					<text
 						x="11"
@@ -265,19 +265,19 @@
 				Tiếp tục với Google
 			</button>
 		</div>
+
+		{#if notice}
+			<div
+				role="status"
+				aria-live="polite"
+				style="margin-top:12px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
+			>
+				{notice}
+			</div>
+		{/if}
 	</form>
 
-	{#if notice}
-		<div
-			role="status"
-			aria-live="polite"
-			style="position:absolute;left:24px;right:24px;bottom:72px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 6px 18px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
-		>
-			{notice}
-		</div>
-	{/if}
-
-	<div style="position:absolute;left:24px;right:24px;bottom:28px;text-align:center;">
+	<div style="margin:auto 24px 28px;padding-top:12px;box-sizing:border-box;text-align:center;">
 		<div style="font-size:15px;color:rgb(74,92,71);">
 			Đã có tài khoản?{' '}
 			<button
