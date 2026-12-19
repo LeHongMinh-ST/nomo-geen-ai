@@ -10,12 +10,8 @@ export const onboardingRoutes = {
 } as const;
 
 export const splashCopy = {
-	logoAlt: 'NomoGreen',
-	tagline: 'Sổ tay trồng trọt, chăn nuôi và bữa ăn gia đình',
-	taglineLines: ['Sổ tay trồng trọt, chăn nuôi', 'và bữa ăn gia đình'],
-	continueLabel: 'Bắt đầu',
-	loginPrompt: 'Đã có tài khoản?',
-	loginAction: 'Đăng nhập',
+	logoAlt: 'NomoGreen AI',
+	tagline: 'Trợ lý AI cho nhà nông',
 } as const;
 
 export const onboardingCopy = {

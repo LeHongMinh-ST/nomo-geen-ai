@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ProfileScreen } from '#lib/features/profile';
+	import { MockProfileScreen } from '#lib/features/redesign';
 </script>
 
-<ProfileScreen />
+<MockProfileScreen />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { VoiceLogScreen } from '#lib/features/voice';
+	import { MockVoiceScreen } from '#lib/features/redesign';
 </script>
 
-<VoiceLogScreen />
+<MockVoiceScreen />

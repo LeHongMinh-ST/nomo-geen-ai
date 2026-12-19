@@ -13,8 +13,7 @@ describe('onboarding constants', () => {
 		expect(onboardingSlides.map((slide) => slide.cta)).toEqual(['Tiếp tục', 'Tiếp tục', 'Bắt đầu']);
 	});
 
-	it('splash có tagline hai dòng', () => {
-		expect(splashCopy.tagline).toBe('Sổ tay trồng trọt, chăn nuôi và bữa ăn gia đình');
-		expect(splashCopy.taglineLines).toEqual(['Sổ tay trồng trọt, chăn nuôi', 'và bữa ăn gia đình']);
+	it('màn mở app dùng tagline mới của mock', () => {
+		expect(splashCopy.tagline).toBe('Trợ lý AI cho nhà nông');
 	});
 });

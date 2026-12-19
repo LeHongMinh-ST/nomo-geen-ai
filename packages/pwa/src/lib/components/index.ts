@@ -28,6 +28,8 @@ export { default as Icon } from './Icon.svelte';
 export { default as IconButton } from './IconButton.svelte';
 export { default as InlineBanner } from './InlineBanner.svelte';
 export { default as LineChart } from './LineChart.svelte';
+export { default as MockCheckbox } from './MockCheckbox.svelte';
+export { default as MockInput } from './MockInput.svelte';
 export { default as NavIcon } from './NavIcon.svelte';
 export { default as NumberUnitInput } from './NumberUnitInput.svelte';
 export { default as OnboardingSlides } from './OnboardingSlides.svelte';

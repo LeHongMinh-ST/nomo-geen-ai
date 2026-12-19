@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DiagnosisScreen } from '#lib/features/diagnosis';
+	import { MockResultScreen } from '#lib/features/redesign';
 </script>
 
-<DiagnosisScreen />
+<MockResultScreen />

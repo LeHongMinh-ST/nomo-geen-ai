@@ -50,6 +50,13 @@
 	</div>
 	<div class="safe-pb-onboarding flex flex-col gap-4">
 		<CarouselDots count={slides.length} {current} onselect={(index) => (current = index)} />
-		<Button variant="primary" size="l" full onclick={next}>{isLast ? finishLabel : 'Tiếp tục'}</Button>
+		<Button
+			variant="primary"
+			size="l"
+			full
+			class="bg-[#3F7D3A] active:bg-[#356b31]"
+			style="box-shadow: 0 6px 14px rgba(63,125,58,0.3)"
+			onclick={next}>{isLast ? finishLabel : 'Tiếp tục'}</Button
+		>
 	</div>
 </div>
