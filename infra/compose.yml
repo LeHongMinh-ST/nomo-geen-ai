@@ -1,0 +1,45 @@
+# Database-only Docker infra — NomoGreen AI
+#
+# The API (packages/server) and PWA (packages/pwa) run on the host with
+# `pnpm start:dev` and `pnpm dev`; only PostgreSQL 16 + pgvector runs in Docker.
+#
+#   make env       # create .env from .env.example
+#   make db-setup  # build/start Postgres, then run Prisma migrations
+#   make db-seed   # optional sample data + editor/admin dev accounts
+#   make db-logs
+#
+# Postgres is bound to 127.0.0.1 only. Override POSTGRES_PORT in .env.
+
+name: nomo-green-ai
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    container_name: nomo-green-ai-postgres
+    image: nomo-green-ai-postgres:16-pgvector
+    build:
+      context: infra/docker/postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-57433}:5432"
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-nomo_green}"
+      POSTGRES_USER: "${POSTGRES_USER:-nomo}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-nomo}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+volumes:
+  postgres_data:

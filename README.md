@@ -77,10 +77,38 @@ Ràng buộc đã chốt trong kế hoạch kỹ thuật:
 
 ## Bắt đầu
 
+### Dev: Postgres trong Docker, API và PWA chạy trên host
+
 Yêu cầu:
 
-- Node.js **>= 22.17** (SvelteKit 3 yêu cầu)
-- pnpm (khuyến nghị pnpm 12, khớp lockfile)
+- Node.js **>= 22.17** (SvelteKit 3 yêu cầu) và pnpm 12 (khớp lockfile)
+- Docker + Docker Compose plugin + GNU Make (chỉ cho PostgreSQL 16 + pgvector)
+
+```bash
+pnpm install
+make env          # tạo .env ở root từ .env.example
+make db-setup     # build/start Postgres trong Docker rồi chạy Prisma migrate deploy
+make db-seed      # tuỳ chọn: seed tri thức, danh mục, tài khoản user/editor/admin
+
+# Terminal 1 — API (watch mode)
+pnpm --dir packages/server start:dev
+
+# Terminal 2 — PWA (Vite/HMR)
+pnpm --dir packages/pwa dev
+```
+
+| Thành phần | Địa chỉ mặc định                                     |
+| ---------- | ---------------------------------------------------- |
+| PWA        | http://localhost:5173                                |
+| API        | http://localhost:3000/health/ready                   |
+| Swagger    | http://localhost:3000/api/docs                       |
+| Postgres   | 127.0.0.1:57433 (container `nomo-green-ai-postgres`) |
+
+`.env` ở root được cả hai app đọc (`packages/server` qua `ConfigModule`, `packages/pwa` qua Vite `envDir`). Sửa `DATABASE_URL` và `POSTGRES_*` cùng nhau; `API_BASE_URL` phải khớp `PORT`; `CORS_ORIGIN` gồm origin PWA.
+
+`make` không tham số liệt kê toàn bộ target: `db-*` (`db-up`, `db-down`, `db-down-v`, `db-restart`, `db-ps`, `db-logs`, `db-deploy`, `db-migrate NAME=...`, `db-generate`, `db-seed`, `db-psql`, `db-studio`, `db-reset CONFIRM=yes`), `test*`, `build`, `verify`. E2E chạy với API host đang bật: `make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"`. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
+
+Production: dùng PostgreSQL 16+ có `vector` và `pg_trgm` (managed hoặc container riêng), đặt API/PWA chạy bằng process manager trên host sau TLS reverse proxy cùng host/site (`COOKIE_SECURE=true`, `CORS_ORIGIN` và `API_BASE_URL` theo origin HTTPS đó) để cookie refresh HttpOnly + CSRF hoạt động.
 
 ### Tooling lint & hook commit (root)
 
@@ -149,13 +177,12 @@ E2E xác thực gọi backend thật: cần chạy backend (PostgreSQL đã migr
 ### Backend
 
 ```bash
-cd packages/server
-cp .env.example .env        # cấu hình DATABASE_URL, JWT, MEDIA, AI...
-pnpm install
-pnpm prisma:generate
-pnpm prisma:migrate          # tạo/cập nhật schema PostgreSQL
-pnpm prisma:seed             # danh mục mẫu, tri thức đã duyệt, editor/admin dev
-pnpm start:dev
+# từ root repo — dùng chung .env với Docker Postgres và PWA
+make env                     # tạo .env từ .env.example
+make db-setup                # build/start Postgres + chạy Prisma migrate deploy
+make db-seed                 # danh mục mẫu, tri thức đã duyệt, user/editor/admin dev
+pnpm --dir packages/server prisma:generate
+pnpm --dir packages/server start:dev
 # GET http://localhost:3000/health        -> {"status":"ok"}
 # GET http://localhost:3000/health/ready  -> kiểm tra kết nối PostgreSQL
 # Swagger UI: http://localhost:3000/api/docs
@@ -181,26 +208,26 @@ Context đã dựng theo DDD: `access-household`, `knowledge`, `advisory`, `ai-g
 
 - **AI Gateway:** theo kiến trúc port/adapter trong [Kiến trúc AI Core](docs/ai-core-kien-truc.md). `AI_PROVIDER=local` dùng adapter tất định (LLM trích xuất từ tri thức đã duyệt, intent parser tiếng Việt cơ bản, vision trả `VISION_PROVIDER_UNAVAILABLE` để ca chẩn đoán chuyển `FAILED` thay vì bịa kết quả). Có thể đặt `AI_PROVIDER=openai-compatible` + `AI_BASE_URL`/`AI_API_KEY`, hoặc dùng `AI_ROUTING_JSON` để khai báo nhiều provider theo capability, fallback, timeout/dataRegion (ví dụ DeepSeek cho LLM/vision, Voyage cho embedding). AI Gateway có `ModelRouter`, circuit breaker, structured-output repair 1 lần và ghi `AiCallLog`; `KnowledgeSearchService` chạy hybrid vector + lexical + RRF/rerank qua `KnowledgeSearchPort`.
 - **RAG storage:** PostgreSQL cần extension `pgvector` và `pg_trgm` (migration `20261217150000_ai_core_rag`); `KnowledgeChunk` lưu descriptor embedding (provider/model/dimension/normalized/version), chỉ ingest cho tri thức `APPROVED` và tìm kiếm vector chỉ trong cùng embedding space. Query embedding phải cùng model/dimension với document embedding; nếu thiếu, hệ thống fallback lexical trên tri thức đã duyệt.
-- **Seed dev:** tạo sẵn `editor@nomogreen.local` / `NomoGreen@123` và `admin@nomogreen.local` / `NomoGreen@123` (đổi bằng biến `SEED_*`); chỉ dùng cho môi trường dev.
+- **Seed dev:** tạo sẵn `0912345678` / `NomoGreen@123` (role `USER`), `editor@nomogreen.local` / `NomoGreen@123` (role `EDITOR`) và `admin@nomogreen.local` / `NomoGreen@123` (role `ADMIN`) (đổi bằng biến `SEED_*`); chỉ dùng cho môi trường dev.
 - **Media:** lưu local tại `MEDIA_DIR`, kiểm tra magic bytes ảnh JPEG/PNG/WebP, signed URL HMAC ngắn hạn, TTL theo purpose.
 
 ### Biến môi trường backend
 
-Xem đầy đủ ở `packages/server/.env.example`. Nhóm chính:
+Xem đầy đủ ở `.env.example` ở root. Nhóm chính:
 
-| Biến                                                                      | Mặc định                                                   | Mô tả                                                                                         |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `PORT`                                                                    | `3000`                                                     | Cổng HTTP Fastify/NestJS                                                                      |
-| `DATABASE_URL`                                                            | `postgresql://postgres:postgres@localhost:5432/nomo_green` | PostgreSQL cho Prisma                                                                         |
-| `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`         | secret dev, `900`, `30`                                    | Access token JWT và refresh session                                                           |
-| `COOKIE_SECURE`                                                           | `true`                                                     | Cờ `Secure` cho cookie refresh HttpOnly + CSRF; đặt `false` khi dev/E2E trên http local       |
-| `MEDIA_DIR`, `MEDIA_SIGNING_SECRET`, `MEDIA_*_TTL_*`                      | `./storage/media`, secret dev                              | Lưu media local + signed URL + TTL                                                            |
-| `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | `local`                                                    | Adapter AI legacy; `openai-compatible` cần base URL + API key                                 |
-| `AI_ROUTING_JSON`                                                         | (không đặt)                                                | Routing động theo capability/provider/fallback; ưu tiên hơn `AI_PROVIDER`; xem `.env.example` |
-| `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                 | Nguồn thời tiết và TTL snapshot                                                               |
-| `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                        | Worker outbox chạy nền trong process                                                          |
-| `CARE_REMINDER_ENABLED`, `CARE_REMINDER_POLL_SECONDS`                     | `true`, `60`                                               | Scheduler nhắc việc chăm sóc theo giờ Việt Nam (outbox `care.task.due/overdue`)               |
-| `CORS_ORIGIN`                                                             | `http://localhost:5173`                                    | Danh sách origin PWA cụ thể (phân tách dấu phẩy) được phép gọi API, credentials true          |
+| Biến                                                                      | Mặc định                                                          | Mô tả                                                                                         |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `PORT`                                                                    | `3000`                                                            | Cổng HTTP Fastify/NestJS                                                                      |
+| `DATABASE_URL`                                                            | `postgresql://nomo:nomo@127.0.0.1:57433/nomo_green?schema=public` | PostgreSQL cho Prisma (khớp `POSTGRES_*` của Docker DB)                                       |
+| `JWT_ACCESS_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`         | secret dev, `900`, `30`                                           | Access token JWT và refresh session                                                           |
+| `COOKIE_SECURE`                                                           | `true`                                                            | Cờ `Secure` cho cookie refresh HttpOnly + CSRF; đặt `false` khi dev/E2E trên http local       |
+| `MEDIA_DIR`, `MEDIA_SIGNING_SECRET`, `MEDIA_*_TTL_*`                      | `./storage/media`, secret dev                                     | Lưu media local + signed URL + TTL                                                            |
+| `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | `local`                                                           | Adapter AI legacy; `openai-compatible` cần base URL + API key                                 |
+| `AI_ROUTING_JSON`                                                         | (không đặt)                                                       | Routing động theo capability/provider/fallback; ưu tiên hơn `AI_PROVIDER`; xem `.env.example` |
+| `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_REFRESH_MINUTES`       | Open-Meteo                                                        | Nguồn thời tiết và TTL snapshot                                                               |
+| `OUTBOX_WORKER_ENABLED`, `OUTBOX_POLL_MS`, `OUTBOX_MAX_ATTEMPTS`          | `true`, `1000`, `8`                                               | Worker outbox chạy nền trong process                                                          |
+| `CARE_REMINDER_ENABLED`, `CARE_REMINDER_POLL_SECONDS`                     | `true`, `60`                                                      | Scheduler nhắc việc chăm sóc theo giờ Việt Nam (outbox `care.task.due/overdue`)               |
+| `CORS_ORIGIN`                                                             | `http://localhost:5173`                                           | Danh sách origin PWA cụ thể (phân tách dấu phẩy) được phép gọi API, credentials true          |
 
 - **Care planning & reminders (#26):** module `care-planning` sở hữu `CareTemplate` (seed APPROVED rau cải/rau muống), `CarePlan` (tối đa 1 `ACTIVE`/đơn vị, không có `DRAFT`), `CareTask`; Capture intent `request_care_plan` + entity `CARE_PLAN` chỉ tạo plan/task sau `POST /capture/sessions/:id/confirm`. API: `GET /care/today`, `GET /care/plans`, `GET /care/plans/:id`, `POST /care/tasks/:id/complete|skip|reschedule`; task bón/phun/thu hoạch có `safetyRequired=true` bị chặn complete generic và chuyển hướng `record_input_application`. Notification có thêm `CARE_REMINDER`/`SAFETY_ALERT`; scheduler dedupe qua outbox + `sourceEventId` theo loại due/overdue (phát lại overdue sau due), tôn trọng `reminderEnabled` và quiet hours hộ nhưng task `safetyRequired` vẫn phát `SAFETY_ALERT` kể cả khi hộ tắt nhắc hoặc trong giờ yên tĩnh.
 

@@ -30,6 +30,7 @@ import { OutboxModule } from './shared/outbox/outbox.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
     ThrottlerModule.forRoot([

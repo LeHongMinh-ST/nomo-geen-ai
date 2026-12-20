@@ -5,8 +5,14 @@ import { normalizeText } from '../src/shared/utils/text.util.js';
 
 const prisma = new PrismaClient();
 
+const USER_ID = '01900000-0000-7000-8000-000000000103';
 const EDITOR_ID = '01900000-0000-7000-8000-000000000101';
 const ADMIN_ID = '01900000-0000-7000-8000-000000000102';
+const HOUSEHOLD_IDS = {
+  USER: '01900000-0000-7000-8000-000000000113',
+  EDITOR: '01900000-0000-7000-8000-000000000111',
+  ADMIN: '01900000-0000-7000-8000-000000000112',
+} as const;
 const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
 const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
 const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
@@ -115,7 +121,7 @@ const referenceEntries = [
 async function seedStaff(
   id: string,
   loginIdentifier: string,
-  role: 'EDITOR' | 'ADMIN',
+  role: 'USER' | 'EDITOR' | 'ADMIN',
   displayName: string,
   password: string,
 ) {
@@ -134,10 +140,7 @@ async function seedStaff(
   await prisma.household.upsert({
     where: { ownerAccountId: account.id },
     create: {
-      id:
-        role === 'EDITOR'
-          ? '01900000-0000-7000-8000-000000000111'
-          : '01900000-0000-7000-8000-000000000112',
+      id: HOUSEHOLD_IDS[role],
       ownerAccountId: account.id,
       displayName,
       provinceCode: '01',
@@ -149,6 +152,13 @@ async function seedStaff(
 }
 
 async function main() {
+  await seedStaff(
+    USER_ID,
+    process.env.SEED_USER_IDENTIFIER ?? '0912345678',
+    'USER',
+    'Người dùng NomoGreen',
+    process.env.SEED_USER_PASSWORD ?? 'NomoGreen@123',
+  );
   const editor = await seedStaff(
     EDITOR_ID,
     process.env.SEED_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',

@@ -4,6 +4,8 @@ import { withPwa } from '@vite-pwa/sveltekit';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// Root .env is shared with the server and Docker Postgres.
+	envDir: '../..',
 	plugins: [
 		tailwindcss(),
 		withPwa(
@@ -16,6 +18,8 @@ export default defineConfig({
 					// SvelteKit khuyến nghị tránh fallback index.html để không xung đột khi prerender.
 					fallback: '200.html',
 				}),
+				// Root .env is shared with the API and Docker Postgres.
+				env: { dir: '../..' },
 			},
 			{
 				registerType: 'autoUpdate',
