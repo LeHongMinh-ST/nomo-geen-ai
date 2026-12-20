@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Button, Card, Icon, PageHeader } from '#lib/components';
-	import { authState } from '#lib/features/auth';
+	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { resolveLocationLabel } from '#lib/features/home';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -13,6 +14,16 @@
 		session
 			? resolveLocationLabel(session.household.provinceCode, session.household.communeCode)
 			: personalInfoCopy.emptyValue,
+	);
+	const goalsLabel = $derived(
+		(session?.household.goals ?? [])
+			.map((goal) => personalInfoCopy.goalLabels[goal] ?? goal)
+			.join(', ') || personalInfoCopy.emptyValue,
+	);
+	const sensitiveLabel = $derived(
+		(session?.household.sensitiveGroups ?? [])
+			.map((group) => personalInfoCopy.sensitiveGroupLabels[group] ?? group)
+			.join(', ') || personalInfoCopy.emptyValue,
 	);
 	const rows = $derived([
 		{
@@ -30,10 +41,26 @@
 			label: personalInfoCopy.fields.location,
 			value: locationLabel,
 		},
+		{
+			id: 'goals',
+			label: personalInfoCopy.fields.goals,
+			value: goalsLabel,
+		},
+		{
+			id: 'sensitiveGroups',
+			label: personalInfoCopy.fields.sensitiveGroups,
+			value: sensitiveLabel,
+		},
 	]);
 
+	onMount(() => {
+		void refreshHousehold().catch(() => {
+			// Offline/cached session remains visible; edits require network.
+		});
+	});
+
 	function editByVoice(): void {
-		void goto(`${resolve(profileRoutes.voice)}?q=${encodeURIComponent(personalInfoCopy.editPrompt)}`);
+		void goto(`${resolve(profileRoutes.ai)}?q=${encodeURIComponent(personalInfoCopy.editPrompt)}`);
 	}
 </script>
 

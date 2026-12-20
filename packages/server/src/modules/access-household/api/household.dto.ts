@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConsentType } from '@prisma/client';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -10,7 +12,12 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { TEXT_SCALES } from '../domain/household.js';
+import {
+  HOUSEHOLD_GOALS,
+  HOUSEHOLD_PROFILE_MAX_GOALS,
+  SENSITIVE_GROUPS,
+  TEXT_SCALES,
+} from '../domain/household.js';
 
 export class UpdateProfileDto {
   @ApiProperty({ example: 'Nguyễn Thị Lan' })
@@ -89,4 +96,37 @@ export class GrantConsentDto {
   @IsString()
   @MaxLength(40)
   version!: string;
+}
+
+export class UpdateHouseholdDto {
+  @ApiPropertyOptional({ example: 'Nguyễn Thị Lan' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  displayName?: string;
+
+  @ApiPropertyOptional({ example: '01' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  provinceCode?: string;
+
+  @ApiPropertyOptional({ example: '00004' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  communeCode?: string;
+
+  @ApiPropertyOptional({ enum: HOUSEHOLD_GOALS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(HOUSEHOLD_PROFILE_MAX_GOALS)
+  @IsIn(HOUSEHOLD_GOALS, { each: true })
+  goals?: string[];
+
+  @ApiPropertyOptional({ enum: SENSITIVE_GROUPS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsIn(SENSITIVE_GROUPS, { each: true })
+  sensitiveGroups?: string[];
 }

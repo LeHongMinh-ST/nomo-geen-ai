@@ -245,6 +245,8 @@ export class AdvisoryService {
       excerpt: item.excerpt,
       kind: item.kind,
       chunkId: item.chunkId,
+      ...(item.scope ? { scope: item.scope } : {}),
+      ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
     }));
     const llmAnswer = await this.llm.generateAnswer(
       {
@@ -285,9 +287,11 @@ export class AdvisoryService {
       };
     }
 
+    const scopeLine = knowledgeScopeNotice(validated.citations);
     const answerText = [
       validated.conclusion,
       ...validated.steps.map((step) => `• ${step}`),
+      ...(scopeLine ? [`• Phạm vi dữ liệu: ${scopeLine}`] : []),
     ].join('\n');
     return {
       text: answerText,
@@ -371,4 +375,34 @@ export class AdvisoryService {
       },
     };
   }
+}
+
+function knowledgeScopeNotice(
+  citations: Array<{ scope?: Record<string, unknown> }>,
+): string | null {
+  if (citations.length === 0) return null;
+  const labels = new Set<string>();
+  for (const citation of citations) {
+    const scope = citation.scope;
+    if (!scope) continue;
+    if (scope.all === true) {
+      labels.add('toàn quốc');
+      continue;
+    }
+    if (Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) {
+      labels.add(`vùng ${scope.regionCodes.map(String).join(', ')}`);
+    }
+    if (Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0) {
+      labels.add(`loài ${scope.speciesIds.map(String).join(', ')}`);
+    }
+    if (
+      labels.size === 0 ||
+      (!scope.all &&
+        !(Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) &&
+        !(Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0))
+    ) {
+      labels.add('phạm vi đã duyệt');
+    }
+  }
+  return labels.size > 0 ? [...labels].join('; ') : null;
 }

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   type KnowledgeItem,
   type KnowledgeStatus,
@@ -10,7 +10,9 @@ import {
   type UnansweredStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { KNOWLEDGE_INGESTION_EVENT } from '../domain/knowledge.events.js';
 import type {
   CreateKnowledgeItemInput,
   CreateProfileInput,
@@ -24,12 +26,16 @@ const json = (value: unknown): Prisma.InputJsonValue =>
 
 @Injectable()
 export class PrismaKnowledgeRepository implements KnowledgeRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly outbox?: OutboxService,
+  ) {}
 
   createItem(input: CreateKnowledgeItemInput): Promise<KnowledgeItem> {
     return this.prisma.knowledgeItem.create({
       data: {
         id: uuidv7(),
+        externalId: input.externalId ?? null,
         kind: input.kind,
         title: input.title,
         summary: input.summary,
@@ -48,6 +54,10 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
 
   findItemById(id: string): Promise<KnowledgeItem | null> {
     return this.prisma.knowledgeItem.findUnique({ where: { id } });
+  }
+
+  findItemByExternalId(externalId: string): Promise<KnowledgeItem | null> {
+    return this.prisma.knowledgeItem.findUnique({ where: { externalId } });
   }
 
   updateItem(
@@ -85,7 +95,11 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
   async approveItem(
     id: string,
     reviewerId: string,
-  ): Promise<{ item: KnowledgeItem; retiredId?: string }> {
+  ): Promise<{
+    item: KnowledgeItem;
+    retiredId?: string;
+    ingestionQueued?: boolean;
+  }> {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.knowledgeItem.findUniqueOrThrow({
         where: { id },
@@ -106,7 +120,17 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
         });
         retiredId = current.supersedesId;
       }
-      return { item, retiredId };
+      if (this.outbox) {
+        await this.outbox.add(tx, {
+          type: KNOWLEDGE_INGESTION_EVENT,
+          aggregateId: item.id,
+          payload: {
+            knowledgeItemId: item.id,
+            knowledgeVersion: item.version,
+          },
+        });
+      }
+      return { item, retiredId, ingestionQueued: Boolean(this.outbox) };
     });
   }
 

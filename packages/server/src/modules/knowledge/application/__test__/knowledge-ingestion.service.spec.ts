@@ -1,0 +1,225 @@
+import type { KnowledgeItem } from '@prisma/client';
+import { describe, expect, it, vi } from 'vitest';
+import type { EmbeddingPort } from '../../../ai-gateway/domain/ai.ports.js';
+import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
+import type {
+  ChunkIndexHit,
+  KnowledgeChunkIndexPort,
+  UpsertKnowledgeChunksInput,
+} from '../../domain/knowledge-search.port.js';
+import { KnowledgeService } from '../knowledge.service.js';
+import { KnowledgeChunkService } from '../knowledge-chunk.service.js';
+import { KnowledgeIngestionService } from '../knowledge-ingestion.service.js';
+
+const item = {
+  id: '01900000-0000-7000-8000-000000000201',
+  kind: 'PEST_DISEASE',
+  title: 'Phòng trừ sâu tơ trên cải ngọt',
+  summary: 'Bắt sâu thủ công và theo dõi mặt dưới lá.',
+  content: [{ text: 'Kiểm tra mặt dưới lá vào sáng sớm.' }],
+  scope: { all: true },
+  sources: [{ title: 'Nguồn đã duyệt' }],
+  status: 'APPROVED',
+  version: 1,
+  authorId: 'editor-1',
+  approvedBy: 'admin-1',
+  approvedAt: new Date('2026-12-18T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-18T00:00:00.000Z'),
+  createdAt: new Date('2026-12-18T00:00:00.000Z'),
+} as unknown as KnowledgeItem;
+
+function vector() {
+  const values = new Array<number>(1024).fill(0);
+  values[0] = 1;
+  return values;
+}
+
+function embeddingProvider(
+  overrides: Partial<EmbeddingPort> = {},
+): EmbeddingPort {
+  return {
+    embed: vi.fn(async (input: { texts: string[] }) => ({
+      vectors: input.texts.map(() => vector()),
+      descriptor: {
+        provider: 'test',
+        model: 'test-embed',
+        dimension: 1024,
+        inputType: 'document',
+        normalized: true,
+        version: '1',
+      },
+    })),
+    ...overrides,
+  } as EmbeddingPort;
+}
+
+function makeIndex() {
+  const rows = new Map<
+    string,
+    { input: UpsertKnowledgeChunksInput; active: boolean }
+  >();
+  const index: KnowledgeChunkIndexPort = {
+    upsertChunks: vi.fn(async (input: UpsertKnowledgeChunksInput) => {
+      for (const row of rows.values()) {
+        if (row.input.knowledgeItemId === input.knowledgeItemId)
+          row.active = false;
+      }
+      for (const chunk of input.chunks) {
+        const key = `${input.knowledgeItemId}:${input.knowledgeVersion}:${chunk.chunkIndex}:${chunk.contentHash}`;
+        rows.set(key, { input, active: true });
+      }
+      return { chunks: input.chunks.length };
+    }),
+    vectorSearch: vi.fn(async () => [] as ChunkIndexHit[]),
+    lexicalSearch: vi.fn(async () => [] as ChunkIndexHit[]),
+    deactivateItem: vi.fn(async (id: string) => {
+      for (const row of rows.values()) {
+        if (row.input.knowledgeItemId === id) row.active = false;
+      }
+    }),
+  };
+  return { index, rows };
+}
+
+function setup(itemForService: KnowledgeItem = item) {
+  const repo = {
+    findItemById: vi.fn(async () => itemForService),
+  } as unknown as KnowledgeRepository;
+  const { index, rows } = makeIndex();
+  const chunks = new KnowledgeChunkService(repo, index);
+  const embedding = embeddingProvider();
+  const ingestion = new KnowledgeIngestionService(embedding, chunks);
+  return { repo, index, rows, chunks, embedding, ingestion };
+}
+
+describe('KnowledgeIngestionService (P4.1)', () => {
+  it('ingests chunks automatically for an approved item with scope/updatedAt metadata', async () => {
+    const { ingestion, rows, index } = setup();
+    const result = await ingestion.ingestApprovedItem(item);
+    expect(result).toMatchObject({ ingested: true, chunks: 1 });
+    expect(index.upsertChunks).toHaveBeenCalledTimes(1);
+    const stored = [...rows.values()].filter((row) => row.active);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.input.chunks[0]).toMatchObject({
+      chunkIndex: 0,
+      metadata: expect.objectContaining({ scope: { all: true } }),
+    });
+    expect(stored[0]?.input.chunks[0]?.contentHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('is idempotent for the same content and retires old chunks on a new version', async () => {
+    const { ingestion, rows, repo } = setup();
+    await ingestion.ingestApprovedItem(item);
+    const firstHashes = [...rows.keys()].sort();
+    await ingestion.ingestApprovedItem(item);
+    expect([...rows.keys()].sort()).toEqual(firstHashes);
+    expect([...rows.values()].filter((row) => row.active)).toHaveLength(1);
+
+    vi.mocked(repo.findItemById).mockResolvedValueOnce({
+      ...item,
+      version: 2,
+    } as KnowledgeItem);
+    await ingestion.ingestApprovedItem({
+      ...item,
+      version: 2,
+    } as KnowledgeItem);
+    const active = [...rows.values()].filter((row) => row.active);
+    expect(active).toHaveLength(1);
+    expect(active[0]?.input.knowledgeVersion).toBe(2);
+
+    await ingestion.deactivateItem(item.id);
+    expect([...rows.values()].filter((row) => row.active)).toHaveLength(0);
+  });
+
+  it('does not write fake chunks when embedding provider fails or dimension mismatches', async () => {
+    const { chunks, rows, index } = setup();
+    const brokenEmbedding = embeddingProvider({
+      embed: vi.fn(async () => {
+        throw new Error('offline');
+      }),
+    });
+    const failed = new KnowledgeIngestionService(brokenEmbedding, chunks);
+    await expect(failed.ingestApprovedItem(item)).resolves.toMatchObject({
+      ingested: false,
+      chunks: 0,
+    });
+    expect(rows.size).toBe(0);
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+
+    const wrongDimension = embeddingProvider({
+      embed: vi.fn(async () => ({
+        vectors: [new Array<number>(512).fill(0)],
+        descriptor: {
+          provider: 'test',
+          model: 'test-embed',
+          dimension: 512,
+          inputType: 'document' as const,
+          normalized: true,
+          version: '1',
+        },
+      })),
+    });
+    const mismatch = new KnowledgeIngestionService(wrongDimension, chunks);
+    await expect(mismatch.ingestApprovedItem(item)).resolves.toMatchObject({
+      ingested: false,
+      reason: 'EMBEDDING_SPACE_MISMATCH',
+    });
+    expect(rows.size).toBe(0);
+  });
+
+  it('does not silently drop chunks when chunk limit is exceeded', async () => {
+    const longItem = {
+      ...item,
+      summary: 'Tóm tắt dài '.repeat(60),
+      content: [{ text: 'Nội dung '.repeat(120) }],
+    } as KnowledgeItem;
+    const { ingestion, index } = setup(longItem);
+    const result = await ingestion.ingestApprovedItem(longItem, {
+      chunkerPolicy: {
+        version: 'test',
+        maxChars: 80,
+        maxTokens: 1000,
+        overlapChars: 0,
+        maxChunks: 1,
+        includeTitleInChunk: true,
+      },
+    });
+    expect(result).toMatchObject({
+      ingested: false,
+      reason: 'TOO_MANY_CHUNKS',
+    });
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+  });
+
+  it('returns QUEUED when approveItem queued embedding via outbox', async () => {
+    const { ingestion } = setup();
+    const fakeRepo = {
+      findItemById: vi.fn(async () => ({ ...item, status: 'REVIEW' })),
+      approveItem: vi.fn(async () => ({
+        item,
+        ingestionQueued: true,
+      })),
+    } as unknown as KnowledgeRepository;
+    const service = new KnowledgeService(fakeRepo, {} as never, ingestion);
+    const result = await service.approveItem('admin-1', item.id);
+    expect(result.embedding).toEqual({
+      ingested: false,
+      chunks: 0,
+      reason: 'QUEUED',
+    });
+  });
+
+  it('approveItem triggers ingestion and retire deactivates chunks', async () => {
+    const { ingestion, rows, repo } = setup();
+    const fakeRepo = {
+      ...repo,
+      findItemById: vi.fn(async () => ({ ...item, status: 'REVIEW' })),
+      approveItem: vi.fn(async () => ({ item, retiredId: 'old-kb' })),
+    } as unknown as KnowledgeRepository;
+    const service = new KnowledgeService(fakeRepo, {} as never, ingestion);
+    const result = await service.approveItem('admin-1', item.id);
+    expect(result.embedding).toMatchObject({ ingested: true });
+    expect([...rows.values()].filter((row) => row.active)).toHaveLength(1);
+    expect(ingestion).toBeDefined();
+  });
+});

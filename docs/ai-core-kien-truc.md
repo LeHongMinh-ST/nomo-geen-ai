@@ -689,3 +689,11 @@ packages/server/src/modules/ai-gateway/
 4. **Ngưỡng policy:** confidence vision, citation threshold, số chunk context tối đa, rate limit/quota theo hộ.
 5. **Mức độ dynamic:** cấu hình đổi bằng deploy/config file ở MVP hay cần hot reload/DB; có cần canary theo hộ/giai đoạn không.
 6. **Golden set:** ai cung cấp dữ liệu chuẩn tiếng Việt và ảnh chuyên gia; ai phê duyệt policy/version.
+
+## 11. Bổ sung vận hành RAG (issues #71–#76)
+
+- Embedding config: `.env.example` có mẫu env nhanh và `AI_ROUTING_JSON`; schema fail-fast bắt thiếu route `rag.embed.documents|queries` hoặc dimension khác 1024; local fallback chỉ là chế độ có cảnh báo, không che lỗi (`EMBEDDING_ROUTE_NOT_CONFIGURED`).
+- Chunk/embedding lifecycle: outbox event `knowledge.embedding.requested` do `approveItem` tạo cùng transaction; worker strict + retry/backoff; `rag:reindex` cho backfill/reindex có dry-run/force/batch; chunker version hóa (`2026.12.2`), không silent truncate.
+- Import: preview/commit JSON/JSONL/Markdown, `externalId` unique idempotent, tạo DRAFT/REVIEW, lưu ý không auto-approve.
+- Retrieval/observability: `KnowledgeSearchResult.diagnostics` + `fallbackReason`, debug endpoint và `/knowledge/embeddings/status|health`; eval hybrid trong `test:eval`.
+- Vector store: `pgvector` mặc định; `QdrantKnowledgeChunkIndex` là adapter tùy chọn sau `ChunkIndexPort` (`VECTOR_STORE=qdrant`, sync CLI, healthCheck); không đổi domain/use case.

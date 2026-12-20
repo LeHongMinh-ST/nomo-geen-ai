@@ -8,6 +8,7 @@
 		InlineBanner,
 		SkeletonRow,
 	} from '#lib/components';
+	import { createReadAloud } from '#lib/features/assistant';
 	import {
 		CaptureStatusBanner,
 		createCaptureStore,
@@ -42,6 +43,7 @@
 		sessionId: untrack(() => captureSessionId),
 	});
 	let loaded = $state(false);
+	let householdBefore = $state<Record<string, unknown> | null>(null);
 	let editOpen = $state(false);
 	let editTarget = $state<DraftEditTarget | null>(null);
 	let fieldPickerOpen = $state(false);
@@ -52,7 +54,8 @@
 	let notified = false;
 
 	const draft = $derived(store.draft);
-	const rows = $derived(draft ? formatDraftRows(draft) : []);
+	const rows = $derived(draft ? formatDraftRows(draft, { previous: householdBefore }) : []);
+	const readAloud = createReadAloud(() => client);
 	const saved = $derived(store.commit !== null || store.session?.state === 'DONE');
 	const cancelled = $derived(store.session?.state === 'DISCARDED');
 	const loadFailed = $derived(loaded && !store.session && Boolean(store.error));
@@ -64,17 +67,31 @@
 		}
 	});
 
-	onDestroy(() => store.dispose());
+	onDestroy(() => {
+		readAloud.stop();
+		store.dispose();
+	});
 
 	async function loadSession(): Promise<void> {
 		loaded = false;
 		try {
-			await store.load(captureSessionId);
+			const [session, household] = await Promise.all([
+				store.load(captureSessionId),
+				client.getHousehold().catch(() => null)
+			]);
+			if (session?.drafts.some((item) => item.entityType === 'HOUSEHOLD_PROFILE') && household) {
+				householdBefore = household.household as unknown as Record<string, unknown>;
+			}
 		} catch {
 			// Rendered from store.error with retry.
 		} finally {
 			loaded = true;
 		}
+	}
+
+	function readAloudDraft(): void {
+		const text = rows.flatMap((row) => row.lines).join('. ');
+		void readAloud.toggle('proposal', text);
 	}
 
 	onMount(() => {
@@ -230,6 +247,7 @@
 		{/if}
 		<DraftConfirmationCard
 			{draft}
+			previous={householdBefore}
 			contextLabel={aiCenterCopy.proposal.contextLabel}
 			loading={store.loading}
 			stale={store.stale}
@@ -238,7 +256,11 @@
 			onEdit={openEdit}
 			onCancel={cancelDraft}
 			onReload={reloadDraft}
+			onReadAloud={readAloudDraft}
 		/>
+		{#if readAloud.error}
+			<InlineBanner tone="danger" title={aiCenterCopy.readAloudErrorTitle} description={readAloud.error} />
+		{/if}
 	</div>
 {:else}
 	<InlineBanner tone="info" description={answerText || aiCenterCopy.proposal.unsavedHint} />

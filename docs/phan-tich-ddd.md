@@ -720,3 +720,10 @@ Mỗi module (context) chia lớp theo chiều phụ thuộc:
 - **Generic:** `MediaAssets`, `AiGateway` (ACL vendor AI, không giữ luật nghiệp vụ).
 - **Biên giới bất biến:** LLM/ASR/Vision không ghi DB; bản nháp tách khỏi dữ liệu chính thức; chỉ `APPROVED` knowledge được trích dẫn; commit nguyên tử + idempotent + audit version; sự kiện bất đồng bộ qua outbox.
 - **Mở rộng:** thêm intent/schema, context `SafetyDecision` cho kiểm tra trước hành động/cửa sổ an toàn, thêm domain `LIVESTOCK/AQUA`, thêm context cộng đồng/chợ/QR… đều gắn qua published contract/event mà không sửa mô hình lõi.
+
+## 10. Triển khai hồ sơ hộ bằng hội thoại (bổ sung MVP-1)
+
+- `AccessHousehold` sở hữu hồ sơ hộ mở rộng: `goals[]`, `sensitiveGroups[]` (mã chuẩn) và API `GET/PATCH /households/me`; `safetyProfile.groups` chỉ còn là dữ liệu tương thích được đồng bộ về `sensitiveGroups`.
+- `Capture` sở hữu entity `HOUSEHOLD_PROFILE`; commit nằm trong cùng `$transaction` với Farm/Site/ProductionUnit/EventLog và outbox `capture.committed` chỉ ghi `changedFields` (không ghi giá trị nhạy cảm). Không có đường ghi DB từ LLM/ASR.
+- `Knowledge` tự động ingest chunk/embedding khi duyệt và deactivate khi retire/version mới; citation mang `scope` + `updatedAt`; câu trả lời nêu phạm vi dữ liệu.
+- `Advisory`/`Assistant` phân biệt câu hỏi dữ liệu hộ (trả từ `ContextSnapshot`) với câu hỏi kiến thức (RAG), giữ phiên Capture đang mở khi người dùng hỏi xen kẽ.

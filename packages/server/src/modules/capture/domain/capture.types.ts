@@ -3,6 +3,8 @@ export const ALLOWED_CAPTURE_INTENTS = [
   'log_care_event',
   'declare_farm_profile',
   'update_farm_profile',
+  'onboarding_conversation',
+  'update_household_profile',
   'request_care_plan',
   'record_input_application',
 ] as const;
@@ -74,6 +76,7 @@ export interface CaptureDraftInput {
     | 'PRODUCTION_UNIT'
     | 'EVENT_LOG'
     | 'FARM_PROFILE'
+    | 'HOUSEHOLD_PROFILE'
     | 'CARE_PLAN';
   targetId?: string;
   baseVersion?: number;

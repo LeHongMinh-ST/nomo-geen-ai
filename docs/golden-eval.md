@@ -116,3 +116,20 @@ chủ đích và assert gate fail đúng rule:
 Ghi chú spec: “Để sau” phía server chỉ đảm bảo phiên không tự commit/bịa dữ
 liệu và vẫn hỏi lại slot thiếu; việc đóng sheet tạm thời vẫn là hành vi UI PWA
 (không thêm trạng thái deferred mới).
+
+## Bổ sung: eval hồ sơ hộ + RAG (issues #52–#70)
+
+- `src/eval/household/household-profile.eval.spec.ts`: onboarding đầy đủ/thiếu vị trí-loài, KB xen kẽ không mất draft, “Để sau” không bịa, phủ định nhóm cần chú ý, sửa giữa luồng, stale `DRAFT_VERSION_CONFLICT`, replay idempotent, ownership chéo hộ, injection không auto-commit, audit outbox chỉ có `changedFields`.
+- `src/eval/rag/rag-eval.eval.spec.ts`: **130 câu** tiếng Việt (có/không dấu) gồm grounded, ưu tiên vùng `01/79` + scope notice, ngoài phạm vi, kê liều/refusal, safety-check thiếu dữ liệu, prompt injection; metrics `citationPrecision`, `grounded/fallback/refusal/injection` pass rate, `latencyP95`; chạy qua `AdvisoryService` + `KnowledgeSearchService` thật với index/embedding/LLM tất định. Fault proof: tiêm lỗi citation/safety/retrieval-leak làm gate fail.
+- `pnpm test:eval` chạy toàn bộ các spec dưới `src/eval`; không cần mạng/LLM thật.
+
+## Bổ sung RAG embedding/chunk/vector (issues #71–#76)
+
+- `src/eval/rag/rag-hybrid.eval.spec.ts`: eval tất định các nhánh hybrid/vector/lexical/fallback (`EMBEDDING_UNAVAILABLE`, `EMBEDDING_SPACE_MISMATCH`, `VECTOR_ERROR`) và diagnostics; chạy trong `pnpm test:eval`.
+- `src/modules/knowledge/domain/__test__/knowledge-chunker.spec.ts`: deterministic, không mất nội dung, section/version metadata, `TOO_MANY_CHUNKS` thay vì silent slice.
+- `src/modules/knowledge/application/__test__/knowledge-import.service.spec.ts`: preview/validate/commit JSONL/Markdown/fixture, idempotent externalId, không auto-approve.
+- `src/modules/knowledge/application/__test__/knowledge-reindex.service.spec.ts`: dry-run/force/skip/failure summary.
+- `src/modules/knowledge/infrastructure/__test__/qdrant-knowledge-chunk.index.spec.ts`: contract collection/upsert/search filter/sync/health.
+- Kiểm tra trạng thái thật: `GET /knowledge/embeddings/status` (configured/counts), `GET /knowledge/embeddings/health` (index); CLI `rag:reindex --dry-run` in summary JSON.
+
+- Benchmark pgvector local (50 chunk tổng hợp, 30 runs, limit 5): recall@5=1, p50=4.12ms, p95=6.15ms, avg=4.18ms; lệnh `pnpm --dir packages/server rag:benchmark`.

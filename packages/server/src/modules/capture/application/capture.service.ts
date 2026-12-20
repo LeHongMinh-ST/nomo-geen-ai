@@ -20,6 +20,12 @@ import { inferOutputTypeFromText } from '../../../shared/utils/output-type.util.
 import { normalizeText } from '../../../shared/utils/text.util.js';
 import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
+import {
+  HOUSEHOLD_PROFILE_FIELDS,
+  normalizeHouseholdGoals,
+  normalizeHouseholdProfilePatch,
+  normalizeSensitiveGroups,
+} from '../../access-household/domain/household.js';
 import type {
   ExtractedIntent,
   IntentExtractionPort,
@@ -91,6 +97,19 @@ const SITE_TYPE_LABEL: Record<string, string> = {
   NHA_MANG: 'Nhà màng',
   RUONG: 'Ruộng',
   VUON: 'Vườn',
+};
+
+const HOUSEHOLD_GOAL_LABEL: Record<string, string> = {
+  family_food: 'tự cung tự cấp',
+  market_sale: 'bán ra thị trường',
+  safe_produce: 'sản xuất an toàn',
+  cost_saving: 'tiết kiệm chi phí',
+};
+
+const SENSITIVE_GROUP_LABEL: Record<string, string> = {
+  children: 'trẻ nhỏ',
+  elderly: 'người cao tuổi',
+  pregnant: 'phụ nữ mang thai',
 };
 
 const CARE_LABEL: Record<string, string> = {
@@ -397,7 +416,10 @@ export class CaptureService {
         () => 'Yêu cầu này chưa được hỗ trợ nên chưa được lưu.',
       );
 
-      if (safe.length > 0) {
+      const hasHouseholdDraft = nextDrafts.some(
+        (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+      );
+      if (safe.length > 0 && !hasHouseholdDraft) {
         nextDrafts = [];
         for (const item of safe) {
           const built = await this.buildDrafts({
@@ -417,6 +439,15 @@ export class CaptureService {
           draft.warnings.push(...warnings);
         }
         changed = true;
+      } else if (safe.length > 0 && hasHouseholdDraft) {
+        changed = await this.applyClarificationReply(
+          nextDrafts,
+          text,
+          source,
+          units,
+          extraction.items,
+          actor.householdId,
+        );
       } else if (blocked.length > 0 && nextDrafts.length === 0) {
         blockedOnly = true;
       } else if (nextDrafts.length > 0) {
@@ -566,7 +597,101 @@ export class CaptureService {
       throw notFound('DRAFT_NOT_FOUND', 'Không tìm thấy bản nháp.');
     }
     const source = input.source ?? 'user_text';
-    if (
+    if (targetInput.entityType === 'HOUSEHOLD_PROFILE') {
+      if (
+        input.path === 'location' ||
+        input.path === 'provinceCode' ||
+        input.path === 'communeCode'
+      ) {
+        if (input.path === 'location' || typeof input.value === 'string') {
+          const raw = String(input.value ?? '').trim();
+          const looksLikeCodes =
+            /^[A-Za-z0-9_-]+$/.test(raw) && raw.length <= 10;
+          if (input.path !== 'location' && looksLikeCodes) {
+            setProfileDraftField(
+              targetInput,
+              input.path,
+              raw.toUpperCase(),
+              source,
+              'confirmed',
+            );
+          } else {
+            const resolved = await this.resolveLocationFromText(raw);
+            if (!resolved) {
+              throw badRequest(
+                'LOCATION_NOT_FOUND',
+                'Không tìm thấy tỉnh/xã này trong danh mục. Bạn thử nói rõ tỉnh và xã/phường.',
+              );
+            }
+            setProfileDraftField(
+              targetInput,
+              'provinceCode',
+              resolved.provinceCode,
+              source,
+              'confirmed',
+            );
+            setProfileDraftField(
+              targetInput,
+              'communeCode',
+              resolved.communeCode,
+              source,
+              'confirmed',
+            );
+          }
+        } else {
+          throw badRequest('INVALID_LOCATION', 'Mã tỉnh/xã không hợp lệ.');
+        }
+      } else if (input.path === 'goals') {
+        const values =
+          typeof input.value === 'string'
+            ? input.value
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean)
+            : input.value;
+        setProfileDraftField(
+          targetInput,
+          'goals',
+          normalizeHouseholdGoals(values),
+          source,
+          'confirmed',
+        );
+      } else if (input.path === 'sensitiveGroups') {
+        const values =
+          typeof input.value === 'string'
+            ? input.value
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean)
+            : input.value;
+        setProfileDraftField(
+          targetInput,
+          'sensitiveGroups',
+          normalizeSensitiveGroups(values),
+          source,
+          'confirmed',
+        );
+      } else if (
+        input.path === 'displayName' ||
+        input.path === 'provinceCode' ||
+        input.path === 'communeCode'
+      ) {
+        setProfileDraftField(
+          targetInput,
+          input.path,
+          input.value,
+          source,
+          'confirmed',
+        );
+      } else {
+        throw badRequest(
+          'INVALID_HOUSEHOLD_PROFILE_FIELD',
+          'Trường hồ sơ hộ không hợp lệ.',
+        );
+      }
+      recomputeMissingRequired(inputs);
+      // Continue through the shared persist/recompute block below.
+    } else if (
       input.path === 'speciesId' &&
       targetInput.payload.intent === 'create_crop_planting'
     ) {
@@ -776,6 +901,34 @@ export class CaptureService {
     }
 
     const { household } = await this.households.getHousehold(actor.householdId);
+    const householdDrafts = drafts.filter(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    let householdPatch: Record<string, unknown> | null = null;
+    if (householdDrafts.length > 0) {
+      const rawPatch: Record<string, unknown> = {};
+      for (const draft of householdDrafts) {
+        for (const field of HOUSEHOLD_PROFILE_FIELDS) {
+          if (draft.payload[field] !== undefined) {
+            rawPatch[field] = draft.payload[field];
+          }
+        }
+      }
+      householdPatch = normalizeHouseholdProfilePatch(rawPatch) as Record<
+        string,
+        unknown
+      >;
+    }
+    const effectiveLocation = {
+      provinceCode:
+        typeof householdPatch?.provinceCode === 'string'
+          ? householdPatch.provinceCode
+          : household.provinceCode,
+      communeCode:
+        typeof householdPatch?.communeCode === 'string'
+          ? householdPatch.communeCode
+          : household.communeCode,
+    };
     const commitId = uuidv7();
     try {
       const commit = await this.prisma.$transaction(async (tx) => {
@@ -796,7 +949,9 @@ export class CaptureService {
         const createdRefs: unknown[] = [];
         let farmRefs: CreatedRef[] = [];
         const farmDrafts = drafts.filter(
-          (draft) => draft.entityType !== 'CARE_PLAN',
+          (draft) =>
+            draft.entityType !== 'CARE_PLAN' &&
+            draft.entityType !== 'HOUSEHOLD_PROFILE',
         );
         const careDrafts = drafts.filter(
           (draft) => draft.entityType === 'CARE_PLAN',
@@ -818,13 +973,23 @@ export class CaptureService {
             householdId: actor.householdId,
             actorId: actor.accountId,
             source: 'VOICE_CAPTURE',
-            location: {
-              provinceCode: household.provinceCode,
-              communeCode: household.communeCode,
-            },
+            location: effectiveLocation,
             drafts: bundle,
           });
           createdRefs.push(...farmRefs);
+        }
+        if (householdPatch) {
+          await tx.household.update({
+            where: { id: actor.householdId },
+            data: householdPatch as Prisma.HouseholdUpdateInput,
+          });
+          for (const draft of householdDrafts) {
+            createdRefs.push({
+              draftId: draft.id ?? '',
+              entityType: 'HOUSEHOLD_PROFILE',
+              id: actor.householdId,
+            });
+          }
         }
         for (const draft of applicationDrafts) {
           const prepared = preparedByDraftId.get(draft.id ?? '');
@@ -951,6 +1116,13 @@ export class CaptureService {
             commitId,
             createdRefs,
             summary: describeDrafts(drafts),
+            ...(householdPatch
+              ? {
+                  householdProfile: {
+                    changedFields: Object.keys(householdPatch),
+                  },
+                }
+              : {}),
           },
         });
         return createdCommit;
@@ -1174,6 +1346,12 @@ export class CaptureService {
       ctx.intent === 'update_farm_profile'
     ) {
       return this.buildFarmProfileDrafts(ctx);
+    }
+    if (
+      ctx.intent === 'onboarding_conversation' ||
+      ctx.intent === 'update_household_profile'
+    ) {
+      return this.buildHouseholdProfileDrafts(ctx);
     }
     const slots = ctx.item.slots ?? {};
     if (ctx.intent === 'request_care_plan') {
@@ -1410,6 +1588,94 @@ export class CaptureService {
     return drafts;
   }
 
+  private async buildHouseholdProfileDrafts(
+    ctx: BuildContext,
+  ): Promise<CaptureDraftInput[]> {
+    const slots = ctx.item.slots ?? {};
+    const parsed = householdSlotsFromText(ctx.text);
+    const payload: Record<string, unknown> = {
+      intent: ctx.intent,
+      rawText: ctx.text,
+    };
+    const provenance: FieldProvenance[] = [];
+    const addField = (
+      path: string,
+      value: unknown,
+      status: 'auto' | 'confirmed' = 'auto',
+    ) => {
+      payload[path] = value;
+      provenance.push({
+        path,
+        value,
+        source: ctx.source,
+        status,
+        confidence: ctx.confidence,
+      });
+    };
+    const displayName =
+      typeof slots.displayName === 'string' && slots.displayName.trim()
+        ? slots.displayName.trim()
+        : typeof parsed.displayName === 'string'
+          ? parsed.displayName
+          : undefined;
+    if (displayName) addField('displayName', displayName);
+    const goalsRaw = Array.isArray(slots.goals)
+      ? slots.goals
+      : Array.isArray(parsed.goals)
+        ? parsed.goals
+        : undefined;
+    if (goalsRaw) {
+      const goals = normalizeHouseholdGoals(goalsRaw);
+      if (goals.length > 0) addField('goals', goals);
+    }
+    const groupsRaw = Array.isArray(slots.sensitiveGroups)
+      ? slots.sensitiveGroups
+      : Array.isArray(parsed.sensitiveGroups)
+        ? parsed.sensitiveGroups
+        : undefined;
+    if (groupsRaw) {
+      const groups = normalizeSensitiveGroups(groupsRaw);
+      if (groups.length > 0) addField('sensitiveGroups', groups);
+    }
+    const slotProvince =
+      typeof slots.provinceCode === 'string' ? slots.provinceCode.trim() : '';
+    const slotCommune =
+      typeof slots.communeCode === 'string' ? slots.communeCode.trim() : '';
+    if (slotProvince && slotCommune) {
+      addField('provinceCode', slotProvince.toUpperCase());
+      addField('communeCode', slotCommune.toUpperCase());
+    } else {
+      const resolved = await this.resolveLocationFromText(ctx.text);
+      if (resolved) {
+        addField('provinceCode', resolved.provinceCode);
+        addField('communeCode', resolved.communeCode);
+      }
+    }
+    const draft: CaptureDraftInput = {
+      operation: 'UPDATE',
+      entityType: 'HOUSEHOLD_PROFILE',
+      targetId: ctx.householdId,
+      payload,
+      fieldProvenance: provenance,
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([draft]);
+    const drafts: CaptureDraftInput[] = [draft];
+    if (ctx.intent === 'onboarding_conversation') {
+      const plantingCtx: BuildContext = {
+        ...ctx,
+        intent: 'create_crop_planting',
+        item: { ...ctx.item, intent: 'create_crop_planting' },
+      };
+      const planting = await this.buildDrafts(plantingCtx);
+      drafts.push(...planting);
+    }
+    return drafts;
+  }
+
   private async buildFarmProfileDrafts(
     ctx: BuildContext,
   ): Promise<CaptureDraftInput[]> {
@@ -1531,42 +1797,13 @@ export class CaptureService {
   private async resolveLocationFromText(
     text: string,
   ): Promise<{ provinceCode: string; communeCode: string } | null> {
-    const normalized = normalizeText(text);
-    if (!normalized) return null;
-    const tokens = new Set(normalized.split(' '));
-    const entries = await this.catalog.list();
-    const matchesEntry = (entry: {
-      name: string;
-      code: string | null;
-      aliases: unknown;
-    }) => {
-      const names = [entry.name];
-      if (Array.isArray(entry.aliases)) {
-        for (const alias of entry.aliases) {
-          if (typeof alias === 'string') names.push(alias);
+    const resolution = await this.catalog.resolveLocationText(text);
+    return resolution.match
+      ? {
+          provinceCode: resolution.match.provinceCode,
+          communeCode: resolution.match.communeCode,
         }
-      }
-      return (
-        names.some((name) => {
-          const normalizedName = normalizeText(name);
-          return (
-            normalizedName.length >= 2 && normalized.includes(normalizedName)
-          );
-        }) || Boolean(entry.code && tokens.has(normalizeText(entry.code)))
-      );
-    };
-    const province = entries.find(
-      (entry) => entry.kind === 'PROVINCE' && matchesEntry(entry),
-    );
-    if (!province?.code) return null;
-    const commune = entries.find(
-      (entry) =>
-        entry.kind === 'COMMUNE' &&
-        entry.parentCode === province.code &&
-        matchesEntry(entry),
-    );
-    if (!commune?.code) return null;
-    return { provinceCode: province.code, communeCode: commune.code };
+      : null;
   }
 
   private async applyClarificationReply(
@@ -1792,6 +2029,114 @@ export class CaptureService {
         changed = true;
       }
     }
+    const householdDraft = drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (householdDraft) {
+      const resolved = await this.resolveLocationFromText(text);
+      if (resolved) {
+        setProfileDraftField(
+          householdDraft,
+          'provinceCode',
+          resolved.provinceCode,
+          source,
+          'confirmed',
+        );
+        setProfileDraftField(
+          householdDraft,
+          'communeCode',
+          resolved.communeCode,
+          source,
+          'confirmed',
+        );
+        changed = true;
+      }
+      const shouldParseFields =
+        missing.includes('householdProfileUpdate') ||
+        householdDraft.payload.intent === 'update_household_profile' ||
+        householdDraft.payload.intent === 'onboarding_conversation';
+      if (shouldParseFields) {
+        const fromExtraction: Record<string, unknown> = {};
+        for (const item of extractedItems) {
+          if (!item.slots) continue;
+          for (const key of [
+            'displayName',
+            'goals',
+            'sensitiveGroups',
+            'provinceCode',
+            'communeCode',
+          ]) {
+            if (item.slots[key] !== undefined)
+              fromExtraction[key] = item.slots[key];
+          }
+        }
+        const parsed = householdSlotsFromText(text);
+        const candidate: Record<string, unknown> = {
+          ...parsed,
+          ...fromExtraction,
+        };
+        if (
+          typeof candidate.displayName === 'string' &&
+          candidate.displayName.trim()
+        ) {
+          setProfileDraftField(
+            householdDraft,
+            'displayName',
+            candidate.displayName.trim(),
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
+        if (Array.isArray(candidate.goals)) {
+          const goals = normalizeHouseholdGoals(candidate.goals);
+          if (goals.length > 0) {
+            setProfileDraftField(
+              householdDraft,
+              'goals',
+              goals,
+              source,
+              'confirmed',
+            );
+            changed = true;
+          }
+        }
+        if (Array.isArray(candidate.sensitiveGroups)) {
+          const groups = normalizeSensitiveGroups(candidate.sensitiveGroups);
+          if (groups.length > 0) {
+            setProfileDraftField(
+              householdDraft,
+              'sensitiveGroups',
+              groups,
+              source,
+              'confirmed',
+            );
+            changed = true;
+          }
+        }
+        if (candidate.provinceCode && candidate.communeCode) {
+          const patch = normalizeHouseholdProfilePatch({
+            provinceCode: candidate.provinceCode,
+            communeCode: candidate.communeCode,
+          });
+          setProfileDraftField(
+            householdDraft,
+            'provinceCode',
+            patch.provinceCode,
+            source,
+            'confirmed',
+          );
+          setProfileDraftField(
+            householdDraft,
+            'communeCode',
+            patch.communeCode,
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
+      }
+    }
     const profileDraft = drafts.find(
       (draft) => draft.entityType === 'FARM_PROFILE',
     );
@@ -1927,6 +2272,76 @@ export class CaptureService {
           unit.id,
           householdId,
         );
+      }
+    }
+    const householdDraft = drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (householdDraft) {
+      if (chip.slot === 'householdLocation' || chip.slot === 'location') {
+        const resolved = await this.resolveLocationFromText(
+          String(chip.value ?? chip.label ?? ''),
+        );
+        if (!resolved) return false;
+        setProfileDraftField(
+          householdDraft,
+          'provinceCode',
+          resolved.provinceCode,
+          'user_chip',
+          'confirmed',
+        );
+        setProfileDraftField(
+          householdDraft,
+          'communeCode',
+          resolved.communeCode,
+          'user_chip',
+          'confirmed',
+        );
+        recomputeMissingRequired(drafts);
+        return true;
+      }
+      if (chip.slot === 'householdGoal' || chip.slot === 'householdGoals') {
+        const values = Array.isArray(chip.value) ? chip.value : [chip.value];
+        const goals = normalizeHouseholdGoals(values);
+        if (goals.length === 0) return false;
+        setProfileDraftField(
+          householdDraft,
+          'goals',
+          goals,
+          'user_chip',
+          'confirmed',
+        );
+        recomputeMissingRequired(drafts);
+        return true;
+      }
+      if (
+        chip.slot === 'householdSensitiveGroup' ||
+        chip.slot === 'householdSensitiveGroups'
+      ) {
+        const values = Array.isArray(chip.value) ? chip.value : [chip.value];
+        const groups = normalizeSensitiveGroups(values);
+        if (groups.length === 0) return false;
+        setProfileDraftField(
+          householdDraft,
+          'sensitiveGroups',
+          groups,
+          'user_chip',
+          'confirmed',
+        );
+        recomputeMissingRequired(drafts);
+        return true;
+      }
+      if (chip.slot === 'householdDisplayName') {
+        if (typeof chip.value !== 'string' || !chip.value.trim()) return false;
+        setProfileDraftField(
+          householdDraft,
+          'displayName',
+          chip.value.trim(),
+          'user_chip',
+          'confirmed',
+        );
+        recomputeMissingRequired(drafts);
+        return true;
       }
     }
     if (chip.slot === 'species') {
@@ -2102,6 +2517,19 @@ export class CaptureService {
       return species.slice(0, 5).map((item) => ({
         value: item.speciesId,
         label: item.name,
+      }));
+    }
+    if (missing.includes('householdLocation')) {
+      const [communes, provinces] = await Promise.all([
+        this.catalog.list('COMMUNE'),
+        this.catalog.list('PROVINCE'),
+      ]);
+      const provinceNames = new Map(
+        provinces.map((entry) => [entry.code ?? '', entry.name]),
+      );
+      return communes.slice(0, 4).map((entry) => ({
+        value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
+        label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
       }));
     }
     if (missing.includes('target')) {
@@ -2371,6 +2799,36 @@ function describeDrafts(drafts: CaptureDraftInput[]): string {
           }.`,
         );
       }
+    } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
+      const details: string[] = [];
+      if (
+        typeof payload.displayName === 'string' &&
+        payload.displayName.trim()
+      ) {
+        details.push(`họ tên ${payload.displayName.trim()}`);
+      }
+      if (
+        typeof payload.provinceCode === 'string' &&
+        typeof payload.communeCode === 'string'
+      ) {
+        details.push(`địa bàn ${payload.provinceCode}/${payload.communeCode}`);
+      }
+      if (Array.isArray(payload.goals) && payload.goals.length > 0) {
+        details.push(
+          `mục tiêu ${payload.goals.map((goal) => HOUSEHOLD_GOAL_LABEL[String(goal)] ?? String(goal)).join(', ')}`,
+        );
+      }
+      if (
+        Array.isArray(payload.sensitiveGroups) &&
+        payload.sensitiveGroups.length > 0
+      ) {
+        details.push(
+          `nhóm cần chú ý ${payload.sensitiveGroups.map((group) => SENSITIVE_GROUP_LABEL[String(group)] ?? String(group)).join(', ')}`,
+        );
+      }
+      lines.push(
+        `Cập nhật hồ sơ hộ${details.length ? `: ${details.join(', ')}` : ''}.`,
+      );
     } else if (draft.entityType === 'FARM_PROFILE') {
       const name =
         typeof payload.displayName === 'string' ? payload.displayName : 'Vườn';
@@ -2516,6 +2974,60 @@ function profileSlotsFromText(text: string): Record<string, unknown> {
     const name = nameMatch[1].trim();
     if (name && normalizeText(name).length >= 2) {
       slots.displayName = name;
+    }
+  }
+  return slots;
+}
+
+function householdSlotsFromText(text: string): Record<string, unknown> {
+  const slots: Record<string, unknown> = {};
+  const normalized = normalizeText(text);
+  const goals: string[] = [];
+  if (/(ban ra thi truong|ban ra cho|thuong mai|ban hang)/.test(normalized)) {
+    goals.push('market_sale');
+  }
+  if (/(tu cung tu cap|gia dinh an|cho gia dinh|tu an)/.test(normalized)) {
+    goals.push('family_food');
+  }
+  if (/(san xuat an toan|vietgap|huu co|an toan thuc pham)/.test(normalized)) {
+    goals.push('safe_produce');
+  }
+  if (/(tiet kiem chi phi|giam chi phi|tiet kiem)/.test(normalized)) {
+    goals.push('cost_saving');
+  }
+  if (goals.length > 0) slots.goals = [...new Set(goals)];
+  const groups: string[] = [];
+  if (
+    /(tre nho|tre em|con nho|co tre)/.test(normalized) &&
+    !/(khong co tre|khong tre|chua co tre)/.test(normalized)
+  ) {
+    groups.push('children');
+  }
+  if (
+    /(nguoi cao tuoi|ong ba|co ong ba)/.test(normalized) &&
+    !/(khong co nguoi cao tuoi|khong co ong ba|khong ong ba)/.test(normalized)
+  ) {
+    groups.push('elderly');
+  }
+  if (
+    /(mang thai|co bau|phu nu mang thai)/.test(normalized) &&
+    !/(khong mang thai|khong co bau|chua mang thai)/.test(normalized)
+  ) {
+    groups.push('pregnant');
+  }
+  if (groups.length > 0) slots.sensitiveGroups = [...new Set(groups)];
+  const nameMatch =
+    /(?:sua\s+)?(?:ho\s+ten|ho\s+va\s+ten|ten\s+(?:toi|ho|nguoi dung|ca nhan)|ten)\s*(?:la|thanh|:|=)\s*([^,.;\n]+)/i.exec(
+      text,
+    );
+  if (nameMatch?.[1]) {
+    const candidate = nameMatch[1].trim();
+    if (
+      candidate &&
+      normalizeText(candidate).length >= 2 &&
+      !/\bv[uư][oơ]n\b/i.test(candidate)
+    ) {
+      slots.displayName = candidate;
     }
   }
   return slots;

@@ -58,7 +58,7 @@ export async function registerAccount(
 		password: 'MatKhau123',
 		displayName: 'Nguyễn Thị Lan',
 		provinceCode: '01',
-		communeCode: '00001',
+		communeCode: '00004',
 		...overrides,
 	};
 	const response = await request.post(`${API_BASE_URL}/auth/register`, { data: payload });

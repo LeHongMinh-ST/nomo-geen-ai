@@ -5,6 +5,11 @@ import {
   isValidTimeString,
 } from '../../../shared/utils/vietnam-time.js';
 import {
+  HOUSEHOLD_PROFILE_FIELDS,
+  HOUSEHOLD_PROFILE_META_KEYS,
+  normalizeHouseholdProfilePatch,
+} from '../../access-household/domain/household.js';
+import {
   assertFarmLocation,
   FARM_PROFILE_FIELDS,
   FARM_PROFILE_META_KEYS,
@@ -123,6 +128,32 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
       }
     }
     if (
+      (intent === 'onboarding_conversation' ||
+        intent === 'update_household_profile') &&
+      draft.entityType === 'HOUSEHOLD_PROFILE'
+    ) {
+      const hasProvince =
+        typeof payload.provinceCode === 'string' &&
+        payload.provinceCode.trim().length > 0;
+      const hasCommune =
+        typeof payload.communeCode === 'string' &&
+        payload.communeCode.trim().length > 0;
+      if (
+        intent === 'onboarding_conversation' &&
+        (!hasProvince || !hasCommune)
+      ) {
+        missing.push('householdLocation');
+      } else if (hasProvince !== hasCommune) {
+        missing.push('householdLocation');
+      }
+      if (intent === 'update_household_profile') {
+        const hasField = HOUSEHOLD_PROFILE_FIELDS.some((field) =>
+          Object.hasOwn(payload, field),
+        );
+        if (!hasField) missing.push('householdProfileUpdate');
+      }
+    }
+    if (
       intent === 'record_input_application' &&
       draft.entityType === 'EVENT_LOG'
     ) {
@@ -203,6 +234,19 @@ export function askForMissingSlot(
   if (slot === 'location') {
     return {
       question: 'Vườn của bạn ở tỉnh và xã nào ạ?',
+      options,
+    };
+  }
+  if (slot === 'householdLocation') {
+    return {
+      question: 'Bạn ở tỉnh/thành và xã/phường nào ạ?',
+      options,
+    };
+  }
+  if (slot === 'householdProfileUpdate') {
+    return {
+      question:
+        'Bạn muốn sửa thông tin nào của hồ sơ hộ (họ tên, nơi ở, mục tiêu, nhóm cần chú ý)?',
       options,
     };
   }
@@ -299,6 +343,11 @@ export function assertValidDrafts(
       validateCarePlanDraft(draft);
     } else if (intent === 'record_input_application') {
       validateInputApplicationDraft(draft);
+    } else if (
+      intent === 'onboarding_conversation' ||
+      intent === 'update_household_profile'
+    ) {
+      validateHouseholdProfileDraft(draft, intent);
     }
   }
 }
@@ -651,6 +700,72 @@ function validateFarmProfileDraft(
         'PROVENANCE_REQUIRED',
         'Thiếu nguồn gốc trường dữ liệu hồ sơ vườn.',
         { field: key },
+      );
+    }
+  }
+}
+
+function validateHouseholdProfileDraft(
+  draft: CaptureDraftInput,
+  intent: 'onboarding_conversation' | 'update_household_profile',
+): void {
+  if (draft.entityType !== 'HOUSEHOLD_PROFILE') {
+    throw badRequest(
+      'ENTITY_TYPE_MISMATCH',
+      'Hồ sơ hộ cần loại thực thể HOUSEHOLD_PROFILE.',
+    );
+  }
+  if (draft.operation !== 'UPDATE') {
+    throw badRequest(
+      'OPERATION_MISMATCH',
+      'Hồ sơ hộ chỉ hỗ trợ cập nhật hộ hiện tại.',
+    );
+  }
+  const payload = draft.payload;
+  const patchInput: Record<string, unknown> = {};
+  for (const key of Object.keys(payload)) {
+    if (HOUSEHOLD_PROFILE_META_KEYS[key]) continue;
+    if (!(HOUSEHOLD_PROFILE_FIELDS as readonly string[]).includes(key)) {
+      throw badRequest(
+        'INVALID_HOUSEHOLD_PROFILE_FIELD',
+        'Trường hồ sơ hộ không hợp lệ.',
+        { field: key },
+      );
+    }
+    if (!draft.fieldProvenance.some((entry) => entry.path === key)) {
+      throw badRequest(
+        'PROVENANCE_REQUIRED',
+        'Thiếu nguồn gốc trường dữ liệu hồ sơ hộ.',
+        { field: key },
+      );
+    }
+    patchInput[key] = payload[key];
+  }
+  if (intent === 'onboarding_conversation') {
+    if (
+      typeof payload.provinceCode !== 'string' ||
+      !payload.provinceCode.trim() ||
+      typeof payload.communeCode !== 'string' ||
+      !payload.communeCode.trim()
+    ) {
+      throw badRequest(
+        'HOUSEHOLD_LOCATION_REQUIRED',
+        'Hồ sơ hộ cần tỉnh/thành và xã/phường.',
+      );
+    }
+  }
+  // Validates enum values and province/commune pair; throws INVALID_* codes.
+  normalizeHouseholdProfilePatch(patchInput);
+  if (
+    intent === 'onboarding_conversation' &&
+    typeof payload.provinceCode === 'string' &&
+    typeof payload.communeCode === 'string'
+  ) {
+    const patch = normalizeHouseholdProfilePatch(patchInput);
+    if (!patch.provinceCode || !patch.communeCode) {
+      throw badRequest(
+        'HOUSEHOLD_LOCATION_REQUIRED',
+        'Hồ sơ hộ cần tỉnh/thành và xã/phường.',
       );
     }
   }

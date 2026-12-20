@@ -164,8 +164,11 @@ export interface ContextSnapshot {
   builtAt: string;
   household: {
     householdId: string;
+    displayName?: string;
     provinceCode: string;
     communeCode: string;
+    goals: string[];
+    sensitiveGroups: string[];
   };
   farm: ContextFarm | null;
   sites: ContextSite[];

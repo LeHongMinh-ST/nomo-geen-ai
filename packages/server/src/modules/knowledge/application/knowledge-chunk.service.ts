@@ -162,4 +162,7 @@ export class KnowledgeChunkService {
       descriptor,
     };
   }
+  async deactivateChunks(knowledgeItemId: string): Promise<void> {
+    await this.index.deactivateItem?.(knowledgeItemId);
+  }
 }

@@ -12,6 +12,8 @@ export interface RetrievedKnowledgeChunk {
   summary: string;
   excerpt: string;
   kind: string;
+  scope?: Record<string, unknown>;
+  updatedAt?: string;
   metadata?: Record<string, unknown>;
   score?: number;
   vectorScore?: number;
@@ -25,10 +27,20 @@ export interface KnowledgeSearchQuery {
   limit?: number;
 }
 
+export interface KnowledgeSearchDiagnostics {
+  vectorHits: number;
+  lexicalHits: number;
+  rerankApplied: boolean;
+  embeddingDescriptor?: EmbeddingDescriptor;
+  fallbackReason?: string;
+}
+
 export interface KnowledgeSearchResult {
   chunks: RetrievedKnowledgeChunk[];
   kbVersion: string;
   retrievalMode: 'hybrid' | 'vector' | 'lexical' | 'fallback';
+  fallbackReason?: string;
+  diagnostics?: KnowledgeSearchDiagnostics;
 }
 
 export interface KnowledgeSearchPort {
@@ -73,8 +85,16 @@ export interface ChunkIndexHit {
   lexicalScore?: number;
 }
 
+export interface ActiveChunkStatus {
+  chunks: number;
+  chunkerVersions: string[];
+}
+
 export interface KnowledgeChunkIndexPort {
   upsertChunks(input: UpsertKnowledgeChunksInput): Promise<{ chunks: number }>;
   vectorSearch(input: ChunkVectorSearchInput): Promise<ChunkIndexHit[]>;
   lexicalSearch(input: ChunkLexicalSearchInput): Promise<ChunkIndexHit[]>;
+  deactivateItem?(knowledgeItemId: string): Promise<void>;
+  getActiveStatus?(knowledgeItemId: string): Promise<ActiveChunkStatus>;
+  healthCheck?(): Promise<{ ok: boolean; message?: string }>;
 }

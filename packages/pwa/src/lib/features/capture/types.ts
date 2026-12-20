@@ -68,6 +68,7 @@ export interface DraftDisplayLine {
 	key: string;
 	label: string;
 	text: string;
+	previousText?: string;
 	provenance?: FieldProvenance;
 }
 

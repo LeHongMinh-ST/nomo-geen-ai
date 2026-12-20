@@ -136,4 +136,57 @@ describe('KnowledgeSearchService', () => {
     expect(result.chunks[0]?.chunkId).toBe(`legacy:${approvedItem.id}@1`);
     expect(result.chunks[0]?.excerpt).toContain('Bắt sâu thủ công');
   });
+
+  it('prefers region-scoped approved sources and carries scope/updatedAt into chunks', async () => {
+    const regionItem = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000299',
+      title: 'Phòng trừ sâu tơ vùng Hà Nội',
+      scope: { regionCodes: ['01'] },
+      version: 2,
+      updatedAt: new Date('2026-12-19T00:00:00.000Z'),
+    } as unknown as KnowledgeItem;
+    const repo = {
+      findApprovedItems: vi.fn().mockResolvedValue([approvedItem, regionItem]),
+    } as unknown as KnowledgeRepository;
+    const genericHit = {
+      chunkId: 'chunk-generic',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Nội dung chung',
+      metadata: {},
+      lexicalScore: 0.8,
+    };
+    const regionHit = {
+      chunkId: 'chunk-region',
+      knowledgeItemId: regionItem.id,
+      knowledgeVersion: 2,
+      content: 'Nội dung vùng Hà Nội',
+      metadata: {},
+      lexicalScore: 0.8,
+    };
+    const index = {
+      vectorSearch: vi.fn().mockResolvedValue([]),
+      lexicalSearch: vi.fn().mockResolvedValue([genericHit, regionHit]),
+    } as unknown as KnowledgeChunkIndexPort;
+    const embedding = {
+      embed: vi.fn().mockRejectedValue(new Error('no embedding')),
+    } as unknown as EmbeddingPort;
+    const reranker = {
+      rerank: vi.fn().mockRejectedValue(new Error('not configured')),
+    } as unknown as RerankerPort;
+    const service = new KnowledgeSearchService(
+      repo,
+      index,
+      embedding,
+      reranker,
+    );
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+      regionCode: '01',
+    });
+    expect(result.chunks[0]?.knowledgeItemId).toBe(regionItem.id);
+    expect(result.chunks[0]?.scope).toEqual({ regionCodes: ['01'] });
+    expect(result.chunks[0]?.updatedAt).toBe('2026-12-19T00:00:00.000Z');
+  });
 });

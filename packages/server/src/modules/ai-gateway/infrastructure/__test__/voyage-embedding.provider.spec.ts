@@ -64,4 +64,27 @@ describe('VoyageEmbeddingProvider', () => {
       'https://api.voyageai.com/v1/embeddings',
     );
   });
+
+  it('uses input_type=document for chunk ingestion and returns 1024-dim descriptor contract', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: [{ embedding: [3, 4] }] }),
+    } as unknown as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const config = new ConfigService({
+      AI_EMBEDDING_BASE_URL: 'https://api.voyageai.com/v1',
+      AI_EMBEDDING_API_KEY: 'test-key',
+    });
+    const provider = new VoyageEmbeddingProvider(config, profile);
+    const result = await provider.embed({
+      texts: ['chunk tài liệu'],
+      purpose: 'document',
+    });
+    expect(result.descriptor.inputType).toBe('document');
+    const requestBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as { input_type?: string };
+    expect(requestBody.input_type).toBe('document');
+  });
 });

@@ -643,7 +643,7 @@ export class PrismaFarmRecordsRepository {
     const [household, sites, care] = await Promise.all([
       this.prisma.household.findUnique({
         where: { id: householdId },
-        select: { safetyProfile: true },
+        select: { safetyProfile: true, sensitiveGroups: true, goals: true },
       }),
       farm
         ? this.prisma.site.findMany({
@@ -665,7 +665,7 @@ export class PrismaFarmRecordsRepository {
       plan: { available: false, items: [] },
       safety: {
         available: false,
-        profile: household?.safetyProfile ?? null,
+        profile: safetyProfileView(household),
         items: [],
       },
     };
@@ -906,6 +906,31 @@ export class PrismaFarmRecordsRepository {
     });
     return event;
   }
+}
+
+function safetyProfileView(
+  household:
+    | {
+        safetyProfile: unknown;
+        sensitiveGroups?: string[] | null;
+        goals?: string[] | null;
+      }
+    | null
+    | undefined,
+): Record<string, unknown> | null {
+  if (!household) return null;
+  const base =
+    household.safetyProfile &&
+    typeof household.safetyProfile === 'object' &&
+    !Array.isArray(household.safetyProfile)
+      ? { ...(household.safetyProfile as Record<string, unknown>) }
+      : {};
+  const groups = Array.isArray(household.sensitiveGroups)
+    ? household.sensitiveGroups
+    : [];
+  if (groups.length > 0) base.groups = groups;
+  else if (Object.hasOwn(base, 'groups')) delete base.groups;
+  return Object.keys(base).length > 0 ? base : null;
 }
 
 function farmProfileView(farm: Farm) {

@@ -93,4 +93,35 @@ describe('Advisory policy', () => {
       }),
     ).toBeNull();
   });
+
+  it('keeps scope and updatedAt metadata on grounded citations', () => {
+    const result = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Theo tri thức đã duyệt.',
+        steps: [],
+        citedKnowledgeIds: ['kb-region'],
+      },
+      retrieved: [
+        {
+          id: 'kb-region',
+          version: 3,
+          title: 'Phòng trừ sâu tơ vùng Hà Nội',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'PEST_DISEASE',
+          scope: { regionCodes: ['01'] },
+          updatedAt: '2026-12-18T00:00:00.000Z',
+        },
+      ],
+    });
+    expect(result?.citations).toEqual([
+      {
+        knowledgeItemId: 'kb-region',
+        version: 3,
+        title: 'Phòng trừ sâu tơ vùng Hà Nội',
+        scope: { regionCodes: ['01'] },
+        updatedAt: '2026-12-18T00:00:00.000Z',
+      },
+    ]);
+  });
 });

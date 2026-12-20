@@ -66,8 +66,11 @@ export class ContextBuilder {
       where: { id: householdId },
       select: {
         id: true,
+        displayName: true,
         provinceCode: true,
         communeCode: true,
+        goals: true,
+        sensitiveGroups: true,
       },
     });
     if (!household) {
@@ -275,8 +278,13 @@ export class ContextBuilder {
       builtAt: now.toISOString(),
       household: {
         householdId: household.id,
+        displayName: household.displayName,
         provinceCode: household.provinceCode,
         communeCode: household.communeCode,
+        goals: Array.isArray(household.goals) ? household.goals : [],
+        sensitiveGroups: Array.isArray(household.sensitiveGroups)
+          ? household.sensitiveGroups
+          : [],
       },
       farm,
       sites,

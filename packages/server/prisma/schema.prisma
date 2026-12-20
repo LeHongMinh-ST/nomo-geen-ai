@@ -134,6 +134,7 @@ enum CaptureEntityType {
   PRODUCTION_UNIT
   EVENT_LOG
   FARM_PROFILE
+  HOUSEHOLD_PROFILE
   CARE_PLAN
 }
 
@@ -381,6 +382,8 @@ model Household {
   reminderEnabled Boolean         @default(true)
   quietHoursStart String?         @db.VarChar(5)
   quietHoursEnd   String?         @db.VarChar(5)
+  goals           String[]        @default([])
+  sensitiveGroups String[]        @default([])
   safetyProfile   Json?
   status          HouseholdStatus @default(ACTIVE)
   createdAt       DateTime        @default(now())
@@ -428,6 +431,7 @@ model Consent {
 
 model KnowledgeItem {
   id           String          @id @default(uuid(7)) @db.Uuid
+  externalId   String?         @unique @db.VarChar(120)
   kind         KnowledgeKind
   title        String          @db.VarChar(240)
   summary      String          @db.Text

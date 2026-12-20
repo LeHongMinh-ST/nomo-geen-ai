@@ -50,6 +50,8 @@ export interface SafeHousehold {
   notifyWeather: boolean;
   notifyDiagnosis: boolean;
   notifyCapture: boolean;
+  goals: string[];
+  sensitiveGroups: string[];
 }
 
 const BCRYPT_ROUNDS = 10;
@@ -178,5 +180,9 @@ function toSafeHousehold(household: HouseholdRecord): SafeHousehold {
     notifyWeather: household.notifyWeather,
     notifyDiagnosis: household.notifyDiagnosis,
     notifyCapture: household.notifyCapture,
+    goals: Array.isArray(household.goals) ? household.goals : [],
+    sensitiveGroups: Array.isArray(household.sensitiveGroups)
+      ? household.sensitiveGroups
+      : [],
   };
 }

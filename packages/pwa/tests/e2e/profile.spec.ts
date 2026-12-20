@@ -45,7 +45,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page.getByText('Nguyễn Thị Lan')).toBeVisible();
 		await expect(page.getByText('Tài khoản')).toBeVisible();
 		await expect(page.getByText('Địa bàn')).toBeVisible();
-		await expect(page.getByText('Phúc Xá, Hà Nội')).toBeVisible();
+		await expect(page.getByText('Ba Đình, Hà Nội')).toBeVisible();
 		await expect(page.getByText('Ví dụ: “Sửa họ tên thành Nguyễn Văn A”')).toBeVisible();
 		await expect(page.getByText('0912 345 678')).toHaveCount(0);
 

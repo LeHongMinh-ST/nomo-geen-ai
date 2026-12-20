@@ -491,6 +491,8 @@ describe('API client', () => {
 			notifyWeather: true,
 			notifyDiagnosis: true,
 			notifyCapture: false,
+			goals: [],
+			sensitiveGroups: [],
 		});
 	});
 });

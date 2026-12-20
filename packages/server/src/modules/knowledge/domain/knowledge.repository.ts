@@ -17,6 +17,7 @@ export type ProductWithUses = Product & { targetUses: ProductTargetUse[] };
 export const KNOWLEDGE_REPOSITORY = Symbol('KNOWLEDGE_REPOSITORY');
 
 export interface CreateKnowledgeItemInput {
+  externalId?: string | null;
   kind: KnowledgeKind;
   title: string;
   summary: string;
@@ -59,6 +60,7 @@ export interface CreateProfileInput {
 export interface KnowledgeRepository {
   createItem(input: CreateKnowledgeItemInput): Promise<KnowledgeItem>;
   findItemById(id: string): Promise<KnowledgeItem | null>;
+  findItemByExternalId(externalId: string): Promise<KnowledgeItem | null>;
   updateItem(
     id: string,
     input: UpdateKnowledgeItemInput,
@@ -67,7 +69,11 @@ export interface KnowledgeRepository {
   approveItem(
     id: string,
     reviewerId: string,
-  ): Promise<{ item: KnowledgeItem; retiredId?: string }>;
+  ): Promise<{
+    item: KnowledgeItem;
+    retiredId?: string;
+    ingestionQueued?: boolean;
+  }>;
   listItems(status?: KnowledgeStatus): Promise<KnowledgeItem[]>;
   findApprovedItems(): Promise<KnowledgeItem[]>;
   findApprovedItemsByIds(ids: string[]): Promise<KnowledgeItem[]>;

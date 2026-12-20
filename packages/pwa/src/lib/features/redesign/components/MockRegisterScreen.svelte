@@ -66,7 +66,7 @@
 				loginIdentifier: identifier,
 				password,
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 			});
 			await goto(resolve(authRoutes.home), { replaceState: true });
 		} catch (error) {

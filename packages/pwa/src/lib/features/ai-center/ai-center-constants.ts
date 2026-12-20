@@ -33,6 +33,14 @@ export const aiCenterCopy = {
 			value: 'Khai báo hồ sơ vườn: diện tích 50 m2, đất thịt, nguồn nước giếng khoan',
 			label: 'Khai báo hồ sơ vườn',
 		},
+		{
+			value: 'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2',
+			label: 'Thiết lập hồ sơ sản xuất',
+		},
+		{
+			value: 'Tôi muốn sửa thông tin cá nhân',
+			label: 'Sửa hồ sơ hộ',
+		},
 	],
 	mic: {
 		startLabel: 'Nói bằng giọng nói',

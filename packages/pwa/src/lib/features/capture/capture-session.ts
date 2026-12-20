@@ -116,7 +116,15 @@ export function missingSlotForSession(session: CaptureSessionResponse | null): s
 	if (!session) return undefined;
 	for (const draft of session.drafts) {
 		for (const slot of draft.missingRequired ?? []) {
-			if (slot === 'species' || slot === 'target' || slot === 'eventType') return slot;
+			if (
+				slot === 'species' ||
+				slot === 'target' ||
+				slot === 'eventType' ||
+				slot === 'householdLocation' ||
+				slot === 'householdProfileUpdate'
+			) {
+				return slot;
+			}
 			if (slot === 'template') return 'target';
 		}
 	}

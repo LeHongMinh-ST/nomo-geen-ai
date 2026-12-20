@@ -92,6 +92,26 @@ export const aiRoutingConfigSchema = z
       }
     }
 
+    const hasEmbeddingCapability = value.providers.some((provider) =>
+      provider.capabilities.some((capability) =>
+        capability.startsWith('embedding.'),
+      ),
+    );
+    if (hasEmbeddingCapability) {
+      for (const useCase of [
+        'rag.embed.documents',
+        'rag.embed.queries',
+      ] as const) {
+        if (!value.routes[useCase]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['routes', useCase],
+            message: `Provider embedding phải có route ${useCase}.`,
+          });
+        }
+      }
+    }
+
     for (const useCase of AI_USE_CASES) {
       const route = value.routes[useCase];
       if (!route) continue;
@@ -106,6 +126,17 @@ export const aiRoutingConfigSchema = z
             message: `Provider không tồn tại: ${providerId}`,
           });
           continue;
+        }
+        if (
+          useCase.startsWith('rag.embed.') &&
+          provider.embedding?.dimension !== 1024
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['routes', useCase],
+            message:
+              'RAG embedding route yêu cầu embedding.dimension=1024 cho KnowledgeChunk.',
+          });
         }
         if (!provider.capabilities.includes(capability)) {
           ctx.addIssue({

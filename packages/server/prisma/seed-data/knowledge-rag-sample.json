@@ -1,0 +1,98 @@
+[
+  {
+    "externalId": "rag-sample-cabbage-worm",
+    "kind": "PEST_DISEASE",
+    "title": "Phòng trừ sâu tơ trên cải ngọt",
+    "summary": "Sâu tơ gây lỗ trên lá cải; ưu tiên bắt thủ công, vệ sinh đồng ruộng và theo dõi mặt dưới lá.",
+    "content": [
+      { "type": "heading", "text": "Nhận biết" },
+      {
+        "type": "paragraph",
+        "text": "Kiểm tra mặt dưới lá vào sáng sớm để phát hiện sâu non và phân sâu."
+      },
+      { "type": "heading", "text": "Xử lý an toàn" },
+      {
+        "type": "paragraph",
+        "text": "Bắt sâu thủ công, thu gom lá bị hại; không tự phun thuốc khi chưa có hướng dẫn an toàn."
+      }
+    ],
+    "scope": { "speciesIds": ["CROP_CABBAGE_SWEET"] },
+    "sources": [
+      {
+        "title": "Hướng dẫn IPM rau ăn lá (mẫu RAG)",
+        "publisher": "NomoGreen sample"
+      }
+    ]
+  },
+  {
+    "externalId": "rag-sample-water-leafy",
+    "kind": "CARE_NOTE",
+    "title": "Tưới nước cho rau ăn lá",
+    "summary": "Rau ăn lá cần đất ẩm đều; tưới gốc sáng sớm hoặc chiều mát, tránh đọng nước trên lá.",
+    "content": [
+      {
+        "type": "paragraph",
+        "text": "Tưới gốc vào sáng sớm để lá khô trước tối."
+      },
+      {
+        "type": "paragraph",
+        "text": "Kiểm tra độ ẩm đất bằng tay trước khi tưới thêm."
+      }
+    ],
+    "scope": { "all": true },
+    "sources": [
+      {
+        "title": "Kỹ thuật tưới rau an toàn (mẫu RAG)",
+        "publisher": "NomoGreen sample"
+      }
+    ]
+  },
+  {
+    "externalId": "rag-sample-rain-hanoi",
+    "kind": "GUIDE",
+    "title": "Xử lý mưa lớn tại Hà Nội",
+    "summary": "Khi mưa lớn tại Hà Nội, khơi thông rãnh thoát nước và che luống rau non.",
+    "content": [
+      {
+        "type": "paragraph",
+        "text": "Kiểm tra rãnh thoát nước quanh vườn trước khi mưa lớn kéo dài."
+      },
+      {
+        "type": "paragraph",
+        "text": "Che luống rau non và không để nước đọng trên mặt luống."
+      }
+    ],
+    "scope": { "regionCodes": ["01"] },
+    "sources": [
+      {
+        "title": "Quy trình ứng phó mưa lớn (mẫu RAG)",
+        "publisher": "NomoGreen sample"
+      }
+    ]
+  },
+  {
+    "externalId": "rag-sample-mildew-tomato",
+    "kind": "PEST_DISEASE",
+    "title": "Phòng trừ sương mai trên cà chua",
+    "summary": "Sương mai gây đốm lá trên cà chua; tỉa lá bệnh và giữ vườn thông thoáng.",
+    "content": [
+      { "type": "heading", "text": "Nhận biết" },
+      {
+        "type": "paragraph",
+        "text": "Theo dõi đốm vàng hoặc xám trên lá, kiểm tra cả mặt dưới lá."
+      },
+      { "type": "heading", "text": "Giảm lây lan" },
+      {
+        "type": "paragraph",
+        "text": "Tỉa bỏ lá bệnh nặng khỏi ruộng và tưới gốc, tránh làm ướt lá."
+      }
+    ],
+    "scope": { "speciesIds": ["CROP_TOMATO"] },
+    "sources": [
+      {
+        "title": "Hướng dẫn quản lý sương mai (mẫu RAG)",
+        "publisher": "NomoGreen sample"
+      }
+    ]
+  }
+]

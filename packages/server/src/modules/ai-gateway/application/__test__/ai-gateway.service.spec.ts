@@ -58,6 +58,6 @@ describe('AiGatewayService with dynamic local registry', () => {
 
     await expect(
       gateway.embed({ texts: ['sâu tơ'], purpose: 'query' }),
-    ).rejects.toMatchObject({ code: 'AI_CAPABILITY_UNSUPPORTED' });
+    ).rejects.toMatchObject({ code: 'EMBEDDING_ROUTE_NOT_CONFIGURED' });
   });
 });

@@ -19,6 +19,7 @@
 		createReadAloud,
 		SuggestedQuestionChips,
 	} from '#lib/features/assistant';
+	import { refreshHousehold } from '#lib/features/auth';
 	import { type CaptureChoice, OptionChipGroup } from '#lib/features/capture';
 	import {
 		diagnosisCopy,
@@ -384,7 +385,12 @@
 							captureSessionId={turn.captureSessionId}
 							answerText={turn.text}
 							client={apiClient}
-							onConfirmed={() => controller.clearCaptureSession()}
+							onConfirmed={() => {
+								controller.clearCaptureSession();
+								void refreshHousehold().catch(() => {
+									// The saved proposal is on the server; profile refresh is best effort.
+								});
+							}}
 						/>
 					{:else}
 						<InlineBanner

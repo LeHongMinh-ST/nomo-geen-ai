@@ -35,7 +35,7 @@ export const authCopy = {
 		provinceLabel: 'Mã tỉnh/thành phố',
 		provincePlaceholder: 'Ví dụ: 01',
 		communeLabel: 'Mã xã/phường',
-		communePlaceholder: 'Ví dụ: 00001',
+		communePlaceholder: 'Ví dụ: 00004',
 		button: 'Tạo tài khoản',
 		loginPrompt: 'Đã có tài khoản?',
 		loginAction: 'Đăng nhập',

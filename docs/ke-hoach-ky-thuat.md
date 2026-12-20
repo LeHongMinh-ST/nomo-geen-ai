@@ -701,3 +701,74 @@ stateDiagram-v2
 5. **Dữ liệu & quyền riêng tư:** audio/transcript lưu bao lâu, có xin đồng ý giữ để đánh giá/huấn luyện không, che PII thế nào, nhà cung cấp có xử lý ngoài lãnh thổ không; quy trình xuất/xóa.
 6. **Đo lường & nghiệm thu:** chốt SLO latency (p95), chỉ tiêu chất lượng, quy trình hiệu chỉnh ngưỡng `T_auto/T_ask/Δ_min/M_dup`, người phụ trách tập test vàng/golden conversations, tiêu chí dừng pilot trước khi mở intent mới.
 7. **Vận hành nội dung hội thoại:** owner cập nhật `LOCAL_NAME`/alias/giống/câu hỏi mẫu; quy trình nạp từ điển theo vùng; công cụ back-office xem phiên lỗi (có che PII) và hàng đợi loài/tên chưa khớp; kênh tiếp nhận góp ý từ khuyến nông/thú y.
+
+## 12. Triển khai hồ sơ hộ bằng hội thoại + RAG (MVP-1, issues #52–#70)
+
+### 12.1 Schema & hợp đồng hồ sơ hộ
+
+- `Household` thêm `goals String[]` và `sensitiveGroups String[]` (migration `20261220100000_household_profile_conversation`). Đây là nguồn sự thật duy nhất cho nhóm cần chú ý; `Household.safetyProfile.groups` cũ được backfill một lần và vẫn được API `safety-profile` đồng bộ tương thích ngược.
+- Enum mã dùng chung: `goals = family_food | market_sale | safe_produce | cost_saving`; `sensitiveGroups = children | elderly | pregnant`. Chỉ lưu tỉnh/xã (`provinceCode/communeCode`), không lưu quận/huyện hay tọa độ thô; trường lạ bị reject (`INVALID_HOUSEHOLD_PROFILE_FIELD`).
+- API: `GET /households/me` trả thêm `goals`, `sensitiveGroups`; `PATCH /households/me` cập nhật một phần hồ sơ (displayName/location/goals/sensitiveGroups); các PATCH cũ giữ nguyên làm form fallback.
+- Intent: `onboarding_conversation`, `update_household_profile`; capture entity mới `HOUSEHOLD_PROFILE` (luôn operation `UPDATE` hộ hiện tại). Hồ sơ tối thiểu onboarding = vị trí + ≥1 đơn vị sản xuất; `update_household_profile` yêu cầu ≥1 trường thay đổi và không hỏi lại trường đã có.
+
+### 12.2 Danh mục địa danh 2 cấp
+
+- Nguồn: `packages/server/prisma/seed-data/vn-admin-units.json` (export 2 cấp 2025 của vietnamese-provinces-database, mã GSO: **34 tỉnh/thành, 3.321 xã/phường**), tham khảo `../nomo-green/apps/api/src/kernel/core/database/seeds/data/vn-admin-units.json`.
+- Seed idempotent theo `code`; migration remap mã demo cũ (`00001→00004`, `26734→26743`, `20194/31168` → mã 2025 tương ứng). `ReferenceCatalogService.resolveLocationText` trả duy nhất 1 cặp, hoặc `candidates` khi mơ hồ, hoặc `null` khi không khớp — không tự đoán.
+- PWA `locationCatalog` cập nhật 34 tỉnh/thành và các mã xã demo mới; hồ sơ hiển thị dữ liệu thật từ `GET /households/me`.
+
+### 12.3 RAG & trích dẫn
+
+- Duyệt `KnowledgeItem` tự động chunk (paragraph, tối đa ~900 ký tự) + embed qua `EMBEDDING_PORT`; descriptor phải 1024 chiều, inputType document/none. Embedding lỗi/không cấu hình → giữ fallback lexical, không ghi chunk giả. Version mới/retire tự deactivate chunk cũ. Seed dev (`AI_PROVIDER=local`) không tạo chunk/embedding (provider local không có embedding); hệ thống chạy retrieval lexical fallback cho tới khi cấu hình route embedding + duyệt lại tri thức. Runbook: cấu hình `AI_ROUTING_JSON` cho `rag.embed.documents`, gọi duyệt/tri thức hoặc re-approve để ingest.
+- Citation gồm `knowledgeItemId`, `version`, `title`, `chunkId`, `scope` (vùng/loài/toàn quốc), `updatedAt`; câu trả lời nêu dòng “Phạm vi dữ liệu: …”. Ưu tiên nguồn hẹp hơn khi lexical tương đương; chỉ nhận citation từ chunk APPROVED đã retrieve.
+- Câu hỏi dữ liệu hồ sơ (“vườn tôi rộng bao nhiêu?”, “mục tiêu của tôi?”, “nhà tôi có trẻ nhỏ không?”) trả từ `ContextSnapshot` dữ liệu thật, không gọi KB; thiếu dữ liệu thì FALLBACK, không bịa.
+
+### 12.4 PWA
+
+- AI Center `/ai`: thẻ PROPOSAL hiển thị hồ sơ hộ với diff cũ→mới (`Cũ: …`), tag nguồn, dấu `~` ước tính / `?` thiếu-để sau; sửa trường bằng chọn/giọng; nghe đọc; xử lý stale 409.
+- Starter có câu onboarding/“Sửa hồ sơ hộ”; `/profile/info` gọi `refreshHousehold()`, hiển thị mục tiêu/nhóm cần chú ý thật và CTA điều hướng `/ai?q=…` (không còn đường mock `/voice` cho hồ sơ).
+- **P3.4 để tắt trong MVP-1:** không tự đề xuất lưu dữ kiện hồ sơ từ hội thoại tự do để tránh ghi sai ngữ cảnh; red-team test xác nhận free chat không auto-commit.
+
+### 12.5 Kiểm thử & lệnh chạy
+
+- `pnpm test:eval`: golden 4 luồng cũ (35 cases) + `src/eval/household` + `src/eval/rag` (130 câu tiếng Việt, có/không dấu, vùng, ngoài phạm vi, kê liều, safety-check, prompt injection + fault proof).
+- Test liên quan: `location-resolver.spec.ts`, `knowledge-ingestion.service.spec.ts`, `knowledge-search.service.spec.ts`, `household-profile.eval.spec.ts`, `redact.spec.ts`.
+- Checks: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:eval`, `pnpm check:structure`; E2E PWA chạy với API + Postgres đã migrate/seed.
+
+## 13. RAG embedding, chunking, import và vector store (issues #71–#76)
+
+### 13.1 Cấu hình embedding và health (#71)
+
+- Cách nhanh: đặt `AI_EMBEDDING_PROVIDER` (`voyage` hoặc `openai-compatible`), `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BASE_URL`, `AI_EMBEDDING_API_KEY`, `AI_EMBEDDING_DIMENSION=1024`; `loadAiRoutingConfig()` tự tạo provider `embedding` và hai route `rag.embed.documents` / `rag.embed.queries`.
+- Cách chi tiết: `AI_ROUTING_JSON` theo mẫu trong `.env.example`; schema fail-fast nếu provider có capability embedding nhưng thiếu một trong hai route, sai capability hoặc dimension khác 1024.
+- Không cấu hình embedding: app vẫn chạy local/lexical fallback, log WARN một lần; `AiGatewayService.embed()` trả `EMBEDDING_ROUTE_NOT_CONFIGURED` để không che lỗi cấu hình.
+- Kiểm tra: `GET /api/v1/knowledge/embeddings/status` (EDITOR/ADMIN) trả `configured`, provider/model/dimension/inputType/route, `approvedItems`, `itemsMissingChunks`, `activeChunks`, `vectorChunks`, `lastEmbeddedAt`, `lastError`; `GET /knowledge/embeddings/health` kiểm tra thêm HNSW/GIN/trgm (pgvector) hoặc collection Qdrant.
+
+### 13.2 Pipeline ingest bền vững + reindex (#72)
+
+- `approveItem()` ghi `KnowledgeItem` + `OutboxEvent` `knowledge.embedding.requested` trong cùng transaction khi repository chạy trong app (có `OutboxService`); worker `KnowledgeIngestionHandler` gọi `KnowledgeIngestionService.ingestApprovedItemStrict()`, lỗi sẽ throw để outbox retry/backoff/DEAD, không silent fallback.
+- `KnowledgeReindexService` (API `POST /api/v1/knowledge/embeddings/reindex`, CLI `pnpm --dir packages/server rag:reindex -- [--dry-run] [--force] [--limit N] [--batch N] [--item-id UUID]`) xử lý danh sách `APPROVED`; mặc định bỏ qua item đã có chunk đúng `chunkerVersion`; `--force` re-embed; `--dry-run` không ghi DB; trả summary JSON.
+- Trạng thái lưu qua outbox event + `KnowledgeChunk` (không thêm bảng riêng); lịch sử lỗi ở `lastError`; `GET /knowledge/embeddings/items/:id/status` trả trạng thái theo item (`EMBEDDED|PENDING|INGESTING|FAILED|SKIPPED|NOT_APPROVED`, chunks, attempts, lastError); đổi model/dimension/version phải chạy `--force` (search chỉ dùng vector cùng descriptor, không trộn không gian).
+- Lưu ý vận hành: approve không còn chờ embedding trong request; đợi worker xử lý rồi kiểm tra status.
+
+### 13.3 Chunker (#73)
+
+- `knowledge-chunker.ts`: policy mặc định `version=2026.12.2`, `maxChars=900`, `maxTokens=220` (xấp xỉ 4 ký tự/token), `overlapChars=120`, `maxChunks=200`, `includeTitleInChunk=true`.
+- Chunker deterministic, ưu tiên heading/paragraph/câu, overlap có kiểm soát, metadata `chunkerVersion`/`section`/`sections`/`charCount`; vượt `maxChunks` trả `TOO_MANY_CHUNKS` (không còn `.slice(0,50)` âm thầm).
+
+### 13.4 Import dữ liệu embedding (#74)
+
+- `POST /api/v1/knowledge/import/preview` (EDITOR/ADMIN) nhận `items` hoặc `content` (`format=json|jsonl|markdown`), trả chunk preview/số chunk/ước tính token/warnings/errors (thiếu nguồn, scope không tồn tại, trùng nội dung/externalId); không ghi DB.
+- `POST /api/v1/knowledge/import` tạo `KnowledgeItem` ở `DRAFT`/`REVIEW`, idempotent theo `externalId` (hoặc hash nội dung `import:<sha256>`), không tự approve; `KnowledgeItem.externalId` unique được thêm bằng migration `20261221090000_knowledge_import_external_id`.
+- Fixture mẫu: `packages/server/prisma/seed-data/knowledge-rag-sample.json`; lệnh `pnpm --dir packages/server rag:sample` tạo bản ghi `REVIEW`, thêm `--approve` để seed mẫu đã duyệt + xếp hàng embedding.
+
+### 13.5 Observability & debug RAG (#75)
+
+- `KnowledgeSearchService` trả `diagnostics` (`vectorHits`, `lexicalHits`, `rerankApplied`, `embeddingDescriptor`) + `fallbackReason` (`EMBEDDING_UNAVAILABLE`, `EMBEDDING_SPACE_MISMATCH`, `VECTOR_ERROR`, `LEXICAL_ERROR`, `NO_CHUNKS`, `NO_MATCHING_CHUNKS`, `NO_APPROVED_KNOWLEDGE`) và log JSON (không ghi câu hỏi/PII).
+- `POST /api/v1/knowledge/search/debug` (EDITOR/ADMIN) trả mode/chunk scores/fallbackReason; `rag_hybrid_eval` trong `pnpm test:eval` kiểm tra hybrid/vector/lexical/fallback.
+
+### 13.6 Vector store & Qdrant tùy chọn (#76)
+
+- Mặc định `VECTOR_STORE=pgvector` (PostgreSQL + `vector(1024)` + HNSW + GIN/trgm). Adapter Qdrant đặt sau `ChunkIndexPort`: `QdrantKnowledgeChunkIndex` dùng REST `/collections`, `/points`, `/points/search`, `/points/delete`; lexical leg vẫn dùng PostgreSQL FTS để hybrid RRF.
+- Chọn `VECTOR_STORE=qdrant` + `QDRANT_URL`/`QDRANT_API_KEY`/`QDRANT_COLLECTION`; fail-fast nếu thiếu URL. Sync dữ liệu active: `pnpm --dir packages/server rag:sync-qdrant -- [--dry-run] [--limit N]`; rollback: đổi `VECTOR_STORE=pgvector` (dữ liệu Postgres vẫn được ghi song song để lexical + rollback).
+- Benchmark: `pnpm --dir packages/server rag:benchmark -- [--runs N] [--limit K]` (cần đã có `KnowledgeChunk` embedding) in p50/p95/recall@K cho vector store đang chọn. Kết quả đo local ngày 2026-12-20 trên 50 chunk tổng hợp (30 query, limit 5, pgvector): `recall@5=1`, `p50=4.12ms`, `p95=6.15ms`, `avg=4.18ms`; Qdrant chưa chạy thật trong môi trường dev, cần đo lại khi có service Qdrant trước khi bật production.

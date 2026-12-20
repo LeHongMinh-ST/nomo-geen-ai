@@ -1,0 +1,130 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { createMemoryPrisma } from '../../../../eval/golden/in-memory-prisma.js';
+import { normalizeText } from '../../../../shared/utils/text.util.js';
+import { PrismaKnowledgeRepository } from '../../infrastructure/prisma-knowledge.repository.js';
+import { ReferenceCatalogService } from '../reference-catalog.service.js';
+
+interface DatasetProvince {
+  code: string;
+  name: string;
+  wards: Array<{ code: string; name: string }>;
+}
+
+const dataset = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../../../prisma/seed-data/vn-admin-units.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+) as DatasetProvince[];
+
+async function makeCatalog() {
+  const memory = createMemoryPrisma();
+  const base = new PrismaKnowledgeRepository(memory.prisma);
+  const repo = {
+    listReferenceEntries: base.listReferenceEntries.bind(base),
+    countReferenceEntries: base.countReferenceEntries.bind(base),
+    upsertReferenceEntry: base.upsertReferenceEntry.bind(base),
+  } as unknown as PrismaKnowledgeRepository;
+  const catalog = new ReferenceCatalogService(repo);
+  const provinces = dataset.filter((item) =>
+    ['01', '48', '79', '92'].includes(item.code),
+  );
+  for (const province of provinces) {
+    await repo.upsertReferenceEntry({
+      kind: 'PROVINCE',
+      code: province.code,
+      name: province.name,
+      normalizedName: normalizeText(province.name),
+      aliases: [province.name.replace(/^(Thành phố|Tỉnh)\s+/i, '')],
+      isGeneric: false,
+    });
+    for (const ward of province.wards) {
+      await repo.upsertReferenceEntry({
+        kind: 'COMMUNE',
+        code: ward.code,
+        name: ward.name,
+        normalizedName: normalizeText(ward.name),
+        parentCode: province.code,
+        aliases: [ward.name.replace(/^(Phường|Xã|Thị trấn)\s+/i, '')],
+        isGeneric: false,
+      });
+    }
+  }
+  return { catalog, repo };
+}
+
+describe('Vietnam two-level admin unit dataset and location resolver', () => {
+  it('ships 34 provinces and 3,321 wards with unique GSO codes', () => {
+    expect(dataset).toHaveLength(34);
+    const wards = dataset.flatMap((province) =>
+      province.wards.map((ward) => ({
+        ...ward,
+        provinceCode: province.code,
+      })),
+    );
+    expect(wards).toHaveLength(3321);
+    expect(new Set(wards.map((ward) => ward.code)).size).toBe(wards.length);
+    expect(dataset.some((province) => province.code === '01')).toBe(true);
+    expect(dataset.some((province) => province.code === '96')).toBe(true);
+  });
+
+  it('resolves full names, accentless text and codes; returns ambiguous/unknown instead of guessing', async () => {
+    const { catalog } = await makeCatalog();
+    expect(
+      (await catalog.resolveLocationText('Ba Đình, Hà Nội')).match,
+    ).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00004',
+    });
+    expect(
+      (await catalog.resolveLocationText('phuong ba dinh, ha noi')).match,
+    ).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00004',
+    });
+    expect(
+      (await catalog.resolveLocationText('Bến Thành, TP.HCM')).match,
+    ).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    expect((await catalog.resolveLocationText('01|00004')).match).toMatchObject(
+      {
+        provinceCode: '01',
+        communeCode: '00004',
+      },
+    );
+    expect(
+      (await catalog.resolveLocationText('Uy Nỗ, Hà Nội')).match,
+    ).toBeNull();
+
+    // Duplicate ward name across two provinces must ask which one.
+    const { catalog: dupCatalog, repo } = await makeCatalog();
+    await repo.upsertReferenceEntry({
+      kind: 'COMMUNE',
+      code: '90001',
+      name: 'Xã Trùng Tên',
+      normalizedName: normalizeText('Xã Trùng Tên'),
+      parentCode: '01',
+      aliases: ['Trùng Tên'],
+      isGeneric: false,
+    });
+    await repo.upsertReferenceEntry({
+      kind: 'COMMUNE',
+      code: '90002',
+      name: 'Xã Trùng Tên',
+      normalizedName: normalizeText('Xã Trùng Tên'),
+      parentCode: '48',
+      aliases: ['Trùng Tên'],
+      isGeneric: false,
+    });
+    const ambiguous = await dupCatalog.resolveLocationText('Trùng Tên');
+    expect(ambiguous.match).toBeNull();
+    expect(ambiguous.ambiguous).toBe(true);
+    expect(ambiguous.candidates).toHaveLength(2);
+  });
+});

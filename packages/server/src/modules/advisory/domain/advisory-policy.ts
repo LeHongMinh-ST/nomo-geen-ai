@@ -24,6 +24,8 @@ export interface KnowledgeCitation {
   version: number;
   title: string;
   chunkId?: string;
+  scope?: Record<string, unknown>;
+  updatedAt?: string;
 }
 
 export interface RetrievedKnowledge {
@@ -34,6 +36,8 @@ export interface RetrievedKnowledge {
   excerpt: string;
   kind: string;
   chunkId?: string;
+  scope?: Record<string, unknown>;
+  updatedAt?: string;
 }
 
 export function classifyQuestion(question: string): QuestionRoute {
@@ -109,6 +113,8 @@ function citationFor(
     version: item.version,
     title: item.title,
     ...(chunkId ? { chunkId } : {}),
+    ...(item.scope ? { scope: item.scope } : {}),
+    ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
   };
 }
 

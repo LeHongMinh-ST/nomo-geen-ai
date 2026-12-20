@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { formatDraftRows } from '#lib/features/capture/draft-display';
+import type { EntityDraft } from '#lib/features/capture/types';
+import type { CaptureDraft, CaptureSessionResponse } from '#lib/kernel/api';
+import { buildDraftEditTargets, coerceDraftEditValue } from '../draft-edit';
+
+function sessionWith(drafts: CaptureDraft[]): CaptureSessionResponse {
+	return {
+		sessionId: 'sess-household',
+		state: 'CONFIRMING',
+		draftVersion: 2,
+		schemaVersion: 1,
+		context: {},
+		expiresAt: '2026-12-20T13:00:00.000Z',
+		discardReason: null,
+		assistantQuestion: null,
+		options: [],
+		drafts,
+		turns: [],
+	};
+}
+
+const householdDraft: CaptureDraft = {
+	draftId: 'draft-hh',
+	operation: 'UPDATE',
+	entityType: 'HOUSEHOLD_PROFILE',
+	payload: {
+		intent: 'update_household_profile',
+		displayName: 'Nguyễn Thị Lan',
+		provinceCode: '01',
+		communeCode: '00004',
+		goals: ['market_sale'],
+		sensitiveGroups: ['children'],
+	},
+	fieldProvenance: [
+		{ path: 'displayName', value: 'Nguyễn Thị Lan', source: 'user_voice', status: 'confirmed' },
+		{ path: 'goals', value: ['market_sale'], source: 'user_voice', status: 'approx' },
+		{ path: 'sensitiveGroups', value: ['children'], source: 'context', status: 'deferred' },
+	],
+	missingRequired: [],
+	missingRecommended: [],
+	warnings: [],
+	status: 'AWAITING_CONFIRM',
+};
+
+describe('Household profile proposal UI model (P3.1)', () => {
+	it('builds editable targets for household fields with readable values and options', () => {
+		const targets = buildDraftEditTargets(sessionWith([householdDraft]), 0);
+		expect(targets.map((target) => target.path)).toEqual([
+			'displayName',
+			'location',
+			'goals',
+			'sensitiveGroups',
+		]);
+		expect(targets[0]?.fieldLabel).toBe('Họ và tên');
+		expect(targets[1]?.value).toBe('00004, 01');
+		expect(targets[2]?.value).toBe('Bán ra thị trường');
+		expect(targets[2]?.options.map((option) => option.value)).toContain('market_sale');
+		expect(targets[3]?.options.map((option) => option.value)).toContain('children');
+	});
+
+	it('coerces labels back to canonical goal/group codes', () => {
+		expect(coerceDraftEditValue('goals', 'Tự cung tự cấp, Bán ra thị trường')).toEqual([
+			'family_food',
+			'market_sale',
+		]);
+		expect(coerceDraftEditValue('sensitiveGroups', 'Trẻ nhỏ')).toEqual(['children']);
+		expect(coerceDraftEditValue('location', 'Ba Đình, Hà Nội')).toBe('Ba Đình, Hà Nội');
+	});
+
+	it('renders household labels, provenance status prefixes and old→new diff', () => {
+		const draft: EntityDraft = {
+			draft_version: 2,
+			bundle: [
+				{
+					entity_type: 'HOUSEHOLD_PROFILE',
+					operation: 'update' as const,
+					payload: householdDraft.payload,
+				},
+			],
+			field_provenance: householdDraft.fieldProvenance.map((entry) => ({
+				path: `bundle[0].payload.${entry.path}`,
+				value: entry.value,
+				source: entry.source as EntityDraft['field_provenance'][number]['source'],
+				status: entry.status as EntityDraft['field_provenance'][number]['status'],
+			})),
+		};
+		const rows = formatDraftRows(draft, {
+			previous: {
+				displayName: 'Lan',
+				provinceCode: '01',
+				communeCode: '00004',
+				goals: ['family_food'],
+				sensitiveGroups: [],
+			},
+		});
+		const row = rows[0];
+		expect(row?.entityLabel).toBe('Hồ sơ hộ');
+		expect(row?.fieldLines[0]?.text).toBe('Họ và tên: Nguyễn Thị Lan');
+		expect(row?.fieldLines[0]?.previousText).toBe('Cũ: Lan');
+		const byKey = new Map(row?.fieldLines.map((line) => [line.key, line]));
+		expect(byKey.get('goals')?.text).toBe('Mục tiêu: ~Bán ra thị trường');
+		expect(byKey.get('goals')?.previousText).toBe('Cũ: Tự cung tự cấp');
+		expect(byKey.get('sensitiveGroups')?.text).toBe('Nhóm cần chú ý: ?Trẻ nhỏ');
+		expect(byKey.get('provinceCode')?.previousText).toBeUndefined();
+	});
+});

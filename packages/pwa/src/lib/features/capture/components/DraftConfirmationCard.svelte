@@ -27,6 +27,7 @@
 		onCancel?: () => void;
 		onReload?: () => void;
 		onReadAloud?: () => void;
+		previous?: Record<string, unknown> | null;
 		class?: string;
 	}
 
@@ -49,10 +50,11 @@
 		onCancel,
 		onReload,
 		onReadAloud,
+		previous = null,
 		class: className = ''
 	}: Props = $props();
 
-	const rows = $derived(formatDraftRows(draft));
+	const rows = $derived(formatDraftRows(draft, { previous }));
 	const unverified = $derived(draft.species_status === 'UNVERIFIED');
 	const warnings = $derived(draft.warnings ?? []);
 	const busy = $derived(loading || disabled);

@@ -15,6 +15,7 @@ import { CurrentAccount } from '../../../shared/auth/decorators.js';
 import { HouseholdService } from '../application/household.service.js';
 import {
   GrantConsentDto,
+  UpdateHouseholdDto,
   UpdateLocationDto,
   UpdatePreferencesDto,
   UpdateProfileDto,
@@ -30,6 +31,14 @@ export class HouseholdController {
   @Get()
   get(@CurrentAccount() actor: AuthenticatedActor) {
     return this.households.getHousehold(actor.householdId);
+  }
+
+  @Patch()
+  updateHousehold(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: UpdateHouseholdDto,
+  ) {
+    return this.households.updateHouseholdProfile(actor.householdId, body);
   }
 
   @Patch('profile')

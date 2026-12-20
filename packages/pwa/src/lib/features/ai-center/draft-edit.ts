@@ -38,6 +38,37 @@ const FIELD_LABELS: Record<string, string> = {
 	appliedAt: 'Thời điểm sử dụng',
 	outputType: 'Loại nông sản',
 	quantity: 'Số lượng',
+	goals: 'Mục tiêu',
+	sensitiveGroups: 'Nhóm cần chú ý',
+	location: 'Địa bàn (tỉnh/xã)',
+	householdLocation: 'Địa bàn (tỉnh/xã)',
+	householdProfileUpdate: 'Nội dung cần sửa',
+};
+
+const HOUSEHOLD_GOAL_OPTIONS: CaptureChoice[] = [
+	{ value: 'family_food', label: 'Tự cung tự cấp' },
+	{ value: 'market_sale', label: 'Bán ra thị trường' },
+	{ value: 'safe_produce', label: 'Sản xuất an toàn' },
+	{ value: 'cost_saving', label: 'Tiết kiệm chi phí' },
+];
+
+const HOUSEHOLD_SENSITIVE_OPTIONS: CaptureChoice[] = [
+	{ value: 'children', label: 'Trẻ nhỏ' },
+	{ value: 'elderly', label: 'Người cao tuổi' },
+	{ value: 'pregnant', label: 'Phụ nữ mang thai' },
+];
+
+const HOUSEHOLD_GOAL_LABELS: Record<string, string> = {
+	family_food: 'Tự cung tự cấp',
+	market_sale: 'Bán ra thị trường',
+	safe_produce: 'Sản xuất an toàn',
+	cost_saving: 'Tiết kiệm chi phí',
+};
+
+const HOUSEHOLD_SENSITIVE_LABELS: Record<string, string> = {
+	children: 'Trẻ nhỏ',
+	elderly: 'Người cao tuổi',
+	pregnant: 'Phụ nữ mang thai',
 };
 
 const PROFILE_EDIT_KEYS = [
@@ -103,6 +134,16 @@ function keysForDraft(draft: CaptureDraft): string[] {
 			? Object.hasOwn(payload, 'speciesId') || Object.hasOwn(payload, 'speciesLabel')
 			: Object.hasOwn(payload, key);
 	const intent = typeof payload.intent === 'string' ? payload.intent : '';
+	if (draft.entityType === 'HOUSEHOLD_PROFILE') {
+		const keys: string[] = [];
+		if (Object.hasOwn(payload, 'displayName')) keys.push('displayName');
+		if (Object.hasOwn(payload, 'provinceCode') || Object.hasOwn(payload, 'communeCode')) {
+			keys.push('location');
+		}
+		if (Object.hasOwn(payload, 'goals')) keys.push('goals');
+		if (Object.hasOwn(payload, 'sensitiveGroups')) keys.push('sensitiveGroups');
+		return keys;
+	}
 	if (draft.entityType === 'SITE') return SITE_EDIT_KEYS.filter(has);
 	if (draft.entityType === 'PRODUCTION_UNIT') return UNIT_EDIT_KEYS.filter(has);
 	if (draft.entityType === 'FARM_PROFILE') return PROFILE_EDIT_KEYS.filter(has);
@@ -127,6 +168,8 @@ function keysForDraft(draft: CaptureDraft): string[] {
 
 function optionsForDraft(draft: CaptureDraft, key: string): CaptureChoice[] {
 	if (key === 'siteType') return SITE_TYPE_OPTIONS;
+	if (key === 'goals') return HOUSEHOLD_GOAL_OPTIONS;
+	if (key === 'sensitiveGroups') return HOUSEHOLD_SENSITIVE_OPTIONS;
 	if (key !== 'eventType') return [];
 	if (draft.payload.intent === 'log_care_event') {
 		return captureCopy.editor.careOptions.map((option) => ({
@@ -141,6 +184,25 @@ function optionsForDraft(draft: CaptureDraft, key: string): CaptureChoice[] {
 function fieldValue(draft: CaptureDraft, key: string): string {
 	if (key === 'speciesId' && typeof draft.payload.speciesLabel === 'string') {
 		return draft.payload.speciesLabel;
+	}
+	if (draft.entityType === 'HOUSEHOLD_PROFILE') {
+		if (key === 'location') {
+			const commune =
+				typeof draft.payload.communeCode === 'string' ? draft.payload.communeCode : '';
+			const province =
+				typeof draft.payload.provinceCode === 'string' ? draft.payload.provinceCode : '';
+			return [commune, province].filter(Boolean).join(', ');
+		}
+		if (key === 'goals' && Array.isArray(draft.payload.goals)) {
+			return draft.payload.goals
+				.map((item) => HOUSEHOLD_GOAL_LABELS[String(item)] ?? String(item))
+				.join(', ');
+		}
+		if (key === 'sensitiveGroups' && Array.isArray(draft.payload.sensitiveGroups)) {
+			return draft.payload.sensitiveGroups
+				.map((item) => HOUSEHOLD_SENSITIVE_LABELS[String(item)] ?? String(item))
+				.join(', ');
+		}
 	}
 	const value = draft.payload[key];
 	if (value === undefined || value === null) return '';
@@ -160,7 +222,10 @@ export function buildDraftEditTargets(
 		return {
 			draftId: draft.draftId,
 			path: key,
-			fieldLabel: FIELD_LABELS[key] ?? key,
+			fieldLabel:
+				key === 'displayName' && draft.entityType === 'HOUSEHOLD_PROFILE'
+					? 'Họ và tên'
+					: (FIELD_LABELS[key] ?? key),
 			value: fieldValue(draft, key),
 			allowText: !(key === 'eventType' && options.length > 0),
 			options,
@@ -174,6 +239,20 @@ export function coerceDraftEditValue(path: string, value: string): unknown {
 	if (path === 'areaM2' || path === 'plantCount' || path === 'quantity') {
 		const parsed = Number(trimmed.replace(',', '.'));
 		return Number.isFinite(parsed) ? parsed : trimmed;
+	}
+	if (path === 'goals' || path === 'sensitiveGroups') {
+		const labels = path === 'goals' ? HOUSEHOLD_GOAL_LABELS : HOUSEHOLD_SENSITIVE_LABELS;
+		return trimmed
+			.split(',')
+			.map((item) => item.trim())
+			.filter(Boolean)
+			.map((item) => {
+				const code = Object.entries(labels).find(
+					([key, label]) =>
+						key === item.toLowerCase() || label.toLowerCase() === item.toLowerCase(),
+				);
+				return code?.[0] ?? item.toLowerCase();
+			});
 	}
 	return trimmed;
 }

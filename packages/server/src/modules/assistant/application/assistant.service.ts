@@ -7,6 +7,7 @@ import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/utils/safety-text.js';
+import { normalizeText } from '../../../shared/utils/text.util.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
@@ -353,6 +354,11 @@ export class AssistantService {
         promptVersion: 'assistant-safety.v1',
         kbVersion: `safety:${policyVersion}`,
       };
+    }
+
+    if (primaryIntent === 'ask_question' || primaryIntent === 'uncertain') {
+      const dataAnswer = answerHouseholdDataQuestion(text, snapshot);
+      if (dataAnswer) return dataAnswer;
     }
 
     if (primaryIntent === 'request_care_plan') {
@@ -723,6 +729,146 @@ export class AssistantService {
         : {}),
     };
   }
+}
+
+function answerHouseholdDataQuestion(
+  text: string,
+  snapshot: ContextSnapshot,
+): {
+  core: CoreAnswer;
+  modelVersion: string;
+  promptVersion: string;
+  kbVersion: string;
+} | null {
+  const normalized = normalizeText(text);
+  const household = snapshot.household;
+  const isAreaQuestion =
+    /\b(vuon (?:nha )?(?:toi|minh|em)|dien tich (?:vuon|ho so|cua toi)|vuon toi bao nhieu|bao nhieu m2|bao nhieu met vuong)\b/.test(
+      normalized,
+    );
+  const isGroupQuestion =
+    /\b(nha toi co tre|co tre nho|co nguoi cao tuoi|co phu nu mang thai|nhom can chu y)\b/.test(
+      normalized,
+    );
+  const isGoalQuestion =
+    /\b(muc tieu (?:cua )?(?:toi|ho|gia dinh|san xuat)|toi dang theo duoi muc tieu)\b/.test(
+      normalized,
+    );
+  const isCropQuestion =
+    /\b((?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?trong (?:gi|nhung gi)|cay trong cua (?:toi|minh))\b/.test(
+      normalized,
+    );
+  const isLocationQuestion =
+    /\b((?:toi|minh|nha toi) o (?:dau|tinh nao|xa nao)|dia ban cua (?:toi|ho)|vi tri cua (?:toi|ho))\b/.test(
+      normalized,
+    );
+  if (
+    !isAreaQuestion &&
+    !isGroupQuestion &&
+    !isGoalQuestion &&
+    !isCropQuestion &&
+    !isLocationQuestion
+  ) {
+    return null;
+  }
+  const fallback = (field: string) => ({
+    core: {
+      kind: 'ANSWER' as const,
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      answer: {
+        text: `Mình chưa có thông tin ${field} trong hồ sơ hộ. Bạn có thể nói để mình bổ sung trước khi cần dùng nhé.`,
+        citations: [],
+        answerKind: 'FALLBACK' as const,
+      },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-household-data.v1',
+    kbVersion: 'household:profile',
+  });
+  const grounded = (
+    message: string,
+    fields: string[],
+  ): {
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+  } => ({
+    core: {
+      kind: 'ANSWER',
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      answer: {
+        text: message,
+        citations: [
+          {
+            source: 'household_profile',
+            type: 'HOUSEHOLD',
+            id: household.householdId,
+            fields,
+          },
+        ],
+        answerKind: 'GROUNDED',
+      },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-household-data.v1',
+    kbVersion: 'household:profile',
+  });
+  if (isAreaQuestion) {
+    const area = snapshot.farm?.areaM2;
+    if (typeof area !== 'number') return fallback('diện tích vườn');
+    return grounded(`Theo hồ sơ vườn, diện tích là ${area} m².`, [
+      'farm.areaM2',
+    ]);
+  }
+  if (isGroupQuestion) {
+    const groups = household.sensitiveGroups;
+    if (!Array.isArray(groups) || groups.length === 0) {
+      return fallback('nhóm người cần chú ý');
+    }
+    const labels: Record<string, string> = {
+      children: 'trẻ nhỏ',
+      elderly: 'người cao tuổi',
+      pregnant: 'phụ nữ mang thai',
+    };
+    return grounded(
+      `Hồ sơ hộ ghi nhận nhóm cần chú ý: ${groups.map((group) => labels[group] ?? group).join(', ')}.`,
+      ['household.sensitiveGroups'],
+    );
+  }
+  if (isGoalQuestion) {
+    const goals = household.goals;
+    if (!Array.isArray(goals) || goals.length === 0)
+      return fallback('mục tiêu sản xuất');
+    const labels: Record<string, string> = {
+      family_food: 'tự cung tự cấp',
+      market_sale: 'bán ra thị trường',
+      safe_produce: 'sản xuất an toàn',
+      cost_saving: 'tiết kiệm chi phí',
+    };
+    return grounded(
+      `Mục tiêu hiện tại của hộ: ${goals.map((goal) => labels[goal] ?? goal).join(', ')}.`,
+      ['household.goals'],
+    );
+  }
+  if (isCropQuestion) {
+    if (snapshot.units.length === 0)
+      return fallback('cây trồng/vật nuôi đang sản xuất');
+    return grounded(
+      `Hồ sơ đang ghi nhận: ${snapshot.units.map((unit) => unit.speciesLabel).join(', ')}.`,
+      ['units'],
+    );
+  }
+  if (isLocationQuestion) {
+    if (!household.provinceCode || !household.communeCode) {
+      return fallback('địa bàn');
+    }
+    return grounded(
+      `Hồ sơ hộ đang ghi nhận địa bàn mã ${household.communeCode}, ${household.provinceCode}.`,
+      ['household.provinceCode', 'household.communeCode'],
+    );
+  }
+  return null;
 }
 
 interface CoreAnswer {

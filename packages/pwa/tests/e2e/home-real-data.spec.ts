@@ -17,7 +17,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			loginIdentifier: uniqueEmail('home-real'),
 			displayName,
 			provinceCode: '01',
-			communeCode: '00001',
+			communeCode: '00004',
 		});
 
 		const householdResponse = page.waitForResponse((response) =>
@@ -45,7 +45,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				name: new RegExp(`Chào buổi sáng.*${escapeRegExp(displayName)}`),
 			}),
 		).toBeVisible();
-		await expect(page.getByText('Phúc Xá, Hà Nội').first()).toBeVisible();
+		await expect(page.getByText('Ba Đình, Hà Nội').first()).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
 		await expect(page.getByText('28°C', { exact: true })).toHaveCount(0);
@@ -57,7 +57,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			loginIdentifier: uniqueEmail('home-alt'),
 			displayName: 'Hộ Đổi API',
 			provinceCode: '01',
-			communeCode: '00001',
+			communeCode: '00004',
 		});
 		await page.route('**/api/v1/weather/current', (route) =>
 			route.fulfill({
@@ -65,10 +65,10 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				contentType: 'application/json',
 				body: JSON.stringify({
 					available: true,
-					location: { provinceCode: '01', communeCode: '00001' },
+					location: { provinceCode: '01', communeCode: '00004' },
 					snapshot: {
 						snapshotId: 'alt-snapshot',
-						location: { provinceCode: '01', communeCode: '00001' },
+						location: { provinceCode: '01', communeCode: '00004' },
 						observedAt: '2026-12-17T00:00:00.000Z',
 						validFrom: '2026-12-17T00:00:00.000Z',
 						validUntil: '2026-12-17T06:00:00.000Z',
@@ -124,7 +124,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			loginIdentifier: email,
 			displayName: 'Hộ Thông Báo',
 			provinceCode: '79',
-			communeCode: '26734',
+			communeCode: '26743',
 		});
 
 		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
@@ -146,7 +146,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			headers: { authorization: `Bearer ${editorToken}` },
 			data: {
 				provinceCode: '79',
-				communeCode: '26734',
+				communeCode: '26743',
 				observedAt: now.toISOString(),
 				validFrom,
 				validUntil,
@@ -161,7 +161,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				source: 'e2e-home-real',
 				alerts: titles.map((title, index) => ({
 					provinceCodes: ['79'],
-					communeCodes: ['26734'],
+					communeCodes: ['26743'],
 					type: 'HEAVY_RAIN',
 					severity: 'WARNING',
 					title,
@@ -251,13 +251,13 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			loginIdentifier: uniqueEmail('home-switch-a'),
 			displayName: aName,
 			provinceCode: '92',
-			communeCode: '31168',
+			communeCode: '31135',
 		});
 		await registerAccount(request, {
 			loginIdentifier: bEmail,
 			displayName: bName,
 			provinceCode: '48',
-			communeCode: '20194',
+			communeCode: '20242',
 		});
 
 		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
@@ -276,7 +276,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			headers: { authorization: `Bearer ${editorToken}` },
 			data: {
 				provinceCode: '92',
-				communeCode: '31168',
+				communeCode: '31135',
 				observedAt: now.toISOString(),
 				validFrom,
 				validUntil,
@@ -292,7 +292,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				alerts: [
 					{
 						provinceCodes: ['92'],
-						communeCodes: ['31168'],
+						communeCodes: ['31135'],
 						type: 'HEAVY_RAIN',
 						severity: 'WARNING',
 						title: alertTitle,

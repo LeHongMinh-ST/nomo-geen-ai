@@ -9,6 +9,7 @@ import type {
 const ENTITY_LABELS: Record<string, string> = {
 	FARM: 'Trang trại',
 	FARM_PROFILE: 'Hồ sơ vườn',
+	HOUSEHOLD_PROFILE: 'Hồ sơ hộ',
 	SITE: 'Khu vực',
 	PRODUCTION_UNIT: 'Cây trồng / đàn / ao',
 	EVENT_LOG: 'Nhật ký',
@@ -20,6 +21,9 @@ const ENTITY_LABELS: Record<string, string> = {
 const KEY_LABELS: Record<string, string> = {
 	name: 'Tên',
 	displayName: 'Tên vườn',
+	goals: 'Mục tiêu',
+	sensitiveGroups: 'Nhóm cần chú ý',
+	householdLocation: 'Địa bàn',
 	type: 'Loại',
 	siteType: 'Loại khu vực',
 	area_m2: 'Diện tích',
@@ -81,6 +85,8 @@ const HIDDEN_KEYS: Record<string, true> = {
 	templateVersion: true,
 	templateCode: true,
 	plantingSkipped: true,
+	baseVersion: true,
+	targetId: true,
 };
 
 const DOMAIN_LABELS: Record<string, string> = {
@@ -123,6 +129,19 @@ const PRECISION_LABELS: Record<string, string> = {
 	approx: 'Ước tính',
 };
 
+const GOAL_LABELS: Record<string, string> = {
+	family_food: 'Tự cung tự cấp',
+	market_sale: 'Bán ra thị trường',
+	safe_produce: 'Sản xuất an toàn',
+	cost_saving: 'Tiết kiệm chi phí',
+};
+
+const SENSITIVE_GROUP_LABELS: Record<string, string> = {
+	children: 'Trẻ nhỏ',
+	elderly: 'Người cao tuổi',
+	pregnant: 'Phụ nữ mang thai',
+};
+
 function formatDate(value: string): string {
 	const dateOnly = value.slice(0, 10);
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOnly);
@@ -149,6 +168,12 @@ export function formatSlotLabel(slotCode: string): string {
 }
 
 function formatFieldValue(key: string, value: unknown): string {
+	if (key === 'goals' && Array.isArray(value)) {
+		return value.map((item) => GOAL_LABELS[String(item)] ?? String(item)).join(', ');
+	}
+	if (key === 'sensitiveGroups' && Array.isArray(value)) {
+		return value.map((item) => SENSITIVE_GROUP_LABELS[String(item)] ?? String(item)).join(', ');
+	}
 	if (typeof value === 'string') {
 		if (key === 'domain') return DOMAIN_LABELS[value] ?? readable(value);
 		if (key === 'planting_method' || key === 'plantingMethod') {
@@ -198,27 +223,48 @@ function provenanceForField(
 	return undefined;
 }
 
-export function formatDraftRows(draft: EntityDraft): DraftDisplayRow[] {
+export function formatDraftRows(
+	draft: EntityDraft,
+	options: { previous?: Record<string, unknown> | null } = {},
+): DraftDisplayRow[] {
 	return draft.bundle.map((item, bundleIndex) => {
 		const lines: string[] = [];
 		const fieldLines: DraftDisplayLine[] = [];
 		const approxArea =
 			typeof item.payload.area_precision === 'string' && item.payload.area_precision === 'approx';
+		const previous = item.entity_type === 'HOUSEHOLD_PROFILE' ? (options.previous ?? null) : null;
 		for (const [key, value] of Object.entries(item.payload)) {
 			if (HIDDEN_KEYS[key]) continue;
 			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
-			const label = KEY_LABELS[key] ?? readable(key);
+			const isHousehold = item.entity_type === 'HOUSEHOLD_PROFILE';
+			const label =
+				key === 'displayName' && isHousehold ? 'Họ và tên' : (KEY_LABELS[key] ?? readable(key));
 			const formatted = formatFieldValue(key, value);
 			const isArea = key === 'area_m2' || key === 'areaM2';
 			const suffix = isArea ? ` m²` : '';
-			const prefix = isArea && approxArea ? '~' : '';
-			const text = `${label}: ${prefix}${formatted}${suffix}`;
+			const provenance = provenanceForField(draft.field_provenance, bundleIndex, key);
+			const statusPrefix =
+				provenance?.status === 'approx' || (isArea && approxArea)
+					? '~'
+					: provenance?.status === 'deferred' || provenance?.status === 'unknown'
+						? '?'
+						: '';
+			const text = `${label}: ${statusPrefix}${formatted}${suffix}`;
+			let previousText: string | undefined;
+			if (previous && Object.hasOwn(previous, key)) {
+				const previousValue = formatFieldValue(key, previous[key]);
+				const normalizedPrevious = previousValue || '—';
+				if (normalizedPrevious !== (formatted || '—')) {
+					previousText = `Cũ: ${normalizedPrevious}`;
+				}
+			}
 			lines.push(text);
 			fieldLines.push({
 				key,
 				label,
 				text,
-				provenance: provenanceForField(draft.field_provenance, bundleIndex, key),
+				...(previousText ? { previousText } : {}),
+				provenance,
 			});
 		}
 		if (lines.length === 0) {

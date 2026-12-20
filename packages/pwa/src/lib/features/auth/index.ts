@@ -12,6 +12,7 @@ export {
 	initAuth,
 	login,
 	logout,
+	refreshHousehold,
 	register,
 	restoreSession,
 	revalidateSession,

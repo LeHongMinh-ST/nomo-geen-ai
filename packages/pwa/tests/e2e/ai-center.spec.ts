@@ -155,7 +155,7 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		const named = await sendChat(page, 'Vườn nhà Lan');
 		expect(named.body.kind).toBe('CLARIFY');
 		await expect(page.getByText('Vườn của bạn ở tỉnh và xã nào ạ?')).toBeVisible();
-		const proposal = await sendChat(page, 'Hà Nội, Phúc Xá');
+		const proposal = await sendChat(page, 'Hà Nội, Ba Đình');
 		expect(proposal.body.kind).toBe('PROPOSAL');
 		expect(proposal.body.captureSessionId).toBe(started.body.captureSessionId);
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
@@ -368,5 +368,102 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		await expect(page.getByText('Bắt đầu trò chuyện')).toBeVisible();
 		await expect(page.getByText('Thử một câu:')).toBeVisible();
 		expect(messageRequests).toHaveLength(0);
+	});
+});
+
+test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá nhân)', () => {
+	test('onboarding bằng hội thoại tạo hồ sơ hộ + vườn/đơn vị sau xác nhận', async ({
+		page,
+		authSession,
+	}) => {
+		await page.goto('/ai');
+		const started = await sendChat(
+			page,
+			'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2, nhà tôi có trẻ nhỏ, muốn bán ra thị trường',
+		);
+		expect(started.response.status()).toBe(200);
+		expect(started.body.kind).toBe('PROPOSAL');
+		expect(started.body.captureSessionId).toBeTruthy();
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+		await expect(page.getByText('Hồ sơ hộ').first()).toBeVisible();
+		await expect(page.getByText(/Mục tiêu:/).first()).toBeVisible();
+		await expect(page.getByText(/Nhóm cần chú ý:/).first()).toBeVisible();
+
+		const before = await apiList<{
+			household: {
+				goals?: string[];
+				sensitiveGroups?: string[];
+				provinceCode: string;
+				communeCode: string;
+			};
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(before.household.goals ?? []).toEqual([]);
+		expect(before.household.sensitiveGroups ?? []).toEqual([]);
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/sites'),
+		).toHaveLength(0);
+
+		const confirmPromise = page.waitForResponse((res) =>
+			/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname),
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		const confirm = await confirmPromise;
+		expect(confirm.status()).toBe(201);
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
+
+		const after = await apiList<{
+			household: {
+				goals?: string[];
+				sensitiveGroups?: string[];
+				provinceCode: string;
+				communeCode: string;
+			};
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(after.household).toMatchObject({
+			provinceCode: '01',
+			communeCode: '00004',
+			goals: ['market_sale'],
+			sensitiveGroups: ['children'],
+		});
+		const profile = await apiList<{ sites: Array<{ units?: Array<{ speciesLabel: string }> }> }>(
+			page.request,
+			authSession.accessToken,
+			'/farm-records/profile',
+		);
+		expect(
+			profile.sites.some((site) => site.units?.some((unit) => unit.speciesLabel === 'Cải ngọt')),
+		).toBe(true);
+	});
+
+	test('sửa hồ sơ từ /profile/info bằng hội thoại, có diff cũ→mới và cập nhật lại màn cá nhân', async ({
+		page,
+		authSession,
+	}) => {
+		await page.goto('/profile/info');
+		await page.getByRole('button', { name: /Nói để sửa thông tin/ }).click();
+		await expect(page).toHaveURL(/\/ai\?q=/);
+		await expect(page.getByText(/muốn sửa thông tin nào của hồ sơ hộ/i)).toBeVisible();
+
+		const updated = await sendChat(page, 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường');
+		expect(updated.body.kind).toBe('PROPOSAL');
+		await expect(page.getByText('Hồ sơ hộ').first()).toBeVisible();
+		await expect(page.getByText('Cũ: —').first()).toBeVisible();
+
+		const confirmPromise = page.waitForResponse((res) =>
+			/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname),
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		expect((await confirmPromise).status()).toBe(201);
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
+
+		const after = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(after.household.goals).toEqual(['market_sale']);
+		expect(after.household.sensitiveGroups).toEqual(['children']);
+
+		await page.goto('/profile/info');
+		await expect(page.getByText('Bán ra thị trường')).toBeVisible();
+		await expect(page.getByText('Trẻ nhỏ')).toBeVisible();
 	});
 });

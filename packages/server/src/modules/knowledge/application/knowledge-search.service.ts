@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
 import type {
   EmbeddingPort,
@@ -25,6 +25,7 @@ import {
   KNOWLEDGE_CHUNK_INDEX_PORT,
   KNOWLEDGE_VECTOR_DIMENSION,
   type KnowledgeChunkIndexPort,
+  type KnowledgeSearchDiagnostics,
   type KnowledgeSearchPort,
   type KnowledgeSearchQuery,
   type KnowledgeSearchResult,
@@ -37,6 +38,8 @@ interface RankedCandidate {
 
 @Injectable()
 export class KnowledgeSearchService implements KnowledgeSearchPort {
+  private readonly logger = new Logger(KnowledgeSearchService.name);
+
   constructor(
     @Inject(KNOWLEDGE_REPOSITORY)
     private readonly repo: KnowledgeRepository,
@@ -49,6 +52,7 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
   ) {}
 
   async search(query: KnowledgeSearchQuery): Promise<KnowledgeSearchResult> {
+    const startedAt = Date.now();
     const approved = await this.repo.findApprovedItems();
     const now = new Date();
     const allowed = approved.filter((item) => {
@@ -61,7 +65,18 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       });
     });
     if (allowed.length === 0) {
-      return { chunks: [], kbVersion: 'none', retrievalMode: 'lexical' };
+      return {
+        chunks: [],
+        kbVersion: 'none',
+        retrievalMode: 'lexical',
+        fallbackReason: 'NO_APPROVED_KNOWLEDGE',
+        diagnostics: {
+          vectorHits: 0,
+          lexicalHits: 0,
+          rerankApplied: false,
+          fallbackReason: 'NO_APPROVED_KNOWLEDGE',
+        },
+      };
     }
     const byId = new Map(allowed.map((item) => [item.id, item] as const));
     const itemIds = allowed.map((item) => item.id);
@@ -69,17 +84,26 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     const candidateLimit = Math.max(20, limit * 4);
 
     let embeddingResult: EmbeddingResult | undefined;
+    let fallbackReason: string | undefined;
     try {
       embeddingResult = await this.embedding.embed({
         texts: [query.question],
         purpose: 'query',
       });
-    } catch {
+    } catch (error) {
+      fallbackReason =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof error.code === 'string'
+          ? error.code
+          : 'EMBEDDING_UNAVAILABLE';
       embeddingResult = undefined;
     }
 
     let vectorHits: ChunkIndexHit[] = [];
     let lexicalHits: ChunkIndexHit[] = [];
+    let rerankApplied = false;
     const queryVector = embeddingResult?.vectors[0];
     if (
       queryVector &&
@@ -95,7 +119,10 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
         });
       } catch {
         vectorHits = [];
+        fallbackReason = fallbackReason ?? 'VECTOR_ERROR';
       }
+    } else if (embeddingResult) {
+      fallbackReason = 'EMBEDDING_SPACE_MISMATCH';
     }
     try {
       lexicalHits = await this.index.lexicalSearch({
@@ -105,12 +132,38 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       });
     } catch {
       lexicalHits = [];
+      fallbackReason = fallbackReason ?? 'LEXICAL_ERROR';
     }
 
+    const diagnosticsBase = {
+      vectorHits: vectorHits.length,
+      lexicalHits: lexicalHits.length,
+      ...(embeddingResult
+        ? { embeddingDescriptor: embeddingResult.descriptor }
+        : {}),
+    } satisfies Omit<KnowledgeSearchDiagnostics, 'rerankApplied'>;
     if (vectorHits.length === 0 && lexicalHits.length === 0) {
-      return this.fallbackSearch(query, allowed, limit);
+      const reason = fallbackReason ?? 'NO_CHUNKS';
+      return this.fallbackSearch(
+        query,
+        allowed,
+        limit,
+        reason,
+        {
+          ...diagnosticsBase,
+          rerankApplied: false,
+          fallbackReason: reason,
+        },
+        startedAt,
+      );
     }
 
+    const specificityByItem = new Map(
+      allowed.map((item) => [
+        item.id,
+        scopeSpecificity(item.scope as KnowledgeScope),
+      ]),
+    );
     const fused = new Map<
       string,
       {
@@ -143,6 +196,9 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     for (const { hit, score, vectorScore, lexicalScore } of fused.values()) {
       const item = byId.get(hit.knowledgeItemId);
       if (!item || item.version !== hit.knowledgeVersion) continue;
+      const specificity = specificityByItem.get(item.id) ?? 100;
+      // Prefer narrower scope only when the lexical match is comparable.
+      const regionBoost = specificity < 100 ? 0.0004 * (lexicalScore ?? 0) : 0;
       candidates.push({
         chunk: {
           chunkId: hit.chunkId,
@@ -152,8 +208,10 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
           summary: item.summary,
           excerpt: hit.content,
           kind: item.kind,
+          scope: asScope(item.scope),
+          updatedAt: isoDate(item.updatedAt),
           metadata: hit.metadata,
-          score,
+          score: score + regionBoost,
           vectorScore,
           lexicalScore,
         },
@@ -164,7 +222,18 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     );
 
     if (candidates.length === 0) {
-      return this.fallbackSearch(query, allowed, limit);
+      return this.fallbackSearch(
+        query,
+        allowed,
+        limit,
+        'NO_MATCHING_CHUNKS',
+        {
+          ...diagnosticsBase,
+          rerankApplied: false,
+          fallbackReason: 'NO_MATCHING_CHUNKS',
+        },
+        startedAt,
+      );
     }
 
     if (candidates.length > 1) {
@@ -181,6 +250,7 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
         }
         if (reordered.length > 0) {
           candidates = reordered;
+          rerankApplied = true;
         }
       } catch {
         // Rerank là lớp tối ưu, không được làm hỏng retrieval.
@@ -196,10 +266,32 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
         : vectorHits.length > 0
           ? 'vector'
           : 'lexical';
+    const diagnostics: KnowledgeSearchDiagnostics = {
+      ...diagnosticsBase,
+      rerankApplied,
+      ...(fallbackReason ? { fallbackReason } : {}),
+    };
+    if (process.env.NODE_ENV !== 'test') {
+      this.logger.debug(
+        JSON.stringify({
+          event: 'rag.search',
+          retrievalMode,
+          vectorHits: vectorHits.length,
+          lexicalHits: lexicalHits.length,
+          rerankApplied,
+          fallbackReason: fallbackReason ?? null,
+          model: embeddingResult?.descriptor.model ?? null,
+          latencyMs: Date.now() - startedAt,
+          kbVersion: buildKbVersion(chunks),
+        }),
+      );
+    }
     return {
       chunks,
       kbVersion: buildKbVersion(chunks),
       retrievalMode,
+      ...(fallbackReason ? { fallbackReason } : {}),
+      diagnostics,
     };
   }
 
@@ -207,6 +299,9 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     query: KnowledgeSearchQuery,
     allowed: KnowledgeItem[],
     limit: number,
+    fallbackReason: string,
+    diagnostics: KnowledgeSearchDiagnostics,
+    startedAt = Date.now(),
   ): KnowledgeSearchResult {
     const ranked = allowed
       .map((item) => ({
@@ -234,14 +329,44 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       summary: item.summary,
       excerpt: `${item.summary}\n${chatTextOfContent(item.content)}`.trim(),
       kind: item.kind,
+      scope: asScope(item.scope),
+      updatedAt: isoDate(item.updatedAt),
       score,
     }));
+    if (process.env.NODE_ENV !== 'test') {
+      this.logger.debug(
+        JSON.stringify({
+          event: 'rag.search',
+          retrievalMode: 'fallback',
+          vectorHits: diagnostics.vectorHits,
+          lexicalHits: diagnostics.lexicalHits,
+          rerankApplied: false,
+          fallbackReason,
+          model: diagnostics.embeddingDescriptor?.model ?? null,
+          latencyMs: Date.now() - startedAt,
+          kbVersion: buildKbVersion(chunks),
+        }),
+      );
+    }
     return {
       chunks,
       kbVersion: buildKbVersion(chunks),
       retrievalMode: 'fallback',
+      fallbackReason,
+      diagnostics: { ...diagnostics, fallbackReason },
     };
   }
+}
+
+function asScope(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function isoDate(value: unknown): string | undefined {
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' ? value : undefined;
 }
 
 function buildKbVersion(chunks: RetrievedKnowledgeChunk[]): string {

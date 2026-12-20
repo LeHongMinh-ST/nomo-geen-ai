@@ -11,6 +11,160 @@ import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 export const TEXT_SCALES = ['normal', 'large'] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 
+/** Canonical household profile codes shared by onboarding/update capture and API. */
+export const HOUSEHOLD_GOALS = [
+  'family_food',
+  'market_sale',
+  'safe_produce',
+  'cost_saving',
+] as const;
+export type HouseholdGoal = (typeof HOUSEHOLD_GOALS)[number];
+
+export const SENSITIVE_GROUPS = ['children', 'elderly', 'pregnant'] as const;
+export type SensitiveGroup = (typeof SENSITIVE_GROUPS)[number];
+
+export const HOUSEHOLD_PROFILE_MAX_GOALS = 4;
+
+export const HOUSEHOLD_PROFILE_FIELDS = [
+  'displayName',
+  'provinceCode',
+  'communeCode',
+  'goals',
+  'sensitiveGroups',
+] as const;
+
+export const HOUSEHOLD_PROFILE_META_KEYS: Record<string, true> = {
+  intent: true,
+  rawText: true,
+  targetId: true,
+  baseVersion: true,
+};
+
+export interface HouseholdProfilePatch {
+  displayName?: string;
+  provinceCode?: string;
+  communeCode?: string;
+  goals?: string[];
+  sensitiveGroups?: string[];
+}
+
+function normalizeCodeList(
+  raw: unknown,
+  allowed: readonly string[],
+  code: string,
+  message: string,
+): string[] {
+  if (!Array.isArray(raw)) {
+    throw badRequest(code, message);
+  }
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      throw badRequest(code, message);
+    }
+    const normalized = item.trim().toLowerCase();
+    if (!allowed.includes(normalized)) {
+      throw badRequest(code, message, { value: item, allowed });
+    }
+    if (!result.includes(normalized)) result.push(normalized);
+  }
+  return result;
+}
+
+export function normalizeHouseholdGoals(raw: unknown): string[] {
+  const goals = normalizeCodeList(
+    raw,
+    HOUSEHOLD_GOALS,
+    'INVALID_HOUSEHOLD_GOAL',
+    'Mục tiêu hộ không hợp lệ.',
+  );
+  if (goals.length > HOUSEHOLD_PROFILE_MAX_GOALS) {
+    throw badRequest(
+      'TOO_MANY_HOUSEHOLD_GOALS',
+      'Mục tiêu hộ vượt quá giới hạn.',
+    );
+  }
+  return goals;
+}
+
+export function normalizeSensitiveGroups(raw: unknown): string[] {
+  return normalizeCodeList(
+    raw,
+    SENSITIVE_GROUPS,
+    'INVALID_SENSITIVE_GROUP',
+    'Nhóm người cần chú ý không hợp lệ.',
+  );
+}
+
+export function normalizeHouseholdProfilePatch(
+  input: Record<string, unknown>,
+): HouseholdProfilePatch {
+  const raw = Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== undefined),
+  );
+  const allowed = new Set<string>([
+    ...HOUSEHOLD_PROFILE_FIELDS,
+    ...Object.keys(HOUSEHOLD_PROFILE_META_KEYS),
+  ]);
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) {
+      throw badRequest(
+        'INVALID_HOUSEHOLD_PROFILE_FIELD',
+        'Trường hồ sơ hộ không hợp lệ (chỉ lưu tỉnh/xã, không lưu quận/huyện hay tọa độ thô).',
+        { field: key },
+      );
+    }
+  }
+  const patch: HouseholdProfilePatch = {};
+  if (Object.hasOwn(raw, 'displayName')) {
+    if (typeof raw.displayName !== 'string') {
+      throw badRequest('INVALID_DISPLAY_NAME', 'Tên hiển thị không hợp lệ.');
+    }
+    patch.displayName = assertDisplayName(raw.displayName);
+  }
+  const hasProvince = Object.hasOwn(raw, 'provinceCode');
+  const hasCommune = Object.hasOwn(raw, 'communeCode');
+  if (hasProvince !== hasCommune) {
+    throw badRequest('INVALID_LOCATION', 'Cần gửi đủ mã tỉnh và mã xã.');
+  }
+  if (hasProvince && hasCommune) {
+    const location = validateLocation(
+      String(raw.provinceCode ?? ''),
+      String(raw.communeCode ?? ''),
+    );
+    patch.provinceCode = location.provinceCode;
+    patch.communeCode = location.communeCode;
+  }
+  if (Object.hasOwn(raw, 'goals')) {
+    patch.goals = normalizeHouseholdGoals(raw.goals);
+  }
+  if (Object.hasOwn(raw, 'sensitiveGroups')) {
+    patch.sensitiveGroups = normalizeSensitiveGroups(raw.sensitiveGroups);
+  }
+  if (Object.keys(patch).length === 0) {
+    throw badRequest(
+      'HOUSEHOLD_PROFILE_EMPTY',
+      'Cần ít nhất một trường hồ sơ để cập nhật.',
+    );
+  }
+  return patch;
+}
+
+/** Legacy safetyProfile.groups -> canonical sensitiveGroups. */
+export function sensitiveGroupsFromSafetyProfile(
+  value: Record<string, unknown> | null | undefined,
+): string[] | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined;
+  const groups = value.groups;
+  if (!Array.isArray(groups)) return undefined;
+  const valid = groups
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => (SENSITIVE_GROUPS as readonly string[]).includes(item));
+  return [...new Set(valid)];
+}
+
 export interface HouseholdPreferences {
   textScale: TextScale;
   voiceEnabled: boolean;
@@ -125,6 +279,10 @@ export interface AccessRepository {
   updateHouseholdSafetyProfile(
     householdId: string,
     safetyProfile: Record<string, unknown> | null,
+  ): Promise<HouseholdRecord>;
+  updateHouseholdDetails(
+    householdId: string,
+    patch: HouseholdProfilePatch,
   ): Promise<HouseholdRecord>;
   findHouseholdByOwnerAccountId(
     accountId: string,

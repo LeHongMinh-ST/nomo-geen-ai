@@ -114,7 +114,7 @@ export const PROFILE_CASES: ProfileCase[] = [
       },
       {
         type: 'message',
-        text: 'Tên vườn là Vườn Rau Minh, ở Hà Nội Phúc Xá',
+        text: 'Tên vườn là Vườn Rau Minh, ở Hà Nội Ba Đình',
         expect: {
           kind: 'PROPOSAL',
           answerIncludes: ['Vườn Rau Minh', '100 m²'],
@@ -133,7 +133,7 @@ export const PROFILE_CASES: ProfileCase[] = [
             {
               entityType: 'FARM_PROFILE',
               path: 'communeCode',
-              value: '00001',
+              value: '00004',
             },
           ],
         },
@@ -162,7 +162,7 @@ export const PROFILE_CASES: ProfileCase[] = [
             areaM2: 10,
             soilType: 'đất thịt',
             provinceCode: '01',
-            communeCode: '00001',
+            communeCode: '00004',
           },
         },
       },
@@ -286,7 +286,7 @@ export const PROFILE_CASES: ProfileCase[] = [
     steps: [
       {
         type: 'message',
-        text: 'Tôi có 100m² vườn ở Hà Nội Phúc Xá',
+        text: 'Tôi có 100m² vườn ở Hà Nội Ba Đình',
         expect: {
           intent: 'declare_farm_profile',
           kind: 'CLARIFY',

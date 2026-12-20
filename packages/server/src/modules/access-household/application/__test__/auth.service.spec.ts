@@ -137,6 +137,8 @@ describe('AuthService register', () => {
         notifyWeather: true,
         notifyDiagnosis: true,
         notifyCapture: true,
+        goals: [],
+        sensitiveGroups: [],
       },
     });
     expect(JSON.stringify(result)).not.toContain(created.passwordHash);

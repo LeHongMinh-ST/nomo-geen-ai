@@ -143,6 +143,85 @@ export class LocalAiProvider implements AiProvider {
       });
     }
 
+    const householdUpdateCue =
+      /\b(sua thong tin ca nhan|cap nhat thong tin ca nhan|thong tin ca nhan|ho so ho|ho so gia dinh|cap nhat ho so|sua ho so|muc tieu|cac muc tieu|nhom can chu y|tre nho|tre em|con nho|nguoi cao tuoi|ong ba|mang thai|co bau|ban ra thi truong|tu cung tu cap|gia dinh an|sua ho ten|ten toi la|ten ho la)\b/.test(
+        normalized,
+      );
+    const onboardingCue =
+      /\b(khai bao san xuat|thiet lap ho so|bat dau san xuat|khai bao ho so ho|ho so san xuat|hom nay bat dau|muon bat dau trong|bat dau trong)\b/.test(
+        normalized,
+      );
+    if (
+      !profileTrigger &&
+      !isQuestionLike &&
+      (onboardingCue || householdUpdateCue)
+    ) {
+      const slots: Record<string, unknown> = { rawText: text };
+      const goals: string[] = [];
+      if (
+        /(ban ra thi truong|ban ra cho|thuong mai|ban hang)/.test(normalized)
+      ) {
+        goals.push('market_sale');
+      }
+      if (/(tu cung tu cap|gia dinh an|cho gia dinh|tu an)/.test(normalized)) {
+        goals.push('family_food');
+      }
+      if (
+        /(san xuat an toan|vietgap|huu co|an toan thuc pham)/.test(normalized)
+      ) {
+        goals.push('safe_produce');
+      }
+      if (/(tiet kiem chi phi|giam chi phi)/.test(normalized)) {
+        goals.push('cost_saving');
+      }
+      if (goals.length > 0) slots.goals = [...new Set(goals)];
+      const groups: string[] = [];
+      if (
+        /(tre nho|tre em|con nho|co tre)/.test(normalized) &&
+        !/(khong co tre|khong tre|chua co tre)/.test(normalized)
+      ) {
+        groups.push('children');
+      }
+      if (
+        /(nguoi cao tuoi|ong ba|co ong ba)/.test(normalized) &&
+        !/(khong co nguoi cao tuoi|khong co ong ba|khong ong ba)/.test(
+          normalized,
+        )
+      ) {
+        groups.push('elderly');
+      }
+      if (
+        /(mang thai|co bau|phu nu mang thai)/.test(normalized) &&
+        !/(khong mang thai|khong co bau|chua mang thai)/.test(normalized)
+      ) {
+        groups.push('pregnant');
+      }
+      if (groups.length > 0) slots.sensitiveGroups = [...new Set(groups)];
+      const nameMatch =
+        /(?:sua\s+)?(?:ho\s+ten|ho\s+va\s+ten|ten\s+(?:toi|ho|nguoi dung|ca nhan)|ten)\s*(?:la|thanh|:|=)\s*([^,.;\n]+)/i.exec(
+          text,
+        );
+      if (nameMatch?.[1]) {
+        const candidate = nameMatch[1].trim();
+        if (candidate && normalizeText(candidate).length >= 2) {
+          slots.displayName = candidate;
+        }
+      }
+      items.push({
+        intent: onboardingCue
+          ? 'onboarding_conversation'
+          : 'update_household_profile',
+        slots,
+        confidence: onboardingCue ? 0.93 : 0.9,
+        rawQuote: text,
+      });
+      return {
+        items,
+        modelVersion: this.modelVersion(),
+        promptVersion: 'local-intent.v3',
+      };
+    }
+
     const planRequest =
       /\b(ke hoach|lich cham soc)\b/.test(normalized) ||
       (/\b(bat dau trong|muon trong|dinh trong)\b/.test(normalized) &&
@@ -233,7 +312,7 @@ export class LocalAiProvider implements AiProvider {
     return {
       items,
       modelVersion: this.modelVersion(),
-      promptVersion: 'local-intent.v2',
+      promptVersion: 'local-intent.v3',
     };
   }
 

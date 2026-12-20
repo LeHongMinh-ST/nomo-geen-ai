@@ -50,7 +50,7 @@ async function seedHouseholdProfile(
 	const farm = await apiPost<{ id: string }>(request, token, '/farm-records/farms', {
 		displayName,
 		provinceCode: '01',
-		communeCode: '00001',
+		communeCode: '00004',
 	});
 	expect(farm.status).toBe(201);
 	const patched = await apiPatch<{ profileVersion: number; areaM2: number }>(

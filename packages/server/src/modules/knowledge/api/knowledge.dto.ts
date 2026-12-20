@@ -10,18 +10,26 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsISO8601,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
 
 export class CreateKnowledgeItemDto {
+  @ApiPropertyOptional({ description: 'Mã nguồn ngoài để import idempotent.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  externalId?: string;
+
   @ApiProperty({ enum: KnowledgeKind })
   @IsEnum(KnowledgeKind)
   kind!: KnowledgeKind;
@@ -103,6 +111,87 @@ export class UpdateKnowledgeItemDto {
   @IsOptional()
   @IsString()
   validTo?: string | null;
+}
+
+export class ImportKnowledgeDto {
+  @ApiPropertyOptional({ enum: ['json', 'jsonl', 'markdown'] })
+  @IsOptional()
+  @IsIn(['json', 'jsonl', 'markdown'])
+  format?: 'json' | 'jsonl' | 'markdown';
+
+  @ApiPropertyOptional({
+    description:
+      'Nội dung JSON/JSONL/Markdown. Bỏ trống nếu gửi items trực tiếp.',
+  })
+  @IsOptional()
+  @IsString()
+  content?: string;
+
+  @ApiPropertyOptional({ type: [Object] })
+  @IsOptional()
+  @IsArray()
+  items?: unknown[];
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'REVIEW'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'REVIEW'])
+  targetStatus?: 'DRAFT' | 'REVIEW';
+}
+
+export class ReindexKnowledgeEmbeddingsDto {
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  itemIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  limit?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  force?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  dryRun?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  batchSize?: number;
+}
+
+export class KnowledgeSearchDebugDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  question!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  speciesId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  regionCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit?: number;
 }
 
 export class ListKnowledgeQueryDto {

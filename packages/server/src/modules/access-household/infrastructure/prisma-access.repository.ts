@@ -9,9 +9,13 @@ import type {
   ConsentRecord,
   CreateAccountHouseholdInput,
   HouseholdPreferences,
+  HouseholdProfilePatch,
   HouseholdRecord,
 } from '../domain/household.js';
-import { DEFAULT_PREFERENCES } from '../domain/household.js';
+import {
+  DEFAULT_PREFERENCES,
+  sensitiveGroupsFromSafetyProfile,
+} from '../domain/household.js';
 
 @Injectable()
 export class PrismaAccessRepository implements AccessRepository {
@@ -46,6 +50,8 @@ export class PrismaAccessRepository implements AccessRepository {
           displayName: input.displayName,
           provinceCode: input.provinceCode,
           communeCode: input.communeCode,
+          goals: [],
+          sensitiveGroups: [],
           ...DEFAULT_PREFERENCES,
         },
       });
@@ -88,6 +94,7 @@ export class PrismaAccessRepository implements AccessRepository {
     householdId: string,
     safetyProfile: Record<string, unknown> | null,
   ): Promise<HouseholdRecord> {
+    const groups = sensitiveGroupsFromSafetyProfile(safetyProfile);
     return this.prisma.household.update({
       where: { id: householdId },
       data: {
@@ -95,6 +102,35 @@ export class PrismaAccessRepository implements AccessRepository {
           safetyProfile === null
             ? Prisma.DbNull
             : (safetyProfile as Prisma.InputJsonValue),
+        ...(safetyProfile === null
+          ? { sensitiveGroups: [] }
+          : groups
+            ? { sensitiveGroups: groups }
+            : {}),
+      },
+    });
+  }
+
+  updateHouseholdDetails(
+    householdId: string,
+    patch: HouseholdProfilePatch,
+  ): Promise<HouseholdRecord> {
+    return this.prisma.household.update({
+      where: { id: householdId },
+      data: {
+        ...(patch.displayName !== undefined
+          ? { displayName: patch.displayName }
+          : {}),
+        ...(patch.provinceCode !== undefined
+          ? { provinceCode: patch.provinceCode }
+          : {}),
+        ...(patch.communeCode !== undefined
+          ? { communeCode: patch.communeCode }
+          : {}),
+        ...(patch.goals !== undefined ? { goals: patch.goals } : {}),
+        ...(patch.sensitiveGroups !== undefined
+          ? { sensitiveGroups: patch.sensitiveGroups }
+          : {}),
       },
     });
   }

@@ -281,8 +281,8 @@ export async function createEvalWorld(
     })),
   );
   for (const [provinceCode, communeCode] of [
-    ['01', '00001'],
-    ['79', '26734'],
+    ['01', '00004'],
+    ['79', '26743'],
   ]) {
     memory.seed('weatherSnapshot', {
       id: uuidv7(),
@@ -434,7 +434,7 @@ export function seedHousehold(
     ownerAccountId: accountId,
     displayName: input.displayName ?? 'Hộ đánh giá',
     provinceCode: input.provinceCode ?? '01',
-    communeCode: input.communeCode ?? '00001',
+    communeCode: input.communeCode ?? '00004',
     status: 'ACTIVE',
     ...(input.reminderEnabled !== undefined
       ? { reminderEnabled: input.reminderEnabled }
@@ -484,7 +484,7 @@ export function seedGarden(
       type: 'GARDEN',
       isDefault: true,
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       areaM2: input.areaM2 ?? 100,
       purpose: 'trồng rau',
       soilType: 'đất thịt',

@@ -6,6 +6,7 @@ import {
   type AccessRepository,
   assertDisplayName,
   type HouseholdPreferences,
+  normalizeHouseholdProfilePatch,
   requireHousehold,
   TEXT_SCALES,
   validateLocation,
@@ -88,6 +89,13 @@ export class HouseholdService {
     safetyProfile: Record<string, unknown> | null,
   ) {
     return this.repo.updateHouseholdSafetyProfile(householdId, safetyProfile);
+  }
+
+  async updateHouseholdProfile(householdId: string, rawPatch: object) {
+    const patch = normalizeHouseholdProfilePatch(
+      rawPatch as Record<string, unknown>,
+    );
+    return this.repo.updateHouseholdDetails(householdId, patch);
   }
 
   listConsents(householdId: string) {

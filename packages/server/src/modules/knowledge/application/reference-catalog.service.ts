@@ -18,6 +18,20 @@ export interface LocationCoordinates {
   lon: number;
 }
 
+export interface ResolvedLocation {
+  provinceCode: string;
+  communeCode: string;
+  provinceName: string;
+  communeName: string;
+  label: string;
+}
+
+export interface LocationResolution {
+  match: ResolvedLocation | null;
+  candidates: ResolvedLocation[];
+  ambiguous: boolean;
+}
+
 interface ReferenceSeed {
   kind: ReferenceKind;
   code: string;
@@ -69,53 +83,61 @@ const DEFAULT_CATALOG: ReferenceSeed[] = [
   {
     kind: 'PROVINCE',
     code: '01',
-    name: 'Hà Nội',
+    name: 'Thành phố Hà Nội',
+    aliases: ['Hà Nội'],
     metadata: { lat: 21.0278, lon: 105.8342 },
   },
   {
     kind: 'COMMUNE',
-    code: '00001',
-    name: 'Phúc Xá',
+    code: '00004',
+    name: 'Phường Ba Đình',
     parentCode: '01',
-    metadata: { lat: 21.046, lon: 105.844 },
+    aliases: ['Ba Đình'],
+    metadata: { lat: 21.034, lon: 105.814 },
   },
   {
     kind: 'PROVINCE',
     code: '79',
-    name: 'Hồ Chí Minh',
+    name: 'Thành phố Hồ Chí Minh',
+    aliases: ['Hồ Chí Minh', 'TP.HCM', 'TPHCM'],
     metadata: { lat: 10.8231, lon: 106.6297 },
   },
   {
     kind: 'COMMUNE',
-    code: '26734',
-    name: 'Bến Thành',
+    code: '26743',
+    name: 'Phường Bến Thành',
     parentCode: '79',
+    aliases: ['Bến Thành'],
     metadata: { lat: 10.7725, lon: 106.698 },
   },
   {
     kind: 'PROVINCE',
     code: '48',
-    name: 'Đà Nẵng',
+    name: 'Thành phố Đà Nẵng',
+    aliases: ['Đà Nẵng'],
     metadata: { lat: 16.0544, lon: 108.2022 },
   },
   {
     kind: 'COMMUNE',
-    code: '20194',
-    name: 'Hải Châu',
+    code: '20242',
+    name: 'Phường Hải Châu',
     parentCode: '48',
+    aliases: ['Hải Châu'],
     metadata: { lat: 16.047, lon: 108.219 },
   },
   {
     kind: 'PROVINCE',
     code: '92',
-    name: 'Cần Thơ',
+    name: 'Thành phố Cần Thơ',
+    aliases: ['Cần Thơ'],
     metadata: { lat: 10.0452, lon: 105.7469 },
   },
   {
     kind: 'COMMUNE',
-    code: '31168',
-    name: 'Ninh Kiều',
+    code: '31135',
+    name: 'Phường Ninh Kiều',
     parentCode: '92',
+    aliases: ['Ninh Kiều'],
     metadata: { lat: 10.033, lon: 105.788 },
   },
 ];
@@ -242,6 +264,82 @@ export class ReferenceCatalogService implements OnModuleInit {
       }));
   }
 
+  /**
+   * Resolve free Vietnamese text ("Ba Đình, Hà Nội", "phuong ba dinh ha noi")
+   * to the current two-level province/ward catalog. Never guesses when the
+   * text is ambiguous or unknown: callers ask the user instead.
+   */
+  async resolveLocationText(text: string): Promise<LocationResolution> {
+    const normalizedText = ` ${normalizeText(text)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()} `;
+    if (!normalizedText.trim()) {
+      return { match: null, candidates: [], ambiguous: false };
+    }
+    const entries = await this.repo.listReferenceEntries(undefined, true);
+    const provinces = entries.filter((entry) => entry.kind === 'PROVINCE');
+    const communes = entries.filter((entry) => entry.kind === 'COMMUNE');
+    const matchText = (entry: ReferenceEntry): boolean =>
+      locationNames(entry).some((name) => {
+        const normalizedName = normalizeText(name);
+        return (
+          normalizedName.length >= 2 &&
+          normalizedText.includes(` ${normalizedName} `)
+        );
+      }) ||
+      Boolean(
+        entry.code && normalizedText.includes(` ${normalizeText(entry.code)} `),
+      );
+    const matchedProvinces = provinces.filter((entry) => matchText(entry));
+    const provinceByCode = new Map(
+      provinces
+        .filter((entry): entry is ReferenceEntry & { code: string } =>
+          Boolean(entry.code),
+        )
+        .map((entry) => [entry.code.toUpperCase(), entry]),
+    );
+    const toResolved = (commune: ReferenceEntry): ResolvedLocation | null => {
+      if (!commune.code || !commune.parentCode) return null;
+      const province = provinceByCode.get(commune.parentCode.toUpperCase());
+      if (!province?.code) return null;
+      return {
+        provinceCode: province.code.toUpperCase(),
+        communeCode: commune.code.toUpperCase(),
+        provinceName: province.name,
+        communeName: commune.name,
+        label: `${commune.name}, ${province.name}`,
+      };
+    };
+    const provinceCodes = new Set(
+      matchedProvinces
+        .map((entry) => entry.code?.toUpperCase())
+        .filter((code): code is string => Boolean(code)),
+    );
+    const matchedCommunes = communes.filter((entry) => {
+      if (!matchText(entry)) return false;
+      if (provinceCodes.size > 0) {
+        return Boolean(
+          entry.parentCode && provinceCodes.has(entry.parentCode.toUpperCase()),
+        );
+      }
+      return true;
+    });
+    const candidates = matchedCommunes
+      .map(toResolved)
+      .filter((item): item is ResolvedLocation => item !== null);
+    const unique = new Map(
+      candidates.map((item) => [
+        `${item.provinceCode}:${item.communeCode}`,
+        item,
+      ]),
+    );
+    const list = [...unique.values()].slice(0, 5);
+    if (list.length === 1) {
+      return { match: list[0] ?? null, candidates: list, ambiguous: false };
+    }
+    return { match: null, candidates: list, ambiguous: list.length > 1 };
+  }
+
   async getLocationCoordinates(
     provinceCode: string,
     communeCode: string,
@@ -264,6 +362,15 @@ export class ReferenceCatalogService implements OnModuleInit {
     );
     return coordinatesOf(province);
   }
+}
+
+function locationNames(entry: ReferenceEntry): string[] {
+  const names = [entry.name, ...aliasesOf(entry)];
+  const short = entry.name
+    .replace(/^(Thành phố|Tỉnh|Phường|Xã|Thị trấn)\s+/i, '')
+    .trim();
+  if (short && short !== entry.name) names.push(short);
+  return names;
 }
 
 function aliasesOf(entry: ReferenceEntry): string[] {

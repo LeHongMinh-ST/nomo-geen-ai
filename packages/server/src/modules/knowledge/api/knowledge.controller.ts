@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -13,16 +14,26 @@ import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
 import { KnowledgeService } from '../application/knowledge.service.js';
 import { KnowledgeChunkService } from '../application/knowledge-chunk.service.js';
+import { KnowledgeEmbeddingStatusService } from '../application/knowledge-embedding-status.service.js';
+import { KnowledgeImportService } from '../application/knowledge-import.service.js';
+import { KnowledgeReindexService } from '../application/knowledge-reindex.service.js';
 import { PestDiseaseService } from '../application/pest-disease.service.js';
 import { ReferenceCatalogService } from '../application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../application/unanswered-question.service.js';
 import {
+  KNOWLEDGE_SEARCH_PORT,
+  type KnowledgeSearchPort,
+} from '../domain/knowledge-search.port.js';
+import {
   CreateKnowledgeItemDto,
   CreatePestDiseaseProfileDto,
   CreateReferenceEntryDto,
+  ImportKnowledgeDto,
   IngestKnowledgeChunksDto,
+  KnowledgeSearchDebugDto,
   ListKnowledgeQueryDto,
   ListUnansweredQueryDto,
+  ReindexKnowledgeEmbeddingsDto,
   TriageUnansweredDto,
   UpdateKnowledgeItemDto,
 } from './knowledge.dto.js';
@@ -37,6 +48,11 @@ export class KnowledgeController {
     private readonly profiles: PestDiseaseService,
     private readonly catalog: ReferenceCatalogService,
     private readonly unanswered: UnansweredQuestionService,
+    private readonly imports: KnowledgeImportService,
+    private readonly embeddingStatus: KnowledgeEmbeddingStatusService,
+    private readonly reindex: KnowledgeReindexService,
+    @Inject(KNOWLEDGE_SEARCH_PORT)
+    private readonly search: KnowledgeSearchPort,
   ) {}
 
   @Get('items')
@@ -96,6 +112,75 @@ export class KnowledgeController {
     @Body() body: IngestKnowledgeChunksDto,
   ) {
     return this.chunks.ingestChunks(id, body);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Post('import/preview')
+  previewImport(@Body() body: ImportKnowledgeDto) {
+    return this.imports.preview(body);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Post('import')
+  importItems(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: ImportKnowledgeDto,
+  ) {
+    return this.imports.commit(body, actor.accountId);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Get('embeddings/status')
+  embeddingsStatus() {
+    return this.embeddingStatus.getStatus();
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Get('embeddings/health')
+  embeddingsHealth() {
+    return this.embeddingStatus.getHealth();
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Get('embeddings/items/:id/status')
+  embeddingItemStatus(@Param('id', ParseUUIDPipe) id: string) {
+    return this.embeddingStatus.getItemStatus(id);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Post('embeddings/reindex')
+  reindexEmbeddings(@Body() body: ReindexKnowledgeEmbeddingsDto) {
+    return this.reindex.run(body);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
+  @Post('search/debug')
+  async searchDebug(@Body() body: KnowledgeSearchDebugDto) {
+    const result = await this.search.search({
+      question: body.question,
+      speciesId: body.speciesId,
+      regionCode: body.regionCode,
+      limit: body.limit,
+    });
+    return {
+      questionLength: body.question.length,
+      retrievalMode: result.retrievalMode,
+      fallbackReason: result.fallbackReason ?? null,
+      diagnostics: result.diagnostics,
+      kbVersion: result.kbVersion,
+      chunks: result.chunks.map((chunk) => ({
+        knowledgeItemId: chunk.knowledgeItemId,
+        version: chunk.version,
+        title: chunk.title,
+        kind: chunk.kind,
+        scope: chunk.scope,
+        updatedAt: chunk.updatedAt,
+        score: chunk.score,
+        vectorScore: chunk.vectorScore,
+        lexicalScore: chunk.lexicalScore,
+        excerpt: chunk.excerpt.slice(0, 500),
+      })),
+    };
   }
 
   @Get('profiles')

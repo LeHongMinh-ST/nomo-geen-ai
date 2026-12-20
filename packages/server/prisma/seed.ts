@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { type Prisma, PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
@@ -64,59 +65,81 @@ const referenceEntries = [
     aliases: ['rau cải', 'rau xanh'],
     isGeneric: true,
   },
-  {
-    kind: 'PROVINCE' as const,
-    code: '01',
-    name: 'Hà Nội',
-    metadata: { lat: 21.0278, lon: 105.8342 },
-  },
-  {
-    kind: 'COMMUNE' as const,
-    code: '00001',
-    name: 'Phúc Xá',
-    parentCode: '01',
-    metadata: { lat: 21.046, lon: 105.844 },
-  },
-  {
-    kind: 'PROVINCE' as const,
-    code: '79',
-    name: 'Hồ Chí Minh',
-    metadata: { lat: 10.8231, lon: 106.6297 },
-  },
-  {
-    kind: 'COMMUNE' as const,
-    code: '26734',
-    name: 'Bến Thành',
-    parentCode: '79',
-    metadata: { lat: 10.7725, lon: 106.698 },
-  },
-  {
-    kind: 'PROVINCE' as const,
-    code: '48',
-    name: 'Đà Nẵng',
-    metadata: { lat: 16.0544, lon: 108.2022 },
-  },
-  {
-    kind: 'COMMUNE' as const,
-    code: '20194',
-    name: 'Hải Châu',
-    parentCode: '48',
-    metadata: { lat: 16.047, lon: 108.219 },
-  },
-  {
-    kind: 'PROVINCE' as const,
-    code: '92',
-    name: 'Cần Thơ',
-    metadata: { lat: 10.0452, lon: 105.7469 },
-  },
-  {
-    kind: 'COMMUNE' as const,
-    code: '31168',
-    name: 'Ninh Kiều',
-    parentCode: '92',
-    metadata: { lat: 10.033, lon: 105.788 },
-  },
 ];
+
+interface AdminUnitProvince {
+  code: string;
+  name: string;
+  wards: Array<{ code: string; name: string }>;
+}
+
+function shortAdminName(name: string): string {
+  return name.replace(/^(Thành phố|Tỉnh|Phường|Xã|Thị trấn)\s+/i, '').trim();
+}
+
+async function seedAdminUnits(): Promise<void> {
+  const provinces = JSON.parse(
+    readFileSync(
+      new URL('./seed-data/vn-admin-units.json', import.meta.url),
+      'utf8',
+    ),
+  ) as AdminUnitProvince[];
+  const rows = [
+    ...provinces.map((province) => ({
+      kind: 'PROVINCE' as const,
+      code: province.code,
+      name: province.name,
+      parentCode: null as string | null,
+      aliases: [shortAdminName(province.name)],
+      metadata: undefined as Record<string, unknown> | undefined,
+    })),
+    ...provinces.flatMap((province) =>
+      province.wards.map((ward) => ({
+        kind: 'COMMUNE' as const,
+        code: ward.code,
+        name: ward.name,
+        parentCode: province.code,
+        aliases: [shortAdminName(ward.name)],
+        metadata: undefined as Record<string, unknown> | undefined,
+      })),
+    ),
+  ];
+  for (let index = 0; index < rows.length; index += 150) {
+    const chunk = rows.slice(index, index + 150);
+    await prisma.$transaction(
+      chunk.map((entry) =>
+        prisma.referenceEntry.upsert({
+          where: { code: entry.code },
+          create: {
+            id: crypto.randomUUID(),
+            kind: entry.kind,
+            code: entry.code,
+            name: entry.name,
+            normalizedName: normalizeText(entry.name),
+            parentCode: entry.parentCode,
+            aliases: entry.aliases,
+            isGeneric: false,
+            metadata: entry.metadata,
+          },
+          update: {
+            kind: entry.kind,
+            name: entry.name,
+            normalizedName: normalizeText(entry.name),
+            parentCode: entry.parentCode,
+            aliases: entry.aliases,
+            isGeneric: false,
+            metadata: entry.metadata,
+            status: 'ACTIVE',
+          },
+        }),
+      ),
+    );
+  }
+  // Legacy demo codes replaced by the 2025 two-level catalog.
+  await prisma.referenceEntry.deleteMany({
+    where: { kind: 'COMMUNE', code: { in: ['00001', '26734'] } },
+  });
+}
 
 async function seedStaff(
   id: string,
@@ -144,7 +167,7 @@ async function seedStaff(
       ownerAccountId: account.id,
       displayName,
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     },
     update: {},
   });
@@ -199,6 +222,8 @@ async function main() {
       },
     });
   }
+
+  await seedAdminUnits();
 
   await prisma.knowledgeItem.upsert({
     where: { id: KNOWLEDGE_CABBAGE_ID },
@@ -355,7 +380,7 @@ async function main() {
     {
       id: '01900000-0000-7000-8000-000000000501',
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       current: {
         temperature_2m: 24.5,
         relative_humidity_2m: 78,
@@ -366,7 +391,7 @@ async function main() {
     {
       id: '01900000-0000-7000-8000-000000000502',
       provinceCode: '79',
-      communeCode: '26734',
+      communeCode: '26743',
       current: {
         temperature_2m: 30.1,
         relative_humidity_2m: 72,
@@ -377,7 +402,7 @@ async function main() {
     {
       id: '01900000-0000-7000-8000-000000000503',
       provinceCode: '48',
-      communeCode: '20194',
+      communeCode: '20242',
       current: {
         temperature_2m: 26.8,
         relative_humidity_2m: 80,
@@ -388,7 +413,7 @@ async function main() {
     {
       id: '01900000-0000-7000-8000-000000000504',
       provinceCode: '92',
-      communeCode: '31168',
+      communeCode: '31135',
       current: {
         temperature_2m: 29.4,
         relative_humidity_2m: 76,
@@ -437,7 +462,7 @@ async function main() {
     create: {
       id: '01900000-0000-7000-8000-000000000511',
       provinceCodes: ['01'],
-      communeCodes: ['00001'],
+      communeCodes: ['00004'],
       type: 'HEAVY_RAIN',
       severity: 'WARNING',
       title: 'Mưa lớn tại Hà Nội',

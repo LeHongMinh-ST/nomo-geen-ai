@@ -203,7 +203,7 @@ describe('MockRegisterScreen', () => {
 				loginIdentifier: '0912345678',
 				password: 'MatKhau123',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 			});
 			expect(navigationMocks.goto).toHaveBeenCalledWith('/home', { replaceState: true });
 		});

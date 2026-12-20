@@ -31,7 +31,26 @@ export function parseAnswerText(text: string): { conclusion: string; details: st
 	return { conclusion, details };
 }
 
-/** Map backend citations (including `chunkId`) to source list items. */
+function formatScopeLabel(scope: Record<string, unknown>): string {
+	if (scope.all === true) return 'Toàn quốc';
+	const parts: string[] = [];
+	if (Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) {
+		parts.push(`Vùng ${scope.regionCodes.map(String).join(', ')}`);
+	}
+	if (Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0) {
+		parts.push(`Loài ${scope.speciesIds.map(String).join(', ')}`);
+	}
+	return parts.length > 0 ? parts.join(' · ') : 'Phạm vi đã duyệt';
+}
+
+function formatUpdatedAt(value: string): string {
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return '';
+	const pad = (part: number) => String(part).padStart(2, '0');
+	return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+/** Map backend citations (including `chunkId`, scope, updatedAt) to source list items. */
 export function mapAdvisoryCitations(raw: unknown): AiSourceItem[] {
 	if (!Array.isArray(raw)) return [];
 	const sources: AiSourceItem[] = [];
@@ -43,9 +62,18 @@ export function mapAdvisoryCitations(raw: unknown): AiSourceItem[] {
 		const version = typeof record.version === 'number' ? record.version : undefined;
 		const knowledgeItemId =
 			typeof record.knowledgeItemId === 'string' ? record.knowledgeItemId : undefined;
+		const subtitleParts: string[] = [];
+		if (version !== undefined) subtitleParts.push(`Phiên bản ${version}`);
+		const scope = asRecord(record.scope);
+		if (scope) subtitleParts.push(formatScopeLabel(scope));
+		if (typeof record.updatedAt === 'string') {
+			const updated = formatUpdatedAt(record.updatedAt);
+			if (updated) subtitleParts.push(`Cập nhật ${updated}`);
+		}
 		sources.push({
 			title: record.title,
-			...(version !== undefined ? { subtitle: `Phiên bản ${version}`, version } : {}),
+			...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' · ') } : {}),
+			...(version !== undefined ? { version } : {}),
 			...(chunkId ? { chunkId } : {}),
 			...(knowledgeItemId ? { knowledgeItemId } : {}),
 		});

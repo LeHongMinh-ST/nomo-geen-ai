@@ -61,7 +61,9 @@ export class ModelRouterService {
     const route = this.routingConfig.routing.routes[options.useCase];
     if (!route) {
       throw serviceUnavailable(
-        'AI_CAPABILITY_UNSUPPORTED',
+        options.useCase.startsWith('rag.embed.')
+          ? 'EMBEDDING_ROUTE_NOT_CONFIGURED'
+          : 'AI_CAPABILITY_UNSUPPORTED',
         `Chưa cấu hình route cho use case ${options.useCase}.`,
       );
     }

@@ -1,6 +1,8 @@
 export const CANONICAL_INTENTS = [
   'declare_farm_profile',
   'update_farm_profile',
+  'onboarding_conversation',
+  'update_household_profile',
   'create_crop_planting',
   'log_care_event',
   'record_input_application',

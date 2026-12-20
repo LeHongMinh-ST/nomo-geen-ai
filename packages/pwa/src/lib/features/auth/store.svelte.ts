@@ -136,6 +136,12 @@ async function syncHousehold(): Promise<HouseholdProfile> {
 	return profile;
 }
 
+/** Refresh the cached household profile from GET /households/me. */
+export async function refreshHousehold(): Promise<HouseholdProfile> {
+	initAuth();
+	return syncHousehold();
+}
+
 /**
  * Restore session from the HttpOnly refresh cookie on app open.
  * Access token stays in memory; no token is read from localStorage/sessionStorage.

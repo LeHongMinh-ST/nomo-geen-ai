@@ -32,6 +32,9 @@
 							status={line.provenance.status}
 						/>
 					{/if}
+					{#if line.previousText}
+						<span class="text-ink-2/80">{line.previousText}</span>
+					{/if}
 				</span>
 			{/each}
 		</span>

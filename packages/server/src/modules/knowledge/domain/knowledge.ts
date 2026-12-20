@@ -113,10 +113,41 @@ export function scopeSpecificity(scope: KnowledgeScope): number {
   return score || 100;
 }
 
+/** Generic Vietnamese question glue; ignored so unrelated questions do not match by accident. */
+export const SEARCH_STOPWORDS = new Set([
+  'xu',
+  'ly',
+  'the',
+  'nao',
+  'cho',
+  'cua',
+  'va',
+  'thi',
+  'ma',
+  'de',
+  'nhu',
+  'ra',
+  'sao',
+  'duoc',
+  'toi',
+  'nhung',
+  'voi',
+  'trong',
+  'nay',
+  'do',
+  'di',
+  'lai',
+  'khi',
+  'mot',
+  'tren',
+  'khong',
+  'gi',
+]);
+
 export function tokenizeForSearch(text: string): string[] {
   return normalizeText(text)
     .split(/[^a-z0-9]+/)
-    .filter((token) => token.length >= 2);
+    .filter((token) => token.length >= 2 && !SEARCH_STOPWORDS.has(token));
 }
 
 export function relevanceScore(

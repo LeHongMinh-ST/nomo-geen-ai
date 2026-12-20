@@ -10,6 +10,7 @@ import {
   formatVectorLiteral,
 } from '../../../shared/utils/vector.util.js';
 import type {
+  ActiveChunkStatus,
   ChunkIndexHit,
   ChunkLexicalSearchInput,
   ChunkVectorSearchInput,
@@ -113,6 +114,44 @@ export class PrismaKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
       }
     });
     return { chunks: chunks.length };
+  }
+
+  async deactivateItem(knowledgeItemId: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "KnowledgeChunk"
+      SET "isActive" = false, "updatedAt" = now()
+      WHERE "knowledgeItemId" = ${knowledgeItemId}::uuid
+    `;
+  }
+
+  async getActiveStatus(knowledgeItemId: string): Promise<ActiveChunkStatus> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ chunks: number; chunkerVersions: string[] | null }>
+    >`
+      SELECT
+        COUNT(*)::int AS "chunks",
+        ARRAY_REMOVE(
+          ARRAY_AGG(DISTINCT c."metadata"->>'chunkerVersion'),
+          NULL
+        ) AS "chunkerVersions"
+      FROM "KnowledgeChunk" c
+      WHERE c."knowledgeItemId" = ${knowledgeItemId}::uuid
+        AND c."isActive" = true
+    `;
+    const row = rows[0];
+    return {
+      chunks: Number(row?.chunks ?? 0),
+      chunkerVersions: row?.chunkerVersions ?? [],
+    };
+  }
+
+  async healthCheck(): Promise<{ ok: boolean; message?: string }> {
+    const rows = await this.prisma.$queryRaw<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS "count"
+      FROM "KnowledgeChunk"
+      WHERE "isActive" = true
+    `;
+    return { ok: true, message: `activeChunks=${rows[0]?.count ?? 0}` };
   }
 
   async vectorSearch(input: ChunkVectorSearchInput): Promise<ChunkIndexHit[]> {

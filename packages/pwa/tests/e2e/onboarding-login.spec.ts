@@ -335,7 +335,7 @@ test.describe('Màn đăng ký', () => {
 		expect(body.account.loginIdentifier).toBe(phone);
 		expect(body.household.displayName).toBe('Trần Văn Nông');
 		expect(body.household.provinceCode).toBe('01');
-		expect(body.household.communeCode).toBe('00001');
+		expect(body.household.communeCode).toBe('00004');
 		expect((await householdPromise).ok()).toBe(true);
 
 		await expect(page).toHaveURL(/\/home$/);

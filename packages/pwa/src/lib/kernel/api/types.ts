@@ -46,6 +46,8 @@ export interface HouseholdProfile {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	goals?: string[];
+	sensitiveGroups?: string[];
 }
 
 /** Raw Prisma household returned by GET/PATCH /households/me*. */
@@ -60,6 +62,8 @@ export interface HouseholdRecord {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	goals?: string[];
+	sensitiveGroups?: string[];
 	status: string;
 	createdAt: string;
 	updatedAt: string;
@@ -127,7 +131,13 @@ export interface CaptureFieldProvenance {
 export interface CaptureDraft {
 	draftId: string;
 	operation: 'CREATE' | 'UPDATE';
-	entityType: 'SITE' | 'PRODUCTION_UNIT' | 'EVENT_LOG' | 'FARM_PROFILE' | 'CARE_PLAN';
+	entityType:
+		| 'SITE'
+		| 'PRODUCTION_UNIT'
+		| 'EVENT_LOG'
+		| 'FARM_PROFILE'
+		| 'HOUSEHOLD_PROFILE'
+		| 'CARE_PLAN';
 	payload: Record<string, unknown>;
 	fieldProvenance: CaptureFieldProvenance[];
 	missingRequired: string[];
@@ -530,6 +540,8 @@ export interface AdvisoryCitation {
 	version: number;
 	title: string;
 	chunkId?: string;
+	scope?: Record<string, unknown>;
+	updatedAt?: string;
 }
 
 export interface AskAdvisoryQuestionRequest {

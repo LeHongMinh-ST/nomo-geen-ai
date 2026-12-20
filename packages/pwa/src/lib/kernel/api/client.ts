@@ -167,6 +167,8 @@ export function toHouseholdProfile(record: HouseholdRecordLike): HouseholdProfil
 		notifyWeather: record.notifyWeather,
 		notifyDiagnosis: record.notifyDiagnosis,
 		notifyCapture: record.notifyCapture,
+		goals: Array.isArray(record.goals) ? record.goals : [],
+		sensitiveGroups: Array.isArray(record.sensitiveGroups) ? record.sensitiveGroups : [],
 	};
 }
 
@@ -180,6 +182,8 @@ interface HouseholdRecordLike {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	goals?: string[];
+	sensitiveGroups?: string[];
 }
 
 export function createApiClient({

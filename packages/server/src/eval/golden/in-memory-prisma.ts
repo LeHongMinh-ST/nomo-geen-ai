@@ -505,6 +505,8 @@ function defaultsFor(table: string, now: Date, nextSeq: () => number): Row {
         reminderEnabled: true,
         quietHoursStart: null,
         quietHoursEnd: null,
+        goals: [],
+        sensitiveGroups: [],
         safetyProfile: null,
         status: 'ACTIVE',
         createdAt: now,

@@ -143,4 +143,25 @@ describe('advisory mapping', () => {
 		expect(data.details).toEqual(['Bước 1']);
 		expect(data.sources?.[0]?.chunkId).toBe('chunk-a');
 	});
+
+	it('renders source scope and updated date in citation subtitles (P4.2)', () => {
+		const sources = mapAdvisoryCitations([
+			{
+				knowledgeItemId: 'kb-region',
+				version: 2,
+				title: 'Xử lý mưa lớn tại Hà Nội',
+				chunkId: 'chunk-1',
+				scope: { regionCodes: ['01'] },
+				updatedAt: '2026-12-18T00:00:00.000Z',
+			},
+			{
+				knowledgeItemId: 'kb-all',
+				version: 1,
+				title: 'Tưới nước cho rau ăn lá',
+				scope: { all: true },
+			},
+		]);
+		expect(sources[0]?.subtitle).toBe('Phiên bản 2 · Vùng 01 · Cập nhật 18/12/2026');
+		expect(sources[1]?.subtitle).toBe('Phiên bản 1 · Toàn quốc');
+	});
 });

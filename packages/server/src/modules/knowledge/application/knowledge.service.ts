@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   KnowledgeItem,
   KnowledgeKind,
@@ -14,9 +14,11 @@ import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
 } from '../domain/knowledge.repository.js';
+import { KnowledgeIngestionService } from './knowledge-ingestion.service.js';
 import { UnansweredQuestionService } from './unanswered-question.service.js';
 
 export interface CreateKnowledgeItemDto {
+  externalId?: string | null;
   kind: KnowledgeKind;
   title: string;
   summary: string;
@@ -44,6 +46,8 @@ export class KnowledgeService {
     @Inject(KNOWLEDGE_REPOSITORY)
     private readonly repo: KnowledgeRepository,
     private readonly unanswered: UnansweredQuestionService,
+    @Optional()
+    private readonly ingestion?: KnowledgeIngestionService,
   ) {}
 
   async createItem(
@@ -58,6 +62,7 @@ export class KnowledgeService {
       );
     }
     return this.repo.createItem({
+      externalId: input.externalId?.trim() || null,
       kind: input.kind,
       title: input.title.trim(),
       summary: input.summary.trim(),
@@ -136,7 +141,16 @@ export class KnowledgeService {
   async approveItem(
     reviewerId: string,
     id: string,
-  ): Promise<{ item: KnowledgeItem; retiredId?: string }> {
+  ): Promise<{
+    item: KnowledgeItem;
+    retiredId?: string;
+    embedding?: {
+      ingested: boolean;
+      chunks: number;
+      reason?: string;
+      chunkerVersion?: string;
+    } | null;
+  }> {
     const existing = await this.requireItem(id);
     assertCanApprove({
       authorId: existing.authorId,
@@ -144,7 +158,20 @@ export class KnowledgeService {
       status: existing.status,
       sources: existing.sources,
     });
-    return this.repo.approveItem(id, reviewerId);
+    const approved = await this.repo.approveItem(id, reviewerId);
+    if (approved.retiredId) {
+      await this.ingestion?.deactivateItem(approved.retiredId);
+    }
+    if (approved.ingestionQueued) {
+      return {
+        ...approved,
+        embedding: { ingested: false, chunks: 0, reason: 'QUEUED' },
+      };
+    }
+    const embedding = this.ingestion
+      ? await this.ingestion.ingestApprovedItem(approved.item)
+      : null;
+    return { ...approved, embedding };
   }
 
   async retireItem(id: string): Promise<KnowledgeItem> {
@@ -155,7 +182,9 @@ export class KnowledgeService {
         'Chỉ tri thức đã duyệt hoặc đang duyệt mới có thể ngừng hiệu lực.',
       );
     }
-    return this.repo.setItemStatus(id, 'RETIRED');
+    const retired = await this.repo.setItemStatus(id, 'RETIRED');
+    await this.ingestion?.deactivateItem(id);
+    return retired;
   }
 
   listItems(status?: KnowledgeStatus): Promise<KnowledgeItem[]> {
