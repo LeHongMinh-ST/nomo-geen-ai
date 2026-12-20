@@ -60,6 +60,17 @@ test.describe('Native-like route transitions', () => {
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:back', 'finished']);
 	});
 
+	test('voice cancel button returns home with backward animation', async ({ page }) => {
+		await installTransitionRecorder(page);
+		await page.goto('/home');
+		await page.getByRole('button', { name: 'Hỏi AI' }).last().click();
+		await expect(page).toHaveURL(/\/voice$/);
+
+		await page.getByRole('button', { name: 'Huỷ' }).click();
+		await expect(page).toHaveURL(/\/home$/);
+		await expect.poll(() => recordedEvents(page)).toEqual(['start:back', 'finished']);
+	});
+
 	test('top-level bottom navigation switches without a screen transition', async ({ page }) => {
 		await installTransitionRecorder(page);
 		await page.goto('/home');

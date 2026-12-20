@@ -85,6 +85,18 @@
 		cursor: pointer;
 	}
 
+	:where(button, a, [role="button"], [role="tab"]) {
+		transition:
+			scale 120ms ease,
+			filter 120ms ease,
+			opacity 120ms ease;
+	}
+
+	:where(button, a, [role="button"], [role="tab"]):active {
+		scale: 0.97;
+		filter: brightness(0.94);
+	}
+
 	button:disabled {
 		cursor: not-allowed;
 	}

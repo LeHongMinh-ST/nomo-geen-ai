@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { ApiClient } from '#lib/kernel/api';
 import { createAiCenterController } from '../ai-center-controller.svelte';
-import { createVoiceInput } from '../voice-input.svelte';
+import { createVoiceInput, encodeWav } from '../voice-input.svelte';
 
 class FakeMediaRecorder {
 	state = 'inactive';
@@ -230,6 +230,20 @@ describe('AI Center voice input', () => {
 		});
 		await vi.waitFor(() => expect(onTranscript).toHaveBeenCalledWith('Sâu tơ trên cải ngọt'));
 		await vi.waitFor(() => expect(voice.status).toBe('idle'));
+	});
+
+	it('encodes recorded samples as mono 16-bit WAV for server ASR', async () => {
+		const wav = encodeWav(new Float32Array([0, 0.5, -0.5]), 16000);
+		expect(wav.type).toBe('audio/wav');
+		const bytes = await wav.arrayBuffer();
+		expect(new TextDecoder().decode(new Uint8Array(bytes, 0, 4))).toBe('RIFF');
+		expect(new TextDecoder().decode(new Uint8Array(bytes, 8, 4))).toBe('WAVE');
+		const view = new DataView(bytes);
+		expect(view.getUint16(20, true)).toBe(1);
+		expect(view.getUint16(22, true)).toBe(1);
+		expect(view.getUint32(24, true)).toBe(16000);
+		expect(view.getUint16(34, true)).toBe(16);
+		expect(view.getUint32(40, true)).toBe(6);
 	});
 
 	it('surfaces a clear message for an empty transcript', async () => {

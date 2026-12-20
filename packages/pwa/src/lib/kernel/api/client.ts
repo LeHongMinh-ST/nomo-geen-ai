@@ -384,12 +384,18 @@ export function createApiClient({
 				}),
 			);
 		},
-		async transcribeAudio(
-			audio: Blob,
-			filename = 'capture-audio.webm',
-		): Promise<SpeechTranscriptionResponse> {
+		async transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse> {
+			const extension = audio.type.includes('wav')
+				? 'wav'
+				: audio.type.includes('mpeg')
+					? 'mp3'
+					: audio.type.includes('mp4')
+						? 'm4a'
+						: audio.type.includes('ogg')
+							? 'ogg'
+							: 'webm';
 			const form = new FormData();
-			form.append('file', audio, filename);
+			form.append('file', audio, filename ?? `capture-audio.${extension}`);
 			const request = new Request(`${baseUrl}/speech/asr/upload`, {
 				method: 'POST',
 				body: form,

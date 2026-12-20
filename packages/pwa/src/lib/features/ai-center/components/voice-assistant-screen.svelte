@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BottomSheet, Button, InlineBanner, Logo, MockInput, SelectCombobox } from '#lib/components';
+	import { BottomSheet, Button, InlineBanner, Logo, MockInput, SelectCombobox, Toast } from '#lib/components';
 	import { AiAnswerCard, ChatHistoryList } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup } from '#lib/features/capture';
@@ -14,7 +14,7 @@
 	import { NgIcon } from '#lib/features/redesign';
 	import { VoiceWaveform } from '#lib/features/voice';
 	import { type ApiClient, api } from '#lib/kernel/api';
-	import { goBack } from '#lib/kernel/navigation/app-navigation';
+	import { goBack, goBackTo } from '#lib/kernel/navigation/app-navigation';
 	import { isNavigatorOnline } from '#lib/offline';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -71,12 +71,34 @@
 	let photoUnitsLoading = $state(false);
 	let scrollEl = $state<HTMLElement | null>(null);
 	let online = $state(isNavigatorOnline());
+	let toastOpen = $state(false);
+	let toastMessage = $state('');
+	let toastTone = $state<'warn' | 'danger'>('danger');
+	let toastAction = $state<{ label?: string; run?: () => void }>({});
 
 	const historyItems = $derived(controller.history.map(historyItemFromConversation));
 	const suggestions = aiCenterCopy.starterQuestions.slice(0, 3);
 	const recording = $derived(
 		voiceInput.status === 'recording' || voiceInput.status === 'requesting',
 	);
+
+	$effect(() => {
+		const micError = voiceInput.error;
+		const answerError = controller.error;
+		if (micError) {
+			toastMessage = `${aiCenterCopy.mic.errorTitle}: ${micError}`;
+			toastTone = 'warn';
+			toastAction = {};
+			toastOpen = true;
+			return;
+		}
+		if (answerError) {
+			toastMessage = `${aiCenterCopy.errorTitle}: ${answerError}`;
+			toastTone = 'danger';
+			toastAction = { label: aiCenterCopy.retry, run: () => void controller.retryLast() };
+			toastOpen = true;
+		}
+	});
 
 	function handleOnline(): void {
 		online = true;
@@ -321,11 +343,11 @@
 </svelte:head>
 
 <div
-	class={stage === 'answer' ? 'ng-frame ng-frame--flow ng-frame--fixed' : 'ng-frame ng-frame--flow'}
+	class="ng-frame ng-frame--flow ng-frame--fixed"
 	style="background:linear-gradient(rgb(244,248,241) 0%,rgb(230,240,226) 100%);"
 >
 	{#if stage === 'listening'}
-		<div class="relative flex min-h-[844px] flex-1 flex-col px-4 pt-12 pb-6">
+		<div class="relative flex min-h-0 flex-1 flex-col px-4 pt-12 pb-6">
 			<button
 				type="button"
 				class="ng-btn"
@@ -336,6 +358,7 @@
 				<NgIcon name="chevron-left" size={22} stroke="#33432F" strokeWidth={2.2} />
 			</button>
 
+			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
 			<div class="flex justify-center">
 				<Logo width={150} />
 			</div>
@@ -439,17 +462,10 @@
 					/>
 				</div>
 			{/if}
-			{#if voiceInput.error}
-				<div class="mt-3">
-					<InlineBanner
-						tone="warn"
-						title={aiCenterCopy.mic.errorTitle}
-						description={voiceInput.error}
-					/>
-				</div>
-			{/if}
+			</div>
 
-			<div class="mt-4 flex gap-2 overflow-x-auto pb-1">
+			<div class="shrink-0 pt-3">
+			<div class="mb-3 flex gap-2 overflow-x-auto pb-1">
 				{#each suggestions as suggestion (suggestion.value)}
 					<button
 						type="button"
@@ -461,7 +477,7 @@
 				{/each}
 			</div>
 
-			<div class="mt-auto pt-6">
+			<div class="pt-2">
 				<div
 					style="display:flex;align-items:center;justify-content:space-around;padding:0 52px;box-sizing:border-box;"
 				>
@@ -469,7 +485,7 @@
 						type="button"
 						class="ng-btn"
 						aria-label="Huỷ"
-						onclick={() => void goto(resolve(aiCenterRoutes.home))}
+						onclick={() => goBackTo(resolve(aiCenterRoutes.home))}
 						style="width:56px;height:56px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 8px rgba(30,60,30,0.08);display:flex;align-items:center;justify-content:center;"
 					>
 						<NgIcon name="x" size={22} stroke="#33432F" strokeWidth={2.2} />
@@ -507,6 +523,7 @@
 					<div style="width:90px;text-align:center;">{typing || recording ? 'Gửi' : 'Nói'}</div>
 					<div style="width:90px;text-align:center;">Gõ</div>
 				</div>
+			</div>
 			</div>
 		</div>
 	{:else}
@@ -671,22 +688,6 @@
 					</div>
 				{/if}
 
-				{#if controller.error}
-					<InlineBanner
-						tone="danger"
-						title={aiCenterCopy.errorTitle}
-						description={controller.error}
-						actionLabel={aiCenterCopy.retry}
-						onAction={() => void controller.retryLast()}
-					/>
-				{/if}
-				{#if voiceInput.error}
-					<InlineBanner
-						tone="warn"
-						title={aiCenterCopy.mic.errorTitle}
-						description={voiceInput.error}
-					/>
-				{/if}
 			</main>
 
 			<footer class="shrink-0 px-4 pb-6">
@@ -747,6 +748,14 @@
 		</div>
 	{/if}
 </div>
+
+<Toast
+	bind:open={toastOpen}
+	message={toastMessage}
+	tone={toastTone}
+	actionLabel={toastAction.label}
+	onAction={toastAction.run}
+/>
 
 <BottomSheet
 	bind:open={historyOpen}

@@ -291,7 +291,20 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const form = new FormData();
     const bytes = new Uint8Array(audio.byteLength);
     bytes.set(audio);
-    form.append('file', new Blob([bytes], { type: mime }), 'audio');
+    const extension = mime.includes('wav')
+      ? 'wav'
+      : mime.includes('mpeg')
+        ? 'mp3'
+        : mime.includes('mp4')
+          ? 'm4a'
+          : mime.includes('ogg')
+            ? 'ogg'
+            : 'webm';
+    form.append(
+      'file',
+      new Blob([bytes], { type: mime }),
+      `audio.${extension}`,
+    );
     form.append('model', this.asrModelName());
     let response: Response;
     try {
