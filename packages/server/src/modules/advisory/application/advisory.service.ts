@@ -9,14 +9,14 @@ import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type { LlmPort } from '../../ai-gateway/domain/ai.ports.js';
 import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
-import {
-  SAFETY_DECISION_PORT,
-  type SafetyDecisionPort,
-} from '../../assistant/domain/safety-decision.port.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
 import { KNOWLEDGE_SEARCH_PORT } from '../../knowledge/domain/knowledge-search.port.js';
+import {
+  SAFETY_DECISION_PORT,
+  type SafetyDecisionPort,
+} from '../../safety-decision/domain/safety-decision.port.js';
 import {
   ADVISORY_REPOSITORY,
   type AdvisoryRepository,

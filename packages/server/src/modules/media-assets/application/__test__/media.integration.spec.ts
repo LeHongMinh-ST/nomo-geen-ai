@@ -14,8 +14,8 @@ import {
   vi,
 } from 'vitest';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import { LocalMediaStorage } from '../../infrastructure/local-media.storage.js';
 import { PrismaMediaRepository } from '../../infrastructure/prisma-media.repository.js';
 import { MediaService } from '../media.service.js';
@@ -39,6 +39,8 @@ describeDb('Media TTL/cleanup/signed URL integration', () => {
   let media: MediaService;
   let scheduler: MediaCleanupScheduler;
   let householdId: string;
+  let currentNow: Date;
+  const clock = { now: () => currentNow };
 
   beforeAll(async () => {
     rawClient = new PrismaClient({
@@ -55,6 +57,7 @@ describeDb('Media TTL/cleanup/signed URL integration', () => {
   beforeEach(async () => {
     mediaDir = await mkdtemp(join(tmpdir(), 'nomo-media-it-'));
     householdId = uuidv7();
+    currentNow = new Date('2026-12-20T00:00:00.000Z');
     const config = new ConfigService({
       MEDIA_DIR: mediaDir,
       MEDIA_SIGNING_SECRET: 'test-media-secret-16chars',
@@ -67,7 +70,7 @@ describeDb('Media TTL/cleanup/signed URL integration', () => {
     });
     const repo = new PrismaMediaRepository(prisma);
     const storage = new LocalMediaStorage(config);
-    media = new MediaService(repo, storage, config);
+    media = new MediaService(repo, storage, config, clock);
     scheduler = new MediaCleanupScheduler(media, config);
   });
 
@@ -139,8 +142,7 @@ describeDb('Media TTL/cleanup/signed URL integration', () => {
       httpStatus: 403,
     });
 
-    const realNow = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(realNow + 11 * 60_000);
+    currentNow = new Date(currentNow.getTime() + 11 * 60_000);
     await expect(
       media.readSignedContent(image.mediaId, expires, token),
     ).rejects.toMatchObject({
@@ -164,7 +166,7 @@ describeDb('Media TTL/cleanup/signed URL integration', () => {
     });
     await prisma.mediaAsset.updateMany({
       where: { id: { in: [expiredImage.mediaId, expiredAudio.mediaId] } },
-      data: { ttlAt: new Date(Date.now() - 1_000) },
+      data: { ttlAt: new Date(currentNow.getTime() - 1_000) },
     });
     const expiredImageRow = await prisma.mediaAsset.findUniqueOrThrow({
       where: { id: expiredImage.mediaId },

@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EVAL_NOW } from '../golden/fixtures.js';
+import { runGoldenEval } from '../golden/golden-harness.js';
 import {
   formatGoldenTable,
   GOLDEN_THRESHOLDS,
-  runGoldenEval,
-} from '../golden/golden-harness.js';
+} from '../golden/golden-report.js';
 
 describe('Golden evaluation gate (G-15)', () => {
   beforeAll(() => {

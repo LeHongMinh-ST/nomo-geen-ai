@@ -1,6 +1,6 @@
 import { EventType, FarmType, SiteType } from '@prisma/client';
 import { badRequest, conflict } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { validateLocation } from '../../access-household/domain/household.js';
 
 export const ALLOWED_EVENT_TYPES: Record<string, true> = {
@@ -556,6 +556,92 @@ export function assertEventAllowed(
   }
 }
 
+export function prepareUnitUpdate(
+  current: { speciesLabel: string },
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  return withCatalogResetForSpeciesChange(current, normalizeUnitPatch(raw));
+}
+
+export interface NewProductionUnitInput {
+  speciesLabel: string;
+  speciesId: string | null;
+  catalogStatus: 'VERIFIED' | 'UNVERIFIED';
+  startDate: Date;
+  areaM2: number | null;
+  plantCount: number | null;
+  variety?: string;
+  purpose?: string;
+  plantingMethod?: string;
+}
+
+export function parseNewProductionUnitInput(
+  payload: Record<string, unknown>,
+  now: Date = new Date(),
+): NewProductionUnitInput {
+  const speciesLabel = String(payload.speciesLabel ?? '').trim();
+  if (!speciesLabel) {
+    throw badRequest('SPECIES_REQUIRED', 'Cần loài cây/vật nuôi.');
+  }
+  const rawStartDate =
+    typeof payload.startDate === 'string'
+      ? payload.startDate
+      : now.toISOString();
+  const startDate = new Date(rawStartDate);
+  assertStartDate(startDate, now);
+  const speciesId =
+    typeof payload.speciesId === 'string' && payload.speciesId.trim()
+      ? payload.speciesId.trim()
+      : null;
+  const catalogStatus =
+    payload.catalogStatus === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED';
+  if (catalogStatus === 'VERIFIED' && !speciesId) {
+    throw badRequest(
+      'SPECIES_NOT_VERIFIED',
+      'Loài cây chưa có trong danh mục đã duyệt.',
+    );
+  }
+  const areaM2 =
+    payload.areaM2 === undefined || payload.areaM2 === null
+      ? null
+      : assertPositiveNumber(
+          payload.areaM2,
+          'INVALID_UNIT_AREA',
+          'Diện tích phải lớn hơn 0.',
+        );
+  let plantCount: number | null = null;
+  if (payload.plantCount !== undefined && payload.plantCount !== null) {
+    if (
+      typeof payload.plantCount !== 'number' ||
+      !Number.isInteger(payload.plantCount) ||
+      payload.plantCount <= 0
+    ) {
+      throw badRequest(
+        'INVALID_PLANT_COUNT',
+        'Số lượng cây phải là số nguyên dương.',
+      );
+    }
+    plantCount = payload.plantCount;
+  }
+  return {
+    speciesLabel,
+    speciesId,
+    catalogStatus,
+    startDate,
+    areaM2,
+    plantCount,
+    ...(typeof payload.variety === 'string'
+      ? { variety: payload.variety }
+      : {}),
+    ...(typeof payload.purpose === 'string'
+      ? { purpose: payload.purpose }
+      : {}),
+    ...(typeof payload.plantingMethod === 'string'
+      ? { plantingMethod: payload.plantingMethod }
+      : {}),
+  };
+}
+
 export interface SiteLike {
   id: string;
   type: SiteType;
@@ -591,4 +677,14 @@ export function duplicateSiteError(candidates: SiteLike[]) {
     'Đã có khu vực tương tự. Chọn dùng lại khu vực cũ hoặc xác nhận tạo mới.',
     { candidates },
   );
+}
+
+export function assertSiteNotDuplicate(
+  candidate: { type: string; name: string; areaM2?: number | null },
+  existing: SiteLike[],
+): void {
+  const duplicate = findDuplicateSite(candidate, existing);
+  if (duplicate) {
+    throw duplicateSiteError([duplicate]);
+  }
 }

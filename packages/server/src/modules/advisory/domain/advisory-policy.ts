@@ -2,8 +2,8 @@ import type { AnswerKind } from '@prisma/client';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
-} from '../../../shared/utils/safety-text.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+} from '../../../shared/safety/safety-text.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 
 export type QuestionRoute = 'QUESTION' | 'SAFETY_CHECK' | 'ACTION' | 'SAFETY';
 

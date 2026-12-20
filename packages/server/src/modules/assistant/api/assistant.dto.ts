@@ -9,14 +9,13 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import type {
-  AssistantAnswer,
-  AssistantClarification,
-  AssistantKind,
+import {
+  ASSISTANT_MODALITIES,
+  type AssistantAnswer,
+  type AssistantClarification,
+  type AssistantKind,
+  type AssistantModality,
 } from '../domain/assistant.types.js';
-
-export const ASSISTANT_MODALITIES = ['TEXT', 'VOICE', 'CHIP'] as const;
-export type AssistantModality = (typeof ASSISTANT_MODALITIES)[number];
 
 export class AssistantScreenContextDto {
   @ApiPropertyOptional({ example: 'home' })

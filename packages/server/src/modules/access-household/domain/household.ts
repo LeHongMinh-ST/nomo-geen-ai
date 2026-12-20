@@ -6,7 +6,7 @@ import type {
   ConsentType,
   Household,
 } from '@prisma/client';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { badRequest } from '../../../shared/errors/domain-error.js';
 
 export const TEXT_SCALES = ['normal', 'large'] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
@@ -71,7 +71,7 @@ function normalizeCodeList(
   return result;
 }
 
-export function normalizeHouseholdGoals(raw: unknown): string[] {
+function normalizeHouseholdGoals(raw: unknown): string[] {
   const goals = normalizeCodeList(
     raw,
     HOUSEHOLD_GOALS,
@@ -87,7 +87,7 @@ export function normalizeHouseholdGoals(raw: unknown): string[] {
   return goals;
 }
 
-export function normalizeSensitiveGroups(raw: unknown): string[] {
+function normalizeSensitiveGroups(raw: unknown): string[] {
   return normalizeCodeList(
     raw,
     SENSITIVE_GROUPS,
@@ -150,21 +150,6 @@ export function normalizeHouseholdProfilePatch(
   return patch;
 }
 
-/** Legacy safetyProfile.groups -> canonical sensitiveGroups. */
-export function sensitiveGroupsFromSafetyProfile(
-  value: Record<string, unknown> | null | undefined,
-): string[] | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return undefined;
-  const groups = value.groups;
-  if (!Array.isArray(groups)) return undefined;
-  const valid = groups
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim().toLowerCase())
-    .filter((item) => (SENSITIVE_GROUPS as readonly string[]).includes(item));
-  return [...new Set(valid)];
-}
-
 export interface HouseholdPreferences {
   textScale: TextScale;
   voiceEnabled: boolean;
@@ -189,7 +174,7 @@ export const DEFAULT_PREFERENCES: HouseholdPreferences = {
 
 const QUIET_HOURS_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function validateQuietHours(
+function validateQuietHours(
   start: string | null | undefined,
   end: string | null | undefined,
 ): { quietHoursStart: string | null; quietHoursEnd: string | null } {
@@ -230,7 +215,33 @@ export function validateLocation(
   return { provinceCode: province, communeCode: commune };
 }
 
-export function assertDisplayName(value: string): string {
+export function normalizeHouseholdPreferences(
+  current: HouseholdPreferences,
+  patch: Partial<HouseholdPreferences>,
+): HouseholdPreferences {
+  const next: HouseholdPreferences = { ...current };
+  for (const key of Object.keys(patch) as Array<keyof HouseholdPreferences>) {
+    const value = patch[key];
+    if (value !== undefined) {
+      (next as unknown as Record<string, unknown>)[key] = value;
+    }
+  }
+  if (!TEXT_SCALES.includes(next.textScale)) {
+    throw badRequest(
+      'INVALID_TEXT_SCALE',
+      'Mức chữ chỉ hỗ trợ normal hoặc large.',
+    );
+  }
+  const quietHours = validateQuietHours(
+    next.quietHoursStart,
+    next.quietHoursEnd,
+  );
+  next.quietHoursStart = quietHours.quietHoursStart;
+  next.quietHoursEnd = quietHours.quietHoursEnd;
+  return next;
+}
+
+function assertDisplayName(value: string): string {
   const name = value.trim();
   if (name.length < 1 || name.length > 160) {
     throw badRequest(
@@ -319,13 +330,4 @@ export interface AccessRepository {
     newTokenHash: string,
     expiresAt: Date,
   ): Promise<boolean>;
-}
-
-export function requireHousehold(
-  household: HouseholdRecord | null,
-): HouseholdRecord {
-  if (!household) {
-    throw notFound('HOUSEHOLD_NOT_FOUND', 'Không tìm thấy hộ gia đình.');
-  }
-  return household;
 }

@@ -11,15 +11,16 @@ import {
   type Mock,
   vi,
 } from 'vitest';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import type {
   CarePlanContext,
   ContextSnapshot,
   SafetyContextSnapshot,
 } from '../../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { AdvisoryService } from '../../../advisory/application/advisory.service.js';
@@ -31,7 +32,6 @@ import type {
 } from '../../../ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import { CaptureService } from '../../../capture/application/capture.service.js';
-import type { CaptureDraftInput } from '../../../capture/domain/capture.types.js';
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
 import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';
 import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
@@ -46,23 +46,25 @@ import type {
 } from '../../../knowledge/domain/knowledge-search.port.js';
 import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
 import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
+import type {
+  SafetyDecisionPort,
+  SafetyEvaluation,
+  SafetyEvaluationQuery,
+} from '../../../safety-decision/domain/safety-decision.port.js';
 import { PrismaSafetyRepository } from '../../../safety-decision/infrastructure/prisma-safety.repository.js';
+import { SafetyDecisionAdapter } from '../../../safety-decision/infrastructure/safety-decision.adapter.js';
 import type {
   CarePlanningPort,
   CarePlanningRequest,
   CarePlanningResult,
 } from '../../domain/care-planning.port.js';
-import type {
-  SafetyDecisionPort,
-  SafetyEvaluation,
-  SafetyEvaluationQuery,
-} from '../../domain/safety-decision.port.js';
-import { PrismaSafetyDecisionAdapter } from '../../infrastructure/prisma-safety-decision.adapter.js';
 import { AssistantService } from '../assistant.service.js';
 import { ContextBuilder } from '../context-builder.service.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+const ASSISTANT_NOW = new Date('2026-12-18T03:00:00.000Z');
+const TEST_CLOCK = { now: () => ASSISTANT_NOW };
 
 interface Harness {
   prisma: PrismaService;
@@ -195,13 +197,14 @@ function createHarness(prisma: PrismaService): Harness {
     prisma,
     outbox,
     households,
-    { now: () => new Date() },
+    TEST_CLOCK,
   );
   const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
   const productCatalog = new ProductCatalogService(knowledgeRepo);
   const safetyService = new SafetyDecisionService(
     new PrismaSafetyRepository(prisma),
     productCatalog,
+    TEST_CLOCK,
   );
   const capture = new CaptureService(
     captureRepo,
@@ -220,6 +223,7 @@ function createHarness(prisma: PrismaService): Harness {
     prisma,
     carePlanning as unknown as CarePlanningPort,
     safety as unknown as SafetyDecisionPort,
+    TEST_CLOCK,
   );
   const assistant = new AssistantService(
     advisoryRepo,
@@ -451,7 +455,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         unitId,
         siteId,
         eventType: 'WATERING',
-        occurredAt: new Date(Date.now() - 30 * 60 * 1000),
+        occurredAt: new Date(ASSISTANT_NOW.getTime() - 30 * 60 * 1000),
         timePrecision: 'DAY',
         source: 'MANUAL',
         payload: { note: 'Tưới nước luống cải' },
@@ -484,8 +488,8 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         severity: 'WARNING',
         title: 'Mưa lớn thử nghiệm context',
         message: 'Mưa lớn khu vực thử nghiệm context.',
-        validFrom: new Date(Date.now() - 60_000),
-        validTo: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        validFrom: new Date(ASSISTANT_NOW.getTime() - 60_000),
+        validTo: new Date(ASSISTANT_NOW.getTime() + 24 * 60 * 60 * 1000),
         source: 'test-weather',
         externalAlertId: `context-alert-${householdId}`,
         status: 'ACTIVE',
@@ -513,7 +517,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
           unitId: gardenA.unitId,
           siteId: gardenA.siteId,
           eventType: 'WATERING',
-          occurredAt: new Date(Date.now() - (i + 1) * 60 * 60 * 1000),
+          occurredAt: new Date(
+            ASSISTANT_NOW.getTime() - (i + 1) * 60 * 60 * 1000,
+          ),
           timePrecision: 'DAY',
           source: 'MANUAL',
           payload: { note: `Tưới lần ${i}` },
@@ -531,7 +537,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         unitId: gardenA.unitId,
         siteId: gardenA.siteId,
         eventType: 'WATERING',
-        occurredAt: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000),
+        occurredAt: new Date(
+          ASSISTANT_NOW.getTime() - 45 * 24 * 60 * 60 * 1000,
+        ),
         timePrecision: 'DAY',
         source: 'MANUAL',
         payload: { note: 'Tưới cũ' },
@@ -883,17 +891,18 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         id: eventId,
         householdId: a.householdId,
         eventType: 'PESTICIDE_APPLICATION',
-        occurredAt: new Date(),
+        occurredAt: ASSISTANT_NOW,
         source: 'MANUAL',
         payload: { note: 'Đã phun thuốc hôm qua' },
         createdBy: accountA.ownerAccountId,
       },
     });
     created.events.push(eventId);
-    const adapter = new PrismaSafetyDecisionAdapter(
+    const adapter = new SafetyDecisionAdapter(
       new SafetyDecisionService(
         new PrismaSafetyRepository(prisma),
         new ProductCatalogService(new PrismaKnowledgeRepository(prisma)),
+        TEST_CLOCK,
       ),
     );
     const resultA = await adapter.evaluatePreHarvest({
@@ -980,7 +989,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       role: index % 2 === 0 ? ('USER' as const) : ('ASSISTANT' as const),
       content: `filler-${index}`,
       modality: 'TEXT' as const,
-      createdAt: new Date(Date.now() + 60_000 + index * 1000),
+      createdAt: new Date(ASSISTANT_NOW.getTime() + 60_000 + index * 1000),
       metadata: {},
     }));
     await prisma.conversationMessage.createMany({ data: filler });
@@ -1237,7 +1246,7 @@ async function businessCounts(prisma: PrismaService, householdId: string) {
 }
 
 function makePlantingDrafts(): CaptureDraftInput[] {
-  const now = new Date().toISOString();
+  const now = ASSISTANT_NOW.toISOString();
   return [
     {
       operation: 'CREATE',

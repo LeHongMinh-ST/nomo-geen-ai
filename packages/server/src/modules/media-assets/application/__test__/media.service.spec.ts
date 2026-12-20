@@ -8,7 +8,11 @@ import { MediaCleanupScheduler } from '../media-cleanup.scheduler.js';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+const FIXED_NOW = new Date('2026-12-20T00:00:00.000Z');
+
 function makeMediaHarness() {
+  let currentNow = new Date(FIXED_NOW.getTime());
+  const clock = { now: () => currentNow };
   const config = new ConfigService({
     MEDIA_MAX_IMAGE_BYTES: 32,
     MEDIA_MAX_AUDIO_BYTES: 64,
@@ -24,7 +28,7 @@ function makeMediaHarness() {
   const repo: MediaRepository = {
     async create(input) {
       seq += 1;
-      const now = new Date();
+      const now = clock.now();
       const row = {
         id: `00000000-0000-7000-8000-${String(seq).padStart(12, '0')}`,
         ownerHouseholdId: input.ownerHouseholdId,
@@ -73,8 +77,19 @@ function makeMediaHarness() {
       files.delete(key);
     }),
   } as unknown as LocalMediaStorage;
-  const service = new MediaService(repo, storage, config);
-  return { service, config, rows, files, repo, storage };
+  const service = new MediaService(repo, storage, config, clock);
+  return {
+    service,
+    config,
+    rows,
+    files,
+    repo,
+    storage,
+    now: () => currentNow,
+    advanceMs: (ms: number) => {
+      currentNow = new Date(currentNow.getTime() + ms);
+    },
+  };
 }
 
 afterEach(() => {
@@ -141,7 +156,7 @@ describe('MediaService upload validation', () => {
 
 describe('MediaService cleanup and signed URL expiry', () => {
   it('expires assets past TTL and removes their files via cleanup scheduler', async () => {
-    const { service, config, rows, storage } = makeMediaHarness();
+    const { service, config, rows, storage, now } = makeMediaHarness();
     const fresh = await service.upload('h1', 'DIAGNOSIS_PHOTO', {
       data: PNG,
       mime: 'image/png',
@@ -155,7 +170,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
     if (!expiredRow || !freshRow) throw new Error('missing uploaded row');
     rows.set(expired.mediaId, {
       ...expiredRow,
-      ttlAt: new Date(Date.now() - 1_000),
+      ttlAt: new Date(now().getTime() - 1_000),
     });
 
     const scheduler = new MediaCleanupScheduler(service, config);
@@ -166,7 +181,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
     expect(rows.get(expired.mediaId)?.status).toBe('EXPIRED');
     expect(rows.get(fresh.mediaId)?.status).toBe('READY');
     expect(rows.get(fresh.mediaId)?.ttlAt?.getTime()).toBeGreaterThan(
-      Date.now(),
+      now().getTime(),
     );
     const remove = vi.mocked(storage.remove);
     expect(remove).toHaveBeenCalledWith(expiredRow.storageKey);
@@ -174,7 +189,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
   });
 
   it('keeps an expired asset READY when file removal fails so cleanup retries', async () => {
-    const { service, rows, storage } = makeMediaHarness();
+    const { service, rows, storage, now } = makeMediaHarness();
     const expired = await service.upload('h1', 'DIAGNOSIS_PHOTO', {
       data: PNG,
       mime: 'image/png',
@@ -183,7 +198,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
     if (!row) throw new Error('missing uploaded row');
     rows.set(expired.mediaId, {
       ...row,
-      ttlAt: new Date(Date.now() - 1_000),
+      ttlAt: new Date(now().getTime() - 1_000),
     });
     vi.mocked(storage.remove).mockRejectedValueOnce(
       new Error('storage remove failed'),
@@ -200,7 +215,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
   });
 
   it('serves valid signed URL and rejects expired or tampered signature', async () => {
-    const { service } = makeMediaHarness();
+    const { service, advanceMs, now } = makeMediaHarness();
     const asset = await service.upload('h1', 'DIAGNOSIS_PHOTO', {
       data: PNG,
       mime: 'image/png',
@@ -225,8 +240,8 @@ describe('MediaService cleanup and signed URL expiry', () => {
       httpStatus: 403,
     });
 
-    const realNow = Date.now();
-    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(realNow + 11 * 60_000);
+    const issuedAt = now().getTime();
+    advanceMs(11 * 60_000);
     await expect(
       service.readSignedContent(asset.mediaId, expires, token),
     ).rejects.toMatchObject({
@@ -234,16 +249,15 @@ describe('MediaService cleanup and signed URL expiry', () => {
       httpStatus: 403,
     });
     await expect(
-      service.readSignedContent(asset.mediaId, String(realNow - 1), token),
+      service.readSignedContent(asset.mediaId, String(issuedAt - 1), token),
     ).rejects.toMatchObject({
       code: 'MEDIA_SIGNATURE_EXPIRED',
       httpStatus: 403,
     });
-    nowSpy.mockRestore();
   });
 
   it('expires lazily on read and removes the stored file', async () => {
-    const { service, rows, storage } = makeMediaHarness();
+    const { service, rows, storage, now } = makeMediaHarness();
     const asset = await service.upload('h1', 'CAPTURE_AUDIO', {
       data: Buffer.concat([
         Buffer.from('RIFF'),
@@ -257,7 +271,7 @@ describe('MediaService cleanup and signed URL expiry', () => {
     if (!row) throw new Error('missing row');
     rows.set(asset.mediaId, {
       ...row,
-      ttlAt: new Date(Date.now() - 1_000),
+      ttlAt: new Date(now().getTime() - 1_000),
     });
 
     const viewed = await service.getAsset('h1', asset.mediaId);

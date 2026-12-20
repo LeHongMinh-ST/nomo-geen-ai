@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
 import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
-import { assertValidVector } from '../../../shared/utils/vector.util.js';
+import { assertValidVector } from '../../../shared/vector/vector.util.js';
 import type {
   ActiveChunkStatus,
   ChunkIndexHit,

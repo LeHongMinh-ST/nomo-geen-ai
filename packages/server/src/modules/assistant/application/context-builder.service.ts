@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   type CarePlanContext,
   CONTEXT_LIMITS,
@@ -14,16 +15,16 @@ import {
 } from '../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { notFound } from '../../../shared/errors/domain-error.js';
+import {
+  SAFETY_DECISION_PORT,
+  type SafetyDecisionPort,
+} from '../../safety-decision/domain/safety-decision.port.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
 import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
 import {
   CARE_PLANNING_PORT,
   type CarePlanningPort,
 } from '../domain/care-planning.port.js';
-import {
-  SAFETY_DECISION_PORT,
-  type SafetyDecisionPort,
-} from '../domain/safety-decision.port.js';
 
 export const CONTEXT_VERSION = 'context.v1';
 
@@ -49,6 +50,7 @@ export class ContextBuilder {
     private readonly carePlanning: CarePlanningPort,
     @Inject(SAFETY_DECISION_PORT)
     private readonly safetyDecision: SafetyDecisionPort,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async build(
@@ -76,7 +78,7 @@ export class ContextBuilder {
     if (!household) {
       throw notFound('HOUSEHOLD_NOT_FOUND', 'Không tìm thấy hộ.');
     }
-    const now = new Date();
+    const now = this.clock.now();
     const refs: ContextRef[] = [{ type: 'HOUSEHOLD', id: household.id }];
 
     const farmRows = await this.prisma.farm.findMany({

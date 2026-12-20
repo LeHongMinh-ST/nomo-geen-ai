@@ -14,6 +14,7 @@ export { default as DraftEntityRow } from './components/DraftEntityRow.svelte';
 export { default as DraftSchedulePreview } from './components/DraftSchedulePreview.svelte';
 export { default as FieldProvenanceBadge } from './components/FieldProvenanceBadge.svelte';
 export { default as IntentClarifySheet } from './components/IntentClarifySheet.svelte';
+export { default as MockCaptureScreen } from './components/MockCaptureScreen.svelte';
 export { default as OfflineCaptureQueue } from './components/OfflineCaptureQueue.svelte';
 export { default as OptionChipGroup } from './components/OptionChipGroup.svelte';
 export { default as UserTranscriptBubble } from './components/UserTranscriptBubble.svelte';

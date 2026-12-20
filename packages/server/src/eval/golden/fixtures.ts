@@ -7,13 +7,12 @@ import type { LlmPort } from '../../modules/ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
 import { AssistantService } from '../../modules/assistant/application/assistant.service.js';
 import { ContextBuilder } from '../../modules/assistant/application/context-builder.service.js';
-import { PrismaSafetyDecisionAdapter } from '../../modules/assistant/infrastructure/prisma-safety-decision.adapter.js';
+import { CarePlanningAdapter } from '../../modules/assistant/infrastructure/care-planning.adapter.js';
 import { CaptureService } from '../../modules/capture/application/capture.service.js';
 import { PrismaCaptureRepository } from '../../modules/capture/infrastructure/prisma-capture.repository.js';
 import { CarePlanningService } from '../../modules/care-planning/application/care-planning.service.js';
 import { CareReminderScheduler } from '../../modules/care-planning/application/care-reminder.scheduler.js';
 import { SEED_CARE_TEMPLATES } from '../../modules/care-planning/domain/care-template-seed.js';
-import { CarePlanningAdapter } from '../../modules/care-planning/infrastructure/care-planning.adapter.js';
 import { PrismaDiagnosisHealthReader } from '../../modules/diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../modules/farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../modules/farm-records/infrastructure/prisma-farm-records.repository.js';
@@ -28,11 +27,12 @@ import { NotificationsService } from '../../modules/notifications/application/no
 import { PrismaNotificationRepository } from '../../modules/notifications/infrastructure/prisma-notification.repository.js';
 import { SafetyDecisionService } from '../../modules/safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../modules/safety-decision/infrastructure/prisma-safety.repository.js';
+import { SafetyDecisionAdapter } from '../../modules/safety-decision/infrastructure/safety-decision.adapter.js';
+import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import { OutboxDispatcher } from '../../shared/outbox/outbox.dispatcher.js';
 import { OutboxService } from '../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../shared/outbox/outbox-handlers.js';
-import { normalizeText } from '../../shared/utils/text.util.js';
-import { uuidv7 } from '../../shared/utils/uuid-v7.js';
+import { normalizeText } from '../../shared/text/text.util.js';
 import { createMemoryPrisma, type MemoryPrisma } from './in-memory-prisma.js';
 
 export const EVAL_NOW = new Date('2026-12-18T03:00:00.000Z');
@@ -136,7 +136,7 @@ export interface EvalWorld {
     productCatalog: ProductCatalogService;
     knowledge: KnowledgeService;
     safety: SafetyDecisionService;
-    safetyPort: PrismaSafetyDecisionAdapter;
+    safetyPort: SafetyDecisionAdapter;
     care: CarePlanningService;
     careAdapter: CarePlanningAdapter;
     capture: CaptureService;
@@ -309,8 +309,8 @@ export async function createEvalWorld(
   const households = new HouseholdService(new PrismaAccessRepository(prisma));
   const localAi = new LocalAiProvider(config);
   const safetyRepo = new PrismaSafetyRepository(prisma);
-  const safety = new SafetyDecisionService(safetyRepo, productCatalog);
-  const safetyPort = new PrismaSafetyDecisionAdapter(safety);
+  const safety = new SafetyDecisionService(safetyRepo, productCatalog, clock);
+  const safetyPort = new SafetyDecisionAdapter(safety);
 
   const outbox = new OutboxService();
   const care = new CarePlanningService(prisma, outbox, households, clock);
@@ -346,7 +346,12 @@ export async function createEvalWorld(
     localAi as unknown as LlmPort,
     safetyPort,
   );
-  const contextBuilder = new ContextBuilder(prisma, careAdapter, safetyPort);
+  const contextBuilder = new ContextBuilder(
+    prisma,
+    careAdapter,
+    safetyPort,
+    clock,
+  );
   const assistant = new AssistantService(
     advisoryRepo,
     households,

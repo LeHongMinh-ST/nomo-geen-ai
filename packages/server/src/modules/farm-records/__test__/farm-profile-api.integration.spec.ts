@@ -15,8 +15,8 @@ import {
 } from 'vitest';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { integrationDatabaseUrl } from '../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { HouseholdController } from '../../access-household/api/household.controller.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../../access-household/domain/household.js';

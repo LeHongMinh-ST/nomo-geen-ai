@@ -1,5 +1,5 @@
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 
 export interface NewsSource {
   title: string;

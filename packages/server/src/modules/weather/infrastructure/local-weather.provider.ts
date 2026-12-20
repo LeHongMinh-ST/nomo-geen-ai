@@ -4,7 +4,7 @@ import type {
   WeatherProviderForecast,
   WeatherProviderPort,
   WeatherProviderRequest,
-} from './open-meteo.provider.js';
+} from '../domain/weather-provider.port.js';
 
 /**
  * Deterministic dev-only weather provider (`WEATHER_PROVIDER=local`).

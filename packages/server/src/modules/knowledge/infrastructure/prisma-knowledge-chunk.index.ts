@@ -3,12 +3,12 @@ import { Prisma } from '@prisma/client';
 import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   assertValidVector,
   formatVectorLiteral,
-} from '../../../shared/utils/vector.util.js';
+} from '../../../shared/vector/vector.util.js';
 import type {
   ActiveChunkStatus,
   ChunkIndexHit,

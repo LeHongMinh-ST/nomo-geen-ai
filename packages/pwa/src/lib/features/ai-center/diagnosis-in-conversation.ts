@@ -10,7 +10,6 @@ import {
 import type { DiagnosisCandidateApi, DiagnosisCaseResponse } from '#lib/kernel/api';
 import type { DiagnosisPhotoPayload, OutboxItem } from '#lib/offline';
 import { aiCenterCopy } from './ai-center-constants';
-import type { AssistantTurn } from './assistant-conversation';
 
 export type DiagnosisTurnPhase =
 	'UPLOADING' | 'ANALYZING' | 'QUEUED' | 'COMPLETED' | 'NEEDS_RETAKE' | 'FAILED' | 'ERROR';
@@ -106,38 +105,4 @@ export function caseIdFromOutboxResult(result: unknown): string | undefined {
 	if (!result || typeof result !== 'object' || !('caseId' in result)) return undefined;
 	const caseId = (result as Record<string, unknown>).caseId;
 	return typeof caseId === 'string' && caseId.trim() ? caseId : undefined;
-}
-
-/**
- * Merge persisted DiagnosisCases of a conversation into its stored turns so a
- * reload/history open shows the photo results next to the chat messages.
- */
-export function mergeDiagnosisCasesIntoTurns(
-	turns: AssistantTurn[],
-	cases: DiagnosisCaseResponse[],
-	conversationId: string,
-): AssistantTurn[] {
-	const diagnosisTurns: AssistantTurn[] = cases
-		.filter((diagnosisCase) => diagnosisCase.originConversationId === conversationId)
-		.map((diagnosisCase) => ({
-			id: `diagnosis-${diagnosisCase.caseId}`,
-			role: 'assistant',
-			text: '',
-			diagnosis: diagnosisTurnFromCase(diagnosisCase),
-			createdAt: diagnosisCase.createdAt,
-		}));
-	if (diagnosisTurns.length === 0) return turns;
-	if (turns.some((turn) => !turn.createdAt)) {
-		return [...turns, ...diagnosisTurns];
-	}
-	const annotationOrder = (turn: AssistantTurn): number => (turn.diagnosis ? 1 : 0);
-	const timeOf = (value: string | undefined): number => {
-		if (!value) return 0;
-		const parsed = Date.parse(value);
-		return Number.isFinite(parsed) ? parsed : 0;
-	};
-	return [...turns, ...diagnosisTurns].sort((left, right) => {
-		const delta = timeOf(left.createdAt) - timeOf(right.createdAt);
-		return delta || annotationOrder(left) - annotationOrder(right);
-	});
 }

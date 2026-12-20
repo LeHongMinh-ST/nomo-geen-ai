@@ -1,5 +1,5 @@
 import type { PrismaService } from '../../shared/database/prisma.service.js';
-import { uuidv7 } from '../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../shared/id/uuid-v7.js';
 
 type Row = Record<string, unknown>;
 

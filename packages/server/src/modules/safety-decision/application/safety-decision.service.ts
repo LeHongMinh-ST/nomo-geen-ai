@@ -6,10 +6,11 @@ import type {
   SafetyCheckType,
   SafetyWindow,
 } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
-import { inferOutputTypeFromText } from '../../../shared/utils/output-type.util.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import type { ProductWithUses } from '../../knowledge/domain/knowledge.repository.js';
 import {
@@ -122,13 +123,14 @@ export class SafetyDecisionService {
     @Inject(SAFETY_REPOSITORY)
     private readonly repo: SafetyRepository,
     private readonly catalog: ProductCatalogService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async evaluateCheck(
     actor: { householdId: string; accountId: string },
     input: EvaluateCheckInput,
   ): Promise<SafetyCheckResponse> {
-    const now = new Date();
+    const now = this.clock.now();
     if (input.checkType === 'PRE_ACTION') {
       return this.evaluatePreAction(actor, input, now);
     }
@@ -152,7 +154,7 @@ export class SafetyDecisionService {
       actionType?: string;
     },
   ): Promise<PreparedApplication> {
-    const now = new Date();
+    const now = this.clock.now();
     return this.prepareApplication(householdId, input, 'PRE_ACTION', now);
   }
 
@@ -289,7 +291,7 @@ export class SafetyDecisionService {
         ...(unit ? {} : site ? { siteId: site.id } : {}),
         outputType: filters.outputType,
       },
-      new Date(),
+      this.clock.now(),
     );
     return this.presentStatus(status);
   }
@@ -301,7 +303,7 @@ export class SafetyDecisionService {
     const unit = filters.unitId
       ? await this.requireUnit(actor.householdId, filters.unitId)
       : null;
-    const now = new Date();
+    const now = this.clock.now();
     await this.repo.expireWindows(actor.householdId, now, {
       unitId: unit?.id,
     });
@@ -312,7 +314,7 @@ export class SafetyDecisionService {
   }
 
   async getLatestSafetyState(householdId: string, unitIds: string[]) {
-    const now = new Date();
+    const now = this.clock.now();
     await this.repo.expireWindows(householdId, now, {});
     const [windows, checks] = await Promise.all([
       this.repo.listWindows(householdId, {}),
@@ -358,7 +360,7 @@ export class SafetyDecisionService {
     householdId: string,
     input: { question: string; unitId?: string; outputType?: OutputType },
   ): Promise<HarvestAnswer> {
-    const now = new Date();
+    const now = this.clock.now();
     let unitId = input.unitId;
     if (unitId) {
       const unit = await this.requireUnit(householdId, unitId);

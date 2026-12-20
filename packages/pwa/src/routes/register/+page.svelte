@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MockRegisterScreen } from '#lib/features/redesign';
+	import { MockRegisterScreen } from '#lib/features/auth';
 </script>
 
 <MockRegisterScreen />

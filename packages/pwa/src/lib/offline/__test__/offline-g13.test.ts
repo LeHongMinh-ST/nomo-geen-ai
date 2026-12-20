@@ -17,51 +17,57 @@ const completionPayload: CareTaskPayload = {
 
 describe('offline outbox policy (G-13)', () => {
 	it('stores size/payload-kind/expiry metadata and prunes expired items on load', async () => {
-		const now = Date.now();
-		const expired: OutboxItem = {
-			id: 1,
-			clientTurnId: 'photo-old',
-			idempotencyKey: 'key-photo-old',
-			modality: 'image',
-			payload: {
-				kind: 'diagnosis_photo',
-				file: new Blob(['old']),
-				filename: 'old.png',
-				purpose: 'DIAGNOSIS_PHOTO',
-			},
-			status: 'pending',
-			attempts: 0,
-			createdAt: now - OFFLINE_OUTBOX_POLICY.blobTtlMs - 1000,
-			sizeBytes: 3,
-			payloadKind: 'diagnosis_photo',
-		};
-		const fresh: OutboxItem = {
-			id: 2,
-			clientTurnId: 'turn-fresh',
-			idempotencyKey: 'key-turn-fresh',
-			modality: 'text',
-			payload: { kind: 'capture_turn', input: { text: 'còn hạn' }, context: {} },
-			status: 'pending',
-			attempts: 0,
-			createdAt: now - 1000,
-			sizeBytes: 80,
-			payloadKind: 'capture_turn',
-		};
-		const store = createMemoryOutboxStore([expired, fresh]);
-		const outbox = createOutbox({ store, autoDrain: false });
-		await outbox.ready();
-		expect(outbox.list().map((item) => item.clientTurnId)).toEqual(['turn-fresh']);
+		vi.useFakeTimers();
+		const now = 1_760_000_000_000;
+		vi.setSystemTime(now);
+		try {
+			const expired: OutboxItem = {
+				id: 1,
+				clientTurnId: 'photo-old',
+				idempotencyKey: 'key-photo-old',
+				modality: 'image',
+				payload: {
+					kind: 'diagnosis_photo',
+					file: new Blob(['old']),
+					filename: 'old.png',
+					purpose: 'DIAGNOSIS_PHOTO',
+				},
+				status: 'pending',
+				attempts: 0,
+				createdAt: now - OFFLINE_OUTBOX_POLICY.blobTtlMs - 1000,
+				sizeBytes: 3,
+				payloadKind: 'diagnosis_photo',
+			};
+			const fresh: OutboxItem = {
+				id: 2,
+				clientTurnId: 'turn-fresh',
+				idempotencyKey: 'key-turn-fresh',
+				modality: 'text',
+				payload: { kind: 'capture_turn', input: { text: 'còn hạn' }, context: {} },
+				status: 'pending',
+				attempts: 0,
+				createdAt: now - 1000,
+				sizeBytes: 80,
+				payloadKind: 'capture_turn',
+			};
+			const store = createMemoryOutboxStore([expired, fresh]);
+			const outbox = createOutbox({ store, autoDrain: false });
+			await outbox.ready();
+			expect(outbox.list().map((item) => item.clientTurnId)).toEqual(['turn-fresh']);
 
-		const saved = await outbox.enqueue({
-			clientTurnId: 'care-1',
-			idempotencyKey: 'care-key-1',
-			modality: 'care',
-			payload: completionPayload,
-		});
-		expect(saved.sizeBytes).toBeGreaterThan(0);
-		expect(saved.payloadKind).toBe('care_task');
-		expect(saved.expiresAt).toBeGreaterThan(now);
-		outbox.dispose();
+			const saved = await outbox.enqueue({
+				clientTurnId: 'care-1',
+				idempotencyKey: 'care-key-1',
+				modality: 'care',
+				payload: completionPayload,
+			});
+			expect(saved.sizeBytes).toBeGreaterThan(0);
+			expect(saved.payloadKind).toBe('care_task');
+			expect(saved.expiresAt).toBeGreaterThan(now);
+			outbox.dispose();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('rejects an oversized photo with friendly copy without dropping other items', async () => {
@@ -127,32 +133,38 @@ describe('offline outbox policy (G-13)', () => {
 	});
 
 	it('rejects queueing when total stored bytes exceed the limit', async () => {
-		const store = createMemoryOutboxStore([
-			{
-				id: 1,
-				clientTurnId: 'existing',
-				idempotencyKey: 'existing-key',
-				modality: 'care',
-				payload: completionPayload,
-				status: 'pending',
-				attempts: 0,
-				createdAt: Date.now(),
-				sizeBytes: OFFLINE_OUTBOX_POLICY.maxTotalBytes,
-				payloadKind: 'care_task',
-			},
-		]);
-		const outbox = createOutbox({ store, autoDrain: false });
-		await expect(
-			outbox.enqueue({
-				clientTurnId: 'care-2',
-				idempotencyKey: 'care-key-2',
-				modality: 'care',
-				payload: { ...completionPayload, taskId: 'task-2' },
-			}),
-		).rejects.toThrow('Hàng đợi offline đã đầy');
-		expect(outbox.list()).toHaveLength(1);
-		expect(outbox.list()[0]?.clientTurnId).toBe('existing');
-		outbox.dispose();
+		vi.useFakeTimers();
+		vi.setSystemTime(1_760_000_000_000);
+		try {
+			const store = createMemoryOutboxStore([
+				{
+					id: 1,
+					clientTurnId: 'existing',
+					idempotencyKey: 'existing-key',
+					modality: 'care',
+					payload: completionPayload,
+					status: 'pending',
+					attempts: 0,
+					createdAt: 1_760_000_000_000,
+					sizeBytes: OFFLINE_OUTBOX_POLICY.maxTotalBytes,
+					payloadKind: 'care_task',
+				},
+			]);
+			const outbox = createOutbox({ store, autoDrain: false });
+			await expect(
+				outbox.enqueue({
+					clientTurnId: 'care-2',
+					idempotencyKey: 'care-key-2',
+					modality: 'care',
+					payload: { ...completionPayload, taskId: 'task-2' },
+				}),
+			).rejects.toThrow('Hàng đợi offline đã đầy');
+			expect(outbox.list()).toHaveLength(1);
+			expect(outbox.list()[0]?.clientTurnId).toBe('existing');
+			outbox.dispose();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

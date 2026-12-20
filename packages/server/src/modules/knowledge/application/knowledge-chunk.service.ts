@@ -6,8 +6,8 @@ import {
   conflict,
   notFound,
 } from '../../../shared/errors/domain-error.js';
-import { sha256Hex } from '../../../shared/utils/text.util.js';
-import { assertValidVector } from '../../../shared/utils/vector.util.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
+import { assertValidVector } from '../../../shared/vector/vector.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,

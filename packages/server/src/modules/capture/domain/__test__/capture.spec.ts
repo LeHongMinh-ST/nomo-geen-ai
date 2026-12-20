@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ALLOWED_CAPTURE_INTENTS,
-  type CaptureDraftInput,
-} from '../capture.types.js';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
+import { ALLOWED_CAPTURE_INTENTS } from '../capture.types.js';
 import { assertTransition, canTransition } from '../capture-state-machine.js';
 import {
   assertValidDrafts,

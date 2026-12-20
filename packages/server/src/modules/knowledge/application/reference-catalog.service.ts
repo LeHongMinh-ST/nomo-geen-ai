@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import type { ReferenceEntry, ReferenceKind } from '@prisma/client';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,

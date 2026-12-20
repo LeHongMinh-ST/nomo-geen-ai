@@ -25,11 +25,15 @@ const WAV_AUDIO = Buffer.concat([
 ]);
 const WEBM_AUDIO = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4]);
 
+const FIXED_NOW_MS = Date.parse('2026-12-20T00:00:00.000Z');
+
 function makeHarness(options?: {
   config?: Record<string, unknown>;
   asrResult?: Partial<AsrResult>;
   ttsResult?: Partial<TtsResult>;
 }) {
+  let clockMs = FIXED_NOW_MS;
+  const clock = { now: () => new Date(clockMs) };
   const config = new ConfigService({
     AI_PROVIDER: 'local',
     MEDIA_AUDIO_TTL_HOURS: 48,
@@ -44,7 +48,7 @@ function makeHarness(options?: {
   const repo: MediaRepository = {
     async create(input) {
       seq += 1;
-      const now = new Date();
+      const now = clock.now();
       const row = {
         id: `00000000-0000-7000-8000-${String(seq).padStart(12, '0')}`,
         ownerHouseholdId: input.ownerHouseholdId,
@@ -89,7 +93,7 @@ function makeHarness(options?: {
       files.delete(key);
     },
   } as unknown as LocalMediaStorage;
-  const media = new MediaService(repo, storage, config);
+  const media = new MediaService(repo, storage, config, clock);
 
   const asr = {
     transcribe: vi.fn().mockResolvedValue({
@@ -114,8 +118,6 @@ function makeHarness(options?: {
     }),
   } as unknown as TtsPort;
 
-  const clock = { now: () => new Date(clockMs) };
-  let clockMs = Date.now();
   const cache = new TtsCacheService(clock);
   const routing = new AiRoutingConfigService(config);
   const service = new SpeechService(
@@ -132,6 +134,7 @@ function makeHarness(options?: {
     media,
     asr: vi.mocked(asr.transcribe),
     tts: vi.mocked(tts.synthesize),
+    clock,
     advanceMs: (ms: number) => {
       clockMs += ms;
     },
@@ -144,7 +147,7 @@ afterEach(() => {
 
 describe('SpeechService ASR', () => {
   it('transcribes an uploaded audio file via media-assets with audio TTL', async () => {
-    const { service, asr } = makeHarness();
+    const { service, asr, clock } = makeHarness();
     const audio = Buffer.concat([WEBM_AUDIO, Buffer.from('fake-webm-audio')]);
 
     const result = await service.transcribeUpload(
@@ -165,7 +168,7 @@ describe('SpeechService ASR', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
     const ttlHours =
-      ((result.media.ttlAt?.getTime() ?? 0) - Date.now()) / HOUR_MS;
+      ((result.media.ttlAt?.getTime() ?? 0) - clock.now().getTime()) / HOUR_MS;
     expect(ttlHours).toBeGreaterThan(47);
     expect(ttlHours).toBeLessThanOrEqual(48.1);
     expect(asr).toHaveBeenCalledWith(audio, 'audio/webm', {

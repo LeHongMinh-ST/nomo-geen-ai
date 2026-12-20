@@ -10,8 +10,8 @@ import {
   type UnansweredStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import { KNOWLEDGE_INGESTION_EVENT } from '../domain/knowledge.events.js';
 import type {
   CreateKnowledgeItemInput,

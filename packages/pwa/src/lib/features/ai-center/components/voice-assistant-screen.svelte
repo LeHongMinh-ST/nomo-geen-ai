@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BottomSheet, Button, InlineBanner, Logo, MockInput, SelectCombobox, Toast } from '#lib/components';
+	import { BottomSheet, Button, InlineBanner, Logo, MockInput, NgIcon, SelectCombobox, Toast } from '#lib/components';
 	import { AiAnswerCard, ChatHistoryList } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup } from '#lib/features/capture';
@@ -11,7 +11,6 @@
 		previewUrlForBlob,
 		revokePreviewUrl,
 	} from '#lib/features/diagnosis';
-	import { NgIcon } from '#lib/features/redesign';
 	import { VoiceWaveform } from '#lib/features/voice';
 	import { type ApiClient, api } from '#lib/kernel/api';
 	import { goBack, goBackTo } from '#lib/kernel/navigation/app-navigation';

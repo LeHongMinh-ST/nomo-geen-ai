@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { uuidv7 } from '../utils/uuid-v7.js';
+import { uuidv7 } from '../id/uuid-v7.js';
 import type { OutboxEventInput } from './outbox.types.js';
 
 @Injectable()

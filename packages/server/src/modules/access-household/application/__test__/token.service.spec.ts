@@ -1,12 +1,16 @@
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
 import { describe, expect, it, vi } from 'vitest';
-import { sha256Hex } from '../../../../shared/utils/text.util.js';
+import type { Clock } from '../../../../shared/clock/clock.js';
+import { sha256Hex } from '../../../../shared/text/text.util.js';
 import type { AccessRepository } from '../../domain/household.js';
 import { TokenService } from '../token.service.js';
 
+const FIXED_NOW = new Date('2026-12-20T00:00:00.000Z');
+
 describe('TokenService', () => {
   function setup() {
+    const clock: Clock = { now: () => FIXED_NOW };
     const repo = {
       findSessionByTokenHash: vi.fn(),
       findAccountById: vi.fn(),
@@ -26,6 +30,7 @@ describe('TokenService', () => {
       jwt as unknown as JwtService,
       config as unknown as ConfigService,
       repo as unknown as AccessRepository,
+      clock,
     );
     return { repo, jwt, service };
   }
@@ -37,7 +42,7 @@ describe('TokenService', () => {
       id: 'sess-1',
       accountId: 'acc-1',
       revokedAt: null,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(FIXED_NOW.getTime() + 60_000),
     });
     repo.findAccountById.mockResolvedValue({
       id: 'acc-1',
@@ -61,7 +66,7 @@ describe('TokenService', () => {
     expect(expectedHash).toBe(sha256Hex(oldToken));
     expect(newHash).toBe(sha256Hex(result.refreshToken));
     expect(newHash).not.toBe(expectedHash);
-    expect((expiresAt as Date).getTime()).toBeGreaterThan(Date.now());
+    expect((expiresAt as Date).getTime()).toBeGreaterThan(FIXED_NOW.getTime());
   });
 
   it('allows only one concurrent refresh for the same old token via CAS', async () => {
@@ -73,7 +78,7 @@ describe('TokenService', () => {
       id: 'sess-1',
       accountId: 'acc-1',
       revokedAt: null,
-      expiresAt: new Date(Date.now() + 60_000),
+      expiresAt: new Date(FIXED_NOW.getTime() + 60_000),
     };
     repo.findSessionByTokenHash.mockImplementation(async (hash: string) =>
       hash === storedHash ? session : null,

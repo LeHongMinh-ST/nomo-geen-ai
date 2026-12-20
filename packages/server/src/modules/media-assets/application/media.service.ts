@@ -2,14 +2,15 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { MediaAsset, MediaPurpose } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   badRequest,
   forbidden,
   notFound,
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
-import { sha256Hex } from '../../../shared/utils/text.util.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
 import {
   MEDIA_REPOSITORY,
   type MediaRepository,
@@ -25,6 +26,7 @@ export class MediaService {
     @Inject(MEDIA_REPOSITORY) private readonly repo: MediaRepository,
     private readonly storage: LocalMediaStorage,
     private readonly config: ConfigService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async upload(
@@ -82,7 +84,7 @@ export class MediaService {
     const asset = await this.requireOwned(householdId, id);
     const current = await this.expireIfNeeded(asset);
     this.assertReady(current);
-    const expires = Date.now() + SIGNED_URL_TTL_MS;
+    const expires = this.clock.now().getTime() + SIGNED_URL_TTL_MS;
     const token = this.sign(current.id, expires);
     return {
       mediaId: current.id,
@@ -97,7 +99,7 @@ export class MediaService {
     token: string,
   ): Promise<{ data: Buffer; mime: string }> {
     const expiresAt = Number(expires);
-    if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+    if (!Number.isFinite(expiresAt) || expiresAt < this.clock.now().getTime()) {
       throw forbidden('MEDIA_SIGNATURE_EXPIRED', 'Liên kết media đã hết hạn.');
     }
     const expected = this.sign(id, expiresAt);
@@ -159,7 +161,7 @@ export class MediaService {
   }
 
   async cleanupExpired(
-    now = new Date(),
+    now = this.clock.now(),
   ): Promise<{ expired: number; mediaIds: string[] }> {
     const assets = await this.repo.findExpiredReady(now, 200);
     const mediaIds: string[] = [];
@@ -172,7 +174,11 @@ export class MediaService {
   }
 
   private async expireIfNeeded(asset: MediaAsset): Promise<MediaAsset> {
-    if (asset.status === 'READY' && asset.ttlAt && asset.ttlAt < new Date()) {
+    if (
+      asset.status === 'READY' &&
+      asset.ttlAt &&
+      asset.ttlAt < this.clock.now()
+    ) {
       await this.storage.remove(asset.storageKey);
       return this.repo.setStatus(asset.id, 'EXPIRED');
     }
@@ -195,7 +201,7 @@ export class MediaService {
       (this.config.get<number>(configValue) ?? fallback) * 24 * 60 * 60 * 1000;
     if (purpose === 'CAPTURE_AUDIO') {
       return new Date(
-        Date.now() +
+        this.clock.now().getTime() +
           (this.config.get<number>('MEDIA_AUDIO_TTL_HOURS') ?? 24) *
             60 *
             60 *
@@ -203,9 +209,13 @@ export class MediaService {
       );
     }
     if (purpose === 'NEWS_COVER') {
-      return new Date(Date.now() + days('MEDIA_NEWS_TTL_DAYS', 365));
+      return new Date(
+        this.clock.now().getTime() + days('MEDIA_NEWS_TTL_DAYS', 365),
+      );
     }
-    return new Date(Date.now() + days('MEDIA_DIAGNOSIS_TTL_DAYS', 30));
+    return new Date(
+      this.clock.now().getTime() + days('MEDIA_DIAGNOSIS_TTL_DAYS', 30),
+    );
   }
 
   private sign(id: string, expires: number): string {

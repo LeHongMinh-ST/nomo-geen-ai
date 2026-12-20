@@ -1,9 +1,14 @@
+import type {
+  CaptureDraftInput,
+  FieldProvenance,
+} from '../../../shared/context/capture-draft.js';
+import { FIELD_SOURCES } from '../../../shared/context/capture-draft.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { isPrescriptionRequest } from '../../../shared/utils/safety-text.js';
+import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import {
   isValidDateString,
   isValidTimeString,
-} from '../../../shared/utils/vietnam-time.js';
+} from '../../../shared/time/vietnam-time.js';
 import {
   HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_META_KEYS,
@@ -19,10 +24,7 @@ import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.j
 import {
   ALLOWED_CAPTURE_INTENTS,
   CARE_EVENT_TYPES,
-  type CaptureDraftInput,
   type CaptureIntentCode,
-  FIELD_SOURCES,
-  type FieldProvenance,
   INPUT_APPLICATION_EVENT_TYPES,
 } from './capture.types.js';
 

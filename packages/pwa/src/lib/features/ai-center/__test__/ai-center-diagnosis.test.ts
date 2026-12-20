@@ -15,11 +15,11 @@ import {
 	type OutboxService,
 } from '#lib/offline';
 import { createAiCenterController } from '../ai-center-controller.svelte';
+import { mergeDiagnosisCasesIntoTurns } from '../assistant-conversation';
 import {
 	diagnosisTurnFromOutboxItem,
 	diagnosisViewFromTurn,
 	isAiDiagnosisPhotoPayload,
-	mergeDiagnosisCasesIntoTurns,
 } from '../diagnosis-in-conversation';
 
 const mediaAsset: MediaAssetResponse = {
@@ -124,7 +124,7 @@ function createFakeOutbox() {
 				payload: input.payload,
 				status: 'pending',
 				attempts: 0,
-				createdAt: Date.now(),
+				createdAt: 1_760_000_000_000 + items.length,
 			};
 			items = [...items, item];
 			return item;
@@ -250,7 +250,7 @@ describe('AI Center in-conversation diagnosis model', () => {
 			status: 'failed',
 			attempts: 2,
 			lastError: 'Ảnh không hợp lệ',
-			createdAt: Date.now(),
+			createdAt: 1_760_000_000_000,
 		});
 		expect(queued).toMatchObject({
 			phase: 'QUEUED',
@@ -394,7 +394,7 @@ describe('AI Center controller photo diagnosis', () => {
 			payload: { ...(enqueued?.payload as Record<string, unknown>), caseId: 'case-1' },
 			status: 'pending',
 			attempts: 1,
-			createdAt: Date.now(),
+			createdAt: 1_760_000_000_000,
 		};
 		fake.emit({
 			type: 'processed',

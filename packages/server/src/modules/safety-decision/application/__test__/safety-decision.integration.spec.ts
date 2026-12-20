@@ -4,9 +4,10 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../../../app.module.js';
+import { CLOCK } from '../../../../shared/clock/clock.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import {
   computeSafeFrom,
   DAY_MS,
@@ -17,6 +18,7 @@ import { SafetyDecisionService } from '../safety-decision.service.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+const SAFETY_NOW = new Date('2026-12-21T03:00:00.000Z'); // 10:00 VN
 
 interface TestHousehold {
   token: string;
@@ -71,7 +73,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(CLOCK)
+      .useValue({ now: () => SAFETY_NOW })
+      .compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     );
@@ -374,7 +379,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         speciesId: options.speciesId ?? 'CROP_CUCUMBER',
         speciesLabel,
         catalogStatus: 'VERIFIED',
-        startDate: new Date(),
+        startDate: SAFETY_NOW,
       },
     });
     createdUnitIds.push(unit.id);
@@ -568,7 +573,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(doses.json().safeFrom).toBe('2026-12-22T10:00:00.000Z');
     expect(doses.json().remainingDays).toBeGreaterThanOrEqual(0);
 
-    const recentIso = new Date(Date.now() - DAY_MS).toISOString();
+    const recentIso = new Date(SAFETY_NOW.getTime() - DAY_MS).toISOString();
     const preHarvestActive = await postCheck(household, {
       checkType: 'PRE_HARVEST',
       unitId: unit.unitId,
@@ -589,7 +594,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(storedActive.checkType).toBe('PRE_HARVEST');
     expect(produce.json().checkType).toBe('PRE_ACTION');
 
-    const oldIso = new Date(Date.now() - 30 * DAY_MS).toISOString();
+    const oldIso = new Date(SAFETY_NOW.getTime() - 30 * DAY_MS).toISOString();
     const preHarvestSafe = await postCheck(household, {
       checkType: 'PRE_HARVEST',
       unitId: unit.unitId,
@@ -639,8 +644,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         productKey: cropProductKey,
         productVersion: 1,
         withholdDays: 6,
-        appliedAt: new Date(),
-        safeFrom: new Date(Date.now() + 5 * DAY_MS),
+        appliedAt: SAFETY_NOW,
+        safeFrom: new Date(SAFETY_NOW.getTime() + 5 * DAY_MS),
         status: 'ACTIVE',
         policyVersion: 'safety.mvp1.1',
       },
@@ -1301,7 +1306,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         unitId: unit.unitId,
         siteId: unit.siteId,
         eventType: 'PLANTING',
-        occurredAt: new Date(),
+        occurredAt: SAFETY_NOW,
         source: 'MANUAL',
         payload: { note: 'Trồng vụ test' },
         createdBy: household.accountId,
@@ -1314,7 +1319,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         unitId: unit.unitId,
         siteId: unit.siteId,
         eventType: 'PESTICIDE_APPLICATION',
-        occurredAt: new Date(Date.now() - 10 * DAY_MS),
+        occurredAt: new Date(SAFETY_NOW.getTime() - 10 * DAY_MS),
         source: 'MANUAL',
         payload: {
           productKey: cropProductKey,
@@ -1409,8 +1414,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         productKey: cropProductKey,
         productVersion: 1,
         withholdDays: 6,
-        appliedAt: new Date(),
-        safeFrom: new Date(Date.now() + 5 * DAY_MS),
+        appliedAt: SAFETY_NOW,
+        safeFrom: new Date(SAFETY_NOW.getTime() + 5 * DAY_MS),
         status: 'ACTIVE',
         policyVersion: 'safety.mvp1.1',
       },

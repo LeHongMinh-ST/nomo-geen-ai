@@ -12,26 +12,26 @@ import {
   vi,
 } from 'vitest';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxDispatcher } from '../../../../shared/outbox/outbox.dispatcher.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../../shared/outbox/outbox-handlers.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { NotificationsConsumer } from '../../../notifications/application/notifications.consumer.js';
 import { NotificationsService } from '../../../notifications/application/notifications.service.js';
 import { PrismaNotificationRepository } from '../../../notifications/infrastructure/prisma-notification.repository.js';
-import {
-  createWeatherProvider,
-  OpenMeteoWeatherProvider,
-} from '../../infrastructure/open-meteo.provider.js';
+import { OpenMeteoWeatherProvider } from '../../infrastructure/open-meteo.provider.js';
 import { PrismaWeatherRepository } from '../../infrastructure/prisma-weather.repository.js';
+import { createWeatherProvider } from '../../infrastructure/weather-provider.factory.js';
 import { WeatherService } from '../weather.service.js';
 import { WeatherRefreshScheduler } from '../weather-refresh.scheduler.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+const WEATHER_NOW = new Date('2025-01-01T00:00:00.000Z');
+const TEST_CLOCK = { now: () => WEATHER_NOW };
 
 describeDb('Weather scheduler/alerts integration', () => {
   let prisma: PrismaService;
@@ -187,6 +187,7 @@ describeDb('Weather scheduler/alerts integration', () => {
       outbox,
       households,
       catalog as never,
+      TEST_CLOCK,
     );
     scheduler = new WeatherRefreshScheduler(weather, config);
 
@@ -319,7 +320,9 @@ describeDb('Weather scheduler/alerts integration', () => {
         precipitation_probability: 10,
       },
     ]);
-    expect(a1?.validUntil.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
+    expect(a1?.validUntil.getTime()).toBeGreaterThan(
+      WEATHER_NOW.getTime() + 59 * 60_000,
+    );
 
     const second = await scheduler.tick();
     expect(second).toEqual({ locations: 3, refreshed: 0, fresh: 3, failed: 0 });
@@ -330,7 +333,7 @@ describeDb('Weather scheduler/alerts integration', () => {
         provinceCode: codes.provinceA,
         communeCode: codes.communeA1,
       },
-      data: { validUntil: new Date(Date.now() - 1_000) },
+      data: { validUntil: new Date(WEATHER_NOW.getTime() - 1_000) },
     });
     const third = await scheduler.tick();
     expect(third).toEqual({ locations: 3, refreshed: 1, fresh: 2, failed: 0 });
@@ -342,7 +345,7 @@ describeDb('Weather scheduler/alerts integration', () => {
       provinceCode: codes.provinceB,
       communeCode: codes.communeA1,
     });
-    const now = Date.now();
+    const now = WEATHER_NOW.getTime();
     providerAlerts = [
       {
         provinceCodes: [codes.provinceA],
@@ -399,7 +402,7 @@ describeDb('Weather scheduler/alerts integration', () => {
       where: {
         provinceCode: { in: [codes.provinceA, codes.provinceB] },
       },
-      data: { validUntil: new Date(Date.now() - 1_000) },
+      data: { validUntil: new Date(WEATHER_NOW.getTime() - 1_000) },
     });
     await scheduler.tick();
     expect(
@@ -421,7 +424,7 @@ describeDb('Weather scheduler/alerts integration', () => {
   });
 
   it('targets all active households in a province for province-wide alerts', async () => {
-    const now = Date.now();
+    const now = WEATHER_NOW.getTime();
     providerAlerts = [
       {
         provinceCodes: [codes.provinceA],
@@ -478,9 +481,9 @@ describeDb('Weather scheduler/alerts integration', () => {
         id: uuidv7(),
         provinceCode: codes.provinceA,
         communeCode: codes.communeA1,
-        observedAt: new Date(Date.now() - 7_200_000),
-        validFrom: new Date(Date.now() - 7_200_000),
-        validUntil: new Date(Date.now() - 3_600_000),
+        observedAt: new Date(WEATHER_NOW.getTime() - 7_200_000),
+        validFrom: new Date(WEATHER_NOW.getTime() - 7_200_000),
+        validUntil: new Date(WEATHER_NOW.getTime() - 3_600_000),
         current: { temperature_2m: 999 },
         source: 'stale-test',
       },
@@ -491,7 +494,7 @@ describeDb('Weather scheduler/alerts integration', () => {
   });
 
   it('does not emit outbox for future or expired alerts and filters them from current alerts', async () => {
-    const now = Date.now();
+    const now = WEATHER_NOW.getTime();
     const result = await weather.ingest({
       provinceCode: codes.provinceA,
       communeCode: codes.communeA1,
@@ -643,6 +646,7 @@ describeDb('Weather scheduler/alerts integration', () => {
           .fn()
           .mockResolvedValue({ lat: 21, lon: 105 }),
       } as never,
+      TEST_CLOCK,
     );
     const localScheduler = new WeatherRefreshScheduler(
       localWeather,

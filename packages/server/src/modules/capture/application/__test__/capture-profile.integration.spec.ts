@@ -12,9 +12,9 @@ import {
   vi,
 } from 'vitest';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
@@ -101,6 +101,7 @@ describeDb('Capture farm profile + memory integration', () => {
     const safetyService = new SafetyDecisionService(
       new PrismaSafetyRepository(prisma),
       productCatalog,
+      { now: () => new Date('2026-12-18T03:00:00.000Z') },
     );
     capture = new CaptureService(
       new PrismaCaptureRepository(prisma),

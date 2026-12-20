@@ -1,10 +1,9 @@
 import type { EventType } from '@prisma/client';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   addDaysToDateString,
   isValidTimeString,
-  vietnamSeason,
-} from '../../../shared/utils/vietnam-time.js';
+} from '../../../shared/time/vietnam-time.js';
 
 export const CARE_POLICY_VERSION = 'care.mvp1.v1';
 export const HEAVY_RAIN_MM = 20;
@@ -76,6 +75,12 @@ export function eventTypeForCareTask(taskType: string): EventType {
   return TASK_EVENT_TYPES[taskType.toLowerCase()] ?? 'OBSERVATION';
 }
 
+type VietnamSeason = 'mua_mua' | 'mua_kho';
+
+function vietnamSeason(month: number): VietnamSeason {
+  return month >= 4 && month <= 10 ? 'mua_mua' : 'mua_kho';
+}
+
 export function isPlantingTask(task: {
   taskType: string;
   offsetDays?: number;
@@ -84,6 +89,40 @@ export function isPlantingTask(task: {
   if (!PLANTING_TASK_TYPES[task.taskType.toLowerCase()]) return false;
   if (typeof task.offsetDays === 'number') return task.offsetDays === 0;
   return task.dueDate !== undefined;
+}
+
+export function parseCareTemplate(template: {
+  scope?: unknown;
+  stages?: unknown;
+}): { scope: CareTemplateScope; stages: CareTemplateStageDef[] } {
+  return {
+    scope: parseCareTemplateScope(template.scope),
+    stages: parseCareTemplateStages(template.stages),
+  };
+}
+
+export function careTemplateMatchesUnit(
+  template: { name: string; code: string; scope: unknown },
+  unit: { speciesId?: string | null; speciesLabel?: string | null },
+): boolean {
+  return templateScopeMatchesUnit(
+    {
+      name: template.name,
+      code: template.code,
+      scope: parseCareTemplateScope(template.scope),
+    },
+    unit,
+  );
+}
+
+export function careTemplateMatchesLocation(
+  template: { scope: unknown },
+  input: { provinceCode?: string | null; month: number },
+): boolean {
+  return templateScopeMatchesLocation(
+    parseCareTemplateScope(template.scope),
+    input,
+  );
 }
 
 export function parseCareTemplateScope(raw: unknown): CareTemplateScope {

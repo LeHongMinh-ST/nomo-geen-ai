@@ -5,10 +5,7 @@ import {
   conflict,
   unauthorized,
 } from '../../../shared/errors/domain-error.js';
-import {
-  assertPasswordLength,
-  normalizeLoginIdentifier,
-} from '../domain/account.js';
+import { normalizeAccountCredentials } from '../domain/account.js';
 import {
   ACCESS_REPOSITORY,
   type AccessRepository,
@@ -64,8 +61,10 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput) {
-    const identifier = normalizeLoginIdentifier(input.loginIdentifier);
-    assertPasswordLength(input.password);
+    const { loginIdentifier: identifier } = normalizeAccountCredentials({
+      loginIdentifier: input.loginIdentifier,
+      password: input.password,
+    });
     const displayName = input.displayName.trim();
     if (!displayName) {
       throw badRequest('INVALID_DISPLAY_NAME', 'Tên hiển thị không được rỗng.');
@@ -102,7 +101,9 @@ export class AuthService {
   }
 
   async login(input: LoginInput) {
-    const identifier = normalizeLoginIdentifier(input.loginIdentifier);
+    const { loginIdentifier: identifier } = normalizeAccountCredentials({
+      loginIdentifier: input.loginIdentifier,
+    });
     const account = await this.repo.findAccountByIdentifier(identifier);
     if (!account) {
       throw unauthorized(

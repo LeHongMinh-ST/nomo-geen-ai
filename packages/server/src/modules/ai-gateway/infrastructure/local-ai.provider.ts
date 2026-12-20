@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
-} from '../../../shared/utils/safety-text.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+} from '../../../shared/safety/safety-text.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import type {
   AiProvider,
   AsrResult,

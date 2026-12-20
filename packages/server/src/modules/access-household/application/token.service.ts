@@ -2,8 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { unauthorized } from '../../../shared/errors/domain-error.js';
-import { sha256Hex } from '../../../shared/utils/text.util.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
 import {
   ACCESS_REPOSITORY,
   type AccessRepository,
@@ -24,6 +25,7 @@ export class TokenService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     @Inject(ACCESS_REPOSITORY) private readonly repo: AccessRepository,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async issue(
@@ -33,7 +35,9 @@ export class TokenService {
   ): Promise<AuthTokens> {
     const refreshToken = randomBytes(32).toString('hex');
     const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
-    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(
+      this.clock.now().getTime() + days * 24 * 60 * 60 * 1000,
+    );
     const session = await this.repo.createSession({
       accountId: account.id,
       tokenHash: sha256Hex(refreshToken),
@@ -59,7 +63,7 @@ export class TokenService {
     if (
       !session ||
       session.revokedAt ||
-      session.expiresAt.getTime() <= Date.now()
+      session.expiresAt.getTime() <= this.clock.now().getTime()
     ) {
       throw unauthorized(
         'INVALID_REFRESH_TOKEN',
@@ -79,7 +83,9 @@ export class TokenService {
     }
     const rotatedRefreshToken = randomBytes(32).toString('hex');
     const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
-    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(
+      this.clock.now().getTime() + days * 24 * 60 * 60 * 1000,
+    );
     const rotated = await this.repo.rotateSession(
       session.id,
       currentTokenHash,

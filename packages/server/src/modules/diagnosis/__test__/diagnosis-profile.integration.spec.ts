@@ -17,12 +17,13 @@ import {
   expect,
   it,
 } from 'vitest';
+import { CLOCK } from '../../../shared/clock/clock.js';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { integrationDatabaseUrl } from '../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
 import type { VisionAnalyzerPort } from '../../ai-gateway/domain/ai.ports.js';
 import { FarmRecordsController } from '../../farm-records/api/farm-records.controller.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
@@ -50,6 +51,7 @@ import { PrismaDiagnosisSafetyAdapter } from '../infrastructure/prisma-diagnosis
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+const FIXED_NOW = new Date('2026-12-20T00:00:00.000Z'); // 07:00 VN
 
 describeDb('Diagnosis + health profile integration', () => {
   let raw: PrismaClient;
@@ -181,7 +183,7 @@ describeDb('Diagnosis + health profile integration', () => {
         checksum: uuidv7().replaceAll('-', '').padEnd(64, '0'),
         storageKey: `${householdId}/${id}.jpg`,
         status: 'READY',
-        ttlAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        ttlAt: new Date(FIXED_NOW.getTime() + 24 * 60 * 60 * 1000),
       },
     });
     return id;
@@ -240,6 +242,7 @@ describeDb('Diagnosis + health profile integration', () => {
         MediaService,
         LocalMediaStorage,
         { provide: ConfigService, useValue: config },
+        { provide: CLOCK, useValue: { now: () => FIXED_NOW } },
         OutboxService,
         PrismaFarmRecordsRepository,
         FarmRecordsService,
@@ -881,6 +884,7 @@ describeDb('Diagnosis + health profile integration', () => {
     const safetyService = new SafetyDecisionService(
       new PrismaSafetyRepository(prisma),
       new ProductCatalogService(new PrismaKnowledgeRepository(prisma)),
+      { now: () => FIXED_NOW },
     );
     const adapter = new PrismaDiagnosisSafetyAdapter(safetyService);
     const outbox = new OutboxService();

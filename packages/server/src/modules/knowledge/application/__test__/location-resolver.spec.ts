@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createMemoryPrisma } from '../../../../eval/golden/in-memory-prisma.js';
-import { normalizeText } from '../../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../../shared/text/text.util.js';
 import { PrismaKnowledgeRepository } from '../../infrastructure/prisma-knowledge.repository.js';
 import { ReferenceCatalogService } from '../reference-catalog.service.js';
 

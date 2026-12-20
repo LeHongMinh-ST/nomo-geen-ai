@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { StandardsCriteria } from '@prisma/client';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,

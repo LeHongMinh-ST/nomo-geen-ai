@@ -7,6 +7,27 @@ export const ASSISTANT_KINDS = [
 
 export type AssistantKind = (typeof ASSISTANT_KINDS)[number];
 
+export const ASSISTANT_MODALITIES = ['TEXT', 'VOICE', 'CHIP'] as const;
+export type AssistantModality = (typeof ASSISTANT_MODALITIES)[number];
+
+export interface AssistantScreenContext {
+  screen?: string;
+  farmId?: string;
+  siteId?: string;
+  unitId?: string;
+  speciesId?: string;
+}
+
+export interface SendAssistantMessageInput {
+  conversationId?: string;
+  captureSessionId?: string;
+  clientMessageId?: string;
+  text?: string;
+  transcript?: string;
+  modality?: AssistantModality;
+  screenContext?: AssistantScreenContext;
+}
+
 export type AssistantAnswerKind =
   'GROUNDED' | 'FALLBACK' | 'ESCALATE' | 'REFUSED';
 

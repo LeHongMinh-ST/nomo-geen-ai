@@ -12,10 +12,10 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import {
   dateStringToUtcDate,
-  isWithinQuietHours,
   toVietnamDateString,
   utcDateToDateString,
-} from '../../../shared/utils/vietnam-time.js';
+} from '../../../shared/time/vietnam-time.js';
+import { isWithinQuietHours } from './care-reminder-time.js';
 
 const REMINDER_TYPES = ['care.task.due', 'care.task.overdue'];
 

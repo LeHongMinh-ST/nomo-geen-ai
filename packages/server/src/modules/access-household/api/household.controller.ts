@@ -38,7 +38,10 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateHouseholdDto,
   ) {
-    return this.households.updateHouseholdProfile(actor.householdId, body);
+    return this.households.updateHousehold(actor.householdId, {
+      kind: 'details',
+      patch: body,
+    });
   }
 
   @Patch('profile')
@@ -46,7 +49,10 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateProfileDto,
   ) {
-    return this.households.updateProfile(actor.householdId, body.displayName);
+    return this.households.updateHousehold(actor.householdId, {
+      kind: 'profile',
+      displayName: body.displayName,
+    });
   }
 
   @Patch('location')
@@ -54,11 +60,11 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateLocationDto,
   ) {
-    return this.households.updateLocation(
-      actor.householdId,
-      body.provinceCode,
-      body.communeCode,
-    );
+    return this.households.updateHousehold(actor.householdId, {
+      kind: 'location',
+      provinceCode: body.provinceCode,
+      communeCode: body.communeCode,
+    });
   }
 
   @Patch('preferences')
@@ -66,7 +72,10 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdatePreferencesDto,
   ) {
-    return this.households.updatePreferences(actor.householdId, body);
+    return this.households.updateHousehold(actor.householdId, {
+      kind: 'preferences',
+      patch: body,
+    });
   }
 
   @Patch('safety-profile')
@@ -74,10 +83,10 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateSafetyProfileDto,
   ) {
-    return this.households.updateSafetyProfile(
-      actor.householdId,
-      body.safetyProfile ?? null,
-    );
+    return this.households.updateHousehold(actor.householdId, {
+      kind: 'safety-profile',
+      safetyProfile: body.safetyProfile ?? null,
+    });
   }
 
   @Get('consents')
@@ -90,11 +99,11 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: GrantConsentDto,
   ) {
-    return this.households.grantConsent(
-      actor.householdId,
-      body.type,
-      body.version,
-    );
+    return this.households.changeConsent(actor.householdId, {
+      action: 'grant',
+      type: body.type,
+      version: body.version,
+    });
   }
 
   @Delete('consents/:type')
@@ -102,6 +111,9 @@ export class HouseholdController {
     @CurrentAccount() actor: AuthenticatedActor,
     @Param('type', new ParseEnumPipe(ConsentType)) type: ConsentType,
   ) {
-    return this.households.revokeConsent(actor.householdId, type);
+    return this.households.changeConsent(actor.householdId, {
+      action: 'revoke',
+      type,
+    });
   }
 }

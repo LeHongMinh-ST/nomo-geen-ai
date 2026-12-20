@@ -12,7 +12,7 @@ import {
   conflict,
   notFound,
 } from '../../../shared/errors/domain-error.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import {
   type BundleDraft,
   type CommitBundleInput,
@@ -21,17 +21,14 @@ import {
 import {
   assertEventAllowed,
   assertFarmLocation,
-  assertPositiveNumber,
   assertSiteInput,
-  assertStartDate,
-  duplicateSiteError,
+  assertSiteNotDuplicate,
   FARM_PROFILE_FIELDS,
-  findDuplicateSite,
   mergeProfileProvenance,
   normalizeProfilePatch,
   normalizeSitePatch,
-  normalizeUnitPatch,
-  withCatalogResetForSpeciesChange,
+  parseNewProductionUnitInput,
+  prepareUnitUpdate,
 } from '../domain/farm-records.js';
 
 const EVENT_TYPE_MAP: Record<string, string> = {
@@ -351,10 +348,7 @@ export class PrismaFarmRecordsRepository {
         'Không tìm thấy đơn vị sản xuất thuộc hộ.',
       );
     }
-    const patch = withCatalogResetForSpeciesChange(
-      unit,
-      normalizeUnitPatch(draft.payload),
-    );
+    const patch = prepareUnitUpdate(unit, draft.payload);
     if (Object.keys(patch).length > 0) {
       await tx.productionUnit.update({
         where: { id: unit.id },
@@ -416,13 +410,10 @@ export class PrismaFarmRecordsRepository {
     const existingSites = await tx.site.findMany({
       where: { farmId: farm.id, status: 'ACTIVE' },
     });
-    const duplicate = findDuplicateSite(
+    assertSiteNotDuplicate(
       { type: siteType, name: siteName, areaM2 },
       existingSites,
     );
-    if (duplicate) {
-      throw duplicateSiteError([duplicate]);
-    }
 
     const site = await tx.site.create({
       data: {
@@ -450,69 +441,21 @@ export class PrismaFarmRecordsRepository {
     if (!siteId) {
       throw badRequest('SITE_REF_REQUIRED', 'Đơn vị sản xuất cần khu vực.');
     }
-    const speciesLabel = String(payload.speciesLabel ?? '').trim();
-    if (!speciesLabel) {
-      throw badRequest('SPECIES_REQUIRED', 'Cần loài cây/vật nuôi.');
-    }
-    const startDate = new Date(
-      typeof payload.startDate === 'string'
-        ? payload.startDate
-        : new Date().toISOString(),
-    );
-    assertStartDate(startDate);
-    const speciesId =
-      typeof payload.speciesId === 'string' && payload.speciesId.trim()
-        ? payload.speciesId.trim()
-        : null;
-    const catalogStatus =
-      payload.catalogStatus === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED';
-    if (catalogStatus === 'VERIFIED' && !speciesId) {
-      throw badRequest(
-        'SPECIES_NOT_VERIFIED',
-        'Loài cây chưa có trong danh mục đã duyệt.',
-      );
-    }
-    const areaM2 =
-      payload.areaM2 === undefined || payload.areaM2 === null
-        ? null
-        : assertPositiveNumber(
-            payload.areaM2,
-            'INVALID_UNIT_AREA',
-            'Diện tích phải lớn hơn 0.',
-          );
-    let plantCount: number | null = null;
-    if (payload.plantCount !== undefined && payload.plantCount !== null) {
-      if (
-        typeof payload.plantCount !== 'number' ||
-        !Number.isInteger(payload.plantCount) ||
-        payload.plantCount <= 0
-      ) {
-        throw badRequest(
-          'INVALID_PLANT_COUNT',
-          'Số lượng cây phải là số nguyên dương.',
-        );
-      }
-      plantCount = payload.plantCount;
-    }
+    const parsed = parseNewProductionUnitInput(payload);
     const unit = await tx.productionUnit.create({
       data: {
         id: uuidv7(),
         siteId,
         domain: 'CROP',
-        speciesId,
-        speciesLabel,
-        catalogStatus,
-        variety:
-          typeof payload.variety === 'string' ? payload.variety : undefined,
-        purpose:
-          typeof payload.purpose === 'string' ? payload.purpose : undefined,
-        startDate,
-        plantingMethod:
-          typeof payload.plantingMethod === 'string'
-            ? payload.plantingMethod
-            : undefined,
-        areaM2,
-        plantCount,
+        speciesId: parsed.speciesId,
+        speciesLabel: parsed.speciesLabel,
+        catalogStatus: parsed.catalogStatus,
+        variety: parsed.variety,
+        purpose: parsed.purpose,
+        startDate: parsed.startDate,
+        plantingMethod: parsed.plantingMethod,
+        areaM2: parsed.areaM2,
+        plantCount: parsed.plantCount,
       },
     });
     return {
@@ -768,10 +711,7 @@ export class PrismaFarmRecordsRepository {
         'Không tìm thấy đơn vị sản xuất thuộc hộ.',
       );
     }
-    const patch = withCatalogResetForSpeciesChange(
-      unit,
-      normalizeUnitPatch(input),
-    );
+    const patch = prepareUnitUpdate(unit, input);
     if (Object.keys(patch).length === 0) return unit;
     return this.prisma.productionUnit.update({
       where: { id: unit.id },

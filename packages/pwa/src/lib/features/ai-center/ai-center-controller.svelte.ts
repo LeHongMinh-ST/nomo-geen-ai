@@ -12,6 +12,7 @@ import { isNavigatorOnline } from '#lib/offline';
 import { aiCenterCopy } from './ai-center-constants';
 import {
 	type AssistantTurn,
+	mergeDiagnosisCasesIntoTurns,
 	turnFromAssistantResponse,
 	turnsFromConversation,
 } from './assistant-conversation';
@@ -22,7 +23,6 @@ import {
 	diagnosisTurnFromCase,
 	diagnosisTurnFromOutboxItem,
 	isAiDiagnosisPhotoPayload,
-	mergeDiagnosisCasesIntoTurns,
 } from './diagnosis-in-conversation';
 
 const OFFLINE_MESSAGE = 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.';

@@ -2,25 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
+import type { WeatherAlertInput } from '../domain/weather.js';
 import type {
-  WeatherAlertInput,
-  WeatherSnapshotInput,
-} from '../domain/weather.js';
-import { LocalWeatherProvider } from './local-weather.provider.js';
-
-export interface WeatherProviderRequest {
-  provinceCode: string;
-  communeCode: string;
-  latitude: number;
-  longitude: number;
-}
-
-export interface WeatherProviderForecast {
-  snapshot: WeatherSnapshotInput;
-  alerts: WeatherAlertInput[];
-}
-
-export const WEATHER_PROVIDER = Symbol('WEATHER_PROVIDER');
+  WeatherProviderForecast,
+  WeatherProviderPort,
+  WeatherProviderRequest,
+} from '../domain/weather-provider.port.js';
 
 const providerAlertSchema = z.object({
   provinceCodes: z.array(z.string()).optional().default([]),
@@ -84,12 +71,6 @@ const forecastResponseSchema = z.looseObject({
   hourly: forecastHourlySchema,
   daily: forecastDailySchema,
 });
-
-export interface WeatherProviderPort {
-  fetchForecast(
-    input: WeatherProviderRequest,
-  ): Promise<WeatherProviderForecast>;
-}
 
 @Injectable()
 export class OpenMeteoWeatherProvider implements WeatherProviderPort {
@@ -229,12 +210,4 @@ export class OpenMeteoWeatherProvider implements WeatherProviderPort {
       externalAlertId: raw.externalAlertId,
     }));
   }
-}
-
-export function createWeatherProvider(
-  config: ConfigService,
-): WeatherProviderPort {
-  return config.get<string>('WEATHER_PROVIDER') === 'local'
-    ? new LocalWeatherProvider(config)
-    : new OpenMeteoWeatherProvider(config);
 }

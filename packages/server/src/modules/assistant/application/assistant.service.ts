@@ -6,8 +6,8 @@ import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
-} from '../../../shared/utils/safety-text.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+} from '../../../shared/safety/safety-text.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
@@ -25,21 +25,22 @@ import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { isCanonicalIntent } from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
-import type { SendAssistantMessageDto } from '../api/assistant.dto.js';
+import {
+  SAFETY_DECISION_PORT,
+  type SafetyDecisionPort,
+} from '../../safety-decision/domain/safety-decision.port.js';
 import {
   ASSISTANT_POLICY_VERSION,
   type AssistantAnswer,
   type AssistantAnswerKind,
   type AssistantResponse,
+  type AssistantScreenContext,
+  type SendAssistantMessageInput,
 } from '../domain/assistant.types.js';
 import {
   CARE_PLANNING_PORT,
   type CarePlanningPort,
 } from '../domain/care-planning.port.js';
-import {
-  SAFETY_DECISION_PORT,
-  type SafetyDecisionPort,
-} from '../domain/safety-decision.port.js';
 import { ContextBuilder } from './context-builder.service.js';
 
 type AnswerKindEnum = AnswerKind;
@@ -63,7 +64,7 @@ export class AssistantService {
 
   async sendMessage(
     actor: AuthenticatedActor,
-    input: SendAssistantMessageDto,
+    input: SendAssistantMessageInput,
   ): Promise<AssistantResponse> {
     const text = (input.text ?? input.transcript ?? '').trim();
     if (!text) {
@@ -239,7 +240,7 @@ export class AssistantService {
     snapshot: ContextSnapshot;
     extraction: IntentExtractionResult;
     primaryIntent: string;
-    screenContext?: SendAssistantMessageDto['screenContext'];
+    screenContext?: AssistantScreenContext;
     captureSessionId?: string;
     requestedUnitId?: string;
     requestedSiteId?: string;
@@ -515,7 +516,7 @@ export class AssistantService {
       text: string;
       modality: MessageModality;
       extraction: IntentExtractionResult;
-      screenContext?: SendAssistantMessageDto['screenContext'];
+      screenContext?: AssistantScreenContext;
       captureSessionId?: string;
     },
     _snapshot: unknown,
@@ -881,7 +882,7 @@ interface CoreAnswer {
   blockedReason?: string;
 }
 
-function resolveModality(input: SendAssistantMessageDto): MessageModality {
+function resolveModality(input: SendAssistantMessageInput): MessageModality {
   if (input.modality === 'VOICE') return 'VOICE';
   if (input.modality === 'CHIP') return 'CHIP';
   if (input.modality === 'TEXT') return 'TEXT';

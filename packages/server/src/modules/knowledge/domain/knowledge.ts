@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { badRequest, forbidden } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 
 export interface KnowledgeScope {
   all?: boolean;

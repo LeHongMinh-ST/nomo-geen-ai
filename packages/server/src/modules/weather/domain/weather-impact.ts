@@ -2,7 +2,7 @@ import type { WeatherAlertType, WeatherSeverity } from '@prisma/client';
 import {
   addDaysToDateString,
   toVietnamDateString,
-} from '../../../shared/utils/vietnam-time.js';
+} from '../../../shared/time/vietnam-time.js';
 
 export const WEATHER_IMPACT_POLICY_VERSION = 'weather-impact.v1';
 

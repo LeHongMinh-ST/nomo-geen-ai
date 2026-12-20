@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { WeatherAlert } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
@@ -21,7 +22,7 @@ import { evaluateWeatherImpact } from '../domain/weather-impact.js';
 import {
   WEATHER_PROVIDER,
   type WeatherProviderPort,
-} from '../infrastructure/open-meteo.provider.js';
+} from '../domain/weather-provider.port.js';
 
 export interface IngestWeatherInput {
   provinceCode: string;
@@ -60,6 +61,7 @@ export class WeatherService {
     private readonly outbox: OutboxService,
     private readonly households: HouseholdService,
     private readonly catalog: ReferenceCatalogService,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /**
@@ -69,7 +71,7 @@ export class WeatherService {
    */
   async refreshActiveLocations() {
     const locations = await this.households.findActiveLocations();
-    const now = new Date();
+    const now = this.clock.now();
     const summary = {
       locations: locations.length,
       refreshed: 0,
@@ -118,7 +120,7 @@ export class WeatherService {
       communeCode = household.communeCode;
     }
     const location = { provinceCode, communeCode };
-    const now = new Date();
+    const now = this.clock.now();
     let snapshot = await this.repo.findFreshSnapshot(
       provinceCode,
       communeCode,
@@ -204,7 +206,7 @@ export class WeatherService {
       hourly: input.hourly ?? [],
       daily: input.daily ?? [],
       source: input.source ?? 'manual-ingest',
-      fetchedAt: new Date(),
+      fetchedAt: this.clock.now(),
     };
     assertSnapshotInput(snapshot);
     const alerts = (input.alerts ?? []).map((alert) =>
@@ -263,7 +265,7 @@ export class WeatherService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const result = await this.repo.ingestSnapshot({ snapshot, alerts }, tx);
-      const now = new Date();
+      const now = this.clock.now();
       for (const alert of result.createdAlerts) {
         if (
           alert.validFrom.getTime() > now.getTime() ||

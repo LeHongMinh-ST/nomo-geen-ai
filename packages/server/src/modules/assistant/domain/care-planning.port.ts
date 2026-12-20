@@ -1,8 +1,8 @@
+import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import type {
   CarePlanContext,
   ContextSnapshot,
 } from '../../../shared/context/context-snapshot.js';
-import type { CaptureDraftInput } from '../../capture/domain/capture.types.js';
 
 export const CARE_PLANNING_PORT = Symbol('CARE_PLANNING_PORT');
 

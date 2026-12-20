@@ -9,15 +9,17 @@ import type {
 } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   conflict,
   notFound,
 } from '../../../shared/errors/domain-error.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
+import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
@@ -26,26 +28,23 @@ import {
   toVietnamDateString,
   utcDateToDateString,
   VIETNAM_TIMEZONE,
-  vietnamDayRangeUtc,
-} from '../../../shared/utils/vietnam-time.js';
+} from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import type { CaptureDraftInput } from '../../capture/domain/capture.types.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
 import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
 import {
   CARE_POLICY_VERSION,
   type CareForecastDay,
   careTaskActions,
+  careTemplateMatchesLocation,
+  careTemplateMatchesUnit,
   eventTypeForCareTask,
   generateCareTasks,
-  parseCareTemplateScope,
-  parseCareTemplateStages,
+  parseCareTemplate,
   parseDailyForecast,
-  templateScopeMatchesLocation,
-  templateScopeMatchesUnit,
 } from '../domain/care-planning.js';
-import { matchCareUnitByText } from '../domain/care-unit-match.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
+import { vietnamDayRangeUtc } from './care-reminder-time.js';
 
 interface BuildCareDraftInput {
   householdId: string;
@@ -130,14 +129,10 @@ export class CarePlanningService {
       now,
     );
     const template = templates.find((candidate) =>
-      templateScopeMatchesUnit(
-        {
-          name: candidate.name,
-          code: candidate.code,
-          scope: parseCareTemplateScope(candidate.scope),
-        },
-        { speciesId: unit.speciesId, speciesLabel: unit.speciesLabel },
-      ),
+      careTemplateMatchesUnit(candidate, {
+        speciesId: unit.speciesId,
+        speciesLabel: unit.speciesLabel,
+      }),
     );
     const contextSnapshot = this.buildContextSnapshot({
       template: template ?? null,
@@ -185,7 +180,7 @@ export class CarePlanningService {
       startDate,
     );
     const generated = generateCareTasks({
-      stages: parseCareTemplateStages(template.stages),
+      stages: parseCareTemplate(template).stages,
       startDate,
       existingPlantingOnStart: existingPlanting,
       forecast,
@@ -350,15 +345,14 @@ export class CarePlanningService {
       where: { id: input.householdId },
       select: { provinceCode: true },
     });
-    const scope = parseCareTemplateScope(template.scope);
     const month = Number(toVietnamDateString(confirmedAt).slice(5, 7));
     if (
       !household ||
-      !templateScopeMatchesUnit(
-        { name: template.name, code: template.code, scope },
-        { speciesId: unit.speciesId, speciesLabel: unit.speciesLabel },
-      ) ||
-      !templateScopeMatchesLocation(scope, {
+      !careTemplateMatchesUnit(template, {
+        speciesId: unit.speciesId,
+        speciesLabel: unit.speciesLabel,
+      }) ||
+      !careTemplateMatchesLocation(template, {
         provinceCode: household.provinceCode,
         month,
       })
@@ -391,7 +385,7 @@ export class CarePlanningService {
       startDate,
     );
     const generated = generateCareTasks({
-      stages: parseCareTemplateStages(template.stages),
+      stages: parseCareTemplate(template).stages,
       startDate,
       existingPlantingOnStart: plantingExists,
       forecast,
@@ -1336,10 +1330,7 @@ export class CarePlanningService {
     });
     const month = Number(toVietnamDateString(now).slice(5, 7));
     return templates.filter((template) =>
-      templateScopeMatchesLocation(parseCareTemplateScope(template.scope), {
-        provinceCode,
-        month,
-      }),
+      careTemplateMatchesLocation(template, { provinceCode, month }),
     );
   }
 

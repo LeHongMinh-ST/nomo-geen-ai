@@ -8,7 +8,7 @@ import {
 import {
   assertValidVector,
   normalizeVector,
-} from '../../../shared/utils/vector.util.js';
+} from '../../../shared/vector/vector.util.js';
 import type {
   EmbeddingDescriptor,
   EmbeddingInput,

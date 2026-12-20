@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { type Prisma, PrismaClient } from '@prisma/client';
 import { KNOWLEDGE_INGESTION_EVENT } from '../src/modules/knowledge/domain/knowledge.events.js';
-import { uuidv7 } from '../src/shared/utils/uuid-v7.js';
+import { uuidv7 } from '../src/shared/id/uuid-v7.js';
 import { loadProjectEnv } from './load-env.js';
 
 loadProjectEnv();

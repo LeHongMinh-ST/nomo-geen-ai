@@ -3,7 +3,7 @@ import {
   DomainError,
   serviceUnavailable,
 } from '../../../shared/errors/domain-error.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import {
   type AiUseCase,
   USE_CASE_CAPABILITY,

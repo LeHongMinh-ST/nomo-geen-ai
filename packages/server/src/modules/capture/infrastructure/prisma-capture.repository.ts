@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type EntityDraft, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import type {
   CaptureRepository,
   CreateCaptureSessionInput,

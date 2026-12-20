@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { uuidv7 } from '../../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import type {
   AccessRepository,
   AccountRecord,
@@ -12,10 +12,22 @@ import type {
   HouseholdProfilePatch,
   HouseholdRecord,
 } from '../domain/household.js';
-import {
-  DEFAULT_PREFERENCES,
-  sensitiveGroupsFromSafetyProfile,
-} from '../domain/household.js';
+import { DEFAULT_PREFERENCES, SENSITIVE_GROUPS } from '../domain/household.js';
+
+/** Legacy safetyProfile.groups -> canonical sensitiveGroups. */
+function sensitiveGroupsFromSafetyProfile(
+  value: Record<string, unknown> | null | undefined,
+): string[] | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined;
+  const groups = value.groups;
+  if (!Array.isArray(groups)) return undefined;
+  const valid = groups
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => (SENSITIVE_GROUPS as readonly string[]).includes(item));
+  return [...new Set(valid)];
+}
 
 @Injectable()
 export class PrismaAccessRepository implements AccessRepository {

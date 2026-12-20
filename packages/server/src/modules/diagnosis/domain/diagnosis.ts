@@ -1,6 +1,6 @@
 import type { DiagnosisStatus, PestDiseaseProfile } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 
 export const DISCLAIMER_VERSION = 'mvp1.disclaimer.1';
 export const DISCLAIMER_TEXT =

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { type Prisma, PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
-import { normalizeText } from '../src/shared/utils/text.util.js';
+import { normalizeText } from '../src/shared/text/text.util.js';
 
 const prisma = new PrismaClient();
 

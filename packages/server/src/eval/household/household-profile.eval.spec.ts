@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssistantResponse } from '../../modules/assistant/domain/assistant.types.js';
-import { uuidv7 } from '../../shared/utils/uuid-v7.js';
+import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import {
   businessSnapshot,
   createEvalWorld,

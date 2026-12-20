@@ -3,7 +3,7 @@ import { badRequest } from '../../../shared/errors/domain-error.js';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VN_PHONE_PATTERN = /^0\d{9}$/;
 
-export function normalizeLoginIdentifier(raw: string): string {
+function normalizeLoginIdentifier(raw: string): string {
   const value = raw.trim();
   if (value.includes('@')) {
     const normalized = value.toLowerCase();
@@ -27,8 +27,31 @@ export function normalizeLoginIdentifier(raw: string): string {
   return digits;
 }
 
-export function assertPasswordLength(password: string): void {
+function assertPasswordLength(password: string): void {
   if (password.length < 8) {
     throw badRequest('WEAK_PASSWORD', 'Mật khẩu cần ít nhất 8 ký tự.');
   }
+}
+
+export interface AccountCredentialsInput {
+  loginIdentifier: string;
+  password?: string;
+}
+
+export interface NormalizedAccountCredentials {
+  loginIdentifier: string;
+  password?: string;
+}
+
+/**
+ * Normalizes a login identifier and, when a new password is supplied
+ * (registration), enforces the password policy.
+ */
+export function normalizeAccountCredentials(
+  input: AccountCredentialsInput,
+): NormalizedAccountCredentials {
+  const loginIdentifier = normalizeLoginIdentifier(input.loginIdentifier);
+  if (input.password === undefined) return { loginIdentifier };
+  assertPasswordLength(input.password);
+  return { loginIdentifier, password: input.password };
 }

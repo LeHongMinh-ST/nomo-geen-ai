@@ -5,6 +5,7 @@
 
 export { default as HouseholdMemberList } from './components/HouseholdMemberList.svelte';
 export { default as MemberForm } from './components/MemberForm.svelte';
+export { default as MockProfileScreen } from './components/MockProfileScreen.svelte';
 export { default as NotificationSettings } from './components/NotificationSettings.svelte';
 export { default as PrivacyDataSection } from './components/PrivacyDataSection.svelte';
 export { default as ProfileHeader } from './components/ProfileHeader.svelte';

@@ -5,7 +5,7 @@ import {
   conflict,
   notFound,
 } from '../../../shared/errors/domain-error.js';
-import { normalizeSlug } from '../../../shared/utils/text.util.js';
+import { normalizeSlug } from '../../../shared/text/text.util.js';
 import {
   NEWS_REPOSITORY,
   type NewsRepository,

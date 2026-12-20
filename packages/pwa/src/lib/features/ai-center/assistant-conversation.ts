@@ -18,9 +18,10 @@ import type {
 	AssistantClarificationOption,
 	AssistantKind,
 	AssistantResponse,
+	DiagnosisCaseResponse,
 } from '#lib/kernel/api';
 import { aiCenterCopy } from './ai-center-constants';
-import type { DiagnosisTurnState } from './diagnosis-in-conversation';
+import { type DiagnosisTurnState, diagnosisTurnFromCase } from './diagnosis-in-conversation';
 
 export interface AssistantTurn {
 	id: string;
@@ -265,6 +266,40 @@ export function historyItemFromConversation(conversation: AdvisoryConversation):
 				? aiCenterCopy.history.closedLabel
 				: aiCenterCopy.history.activeLabel,
 	};
+}
+
+/**
+ * Merge persisted DiagnosisCases of a conversation into its stored turns so a
+ * reload/history open shows the photo results next to the chat messages.
+ */
+export function mergeDiagnosisCasesIntoTurns(
+	turns: AssistantTurn[],
+	cases: DiagnosisCaseResponse[],
+	conversationId: string,
+): AssistantTurn[] {
+	const diagnosisTurns: AssistantTurn[] = cases
+		.filter((diagnosisCase) => diagnosisCase.originConversationId === conversationId)
+		.map((diagnosisCase) => ({
+			id: `diagnosis-${diagnosisCase.caseId}`,
+			role: 'assistant',
+			text: '',
+			diagnosis: diagnosisTurnFromCase(diagnosisCase),
+			createdAt: diagnosisCase.createdAt,
+		}));
+	if (diagnosisTurns.length === 0) return turns;
+	if (turns.some((turn) => !turn.createdAt)) {
+		return [...turns, ...diagnosisTurns];
+	}
+	const annotationOrder = (turn: AssistantTurn): number => (turn.diagnosis ? 1 : 0);
+	const timeOf = (value: string | undefined): number => {
+		if (!value) return 0;
+		const parsed = Date.parse(value);
+		return Number.isFinite(parsed) ? parsed : 0;
+	};
+	return [...turns, ...diagnosisTurns].sort((left, right) => {
+		const delta = timeOf(left.createdAt) - timeOf(right.createdAt);
+		return delta || annotationOrder(left) - annotationOrder(right);
+	});
 }
 
 export function blockedDescription(turn: AssistantTurn): string {

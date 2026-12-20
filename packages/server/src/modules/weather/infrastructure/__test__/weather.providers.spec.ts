@@ -1,10 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalWeatherProvider } from '../local-weather.provider.js';
-import {
-  createWeatherProvider,
-  OpenMeteoWeatherProvider,
-} from '../open-meteo.provider.js';
+import { OpenMeteoWeatherProvider } from '../open-meteo.provider.js';
+import { createWeatherProvider } from '../weather-provider.factory.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();

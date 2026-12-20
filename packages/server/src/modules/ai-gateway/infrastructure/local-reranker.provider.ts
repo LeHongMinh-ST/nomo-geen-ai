@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import type {
   RerankerPort,
   RerankInput,

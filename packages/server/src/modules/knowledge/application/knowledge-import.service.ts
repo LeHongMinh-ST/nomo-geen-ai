@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
 import { z } from 'zod';
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { sha256Hex } from '../../../shared/utils/text.util.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
 import { assertSources, type KnowledgeScope } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,

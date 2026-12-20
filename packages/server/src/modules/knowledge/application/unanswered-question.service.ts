@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { UnansweredStatus } from '@prisma/client';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
-import { normalizeText } from '../../../shared/utils/text.util.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,

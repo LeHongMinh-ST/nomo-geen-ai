@@ -5,4 +5,4 @@
 @import "./lib/styles/motion.css";
 @import "./lib/kernel/navigation/route-transitions.css";
 @import "./lib/styles/base.css";
-@import "./lib/features/redesign/styles.css";
+@import "./lib/styles/redesign.css";

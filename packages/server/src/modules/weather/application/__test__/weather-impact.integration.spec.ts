@@ -18,10 +18,10 @@ import {
 import { CLOCK, type Clock } from '../../../../shared/clock/clock.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import { uuidv7 } from '../../../../shared/utils/uuid-v7.js';
-import { dateStringToUtcDate } from '../../../../shared/utils/vietnam-time.js';
+import { dateStringToUtcDate } from '../../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../../../access-household/domain/household.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
@@ -30,7 +30,7 @@ import { CarePlanningService } from '../../../care-planning/application/care-pla
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import { WeatherController } from '../../api/weather.controller.js';
 import { WEATHER_REPOSITORY } from '../../domain/weather.repository.js';
-import { WEATHER_PROVIDER } from '../../infrastructure/open-meteo.provider.js';
+import { WEATHER_PROVIDER } from '../../domain/weather-provider.port.js';
 import { PrismaWeatherRepository } from '../../infrastructure/prisma-weather.repository.js';
 import { WeatherService } from '../weather.service.js';
 

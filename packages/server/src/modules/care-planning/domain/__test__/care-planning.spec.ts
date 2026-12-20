@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { matchCareUnitByText } from '../../../../shared/text/unit-match.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
   isValidDateString,
   isValidTimeString,
-  isWithinQuietHours,
   toVietnamDateString,
-  toVietnamTimeString,
   utcDateToDateString,
-  vietnamDayRangeUtc,
-} from '../../../../shared/utils/vietnam-time.js';
+} from '../../../../shared/time/vietnam-time.js';
 import {
   defaultPriority,
   shouldCreateNotification,
 } from '../../../notifications/domain/notification.js';
+import {
+  isWithinQuietHours,
+  toVietnamTimeString,
+  vietnamDayRangeUtc,
+} from '../../application/care-reminder-time.js';
 import {
   careTaskActions,
   eventTypeForCareTask,
@@ -25,7 +28,6 @@ import {
   templateScopeMatchesUnit,
 } from '../care-planning.js';
 import { SEED_CARE_TEMPLATES } from '../care-template-seed.js';
-import { matchCareUnitByText } from '../care-unit-match.js';
 
 describe('Vietnam time helpers', () => {
   it('formats business dates and times in Asia/Ho_Chi_Minh', () => {
