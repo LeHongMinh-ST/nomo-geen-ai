@@ -19,10 +19,10 @@
 		class="ng-btn"
 		aria-label="Trang chủ"
 		onclick={() => go('/home')}
-		style="display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;font-size:14px;{active ===
+		style="display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;font-size:13px;font-weight:500;{active ===
 		'home'
-			? 'color:rgb(63,125,58);font-weight:700;'
-			: 'color:rgb(74,92,71);font-weight:600;'}"
+			? 'color:rgb(63,125,58);'
+			: 'color:rgb(74,92,71);'}"
 	>
 		<NgIcon
 			name="home"
@@ -35,8 +35,8 @@
 		type="button"
 		class="ng-btn"
 		aria-label="Hỏi AI"
-		onclick={() => go('/voice')}
-		style="width:110px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;font-weight:700;color:rgb(63,125,58);position:relative;top:-24px;"
+		onclick={() => go('/ai')}
+		style="width:110px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:500;color:rgb(63,125,58);position:relative;top:-24px;"
 	>
 		<span
 			style="width:66px;height:66px;border-radius:50%;background:rgb(63,125,58);display:flex;align-items:center;justify-content:center;box-shadow:rgba(63,125,58,0.35) 0 6px 16px;border:4px solid rgb(245,248,241);"
@@ -50,10 +50,10 @@
 		class="ng-btn"
 		aria-label="Hồ sơ vườn"
 		onclick={() => go('/profile')}
-		style="display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;font-size:14px;{active ===
+		style="display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;font-size:13px;font-weight:500;{active ===
 		'profile'
-			? 'color:rgb(63,125,58);font-weight:700;'
-			: 'color:rgb(74,92,71);font-weight:600;'}"
+			? 'color:rgb(63,125,58);'
+			: 'color:rgb(74,92,71);'}"
 	>
 		<NgIcon
 			name="folder"

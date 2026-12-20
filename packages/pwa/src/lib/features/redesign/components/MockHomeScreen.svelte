@@ -1,10 +1,55 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { authState, refreshHousehold } from '#lib/features/auth';
+	import { resolveLocationLabel, type WeatherView, weatherViewModel } from '#lib/features/home';
+	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { asset } from '$app/paths';
 	import { page } from '$app/state';
 	import { getScanField, parseScanField, type ScanField } from '../scan-mode.svelte';
 	import MockBottomNav from './MockBottomNav.svelte';
 	import NgIcon from './NgIcon.svelte';
+
+	let weather = $state<WeatherView | null>(null);
+	let weatherError = $state('');
+	let unreadCount = $state(0);
+
+	const household = $derived(authState.session?.household);
+	const userName = $derived(household?.displayName?.trim() || 'Người dùng NomoGreen');
+	const avatarInitial = $derived(userName.charAt(0).toUpperCase() || 'N');
+	const locationLabel = $derived(
+		household ? resolveLocationLabel(household.provinceCode, household.communeCode) : 'Chưa cập nhật địa bàn',
+	);
+	const greeting = $derived.by(() => {
+		const hour = new Date().getHours();
+		if (hour < 11) return 'Chào buổi sáng,';
+		if (hour < 18) return 'Chào buổi chiều,';
+		return 'Chào buổi tối,';
+	});
+	const weatherHumidity = $derived(
+		weather?.metrics.find((metric) => metric.label.includes('Độ ẩm'))?.value ?? '--',
+	);
+	const weatherRain = $derived(
+		weather?.metrics.find((metric) => metric.label.includes('Mưa'))?.value ?? '--',
+	);
+
+	onMount(() => {
+		void refreshHousehold().catch(() => {});
+		void api
+			.currentWeather()
+			.then((response) => {
+				weather = weatherViewModel(response);
+			})
+			.catch((cause) => {
+				weatherError = apiErrorMessage(cause);
+			});
+		void api
+			.listNotifications()
+			.then((response) => {
+				unreadCount = response.unreadCount;
+			})
+			.catch(() => {});
+	});
 
 	interface ScanVariant {
 		image: string;
@@ -66,9 +111,10 @@
 
 <div class="ng-frame" style="background:rgb(245,248,241);">
 	<svg
-		width="390"
+		width="100%"
 		height="210"
 		viewBox="0 0 390 210"
+		preserveAspectRatio="xMidYMid slice"
 		aria-hidden="true"
 		style="position:absolute;left:0;top:0;"
 	>
@@ -105,54 +151,48 @@
 		onclick={() => void goto('/profile')}
 		style="position:absolute;left:20px;top:58px;width:44px;height:44px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
 	>
-		<span style="width:44px;height:44px;border-radius:50%;overflow:hidden;display:block;">
-			<svg width="44" height="44" viewBox="0 0 44 44" aria-label="Ảnh chú Cảnh" role="img">
-				<image
-					href={asset('mock/avatar.jpg')}
-					x="0"
-					y="0"
-					width="44"
-					height="44"
-					preserveAspectRatio="xMidYMid slice"
-				/>
-			</svg>
-		</span>
+		<span
+			style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgb(238,247,232);color:rgb(63,125,58);font-size:18px;font-weight:600;"
+			aria-hidden="true">{avatarInitial}</span
+		>
 	</button>
 	<div style="position:absolute;left:76px;top:56px;">
-		<div style="font-size:15px;font-weight:500;color:rgba(255,255,255,0.92);">Chào buổi sáng,</div>
-		<div style="font-size:24px;font-weight:800;color:rgb(255,255,255);">chú Cảnh</div>
+		<div style="font-size:15px;line-height:22px;font-weight:400;color:rgba(255,255,255,0.92);">{greeting}</div>
+		<div style="font-size:24px;line-height:32px;font-weight:600;color:rgb(255,255,255);">{userName}</div>
 		<div
-			style="margin-top:2px;display:flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:rgba(255,255,255,0.92);"
+			style="margin-top:2px;display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;font-weight:400;color:rgba(255,255,255,0.92);"
 		>
 			<NgIcon name="pin" size={14} stroke="#FFFFFF" />
-			Đông Anh, Hà Nội
+			{locationLabel}
 		</div>
 	</div>
 	<button
 		type="button"
 		class="ng-btn"
-		aria-label="Thông báo, 2 tin mới"
+		aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} tin mới` : 'Thông báo'}
 		onclick={() => void goto('/notifications')}
 		style="position:absolute;right:20px;top:58px;width:44px;height:44px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
 	>
 		<NgIcon name="bell" size={22} stroke="#33432F" />
-		<div
-			style="position:absolute;right:-2px;top:-2px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:rgb(229,72,77);color:rgb(255,255,255);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid rgb(245,248,241);"
-		>
-			2
-		</div>
+		{#if unreadCount > 0}
+			<div
+				style="position:absolute;right:-2px;top:-2px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:rgb(229,72,77);color:rgb(255,255,255);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;border:2px solid rgb(245,248,241);"
+			>
+				{unreadCount > 99 ? '99+' : unreadCount}
+			</div>
+		{/if}
 	</button>
 
 	<div
 		style="position:absolute;left:16px;right:16px;top:132px;box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:16px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
 	>
 		<div style="display:flex;justify-content:space-between;align-items:center;">
-			<div style="font-size:19px;font-weight:800;">Thời tiết</div>
+			<div style="font-size:20px;line-height:28px;font-weight:600;">Thời tiết</div>
 			<button
 				type="button"
 				class="ng-btn"
 				onclick={() => void goto('/weather')}
-				style="font-size:14px;font-weight:600;color:rgb(74,92,71);">Xem 7 ngày ›</button
+				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Xem 7 ngày ›</button
 			>
 		</div>
 		<div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;">
@@ -162,15 +202,15 @@
 					<path d="M14 36h22a7 7 0 0 0 0-14 9 9 0 0 0-17-2 6 6 0 0 0-5 16z" fill="#E9EEF2" />
 				</svg>
 				<div>
-					<div style="font-size:42px;font-weight:800;line-height:1;">16°C</div>
-					<div style="margin-top:2px;font-size:15px;font-weight:500;color:rgb(74,92,71);">
-						Nhiều mây
+					<div style="font-size:36px;font-weight:600;line-height:1;">{weather?.temp ?? '--°C'}</div>
+					<div style="margin-top:2px;font-size:15px;font-weight:400;color:rgb(74,92,71);">
+						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
 					</div>
 				</div>
 			</div>
 			<div style="text-align:right;font-size:15px;line-height:1.55;color:rgb(74,92,71);">
-				<div>Độ ẩm <b style="color:rgb(31,42,31);">82%</b></div>
-				<div>Mưa <b style="color:rgb(31,42,31);">2 mm</b></div>
+				<div>Độ ẩm <b style="color:rgb(31,42,31);">{weatherHumidity}</b></div>
+				<div>Mưa <b style="color:rgb(31,42,31);">{weatherRain}</b></div>
 			</div>
 		</div>
 		<div
@@ -180,7 +220,11 @@
 				<NgIcon name="alert" size={20} stroke="#8A5A00" />
 			</span>
 			<div style="font-size:15px;line-height:1.45;color:rgb(31,42,31);">
-				<b>CN rét đậm 11°C:</b> phủ nilon luống cải, che chuồng gà.
+				{#if weather?.primaryAlert}
+					<b>{weather.primaryAlert.title}:</b> {weather.primaryAlert.message}
+				{:else}
+					Hiện không có cảnh báo thời tiết.
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -189,12 +233,12 @@
 		style="position:absolute;left:16px;right:16px;top:362px;box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:18px 20px 20px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;text-align:center;"
 	>
 		<div style="display:flex;justify-content:space-between;align-items:center;">
-			<div style="font-size:21px;font-weight:800;">Quét sâu bệnh</div>
+			<div style="font-size:20px;line-height:28px;font-weight:600;">Quét sâu bệnh</div>
 			<button
 				type="button"
 				class="ng-btn"
 				onclick={() => void goto('/history')}
-				style="font-size:15px;font-weight:600;color:rgb(74,92,71);">Lịch sử ›</button
+				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Lịch sử ›</button
 			>
 		</div>
 		<div
@@ -231,9 +275,9 @@
 					y="36"
 					text-anchor="middle"
 					font-size="12"
-					font-weight="700"
+					font-weight="600"
 					fill={scan.statusColor}
-					font-family="Be Vietnam Pro, sans-serif">{scan.statusLabel}</text
+					font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif">{scan.statusLabel}</text
 				>
 				<rect x="109" y="150" width="100" height="22" rx="11" fill="#FFFFFF"></rect>
 				<text
@@ -241,9 +285,9 @@
 					y="165"
 					text-anchor="middle"
 					font-size="12"
-					font-weight="700"
+					font-weight="600"
 					fill={scan.categoryColor}
-					font-family="Be Vietnam Pro, sans-serif">{scan.categoryLabel}</text
+					font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif">{scan.categoryLabel}</text
 				>
 			</svg>
 		</div>
@@ -251,7 +295,7 @@
 			type="button"
 			class="ng-btn"
 			onclick={() => void goto(`/capture?field=${field}`)}
-			style="margin:24px auto 0;width:200px;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
+			style="margin:24px auto 0;width:200px;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
 		>
 			<NgIcon name="camera" size={22} stroke="#FFFFFF" />
 			Chụp ảnh
