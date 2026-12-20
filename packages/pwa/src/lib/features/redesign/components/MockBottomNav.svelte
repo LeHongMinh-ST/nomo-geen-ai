@@ -13,9 +13,7 @@
 	}
 </script>
 
-<div
-	style="position:absolute;left:0;right:0;bottom:0;height:84px;box-sizing:border-box;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.06) 0 -4px 16px;display:flex;align-items:flex-start;justify-content:space-around;padding:12px 40px 0;"
->
+<div class="ng-bottom-nav">
 	<button
 		type="button"
 		class="ng-btn"

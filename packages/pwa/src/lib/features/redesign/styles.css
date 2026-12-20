@@ -26,6 +26,25 @@
 	min-height: 844px;
 }
 
+/* Persistent bottom navigation: stays on the viewport bottom while screens scroll. */
+.ng-bottom-nav {
+	position: fixed;
+	left: 50%;
+	bottom: 0;
+	z-index: 40;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 390px;
+	height: calc(84px + env(safe-area-inset-bottom, 0px));
+	padding: 12px 40px env(safe-area-inset-bottom, 0px);
+	transform: translateX(-50%);
+	background: rgb(255, 255, 255);
+	box-shadow: rgba(30, 60, 30, 0.06) 0 -4px 16px;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-around;
+}
+
 .ng-btn {
 	appearance: none;
 	-webkit-appearance: none;
