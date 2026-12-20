@@ -10,7 +10,7 @@ export const profileRoutes = {
 	settings: '/profile/settings',
 	support: '/profile/support',
 	home: '/home',
-	ai: '/ai',
+	ai: '/voice',
 	voice: '/voice',
 	login: '/login',
 } as const;

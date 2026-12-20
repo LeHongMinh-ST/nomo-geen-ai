@@ -35,7 +35,7 @@
 		type="button"
 		class="ng-btn"
 		aria-label="Hỏi AI"
-		onclick={() => go('/ai')}
+		onclick={() => go('/voice')}
 		style="width:110px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:500;color:rgb(63,125,58);position:relative;top:-24px;"
 	>
 		<span

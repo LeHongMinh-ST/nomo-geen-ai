@@ -45,7 +45,7 @@ describe('Personal info screen (P3.3)', () => {
 
 		await fireEvent.click(getByRole('button', { name: /Nói để sửa thông tin/ }));
 		expect(goto).toHaveBeenCalledWith(
-			`/ai?q=${encodeURIComponent('Tôi muốn sửa thông tin cá nhân')}`,
+			`/voice?q=${encodeURIComponent('Tôi muốn sửa thông tin cá nhân')}`,
 		);
 	});
 });

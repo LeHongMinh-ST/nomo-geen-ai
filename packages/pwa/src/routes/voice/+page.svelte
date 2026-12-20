@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MockVoiceScreen } from '#lib/features/redesign';
+	import { VoiceAssistantScreen } from '#lib/features/ai-center';
 </script>
 
-<MockVoiceScreen />
+<VoiceAssistantScreen />
