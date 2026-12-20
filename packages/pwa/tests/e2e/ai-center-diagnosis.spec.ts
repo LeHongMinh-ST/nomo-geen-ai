@@ -1,7 +1,13 @@
 import { deflateSync } from 'node:zlib';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { API_BASE_URL, isApiResponse } from './helpers';
+import {
+	API_BASE_URL,
+	isApiResponse,
+	openAssistantPhotoSheet,
+	openVoiceAssistant,
+	sendAssistantMessage,
+} from './helpers';
 
 function crc32(buffer: Buffer): number {
 	let crc = 0xffffffff;
@@ -70,24 +76,6 @@ interface DiagnosisCaseJson {
 	disclaimer: string;
 }
 
-async function sendChat(page: Page, text: string) {
-	const input = page.getByRole('textbox', { name: 'Nhắn cho NomoGreen…' });
-	await expect(input).toBeVisible();
-	await input.fill(text);
-	const responsePromise = page.waitForResponse((response) =>
-		isApiResponse(response, '/assistant/messages', 'POST'),
-	);
-	await page.getByRole('button', { name: 'Gửi', exact: true }).click();
-	const response = await responsePromise;
-	return { response, body: (await response.json()) as Record<string, unknown> };
-}
-
-async function openPhotoSheet(page: Page): Promise<void> {
-	await page.getByRole('button', { name: 'Chụp ảnh', exact: true }).click();
-	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
-}
-
 async function chooseGalleryPhoto(page: Page, name: string, buffer: Buffer): Promise<void> {
 	const dialog = page.getByRole('dialog');
 	const chooserPromise = page.waitForEvent('filechooser');
@@ -128,6 +116,7 @@ async function readOutbox(page: Page): Promise<Array<Record<string, unknown>>> {
 }
 
 async function openHistoryConversation(page: Page): Promise<void> {
+	await page.goto('/voice?stage=answer');
 	await page.getByRole('button', { name: 'Lịch sử hội thoại' }).click();
 	const sheet = page.getByRole('dialog');
 	await expect(sheet.getByRole('heading', { name: 'Lịch sử hội thoại' })).toBeVisible();
@@ -136,16 +125,16 @@ async function openHistoryConversation(page: Page): Promise<void> {
 	await item.click();
 }
 
-test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)', () => {
+test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (G-12)', () => {
 	test('gửi ảnh từ /ai tạo hội thoại + ca thật, hiện kết quả/nguồn/disclaimer, mở chi tiết ca và health hồ sơ', async ({
 		page,
 		request,
 		authSession,
 	}) => {
 		expect(largePhoto.length).toBeGreaterThan(10_000);
-		await page.goto('/ai');
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
-		await openPhotoSheet(page);
+		await page.goto('/voice?stage=answer');
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryPhoto(page, 'leaf-healthy.png', largePhoto);
 
 		const conversationPromise = page.waitForResponse((response) =>
@@ -210,12 +199,8 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		});
 
 		await page.getByRole('button', { name: 'Mở chi tiết ca' }).click();
-		await expect(page).toHaveURL(new RegExp(`/diagnosis\\?case=${created.caseId}$`));
-		await expect(page.getByRole('heading', { level: 1, name: 'Chẩn đoán ảnh' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Nguồn kết quả' })).toBeVisible({
-			timeout: 15_000,
-		});
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page).toHaveURL(/\/voice$/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 	});
 
 	test('chọn unit trong hội thoại → ca gắn unitId/originConversationId, health hồ sơ phản ánh, reload/lịch sử vẫn thấy kết quả', async ({
@@ -223,8 +208,11 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		request,
 		authSession,
 	}) => {
-		await page.goto('/ai');
-		const started = await sendChat(page, 'Hôm nay tôi trồng 1 luống cải ngọt diện tích 10 m2');
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(
+			page,
+			'Hôm nay tôi trồng 1 luống cải ngọt diện tích 10 m2',
+		);
 		expect(started.body.kind).toBe('PROPOSAL');
 		const conversationId = String(started.body.conversationId);
 		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
@@ -236,7 +224,7 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		const unit = farmProfile.sites.flatMap((site) => site.units ?? [])[0];
 		expect(unit).toBeTruthy();
 
-		await openPhotoSheet(page);
+		await openAssistantPhotoSheet(page);
 		const unitCombobox = page.getByRole('dialog').getByRole('button', {
 			name: /Gắn đơn vị sản xuất/,
 		});
@@ -277,7 +265,7 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		});
 
 		await page.reload();
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
@@ -290,8 +278,8 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		request,
 		authSession,
 	}) => {
-		await page.goto('/ai');
-		await openPhotoSheet(page);
+		await page.goto('/voice?stage=answer');
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryPhoto(page, 'too-small.png', tinyPhoto);
 		const firstCreate = page.waitForResponse((response) =>
 			isApiResponse(response, '/diagnosis/cases', 'POST'),
@@ -343,8 +331,8 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 	}) => {
 		const failMarker = `FAIL_ONCE_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 		const failingPhoto = Buffer.concat([largePhoto, Buffer.from(failMarker)]);
-		await page.goto('/ai');
-		await openPhotoSheet(page);
+		await page.goto('/voice?stage=answer');
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryPhoto(page, 'provider-fail.png', failingPhoto);
 
 		const firstCreate = page.waitForResponse((response) =>
@@ -407,13 +395,13 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 			}
 			await route.continue();
 		});
-		await page.goto('/ai');
-		const started = await sendChat(page, 'Sâu tơ trên cải ngọt xử lý thế nào?');
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(page, 'Sâu tơ trên cải ngọt xử lý thế nào?');
 		const conversationId = String(started.body.conversationId);
 		expect(conversationId).toBeTruthy();
 
 		await context.setOffline(true);
-		await openPhotoSheet(page);
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryPhoto(page, 'leaf-offline.png', largePhoto);
 		await page.getByRole('button', { name: 'Dùng ảnh này' }).click();
 
@@ -454,7 +442,7 @@ test.describe('AI Center /ai — chẩn đoán ảnh trong hội thoại (G-12)'
 		});
 
 		await page.reload();
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText('Tin cậy 86%')).toBeVisible();

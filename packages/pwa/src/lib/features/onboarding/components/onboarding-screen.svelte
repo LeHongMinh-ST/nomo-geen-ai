@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cubicIn, cubicOut } from 'svelte/easing';
 	import type { TransitionConfig } from 'svelte/transition';
-	import { Button } from '#lib/components';
+	import { Button, Logo } from '#lib/components';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import aiScan from '../assets/ai-scan.webp';
@@ -146,9 +146,10 @@
 				></button>
 				<svg
 					class="ng-opening-art"
-					width="390"
+					width="100%"
 					height="844"
 					viewBox="0 0 390 844"
+					preserveAspectRatio="xMidYMid slice"
 					aria-hidden="true"
 				>
 					<circle
@@ -184,39 +185,32 @@
 					<div
 						style="position:absolute;left:0;right:0;top:300px;display:flex;justify-content:center;"
 					>
-						<svg
+						<img
 							class="ng-open-logo"
+							src={asset('logo-nomogreen-mark.png')}
 							width="104"
 							height="104"
-							viewBox="0 0 104 104"
-							role="img"
-							aria-label={splashCopy.logoAlt}
-						>
-							<circle cx="52" cy="52" r="50" fill="#6AAE4F"></circle>
-							<path
-								d="M36 68 V36 L68 68 V36"
-								fill="none"
-								stroke="#FFFFFF"
-								stroke-width="7"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							></path>
-						</svg>
+							alt={splashCopy.logoAlt}
+						/>
 					</div>
 
 					<div
 						class="ng-opening-word"
-						style="position:absolute;left:0;right:0;top:428px;text-align:center;font-size:30px;font-weight:800;line-height:1.1;"
+						style="position:absolute;left:0;right:0;top:414px;display:flex;justify-content:center;"
 					>
-						<span class="ng-open-word-a" style="color:rgb(47,95,168);">NOMO</span>{' '}<span
-							class="ng-open-word-b"
-							style="color:rgb(106,174,79);">GREEN</span
-						>{' '}<span class="ng-open-word-c" style="color:rgb(51,67,47);">AI</span>
+						<img
+							class="ng-open-word"
+							src={asset('logo-nomogreen-wordmark.webp')}
+							width="164"
+							height="74"
+							alt=""
+							aria-hidden="true"
+						/>
 					</div>
 
 					<div
 						class="ng-opening-tag"
-						style="position:absolute;left:24px;right:24px;top:472px;text-align:center;font-size:16px;color:rgb(74,92,71);"
+						style="position:absolute;left:24px;right:24px;top:500px;text-align:center;font-size:16px;color:rgb(74,92,71);"
 					>
 						{splashCopy.tagline}
 					</div>
@@ -276,13 +270,7 @@
 					<div
 						class="safe-top-onboarding absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5"
 					>
-						<img
-							src={asset('logo-nomogreen-wordmark.webp')}
-							alt={splashCopy.logoAlt}
-							width="128"
-							height="23"
-							class="block h-[23px] w-[128px]"
-						/>
+						<Logo width={112} />
 						<button
 							type="button"
 							onclick={goToLogin}
@@ -399,24 +387,10 @@
 		will-change: transform, opacity;
 	}
 
-	.ng-open-word-a,
-	.ng-open-word-b,
-	.ng-open-word-c {
-		display: inline-block;
-		animation: ng-open-word 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	.ng-open-word {
+		display: block;
+		animation: ng-open-word 620ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
 		will-change: transform, opacity;
-	}
-
-	.ng-open-word-a {
-		animation-delay: 360ms;
-	}
-
-	.ng-open-word-b {
-		animation-delay: 450ms;
-	}
-
-	.ng-open-word-c {
-		animation-delay: 540ms;
 	}
 
 	.ng-opening-tag {
@@ -517,9 +491,7 @@
 		.ng-open-sun,
 		.ng-open-hill,
 		.ng-open-logo,
-		.ng-open-word-a,
-		.ng-open-word-b,
-		.ng-open-word-c,
+		.ng-open-word,
 		.ng-opening-tag,
 		.ng-open-dot {
 			animation: none !important;

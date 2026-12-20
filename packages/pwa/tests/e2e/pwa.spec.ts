@@ -6,19 +6,17 @@ test.describe('PWA native behaviors', () => {
 		page.on('pageerror', (error) => errors.push(error.message));
 
 		await page.goto('/home');
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối)/)).toBeVisible();
 		await expect
-			.poll(() => page.evaluate(() => document.fonts.check('16px "Be Vietnam Pro"')))
+			.poll(() => page.evaluate(() => document.fonts.check('16px "SF Pro Display"')))
 			.toBe(true);
 
 		const meta = await page.evaluate(() => {
 			const get = (selector: string) =>
 				document.querySelector(selector)?.getAttribute('content') ?? '';
 			const style = getComputedStyle(document.body);
-			const askLink = [...document.querySelectorAll('a')].find(
-				(link) => link.textContent?.trim() === 'Nói',
-			);
-			if (!askLink) throw new Error('Missing ask link');
+			const askLink = document.querySelector('button[aria-label="Hỏi AI"]');
+			if (!askLink) throw new Error('Missing ask button');
 			const linkStyle = getComputedStyle(askLink);
 			return {
 				viewport: get('meta[name="viewport"]'),
@@ -97,9 +95,9 @@ test.describe('PWA native behaviors', () => {
 		});
 		await page.goto('/home');
 		await page.evaluate(() => navigator.serviceWorker.ready);
-		await page.getByRole('link', { name: 'Nói', exact: true }).click();
+		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
 		await expect(page).toHaveURL(/\/voice$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await expect
 			.poll(() =>
 				page.evaluate(
@@ -134,17 +132,19 @@ test.describe('PWA native behaviors', () => {
 });
 
 test.describe('Phạm vi UI MVP AI-first', () => {
-	test('/setup redirect sang /ai và không còn lối chính tới expert/community/news', async ({
+	test('/setup redirect sang /voice và không còn lối chính tới expert/community/news', async ({
 		page,
 	}) => {
 		await page.goto('/setup');
-		await expect(page).toHaveURL(/\/ai$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveURL(/\/voice$/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 
 		const deadLinks = 'a[href="/expert"], a[href="/community"], a[href^="/setup"]';
 		await page.goto('/home');
-		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
-		await expect(nav.getByRole('button')).toHaveText(['Trang chủ', 'AI', 'Cá nhân']);
+		await expect(page.getByRole('button', { name: 'Hỏi AI', exact: true }).first()).toBeVisible();
+		await expect(page.locator('a[href="/voice"]')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Trang chủ' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ vườn' })).toBeVisible();
 		await expect(page.locator(deadLinks)).toHaveCount(0);
 		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 

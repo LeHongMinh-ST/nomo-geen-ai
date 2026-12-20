@@ -8,7 +8,6 @@
 		InlineBanner,
 		SkeletonRow,
 	} from '#lib/components';
-	import { createReadAloud } from '#lib/features/assistant';
 	import {
 		CaptureStatusBanner,
 		createCaptureStore,
@@ -55,7 +54,6 @@
 
 	const draft = $derived(store.draft);
 	const rows = $derived(draft ? formatDraftRows(draft, { previous: householdBefore }) : []);
-	const readAloud = createReadAloud(() => client);
 	const saved = $derived(store.commit !== null || store.session?.state === 'DONE');
 	const cancelled = $derived(store.session?.state === 'DISCARDED');
 	const loadFailed = $derived(loaded && !store.session && Boolean(store.error));
@@ -68,7 +66,6 @@
 	});
 
 	onDestroy(() => {
-		readAloud.stop();
 		store.dispose();
 	});
 
@@ -87,11 +84,6 @@
 		} finally {
 			loaded = true;
 		}
-	}
-
-	function readAloudDraft(): void {
-		const text = rows.flatMap((row) => row.lines).join('. ');
-		void readAloud.toggle('proposal', text);
 	}
 
 	onMount(() => {
@@ -256,11 +248,7 @@
 			onEdit={openEdit}
 			onCancel={cancelDraft}
 			onReload={reloadDraft}
-			onReadAloud={readAloudDraft}
 		/>
-		{#if readAloud.error}
-			<InlineBanner tone="danger" title={aiCenterCopy.readAloudErrorTitle} description={readAloud.error} />
-		{/if}
 	</div>
 {:else}
 	<InlineBanner tone="info" description={answerText || aiCenterCopy.proposal.unsavedHint} />

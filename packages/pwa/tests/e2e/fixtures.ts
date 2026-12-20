@@ -18,6 +18,13 @@ export const test = base.extend<{ page: Page; authSession: RegisterResult }>({
 	},
 	page: async ({ page, authSession }, use) => {
 		void authSession;
+		await page.addInitScript(() => {
+			try {
+				localStorage.setItem('ng_force_server_asr', '1');
+			} catch {
+				// Storage can be unavailable for opaque origins.
+			}
+		});
 		await use(page);
 	},
 });

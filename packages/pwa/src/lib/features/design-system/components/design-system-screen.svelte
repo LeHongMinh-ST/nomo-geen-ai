@@ -16,6 +16,7 @@
 		Icon,
 		IconButton,
 		type IconName,
+		Logo,
 		NavIcon,
 		PageHeader,
 		PotPlant,
@@ -32,7 +33,6 @@
 		TrendBadge,
 		VerdictCard
 	} from '#lib/components';
-	import { asset } from '$app/paths';
 
 	let search = $state('');
 	let fieldName = $state('Vườn rau sau nhà');
@@ -132,13 +132,7 @@
 <div class="app-frame safe-top-page safe-pb-page flex flex-col gap-6 px-4">
 	<header class="flex flex-col gap-3">
 		<div class="flex items-center justify-between gap-3">
-			<img
-				src={asset('logo-nomogreen-wordmark.webp')}
-				alt="NomoGreen"
-				width="167"
-				height="30"
-				class="block h-[30px] w-[167px]"
-			/>
+			<Logo width={150} />
 			<Button variant="tonal-green" size="m" onclick={() => (largeText = !largeText)}>
 				{largeText ? 'Chữ thường' : 'Chữ lớn ×1,15'}
 			</Button>
@@ -378,13 +372,7 @@
 				<HeaderLandscape class="absolute top-0 left-0 h-[200px] w-full" />
 				<div class="absolute top-[55px] right-3.5 left-3.5 flex items-center justify-between">
 					<IconButton label="Mở menu" icon="menu" variant="floating" />
-					<img
-						src={asset('logo-nomogreen-wordmark.webp')}
-						alt="NomoGreen"
-						width="167"
-						height="30"
-						class="block h-[30px] w-[167px]"
-					/>
+					<Logo width={120} />
 					<IconButton label="Thông báo" variant="floating" onclick={() => (toastOpen = true)}>
 						<Icon name="thong-bao" size={22} strokeWidth={1.75} />
 						<span class="absolute top-[9px] right-[11px] size-2 rounded-pill border-[1.5px] border-white bg-red-500"></span>

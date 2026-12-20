@@ -120,6 +120,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
       longitude: 105,
     });
 
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('forecast_days=7');
     expect(result.snapshot.source).toBe('open-meteo');
     expect(result.snapshot.current).toEqual(forecastPayload().current);
     expect(result.snapshot.hourly).toEqual([

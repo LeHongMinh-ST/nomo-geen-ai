@@ -181,6 +181,57 @@ describe('AI Center voice input', () => {
 		expect(voice.status).toBe('idle');
 	});
 
+	it('uses browser speech recognition when server ASR is a local dev stub', async () => {
+		const instances: FakeSpeechRecognition[] = [];
+		class FakeSpeechRecognition {
+			lang = '';
+			interimResults = false;
+			continuous = false;
+			maxAlternatives = 1;
+			onresult:
+				| ((event: {
+						resultIndex: number;
+						results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+				  }) => void)
+				| null = null;
+			onerror: ((event: { error?: string }) => void) | null = null;
+			onend: (() => void) | null = null;
+			start = vi.fn();
+			stop = vi.fn();
+			abort = vi.fn();
+			constructor() {
+				instances.push(this);
+			}
+		}
+		vi.stubGlobal('SpeechRecognition', FakeSpeechRecognition);
+		const onTranscript = vi.fn().mockResolvedValue(undefined);
+		const onInterim = vi.fn();
+		const voice = createVoiceInput({
+			transcribe: vi.fn(),
+			onTranscript,
+			onInterim,
+			preferBrowserSpeech: () => true,
+		});
+
+		await voice.start();
+		expect(voice.status).toBe('recording');
+		const recognition = instances[0];
+		expect(recognition?.lang).toBe('vi-VN');
+		expect(recognition?.start).toHaveBeenCalledOnce();
+
+		recognition?.onresult?.({
+			resultIndex: 0,
+			results: [{ isFinal: false, 0: { transcript: 'Sâu tơ' } }],
+		});
+		expect(onInterim).toHaveBeenCalledWith('Sâu tơ');
+		recognition?.onresult?.({
+			resultIndex: 0,
+			results: [{ isFinal: true, 0: { transcript: 'Sâu tơ trên cải ngọt' } }],
+		});
+		await vi.waitFor(() => expect(onTranscript).toHaveBeenCalledWith('Sâu tơ trên cải ngọt'));
+		await vi.waitFor(() => expect(voice.status).toBe('idle'));
+	});
+
 	it('surfaces a clear message for an empty transcript', async () => {
 		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));

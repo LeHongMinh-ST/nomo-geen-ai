@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount } from '../../../shared/auth/decorators.js';
@@ -14,6 +14,16 @@ import { SynthesizeSpeechDto, TranscribeSpeechDto } from './speech.dto.js';
 @Controller('speech')
 export class SpeechController {
   constructor(private readonly speech: SpeechService) {}
+
+  @Get('asr/status')
+  asrStatus() {
+    return this.speech.getAsrStatus();
+  }
+
+  @Get('tts/status')
+  ttsStatus() {
+    return this.speech.getTtsStatus();
+  }
 
   @HttpCode(200)
   @Post('asr')

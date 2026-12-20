@@ -1,6 +1,6 @@
 ---
 name: NomoGreen Design System v2
-description: Design system v2 cho NomoGreen PWA — nền sáng/mint, xanh lá chính, SF Pro Display (dự phòng Be Vietnam Pro), viền mảnh thay bóng, bo tròn mềm, gần gũi đồng ruộng.
+description: Design system v2 cho NomoGreen PWA — nền sáng/mint, xanh lá chính, SF Pro Display (font iOS), viền mảnh thay bóng, bo tròn mềm, gần gũi đồng ruộng.
 colors:
   green-700: "#1B7A34"
   green-600: "#1E8B3C"
@@ -111,72 +111,72 @@ colors:
   black: "#000000"
 typography:
   display:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "26px"
     fontWeight: 600
     lineHeight: "34px"
   screen-title:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "24px"
     fontWeight: 600
     lineHeight: "32px"
   hero-greeting:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "22px"
     fontWeight: 600
     lineHeight: "30px"
   section-title:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 600
     lineHeight: "28px"
   card-title:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "17px"
     fontWeight: 600
     lineHeight: "24px"
   metric:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 500
     lineHeight: "28px"
   body-l:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 400
     lineHeight: "24px"
   body:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: "22px"
   button:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "17px"
     fontWeight: 500
     lineHeight: "24px"
   button-m:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 500
     lineHeight: "22px"
   chip-domain:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     lineHeight: "22px"
   badge:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 500
     lineHeight: "20px"
   link:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: "22px"
   caption:
-    fontFamily: "SF Pro Display, Be Vietnam Pro, system-ui, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, Helvetica Neue, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: "18px"
@@ -350,7 +350,7 @@ Bốn nguyên tắc lấy nguyên văn từ board 01 Nền tảng: **Sáng & tho
 - Nền trắng/mint, viền mảnh 1–1,5px mint; bóng đổ chỉ cho CTA chính, thanh nổi, toast/sheet.
 - Xanh lá (`green-*`) là màu chính; xanh dương (`blue-*`) chỉ cho hành động phụ/liên kết/gói dịch vụ; màu chỉ dành cho trạng thái, **không** dùng màu riêng cho từng lĩnh vực.
 - Trạng thái luôn = nền nhạt + chữ đậm + icon; không khối màu bão hòa lớn.
-- SF Pro Display (dự phòng Be Vietnam Pro): tiêu đề 600, nội dung 400–500, **không** Bold dày; chữ nhỏ nhất 12px; chế độ **Chữ lớn** nhân toàn thang ×1,15.
+- SF Pro Display (font iOS, native trên Apple + self-host cho nền tảng khác): tiêu đề 600, nội dung 400–500, **không** Bold dày; chữ nhỏ nhất 12px; chế độ **Chữ lớn** nhân toàn thang ×1,15.
 - Chạm: CTA chính 52px (một số màn 54–56px), nút cặp 44px, nút tròn điều hướng 44px, nút AI giữa 60px.
 - Một app cho Trồng trọt · Chăn nuôi · Thủy sản: dùng chung token/component, lọc bằng chip lĩnh vực; thuật ngữ thống nhất "Trang trại", "Thời gian cách ly", "Thời gian ngưng thuốc", "Sổ đàn", "Thu hoạch, xuất bán".
 
@@ -429,9 +429,11 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 
 ## Typography
 
-**Display Font:** SF Pro Display (backup `Be Vietnam Pro`, rồi `system-ui, sans-serif`), self-host woff2 400/500/600/700 — bộ chính gom latin + tiếng Việt; Be Vietnam Pro giữ nguyên bộ subset 3 dải unicode làm dự phòng.
-**Body Font:** SF Pro Display (backup `Be Vietnam Pro`, rồi `system-ui, sans-serif`).
-**Label/Mono Font:** dùng chính SF Pro Display (backup Be Vietnam Pro); `ui-monospace, Menlo, monospace` chỉ xuất hiện trong board DS (tên token/hex), không dùng trong app.
+**Display Font:** iOS stack `-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif`. Trên Apple dùng SF native; nền tảng khác dùng SF Pro Display self-host woff2 400/500/600/700 (đủ latin + tiếng Việt). Be Vietnam Pro tạm bỏ khỏi app.
+**Body Font:** cùng iOS SF Pro stack.
+**Label/Mono Font:** cùng iOS SF Pro stack; `ui-monospace, Menlo, monospace` chỉ xuất hiện trong board DS (tên token/hex), không dùng trong app.
+
+**Thang chữ màn mock redesign (đồng bộ onboarding):** tiêu đề màn 24px/32px/600 · tiêu đề mục 20px/28px/600 · tiêu đề thẻ 17px/24px/600 · nút chính 17px/500 · thân 15px/22px/400 · nút nhỏ 15px/500 · nhãn nhỏ 13px/600 · chú thích 13px/400 · badge 12px/600 · số liệu lớn 36px/600. Không dùng 700/800 cho nội dung.
 
 **Character:** Nhân văn, tròn, rõ dấu tiếng Việt; tiêu đề SemiBold 600 chắc nhưng mềm, nội dung Regular 400–Medium 500 thoáng dòng; không dùng Bold 700 dày trừ số liệu cảnh báo an toàn và cột "Plus".
 
@@ -664,7 +666,7 @@ Tất cả thẻ phẳng, viền 1,5px, bo 20px (hoặc 22px cho thẻ đàn/h�
 - **Do** dùng token màu đúng vai trò: `green-*` cho hành động chính/trạng thái tốt, `blue-*` cho phụ/liên kết/gói dịch vụ, `yellow/orange/red` cho chú ý/chờ/nguy hiểm.
 - **Do** đặt chữ/icon màu trắng trên mọi nền xanh lá/xanh dương đậm (`green-600`, `green-action`, `green-leaf`, `blue-600`); nền nhạt chỉ dùng chữ đậm theo token trạng thái.
 - **Do** hiển thị trạng thái bằng bộ ba nền nhạt + chữ đậm + icon; kết luận AI luôn là một câu + tiêu chí ✓/!/✕ + đúng một CTA chính.
-- **Do** giữ SF Pro Display (dự phòng Be Vietnam Pro), tiêu đề 600, nội dung 400–500; chữ nhỏ nhất 12px; hỗ trợ chế độ "Chữ lớn" ×1,15 toàn thang.
+- **Do** giữ iOS SF Pro stack (native trên Apple, self-host SF Pro Display cho nền tảng khác), tiêu đề 600, nội dung 400–500; chữ nhỏ nhất 12px; hỗ trợ chế độ "Chữ lớn" ×1,15 toàn thang.
 - **Do** dùng CTA chính 52px (một số CTA toàn màn 54–56px), nút cặp/điều hướng 44px, nút AI giữa 60px, vùng chạm tối thiểu 44×44px.
 - **Do** giữ header Trang chủ có phong cảnh + ô tìm kiếm đè lên; header màn con `header-bg`, nút tròn 44px trắng; thanh nav dưới 92px bo trên 24px với nút AI giữa 60px `green-action`.
 - **Do** dùng chung vòng đếm ngược cho cách ly và ngưng thuốc; dùng chip lọc lĩnh vực phía trên danh sách; giữ thuật ngữ "Trang trại", "Thời gian cách ly", "Thời gian ngưng thuốc", "Sổ đàn", "Thu hoạch, xuất bán".

@@ -44,6 +44,38 @@ export class SpeechService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
+  getAsrStatus() {
+    const route = this.routing.routing.routes['speech.asr'];
+    const provider = this.routing.routing.providers.find(
+      (item) => item.id === route?.primary,
+    );
+    return {
+      providerId: provider?.id ?? 'unknown',
+      providerKind: provider?.kind ?? 'local',
+      localFallback: provider?.kind === 'local',
+      modelVersion: provider?.asrModel ?? provider?.model ?? 'unknown',
+    };
+  }
+
+  getTtsStatus() {
+    const route = this.routing.routing.routes['speech.tts'];
+    const provider = this.routing.routing.providers.find(
+      (item) => item.id === route?.primary,
+    );
+    const regionVoices = {
+      bac: this.config.get<string>('AI_TTS_VOICE_BAC'),
+      trung: this.config.get<string>('AI_TTS_VOICE_TRUNG'),
+      nam: this.config.get<string>('AI_TTS_VOICE_NAM'),
+    };
+    return {
+      providerId: provider?.id ?? 'unknown',
+      providerKind: provider?.kind ?? 'local',
+      localFallback: provider?.kind === 'local',
+      modelVersion: provider?.ttsModel ?? provider?.model ?? 'unknown',
+      ...(Object.values(regionVoices).some(Boolean) ? { regionVoices } : {}),
+    };
+  }
+
   async transcribeMedia(actor: Actor, mediaAssetId: string) {
     const startedAt = Date.now();
     const { asset, data } = await this.media.readForHousehold(

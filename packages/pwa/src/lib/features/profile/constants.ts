@@ -68,18 +68,12 @@ export const personalInfoCopy = {
 
 export const settingsCopy = {
 	metaTitle: 'Cài đặt — NomoGreen AI',
-	metaDescription: 'Cài đặt chữ to, đọc câu trả lời, thông báo và vùng giọng nói.',
+	metaDescription: 'Cài đặt chữ to và thông báo.',
 	headerTitle: 'Cài đặt',
 	largeTextTitle: 'Chữ to',
 	largeTextDescription: 'Để đọc dễ hơn trên điện thoại',
-	readAnswersTitle: 'Đọc to câu trả lời',
-	readAnswersDescription: 'NomoGreen đọc cho cô nghe',
 	notificationsTitle: 'Thông báo',
 	notificationsDescription: 'Nhắc việc, cảnh báo thời tiết',
-	voiceTitle: 'Giọng nói',
-	voiceDescription: 'Để NomoGreen nghe rõ hơn',
-	voiceSheetTitle: 'Chọn vùng giọng',
-	voiceSheetDescription: 'NomoGreen sẽ ưu tiên nhận giọng nói theo vùng cô chọn.',
 } as const;
 
 export const supportCopy = {

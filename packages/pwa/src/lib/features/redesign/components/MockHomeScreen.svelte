@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { authState, refreshHousehold } from '#lib/features/auth';
-	import { resolveLocationLabel, type WeatherView, weatherViewModel } from '#lib/features/home';
+	import {
+		resolveLocationLabel,
+		type WeatherView,
+		weatherViewModel,
+		weatherWarning,
+	} from '#lib/features/home';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { asset } from '$app/paths';
@@ -32,6 +37,7 @@
 	const weatherRain = $derived(
 		weather?.metrics.find((metric) => metric.label.includes('Mưa'))?.value ?? '--',
 	);
+	const warning = $derived(weatherWarning(weather));
 
 	onMount(() => {
 		void refreshHousehold().catch(() => {});
@@ -184,15 +190,18 @@
 	</button>
 
 	<div
-		style="position:absolute;left:16px;right:16px;top:132px;box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:16px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
+		style="position:absolute;left:16px;right:16px;top:132px;display:flex;flex-direction:column;gap:30px;"
+	>
+	<div
+		style="box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:16px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
 	>
 		<div style="display:flex;justify-content:space-between;align-items:center;">
 			<div style="font-size:20px;line-height:28px;font-weight:600;">Thời tiết</div>
 			<button
 				type="button"
 				class="ng-btn"
-				onclick={() => void goto(`/voice?q=${encodeURIComponent('Thời tiết hôm nay thế nào?')}`)}
-				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Hỏi AI ›</button
+				onclick={() => void goto('/weather')}
+				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Xem 7 ngày ›</button
 			>
 		</div>
 		<div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;">
@@ -219,26 +228,28 @@
 			<span style="flex:0 0 auto;margin-top:1px;display:flex;">
 				<NgIcon name="alert" size={20} stroke="#8A5A00" />
 			</span>
-			<div style="font-size:15px;line-height:1.45;color:rgb(31,42,31);">
-				{#if weather?.primaryAlert}
-					<b>{weather.primaryAlert.title}:</b> {weather.primaryAlert.message}
-				{:else}
-					Hiện không có cảnh báo thời tiết.
-				{/if}
-			</div>
+				<div style="font-size:15px;line-height:1.45;color:rgb(31,42,31);">
+					{#if warning}
+						<b>{warning.title}:</b> {warning.description}
+					{:else if weather?.available}
+						Hiện không có cảnh báo thời tiết.
+					{:else}
+						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
+					{/if}
+				</div>
 		</div>
 	</div>
 
 	<div
-		style="position:absolute;left:16px;right:16px;top:362px;box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:18px 20px 20px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;text-align:center;"
+		style="box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:18px 20px 20px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;text-align:center;"
 	>
 		<div style="display:flex;justify-content:space-between;align-items:center;">
 			<div style="font-size:20px;line-height:28px;font-weight:600;">Quét sâu bệnh</div>
 			<button
 				type="button"
 				class="ng-btn"
-				onclick={() => void goto('/voice')}
-				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Hỏi AI ›</button
+				onclick={() => void goto('/history')}
+				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Lịch sử ›</button
 			>
 		</div>
 		<div
@@ -294,12 +305,13 @@
 		<button
 			type="button"
 			class="ng-btn"
-			onclick={() => void goto('/voice')}
+			onclick={() => void goto(`/capture?field=${field}`)}
 			style="margin:24px auto 0;width:200px;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
 		>
-			<NgIcon name="mic" size={22} stroke="#FFFFFF" />
-			Hỏi AI
+			<NgIcon name="camera" size={22} stroke="#FFFFFF" />
+			Chụp ảnh
 		</button>
+	</div>
 	</div>
 
 	<MockBottomNav active="home" />

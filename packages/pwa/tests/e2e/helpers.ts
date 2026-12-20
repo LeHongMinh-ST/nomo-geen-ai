@@ -1,9 +1,38 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import type { APIRequestContext, Response } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, type Response } from '@playwright/test';
 
 export const API_BASE_URL = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:3000/api/v1';
 export const REFRESH_COOKIE_NAME = 'ng_refresh_token';
 export const CSRF_COOKIE_NAME = 'ng_csrf_token';
+
+export interface E2eAssistantAnswer {
+	text: string;
+	answerKind: string;
+	conclusion?: string;
+	citations: Array<{
+		title: string;
+		chunkId?: string;
+		version: number;
+		scope?: string;
+		updatedAt?: string;
+	}>;
+}
+
+export interface E2eAssistantBody {
+	kind: string;
+	conversationId?: string;
+	captureSessionId?: string;
+	messageId?: string;
+	answerId?: string;
+	blockedReason?: string;
+	text?: string;
+	answer?: E2eAssistantAnswer;
+	clarification?: {
+		question?: string;
+		options?: Array<{ value: string; label: string }>;
+	};
+	[key: string]: unknown;
+}
 
 export interface RegisterResult {
 	accessToken: string;
@@ -66,6 +95,50 @@ export async function registerAccount(
 		throw new Error(`register failed (${response.status()}): ${await response.text()}`);
 	}
 	return (await response.json()) as RegisterResult;
+}
+
+export async function expectVoiceAssistant(page: Page): Promise<void> {
+	await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+	await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
+}
+
+/** Open the unified assistant at /voice (listening stage unless q auto-sends). */
+export async function openVoiceAssistant(page: Page, question?: string): Promise<void> {
+	await page.goto(question ? `/voice?q=${encodeURIComponent(question)}` : '/voice');
+	await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+}
+
+/** Send a text message from either the listening or answer stage of /voice. */
+export async function sendAssistantMessage(
+	page: Page,
+	text: string,
+): Promise<{ response: Response; body: E2eAssistantBody }> {
+	const followUp = page.getByRole('textbox', { name: 'Hỏi thêm' });
+	const composer = page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý AI' });
+	if (await followUp.isVisible()) {
+		await followUp.fill(text);
+	} else {
+		if (!(await composer.isVisible())) {
+			await page.getByRole('button', { name: 'Gõ câu hỏi' }).click();
+		}
+		await expect(composer).toBeVisible();
+		await composer.fill(text);
+	}
+	const responsePromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === '/api/v1/assistant/messages' &&
+			response.request().method() === 'POST',
+	);
+	await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).first().click();
+	const response = await responsePromise;
+	return { response, body: (await response.json()) as E2eAssistantBody };
+}
+
+/** Photo diagnosis lives inside /voice; the footer scan button appears in answer stage. */
+export async function openAssistantPhotoSheet(page: Page): Promise<void> {
+	await page.getByRole('button', { name: 'Chụp ảnh chẩn đoán' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
 }
 
 export async function loginAccount(

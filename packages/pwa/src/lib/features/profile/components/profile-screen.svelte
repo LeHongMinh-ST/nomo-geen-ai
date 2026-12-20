@@ -4,12 +4,13 @@
 		ConfirmDialog,
 		HeaderLandscape,
 		Icon,
+		Logo,
 		type NavValue,
 	} from '#lib/components';
 	import { authState, logout as logoutSession } from '#lib/features/auth';
 	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { profileCopy, profileRoutes } from '../constants';
 	import ProfileMenuRow from './profile-menu-row.svelte';
 
@@ -47,13 +48,7 @@
 		<header class="relative h-[228px]">
 			<HeaderLandscape class="absolute top-0 left-0 h-[200px] w-full" />
 			<div class="safe-top-row pointer-events-none absolute right-0 left-0 flex flex-col items-center px-5 text-center">
-				<img
-					src={asset('logo-nomogreen-wordmark.webp')}
-					alt={profileCopy.logoAlt}
-					width="167"
-					height="30"
-					class="block h-[30px] w-[167px]"
-				/>
+				<Logo width={160} />
 				<p class="m-0 mt-1 text-13 leading-[18px] font-medium text-ink-2">
 					{profileCopy.tagline}
 				</p>

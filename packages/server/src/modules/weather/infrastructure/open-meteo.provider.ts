@@ -109,7 +109,7 @@ export class OpenMeteoWeatherProvider implements WeatherProviderPort {
       hourly: 'temperature_2m,precipitation_probability',
       daily: 'temperature_2m_max,temperature_2m_min,precipitation_sum',
       timezone: 'Asia/Ho_Chi_Minh',
-      forecast_days: '2',
+      forecast_days: '7',
     });
     let response: Response;
     try {

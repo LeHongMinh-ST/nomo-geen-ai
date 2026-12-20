@@ -33,33 +33,16 @@ test.describe('Native-like route transitions', () => {
 	}) => {
 		await installTransitionRecorder(page);
 		await page.goto('/home');
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		await page.getByRole('link', { name: 'Nói', exact: true }).click();
-		await expect(page).toHaveURL(/\/voice$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
+		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await expect(page).toHaveURL(/\/weather$/);
+		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
-		await expect
-			.poll(() => recordedEvents(page))
-			.toEqual(['start:forward', 'finished', 'start:back', 'finished']);
-	});
-
-	test('in-app back controls traverse history and animate backward', async ({ page }) => {
-		await installTransitionRecorder(page);
-		await page.goto('/home');
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
-
-		await page.getByRole('link', { name: 'Nói', exact: true }).click();
-		await expect(page).toHaveURL(/\/voice$/);
-		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
-
-		await page.getByRole('button', { name: 'Quay lại' }).click();
-		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		await expect
 			.poll(() => recordedEvents(page))
 			.toEqual(['start:forward', 'finished', 'start:back', 'finished']);
@@ -70,7 +53,7 @@ test.describe('Native-like route transitions', () => {
 	}) => {
 		await installTransitionRecorder(page);
 		await page.goto('/voice');
-		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
 
 		await page.getByRole('button', { name: 'Quay lại' }).click();
 		await expect(page).toHaveURL(/\/home$/);
@@ -80,16 +63,15 @@ test.describe('Native-like route transitions', () => {
 	test('top-level bottom navigation switches without a screen transition', async ({ page }) => {
 		await installTransitionRecorder(page);
 		await page.goto('/home');
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
-		await nav.getByRole('button', { name: 'Cá nhân' }).click();
+		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
 		await expect(page).toHaveURL(/\/profile$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Nguyễn Thị Lan' })).toBeVisible();
+		await expect(page.getByText('Khu vườn của bạn')).toBeVisible();
 
-		await nav.getByRole('button', { name: 'Trang chủ' }).click();
+		await page.getByRole('button', { name: 'Trang chủ' }).click();
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		expect(await recordedEvents(page)).toEqual([]);
 	});
 
@@ -98,9 +80,9 @@ test.describe('Native-like route transitions', () => {
 		await installTransitionRecorder(page);
 		await page.goto('/home');
 
-		await page.getByRole('link', { name: 'Nói', exact: true }).click();
+		await page.getByRole('button', { name: 'Hỏi AI' }).last().click();
 		await expect(page).toHaveURL(/\/voice$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		expect(await recordedEvents(page)).toEqual([]);
 	});
 });

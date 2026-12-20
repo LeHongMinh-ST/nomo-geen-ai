@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BottomSheet, InlineBanner, Logo, MockInput } from '#lib/components';
-	import {
-		AiAnswerCard,
-		answerSpeechText,
-		ChatHistoryList,
-		createReadAloud,
-	} from '#lib/features/assistant';
+	import { BottomSheet, Button, InlineBanner, Logo, MockInput, SelectCombobox } from '#lib/components';
+	import { AiAnswerCard, ChatHistoryList } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup } from '#lib/features/capture';
-	import { diagnosisCopy, pickImageFile } from '#lib/features/diagnosis';
+	import {
+		diagnosisCopy,
+		pickCapturedImageFile,
+		pickImageFile,
+		previewUrlForBlob,
+		revokePreviewUrl,
+	} from '#lib/features/diagnosis';
 	import { NgIcon } from '#lib/features/redesign';
 	import { VoiceWaveform } from '#lib/features/voice';
 	import { type ApiClient, api } from '#lib/kernel/api';
@@ -40,9 +41,13 @@
 	const controller = createAiCenterController(apiClient, {
 		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
 	});
-	const readAloud = createReadAloud(() => apiClient);
+	let preferBrowserSpeech = $state(false);
 	const voiceInput = createVoiceInput({
 		transcribe: (blob) => apiClient.transcribeAudio(blob),
+		onInterim: (transcript) => {
+			question = transcript;
+		},
+		preferBrowserSpeech: () => preferBrowserSpeech,
 		onTranscript: (transcript) => {
 			question = transcript;
 			return sendText(transcript, 'VOICE');
@@ -57,7 +62,13 @@
 	let historyOpen = $state(false);
 	let openingId = $state<string | null>(null);
 	let failedConversationId = $state<string | null>(null);
-	let photoLoading = $state(false);
+	let photoOpen = $state(false);
+	let photoFile = $state<File | null>(null);
+	let photoFilename = $state('');
+	let photoPreviewUrl = $state('');
+	let photoUnitId = $state('');
+	let photoUnits = $state<Array<{ value: string; label: string }>>([]);
+	let photoUnitsLoading = $state(false);
 	let scrollEl = $state<HTMLElement | null>(null);
 	let online = $state(isNavigatorOnline());
 
@@ -85,19 +96,33 @@
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		online = isNavigatorOnline();
+		void apiClient
+			.getAsrStatus()
+			.then((status) => {
+				const forceServer =
+					typeof localStorage !== 'undefined' &&
+					localStorage.getItem('ng_force_server_asr') === '1';
+				preferBrowserSpeech = status.localFallback && !forceServer;
+			})
+			.catch(() => {});
 		const initial = initialQuestionFromSearch(page.url.search);
 		if (initial) {
 			question = initial;
 			void sendText(initial, 'TEXT');
 		}
 		if (page.url.searchParams.get('stage') === 'answer') stage = 'answer';
+		if (page.url.searchParams.get('capture') === '1') {
+			openPhotoSheet();
+		} else if (page.url.searchParams.get('history') === '1') {
+			openHistory();
+		}
 	});
 
 	onDestroy(() => {
 		window.removeEventListener('online', handleOnline);
 		window.removeEventListener('offline', handleOffline);
 		voiceInput.cancel();
-		readAloud.stop();
+		revokePreviewUrl(photoPreviewUrl);
 		controller.dispose();
 	});
 
@@ -111,7 +136,6 @@
 		draft = '';
 		typing = false;
 		voiceInput.clearError();
-		readAloud.stop();
 		stage = 'answer';
 		await controller.sendMessage(text, modality);
 	}
@@ -151,7 +175,6 @@
 		}
 		if (voiceInput.status === 'transcribing') return;
 		voiceInput.clearError();
-		readAloud.stop();
 		void voiceInput.start();
 	}
 
@@ -162,12 +185,10 @@
 		}
 		if (voiceInput.status === 'transcribing') return;
 		voiceInput.clearError();
-		readAloud.stop();
 		void voiceInput.start();
 	}
 
 	function startNewConversation(): void {
-		readAloud.stop();
 		voiceInput.cancel();
 		voiceInput.clearError();
 		controller.startNewConversation();
@@ -194,11 +215,6 @@
 		void controller.chooseClarification(option ?? { value: selected, label: selected });
 	}
 
-	function readTurn(turn: AssistantTurn): void {
-		if (!turn.answer) return;
-		void readAloud.toggle(turn.id, answerSpeechText(turn.answer));
-	}
-
 	async function submitFeedback(
 		turn: AssistantTurn,
 		value: 'useful' | 'not-useful',
@@ -218,7 +234,6 @@
 	async function selectConversation(item: { id: string }): Promise<void> {
 		failedConversationId = null;
 		openingId = item.id;
-		readAloud.stop();
 		voiceInput.cancel();
 		const opened = await controller.openConversation(item.id);
 		openingId = null;
@@ -230,22 +245,68 @@
 		}
 	}
 
-	async function choosePhoto(): Promise<void> {
-		if (photoLoading || controller.scanningPhoto) return;
-		photoLoading = true;
+	const photoCopy = aiCenterCopy.diagnosis;
+
+	function resetPhotoDraft(): void {
+		revokePreviewUrl(photoPreviewUrl);
+		photoPreviewUrl = '';
+		photoFile = null;
+		photoFilename = '';
+		photoUnitId = '';
+	}
+
+	function openPhotoSheet(): void {
+		resetPhotoDraft();
+		photoOpen = true;
+		void loadPhotoUnits();
+	}
+
+	async function loadPhotoUnits(): Promise<void> {
+		photoUnitsLoading = true;
 		try {
-			const file = await pickImageFile();
-			if (!file) return;
-			stage = 'answer';
-			await controller.scanPhoto({
-				file,
-				filename: file.name || diagnosisCopy.camera.photoFilename,
-			});
+			const profile = await apiClient.getFarmProfile();
+			photoUnits = profile.sites.flatMap((site) =>
+				(site.units ?? []).map((unit) => ({
+					value: unit.id,
+					label: site.name ? `${unit.speciesLabel} · ${site.name}` : unit.speciesLabel,
+				})),
+			);
 		} catch {
-			// The diagnosis turn surfaces its own retry state.
+			photoUnits = [];
 		} finally {
-			photoLoading = false;
+			photoUnitsLoading = false;
 		}
+	}
+
+	async function choosePhotoSource(source: 'camera' | 'gallery'): Promise<void> {
+		try {
+			const file = source === 'camera' ? await pickCapturedImageFile() : await pickImageFile();
+			if (!file) return;
+			revokePreviewUrl(photoPreviewUrl);
+			photoFile = file;
+			photoFilename = file.name || diagnosisCopy.camera.photoFilename;
+			photoPreviewUrl = previewUrlForBlob(file);
+		} catch {
+			clearSelectedPhoto();
+		}
+	}
+
+	function clearSelectedPhoto(): void {
+		revokePreviewUrl(photoPreviewUrl);
+		photoPreviewUrl = '';
+		photoFile = null;
+		photoFilename = '';
+	}
+
+	async function submitPhoto(): Promise<void> {
+		const file = photoFile;
+		if (!file) return;
+		const unitId = photoUnitId || undefined;
+		const filename = photoFilename || diagnosisCopy.camera.photoFilename;
+		photoOpen = false;
+		resetPhotoDraft();
+		stage = 'answer';
+		await controller.scanPhoto({ file, filename, ...(unitId ? { unitId } : {}) });
 	}
 
 	function openCaseDetail(caseId: string): void {
@@ -260,7 +321,7 @@
 </svelte:head>
 
 <div
-	class="ng-frame ng-frame--flow"
+	class={stage === 'answer' ? 'ng-frame ng-frame--flow ng-frame--fixed' : 'ng-frame ng-frame--flow'}
 	style="background:linear-gradient(rgb(244,248,241) 0%,rgb(230,240,226) 100%);"
 >
 	{#if stage === 'listening'}
@@ -280,7 +341,16 @@
 			</div>
 
 			<div
-				class="relative mx-auto mt-10 flex size-[240px] shrink-0 items-center justify-center"
+				class="mx-auto mt-5 w-full max-w-[340px] rounded-[20px] border border-[rgb(227,236,223)] bg-white px-4 py-3 text-[rgb(31,42,31)] shadow-[rgba(30,60,30,0.06)_0_6px_20px]"
+			>
+				<div class="mb-0.5 text-13 font-semibold text-[rgb(74,92,71)]">
+					{aiCenterCopy.greetingTitle}
+				</div>
+				<p class="m-0 text-15 leading-[1.45]">{aiCenterCopy.greeting}</p>
+			</div>
+
+			<div
+				class="relative mx-auto mt-5 flex size-[240px] shrink-0 items-center justify-center"
 				aria-live="polite"
 			>
 				<div
@@ -392,51 +462,56 @@
 			</div>
 
 			<div class="mt-auto pt-6">
-				<div class="flex items-center justify-around px-8">
+				<div
+					style="display:flex;align-items:center;justify-content:space-around;padding:0 52px;box-sizing:border-box;"
+				>
 					<button
 						type="button"
-						class="ng-btn flex size-14 items-center justify-center rounded-full bg-white shadow-[rgba(30,60,30,0.08)_0_2px_8px]"
+						class="ng-btn"
 						aria-label="Huỷ"
 						onclick={() => void goto(resolve(aiCenterRoutes.home))}
+						style="width:56px;height:56px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 8px rgba(30,60,30,0.08);display:flex;align-items:center;justify-content:center;"
 					>
 						<NgIcon name="x" size={22} stroke="#33432F" strokeWidth={2.2} />
 					</button>
 					<button
 						type="button"
-						class="ng-btn box-border flex size-20 items-center justify-center rounded-full border-4 border-[rgb(169,211,160)] bg-white"
+						class="ng-btn"
 						aria-label={typing ? 'Gửi câu hỏi' : recording ? 'Dừng và gửi' : 'Bắt đầu nói'}
 						onclick={primaryAction}
+						style="width:80px;height:80px;box-sizing:border-box;border-radius:50%;border:4px solid #A9D3A0;background:#FFFFFF;display:flex;align-items:center;justify-content:center;"
 					>
 						{#if typing}
 							<NgIcon name="chevron-right" size={30} stroke="#3F7D3A" strokeWidth={2.4} />
 						{:else if recording}
-							<span class="size-[26px] rounded-[8px] bg-[rgb(63,125,58)]"></span>
+							<span style="width:26px;height:26px;border-radius:8px;background:#3F7D3A;"></span>
 						{:else}
 							<NgIcon name="mic" size={32} stroke="#3F7D3A" strokeWidth={2.2} />
 						{/if}
 					</button>
 					<button
 						type="button"
-						class="ng-btn flex size-14 items-center justify-center rounded-full bg-white shadow-[rgba(30,60,30,0.08)_0_2px_8px]"
+						class="ng-btn"
 						aria-label="Gõ câu hỏi"
 						aria-pressed={typing}
 						onclick={typing ? () => (typing = false) : startTyping}
+						style="width:56px;height:56px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 8px rgba(30,60,30,0.08);display:flex;align-items:center;justify-content:center;"
 					>
 						<NgIcon name="keyboard" size={24} stroke="#33432F" />
 					</button>
 				</div>
 				<div
-					class="mt-3 flex items-start justify-around px-4 text-13 font-medium text-[rgb(74,92,71)]"
+					style="margin-top:10px;display:flex;align-items:flex-start;justify-content:space-around;padding:0 36px;box-sizing:border-box;font-size:15px;font-weight:600;color:#4A5C47;"
 				>
-					<div class="w-24 text-center">Huỷ</div>
-					<div class="w-24 text-center">{typing ? 'Gửi' : 'Nói'}</div>
-					<div class="w-24 text-center">Gõ</div>
+					<div style="width:90px;text-align:center;">Huỷ</div>
+					<div style="width:90px;text-align:center;">{typing || recording ? 'Gửi' : 'Nói'}</div>
+					<div style="width:90px;text-align:center;">Gõ</div>
 				</div>
 			</div>
 		</div>
 	{:else}
-		<div class="relative flex min-h-[844px] flex-1 flex-col">
-			<div class="flex items-center justify-between gap-2 px-4 pt-12">
+		<div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+			<div class="flex shrink-0 items-center justify-between gap-2 px-4 pt-12">
 				<button
 					type="button"
 					class="ng-btn flex h-11 items-center gap-1.5 rounded-[22px] bg-white px-4 text-15 font-medium text-[rgb(31,42,31)] shadow-[rgba(0,0,0,0.08)_0_4px_12px]"
@@ -504,7 +579,7 @@
 					{:else if turn.diagnosis}
 						<DiagnosisTurnCard
 							turn={turn}
-							onRetake={choosePhoto}
+							onRetake={openPhotoSheet}
 							onOpenCase={openCaseDetail}
 							onRetry={(turnId) => void controller.retryDiagnosis(turnId)}
 							onDiscard={(turnId) => void controller.discardQueuedDiagnosis(turnId)}
@@ -512,8 +587,6 @@
 					{:else if turn.kind === 'ANSWER' && turn.answer}
 						<AiAnswerCard
 							data={turn.answer}
-							speaking={readAloud.speaking(turn.id)}
-							onReadAloud={() => readTurn(turn)}
 							onFeedback={turn.answerId
 								? (value) => submitFeedback(turn, value)
 								: undefined}
@@ -607,13 +680,6 @@
 						onAction={() => void controller.retryLast()}
 					/>
 				{/if}
-				{#if readAloud.error}
-					<InlineBanner
-						tone="danger"
-						title={aiCenterCopy.readAloudErrorTitle}
-						description={readAloud.error}
-					/>
-				{/if}
 				{#if voiceInput.error}
 					<InlineBanner
 						tone="warn"
@@ -650,8 +716,8 @@
 						type="button"
 						class="ng-btn box-border flex size-[52px] shrink-0 items-center justify-center rounded-full border border-[rgb(220,232,212)] bg-white"
 						aria-label="Chụp ảnh chẩn đoán"
-						disabled={photoLoading || controller.scanningPhoto}
-						onclick={() => void choosePhoto()}
+						disabled={controller.scanningPhoto}
+						onclick={openPhotoSheet}
 					>
 						<NgIcon name="scan-corners" size={22} stroke="#3F7D3A" />
 					</button>
@@ -722,6 +788,47 @@
 			emptyTitle={aiCenterCopy.history.emptyTitle}
 			emptyDescription={aiCenterCopy.history.emptyDescription}
 			onselect={(item) => void selectConversation(item)}
+		/>
+	</div>
+</BottomSheet>
+
+<BottomSheet
+	bind:open={photoOpen}
+	title={photoCopy.sheetTitle}
+	description={photoCopy.sheetDescription}
+>
+	<div class="mt-1 flex flex-col gap-3 overflow-y-auto">
+		{#if photoFile}
+			<img
+				src={photoPreviewUrl}
+				alt={photoCopy.previewAlt}
+				class="h-44 w-full rounded-thumb-lg object-cover"
+			/>
+			<div class="flex flex-wrap gap-2">
+				<Button variant="primary" size="l" full onclick={() => void submitPhoto()}>
+					{photoCopy.usePhoto}
+				</Button>
+				<Button variant="tonal-green" size="m" onclick={clearSelectedPhoto}>
+					{photoCopy.otherPhoto}
+				</Button>
+			</div>
+		{:else}
+			<div class="flex flex-col gap-2">
+				<Button variant="primary" size="l" full onclick={() => void choosePhotoSource('camera')}>
+					{photoCopy.captureButton}
+				</Button>
+				<Button variant="tonal-green" size="l" full onclick={() => void choosePhotoSource('gallery')}>
+					{photoCopy.galleryButton}
+				</Button>
+			</div>
+		{/if}
+		<SelectCombobox
+			label={photoCopy.unitLabel}
+			options={[{ value: '', label: photoCopy.unitPlaceholder }, ...photoUnits]}
+			bind:value={photoUnitId}
+			placeholder={photoCopy.unitPlaceholder}
+			loading={photoUnitsLoading}
+			searchable
 		/>
 	</div>
 </BottomSheet>

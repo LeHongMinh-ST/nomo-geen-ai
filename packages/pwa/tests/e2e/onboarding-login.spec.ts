@@ -67,8 +67,7 @@ test.describe('Màn mở app và onboarding', () => {
 	test('mở app → 3 trang giới thiệu → đăng nhập', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByRole('img', { name: 'NomoGreen AI', exact: true })).toBeVisible();
-		await expect(page.getByText('NOMO')).toBeVisible();
-		await expect(page.getByText('GREEN')).toBeVisible();
+		await expect(page.locator('img[src*="logo-nomogreen-wordmark.webp"]')).toBeVisible();
 		await expect(page.getByText('Trợ lý AI cho nhà nông')).toBeVisible();
 
 		await page.getByRole('button', { name: 'Bắt đầu giới thiệu' }).click();

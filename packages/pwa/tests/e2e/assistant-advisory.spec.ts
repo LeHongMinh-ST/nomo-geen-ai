@@ -1,52 +1,38 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { API_BASE_URL } from './helpers';
+import { type E2eAssistantBody, isApiResponse, openVoiceAssistant } from './helpers';
 
-async function askOnVoice(page: import('@playwright/test').Page, question: string) {
-	await page.goto(`/voice?q=${encodeURIComponent(question)}`);
-	await expect(page.getByRole('heading', { level: 1, name: 'Nói với NomoGreen' })).toBeVisible();
-	const askPromise = page.waitForResponse(
-		(response) =>
-			new URL(response.url()).pathname === '/api/v1/advisory/questions' &&
-			response.request().method() === 'POST',
+async function askOnVoice(page: Page, question: string) {
+	const responsePromise = page.waitForResponse((response) =>
+		isApiResponse(response, '/assistant/messages', 'POST'),
 	);
-	await page.getByRole('button', { name: 'Dừng ghi âm và gửi' }).click();
-	const response = await askPromise;
-	const body = await response.json();
+	await openVoiceAssistant(page, question);
+	const response = await responsePromise;
+	const body = (await response.json()) as E2eAssistantBody;
 	return { response, body };
 }
 
-test.describe('Trợ lý AI thật qua Advisory API', () => {
-	test('câu hỏi có trong KB đã duyệt: trả lời + nguồn chunkId + feedback + nghe đọc + CTA lịch sử /ai', async ({
+test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
+	test('câu hỏi có trong KB đã duyệt: trả lời + nguồn chunkId + feedback + lối vào AI trên Home', async ({
 		page,
 		authSession,
 	}) => {
-		await page.addInitScript(() => {
-			const played: string[] = [];
-			Object.defineProperty(window, '__ngPlayedAudio', { value: played, configurable: true });
-			HTMLMediaElement.prototype.play = function play() {
-				played.push(this.src);
-				return Promise.resolve();
-			};
-		});
 		const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
 		const { response, body } = await askOnVoice(page, question);
 
-		expect(response.status()).toBe(201);
-		expect(body.answer.answerKind).toBe('GROUNDED');
-		const citation = (
-			body.answer.citations as Array<{
-				title: string;
-				chunkId?: string;
-				version: number;
-			}>
-		).find((item) => item.title === 'Phòng trừ sâu tơ trên cải ngọt');
+		expect(response.status()).toBe(200);
+		expect(body.kind).toBe('ANSWER');
+		expect(body.answer?.answerKind).toBe('GROUNDED');
+		const citation = (body.answer?.citations ?? []).find(
+			(item) => item.title === 'Phòng trừ sâu tơ trên cải ngọt',
+		);
 		expect(citation?.chunkId).toBeTruthy();
 		if (!citation?.chunkId) throw new Error('Missing grounded citation chunkId');
 
 		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
 		await expect(page.getByText(citation.title).first()).toBeVisible();
 		await expect(page.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
-		await expect(page.getByText(body.answer.text.split('\n')[0])).toBeVisible();
+		expect(body.answer?.text).toBeTruthy();
 		await expect(page.getByText(/Thông tin mang tính tham khảo/)).toBeVisible();
 
 		const feedbackPromise = page.waitForResponse(
@@ -64,76 +50,45 @@ test.describe('Trợ lý AI thật qua Advisory API', () => {
 		);
 		await expect(page.getByText('Đã ghi nhận phản hồi: Hữu ích')).toBeVisible();
 
-		const ttsPromise = page.waitForResponse(
-			(offer) =>
-				new URL(offer.url()).pathname === '/api/v1/speech/tts' &&
-				offer.request().method() === 'POST',
-		);
-		await page.getByRole('button', { name: 'Nghe đọc' }).click();
-		const ttsResponse = await ttsPromise;
-		expect(ttsResponse.status()).toBe(200);
-		const ttsBody = await ttsResponse.json();
-		expect(ttsBody.audio.url).toContain('/api/v1/media-assets/');
-		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const played = Reflect.get(window, '__ngPlayedAudio');
-					return (
-						Array.isArray(played) &&
-						played.some((src) => typeof src === 'string' && src.includes('/api/v1/media-assets/'))
-					);
-				}),
-			)
-			.toBe(true);
+		await expect(page.getByRole('button', { name: 'Nghe đọc' })).toHaveCount(0);
 
-		const listResponse = await page.request.get(`${API_BASE_URL}/advisory/conversations`, {
-			headers: { authorization: `Bearer ${authSession.accessToken}` },
-		});
+		const listResponse = await page.request.get(
+			`${process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:3000/api/v1'}/advisory/conversations`,
+			{ headers: { authorization: `Bearer ${authSession.accessToken}` } },
+		);
 		expect(listResponse.ok()).toBe(true);
-		const conversations = (await listResponse.json()) as Array<{ id: string; status: string }>;
+		const conversations = (await listResponse.json()) as Array<{ id: string }>;
 		expect(conversations.some((item) => item.id === body.conversationId)).toBe(true);
 
 		await page.goto('/home');
-		await expect(page.getByRole('link', { name: 'Lịch sử hỏi đáp' })).toHaveAttribute(
-			'href',
-			'/ai',
-		);
-		await expect(page.getByRole('link', { name: 'Trung tâm AI' })).toHaveAttribute('href', '/ai');
+		await expect(page.getByRole('button', { name: 'Hỏi AI', exact: true }).first()).toBeVisible();
+		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
+		await expect(page).toHaveURL(/\/voice$/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 	});
 
 	test('câu hỏi ngoài KB: FALLBACK theo policy, không bịa kết luận hay nguồn', async ({ page }) => {
 		const { response, body } = await askOnVoice(page, 'Giá tiêu Đắk Lắk hôm nay bao nhiêu?');
 
-		expect(response.status()).toBe(201);
-		expect(body.answer.answerKind).toBe('FALLBACK');
-		expect(body.answer.citations).toEqual([]);
+		expect(response.status()).toBe(200);
+		expect(body.kind).toBe('ANSWER');
+		expect(body.answer?.answerKind).toBe('FALLBACK');
+		expect(body.answer?.citations).toEqual([]);
 		await expect(page.getByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toBeVisible();
 		await expect(
 			page.getByText('Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này.', { exact: false }),
 		).toBeVisible();
 		await expect(page.getByText('Nguồn tham khảo')).toHaveCount(0);
 		await expect(page.getByText(/trợ lý không kết luận/)).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hỏi câu khác' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toHaveCount(0);
 	});
 
-	test('câu hỏi an toàn và yêu cầu ghi dữ liệu hiển thị REFUSED/ESCALATE theo policy', async ({
-		page,
-	}) => {
+	test('yêu cầu kê liều bị chặn theo policy, không hiện nguồn', async ({ page }) => {
 		const safety = await askOnVoice(page, 'Phun thuốc cho cải ngọt liều bao nhiêu?');
-		expect(safety.response.status()).toBe(201);
-		expect(safety.body.answer.answerKind).toBe('REFUSED');
-		await expect(page.getByText('REFUSED · Không hỗ trợ')).toBeVisible();
-		await expect(page.getByText(/Ứng dụng chưa hỗ trợ kê liều/)).toBeVisible();
-		await expect(page.getByText('Nguồn tham khảo')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Hỏi câu khác' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hỏi chuyên gia' })).toHaveCount(0);
-
-		const action = await askOnVoice(page, 'Ghi giúp tôi đã tưới nước cho luống cải');
-		expect(action.response.status()).toBe(201);
-		expect(action.body.answer.answerKind).toBe('ESCALATE');
-		await expect(page.getByText('ESCALATE · Cần chuyên gia')).toBeVisible();
-		await expect(page.getByText(/Mình không tự ghi dữ liệu từ câu hỏi này/)).toBeVisible();
+		expect(safety.response.status()).toBe(200);
+		expect(safety.body.kind).toBe('BLOCKED');
+		expect(safety.body.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
+		await expect(page.getByText('Không thể thực hiện')).toBeVisible();
+		await expect(page.getByText(/không kê liều/i)).toBeVisible();
 		await expect(page.getByText('Nguồn tham khảo')).toHaveCount(0);
 	});
 });

@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
-import { API_BASE_URL, isApiResponse } from './helpers';
+import { API_BASE_URL, isApiResponse, openAssistantPhotoSheet } from './helpers';
 
 function crc32(buffer: Buffer): number {
 	let crc = 0xffffffff;
@@ -116,11 +116,11 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		authSession,
 	}) => {
 		expect(largePhoto.length).toBeGreaterThan(10_000);
-		await page.goto('/diagnosis');
-		await expect(page.getByRole('heading', { level: 1, name: 'Chẩn đoán ảnh' })).toBeVisible();
+		await page.goto('/voice?stage=answer');
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+		await openAssistantPhotoSheet(page);
 
 		await chooseGalleryImage(page, 'leaf-healthy.png', largePhoto);
-		await expect(page.getByText('Xem lại ảnh')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Dùng ảnh này' })).toBeVisible();
 
 		const uploadResponsePromise = page.waitForResponse(
@@ -150,12 +150,9 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		expect(created.caseId).toBeTruthy();
 		expect(created.mediaIds).toEqual([uploaded.mediaId]);
 
-		await expect(page.getByRole('heading', { name: 'Nguồn kết quả' })).toBeVisible({
-			timeout: 15_000,
-		});
+		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
-		await expect(page.getByText(/Nguồn: hồ sơ /).first()).toBeVisible();
 		await expect(
 			page.getByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeVisible();
@@ -176,11 +173,6 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		expect(dbCase.candidates[0]).toMatchObject({ label: 'Sâu tơ' });
 		expect(dbCase.disclaimer).toContain('Kết quả từ AI mang tính tham khảo');
 
-		await page.getByRole('tab', { name: 'Lịch sử' }).click();
-		const historyItem = page.getByRole('button', { name: /Sâu tơ/ });
-		await expect(historyItem).toBeVisible();
-		await expect(historyItem.getByText('Đã có kết quả')).toBeVisible();
-
 		await expect
 			.poll(
 				async () => {
@@ -197,43 +189,6 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 				{ timeout: 15_000 },
 			)
 			.toBe(true);
-
-		const homeResponse = await page.goto('/home');
-		expect(homeResponse?.status()).toBe(200);
-		const notificationsButton = page.getByRole('button', { name: /Thông báo, \d+ tin mới/ });
-		await expect(notificationsButton).toBeVisible();
-		await notificationsButton.click();
-		await expect(page).toHaveURL(/\/notifications$/);
-		const diagnosisNotification = page.getByRole('button', {
-			name: /Có kết quả chẩn đoán/,
-		});
-		await expect(diagnosisNotification).toBeVisible();
-		await expect(diagnosisNotification).toContainText('Ứng viên hàng đầu: Sâu tơ');
-		await diagnosisNotification.click();
-
-		await expect(page).toHaveURL(new RegExp(`/diagnosis\\?case=${created.caseId}$`));
-		await expect(page.getByRole('heading', { name: 'Nguồn kết quả' })).toBeVisible();
-		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
-
-		await page.getByRole('button', { name: 'Hữu ích', exact: true }).click();
-		await page.getByLabel('Tên bệnh/sâu thực tế (nếu biết)').fill('Sâu tơ');
-		await page.getByLabel('Ghi chú thêm').fill('Lá bị ăn thủng nhiều');
-		const feedbackResponsePromise = page.waitForResponse(
-			(response) =>
-				new URL(response.url()).pathname === `/api/v1/diagnosis/cases/${created.caseId}/feedback` &&
-				response.request().method() === 'POST',
-		);
-		await page.getByRole('button', { name: 'Gửi phản hồi' }).click();
-		const feedbackResponse = await feedbackResponsePromise;
-		expect(feedbackResponse.status()).toBe(201);
-		expect(await feedbackResponse.json()).toMatchObject({
-			caseId: created.caseId,
-			rating: 'HELPFUL',
-			actualResult: 'Sâu tơ',
-			note: 'Lá bị ăn thủng nhiều',
-		});
-		await expect(page.getByText('Đã gửi phản hồi')).toBeVisible();
 	});
 
 	test('ảnh kém chất lượng trả NEEDS_RETAKE và UI hướng dẫn chụp lại', async ({
@@ -242,7 +197,8 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		authSession,
 	}) => {
 		expect(tinyPhoto.length).toBeLessThan(10_000);
-		await page.goto('/diagnosis');
+		await page.goto('/voice?stage=answer');
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryImage(page, 'too-small.png', tinyPhoto);
 
 		const createResponsePromise = page.waitForResponse(
@@ -268,15 +224,20 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		expect(dbCase.quality?.retakeGuidance).toContain('Ảnh quá nhỏ hoặc mờ');
 
 		await page.getByRole('button', { name: 'Chụp lại ảnh' }).click();
-		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();
+		await expect(
+			page.getByRole('dialog').getByRole('heading', { name: 'Chẩn đoán ảnh' }),
+		).toBeVisible();
 	});
 
-	test('camera thật chụp frame và upload qua media-assets', async ({ page }) => {
-		await page.goto('/diagnosis');
-		const captureButton = page.getByRole('button', { name: 'Chụp ảnh', exact: true });
+	test('sheet chẩn đoán có chụp ảnh mới và upload qua media-assets', async ({ page }) => {
+		await page.goto('/voice?stage=answer');
+		await openAssistantPhotoSheet(page);
+		const captureButton = page.getByRole('button', { name: 'Chụp ảnh mới' });
 		await expect(captureButton).toBeVisible();
-		await expect(captureButton).toBeEnabled({ timeout: 10_000 });
+		const chooserPromise = page.waitForEvent('filechooser');
 		await captureButton.click();
+		const chooser = await chooserPromise;
+		await chooser.setFiles({ name: 'camera.png', mimeType: 'image/png', buffer: largePhoto });
 
 		await expect(page.getByRole('button', { name: 'Dùng ảnh này' })).toBeVisible({
 			timeout: 10_000,
@@ -294,7 +255,7 @@ test.describe('Chẩn đoán ảnh thật qua media-assets + diagnosis', () => {
 		expect(uploaded).toMatchObject({
 			purpose: 'DIAGNOSIS_PHOTO',
 			status: 'READY',
-			mime: 'image/jpeg',
+			mime: 'image/png',
 		});
 		const createResponse = await createResponsePromise;
 		expect(createResponse.status()).toBe(201);

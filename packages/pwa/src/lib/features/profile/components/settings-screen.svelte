@@ -1,13 +1,5 @@
 <script lang="ts">
-	import {
-		ActionSheet,
-		type ActionSheetItem,
-		Card,
-		InlineBanner,
-		PageHeader,
-		SettingRow,
-		Switch,
-	} from '#lib/components';
+	import { Card, InlineBanner, PageHeader, Switch } from '#lib/components';
 	import { authState, updatePreferences } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import {
@@ -15,7 +7,6 @@
 		applyTextScale,
 		loadAppSettings,
 		saveAppSettings,
-		voiceRegionLabels,
 	} from '#lib/kernel/settings/app-settings';
 	import { profileRoutes, settingsCopy } from '../constants';
 
@@ -36,16 +27,9 @@
 	const initial = initialSettings();
 	let settings = $state<AppSettings>({ ...initial });
 	let persisted = $state<AppSettings>({ ...initial });
-	let regionSheetOpen = $state(false);
 	let errorMessage = $state('');
 	let syncInFlight = false;
 	let pendingSync = false;
-
-	const regionItems: ActionSheetItem[] = [
-		{ value: 'bac', label: voiceRegionLabels.bac, icon: 'giong-noi' },
-		{ value: 'trung', label: voiceRegionLabels.trung, icon: 'giong-noi' },
-		{ value: 'nam', label: voiceRegionLabels.nam, icon: 'giong-noi' },
-	];
 
 	$effect(() => {
 		const snapshot: AppSettings = { ...settings };
@@ -98,16 +82,10 @@
 		}
 	}
 
-	function updateSetting(key: 'largeText' | 'readAnswers' | 'notifications', checked: boolean): void {
+	function updateSetting(key: 'largeText' | 'notifications', checked: boolean): void {
 		settings = { ...settings, [key]: checked };
 		errorMessage = '';
 		void syncPreferences();
-	}
-
-	function selectRegion(item: ActionSheetItem): void {
-		if (item.value === 'bac' || item.value === 'trung' || item.value === 'nam') {
-			settings.voiceRegion = item.value;
-		}
 	}
 </script>
 
@@ -134,14 +112,6 @@
 			</div>
 			<div class="px-4 py-2.5">
 				<Switch
-					checked={settings.readAnswers}
-					label={settingsCopy.readAnswersTitle}
-					description={settingsCopy.readAnswersDescription}
-					onchange={(checked) => updateSetting('readAnswers', checked)}
-				/>
-			</div>
-			<div class="px-4 py-2.5">
-				<Switch
 					checked={settings.notifications}
 					label={settingsCopy.notificationsTitle}
 					description={settingsCopy.notificationsDescription}
@@ -150,21 +120,6 @@
 			</div>
 		</Card>
 
-		<Card class="rounded-[22px] p-1.5 shadow-lift-1">
-			<SettingRow
-				title={settingsCopy.voiceTitle}
-				description={settingsCopy.voiceDescription}
-				valueText={voiceRegionLabels[settings.voiceRegion]}
-				onclick={() => (regionSheetOpen = true)}
-			/>
-		</Card>
 	</main>
 
-	<ActionSheet
-		bind:open={regionSheetOpen}
-		title={settingsCopy.voiceSheetTitle}
-		description={settingsCopy.voiceSheetDescription}
-		items={regionItems}
-		onselect={selectRegion}
-	/>
 </div>

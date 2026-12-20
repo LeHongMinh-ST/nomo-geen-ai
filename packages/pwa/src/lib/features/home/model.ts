@@ -21,6 +21,18 @@ export interface WeatherForecastItem {
 	kind: 'sun' | 'rain' | 'cold';
 }
 
+export interface WeatherDailyForecast {
+	day: string;
+	weekday: string;
+	date: string;
+	high: string;
+	low: string;
+	rain: string;
+	rainProbability: string;
+	condition: string;
+	kind: 'sun' | 'rain' | 'cold';
+}
+
 export interface WeatherAlertView {
 	alertId: string;
 	title: string;
@@ -46,6 +58,12 @@ export interface WeatherUnitImpactGroup {
 	impacts: WeatherImpactView[];
 }
 
+export interface WeatherWarning {
+	title: string;
+	description: string;
+	recommendation: string | null;
+}
+
 export interface WeatherView {
 	available: boolean;
 	locationLabel: string;
@@ -53,6 +71,7 @@ export interface WeatherView {
 	summary: string;
 	hasForecast: boolean;
 	forecast: WeatherForecastItem[];
+	daily: WeatherDailyForecast[];
 	metrics: WeatherMetric[];
 	alerts: WeatherAlertView[];
 	primaryAlert: WeatherAlertView | null;
@@ -62,6 +81,8 @@ export interface WeatherView {
 	unitImpactGroups: WeatherUnitImpactGroup[];
 	affectedUnitCount: number;
 	missingDataNote: string | null;
+	updatedAtLabel: string;
+	sourceLabel: string;
 }
 
 export type CareGroupKey = 'today' | 'tomorrow' | 'overdue';
@@ -121,6 +142,66 @@ export function householdLocationLabel(
 ): string {
 	if (!household) return homeCopy.locationFallback;
 	return resolveLocationLabel(household.provinceCode, household.communeCode);
+}
+
+export function weatherWarning(view: WeatherView | null): WeatherWarning | null {
+	if (!view) return null;
+	if (view.primaryAlert) {
+		return {
+			title: view.primaryAlert.title,
+			description: view.primaryAlert.message,
+			recommendation: null,
+		};
+	}
+	const impact = view.genericImpacts[0] ?? view.impacts[0];
+	if (!impact) return null;
+	return {
+		title: impact.severityLabel,
+		description: impact.description,
+		recommendation: impact.recommendation || null,
+	};
+}
+
+function dateDisplayParts(value: string): { weekday: string; date: string } {
+	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+	if (!match) return { weekday: '', date: '' };
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const weekdayLabels = [
+		'Chủ Nhật',
+		'Thứ Hai',
+		'Thứ Ba',
+		'Thứ Tư',
+		'Thứ Năm',
+		'Thứ Sáu',
+		'Thứ Bảy',
+	];
+	const weekday = weekdayLabels[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? '';
+	return { weekday, date: `${match[3]}/${match[2]}` };
+}
+
+function weatherSourceLabel(source: string): string {
+	switch (source.toLowerCase()) {
+		case 'open-meteo':
+			return 'Open-Meteo';
+		case 'local-weather':
+			return 'NomoGreen';
+		default:
+			return source;
+	}
+}
+
+function updateTimeLabel(value: string | undefined): string {
+	if (!value) return '';
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return '';
+	return new Intl.DateTimeFormat('vi-VN', {
+		timeZone: 'Asia/Ho_Chi_Minh',
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: false,
+	}).format(date);
 }
 
 export function weatherImpactSeverityLabel(severity: string): string {
@@ -202,10 +283,13 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 			summary: homeCopy.weatherUnavailable,
 			hasForecast: false,
 			forecast: [],
+			daily: [],
 			metrics: [],
 			alerts,
 			primaryAlert: alerts[0] ?? null,
 			...impactView,
+			updatedAtLabel: '',
+			sourceLabel: '',
 		};
 	}
 
@@ -234,8 +318,24 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 	}
 
 	const daily = Array.isArray(snapshot.daily) ? snapshot.daily : [];
+	const rainProbabilityByDate = new Map<string, number>();
+	const hourly = Array.isArray(snapshot.hourly) ? snapshot.hourly : [];
+	for (const raw of hourly) {
+		if (!raw || typeof raw !== 'object') continue;
+		const item = raw as Record<string, unknown>;
+		const time = typeof item.time === 'string' ? item.time : '';
+		const date = time.slice(0, 10);
+		const probability = numberValue(item.precipitation_probability);
+		if (!date || probability === null) continue;
+		const current = rainProbabilityByDate.get(date);
+		if (current === undefined || probability > current) {
+			rainProbabilityByDate.set(date, probability);
+		}
+	}
+
 	const forecast: WeatherForecastItem[] = [];
-	for (const raw of daily.slice(0, 3)) {
+	const dailyForecast: WeatherDailyForecast[] = [];
+	for (const [index, raw] of daily.slice(0, 7).entries()) {
 		if (!raw || typeof raw !== 'object') continue;
 		const item = raw as Record<string, unknown>;
 		const time = typeof item.time === 'string' ? item.time : '';
@@ -249,27 +349,49 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 				: `${formatNumber((max ?? min) as number)}°`;
 		const kind: WeatherForecastItem['kind'] =
 			rain !== null && rain >= 1 ? 'rain' : min !== null && min < 18 ? 'cold' : 'sun';
-		forecast.push({
-			day: formatDateLabel(time) || formatWeekdayLabel(time),
-			temp,
-			note: rain !== null ? `Mưa ${formatNumber(rain)} mm` : homeCopy.weatherMetrics.noRain,
+		const note = rain !== null ? `Mưa ${formatNumber(rain)} mm` : homeCopy.weatherMetrics.noRain;
+		if (index < 3) {
+			forecast.push({
+				day: formatDateLabel(time) || formatWeekdayLabel(time),
+				temp,
+				note,
+				kind,
+			});
+		}
+		const { weekday, date } = dateDisplayParts(time);
+		const probability = rainProbabilityByDate.get(time.slice(0, 10));
+		const rainText = rain !== null ? `${formatNumber(rain)} mm` : '--';
+		const conditions: string[] = [];
+		if (rain !== null && rain > 0) conditions.push(`Mưa ${rainText}`);
+		if (min !== null && min < 18) conditions.push('Trời rét');
+		dailyForecast.push({
+			day: index === 0 ? 'Hôm nay' : weekday || formatDateLabel(time) || '--',
+			weekday,
+			date,
+			high: max !== null ? `${formatNumber(max)}°` : '--',
+			low: min !== null ? `${formatNumber(min)}°` : '--',
+			rain: rainText,
+			rainProbability: probability !== undefined ? `${Math.round(probability)}%` : '--%',
+			condition: conditions.join(' · ') || 'Khô ráo',
 			kind,
 		});
 	}
 
+	const source = typeof snapshot.source === 'string' ? snapshot.source : '';
 	return {
 		available: true,
 		locationLabel,
 		temp: temperature !== null ? `${formatNumber(temperature)}°C` : '--°C',
-		summary:
-			summaryParts.join(' · ') ||
-			(typeof snapshot.source === 'string' ? snapshot.source : homeCopy.weatherSummaryFallback),
+		summary: summaryParts.join(' · ') || source || homeCopy.weatherSummaryFallback,
 		hasForecast: forecast.length > 0,
 		forecast,
+		daily: dailyForecast,
 		metrics: metrics.slice(0, 3),
 		alerts,
 		primaryAlert: alerts[0] ?? null,
 		...impactView,
+		updatedAtLabel: updateTimeLabel(snapshot.observedAt || snapshot.fetchedAt),
+		sourceLabel: source ? weatherSourceLabel(source) : '',
 	};
 }
 

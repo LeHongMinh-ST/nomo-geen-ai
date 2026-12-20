@@ -41,7 +41,10 @@ import type {
 } from '../../farm-records/domain/farm-records.contract.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
-import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
+import {
+  ReferenceCatalogService,
+  type SpeciesCandidate,
+} from '../../knowledge/application/reference-catalog.service.js';
 import type { PreparedApplication } from '../../safety-decision/application/safety-decision.service.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { REASON } from '../../safety-decision/domain/safety-policy.js';
@@ -345,6 +348,7 @@ export class CaptureService {
     }
 
     const turns = await this.repo.listTurns(sessionId);
+    const previousOptions = this.latestAssistantOptions(turns);
     const currentDrafts = await this.repo.listDrafts(sessionId);
     const modality = input.modality ?? (input.transcript ? 'VOICE' : 'TEXT');
     const text = (
@@ -419,7 +423,13 @@ export class CaptureService {
       const hasHouseholdDraft = nextDrafts.some(
         (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
       );
-      if (safe.length > 0 && !hasHouseholdDraft) {
+      const existingIntents = new Set(
+        nextDrafts.map((draft) => String(draft.payload.intent ?? '')),
+      );
+      const repliesToExisting =
+        nextDrafts.length > 0 &&
+        safe.some((item) => existingIntents.has(item.intent));
+      if (safe.length > 0 && !hasHouseholdDraft && !repliesToExisting) {
         nextDrafts = [];
         for (const item of safe) {
           const built = await this.buildDrafts({
@@ -447,6 +457,7 @@ export class CaptureService {
           units,
           extraction.items,
           actor.householdId,
+          previousOptions,
         );
       } else if (blocked.length > 0 && nextDrafts.length === 0) {
         blockedOnly = true;
@@ -458,6 +469,7 @@ export class CaptureService {
           units,
           extraction.items,
           actor.householdId,
+          previousOptions,
         );
       }
 
@@ -508,11 +520,19 @@ export class CaptureService {
       recomputeMissingRequired(nextDrafts);
     }
     const missing = computeMissingRequired(nextDrafts);
+    const speciesHints =
+      nextDrafts.length > 0 &&
+      missing.includes('species') &&
+      modality !== 'CHIP' &&
+      text.trim()
+        ? await this.catalog.suggestSpecies(text, 3)
+        : [];
     if (nextDrafts.length > 0 && missing.length > 0) {
       options = await this.optionsForMissing(
         actor.householdId,
         missing,
         carePlanUnitId(nextDrafts),
+        speciesHints,
       );
     }
 
@@ -542,7 +562,10 @@ export class CaptureService {
 
     if (nextDrafts.length > 0) {
       const missingPrompt = askForMissingSlot(missing, options);
-      assistantQuestion = missingPrompt.question;
+      assistantQuestion =
+        missing[0] === 'species' && speciesHints[0] && modality !== 'CHIP'
+          ? `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
+          : missingPrompt.question;
       options = missingPrompt.options;
       if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
         assertTransition(session.state, 'CLARIFYING');
@@ -1806,6 +1829,62 @@ export class CaptureService {
       : null;
   }
 
+  private latestAssistantOptions(
+    turns: CaptureTurn[],
+  ): Array<{ value: string; label: string }> {
+    const latest = [...turns]
+      .reverse()
+      .find((turn) => turn.role === 'ASSISTANT');
+    const meta = asRecord(latest?.extractedSlots);
+    if (!Array.isArray(meta.options)) return [];
+    return meta.options
+      .map((option) => asRecord(option))
+      .filter((option) => Object.keys(option).length > 0)
+      .map((option) => ({
+        value: String(option.value ?? ''),
+        label: String(option.label ?? option.value ?? ''),
+      }))
+      .filter((option) => option.value || option.label);
+  }
+
+  private applySpeciesToDrafts(
+    drafts: CaptureDraftInput[],
+    species: SpeciesCandidate,
+    source: 'user_voice' | 'user_text' | 'user_chip',
+  ): boolean {
+    const unitDraft = drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    if (!unitDraft) return false;
+    unitDraft.payload.speciesId = species.speciesId;
+    unitDraft.payload.speciesLabel = species.name;
+    unitDraft.payload.catalogStatus = speciesCatalogStatus(true);
+    unitDraft.fieldProvenance.push(
+      {
+        path: 'speciesId',
+        value: species.speciesId,
+        source,
+        status: 'confirmed',
+      },
+      {
+        path: 'speciesLabel',
+        value: species.name,
+        source,
+        status: 'confirmed',
+      },
+    );
+    const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
+    if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
+      const name = `${SITE_TYPE_LABEL[siteDraft.payload.siteType] ?? 'Luống'} ${species.name}`;
+      siteDraft.payload.name = name;
+      const existing = siteDraft.fieldProvenance.find(
+        (entry) => entry.path === 'name',
+      );
+      if (existing) existing.value = name;
+    }
+    return true;
+  }
+
   private async applyClarificationReply(
     drafts: CaptureDraftInput[],
     text: string,
@@ -1813,6 +1892,7 @@ export class CaptureService {
     units: BuildContext['units'],
     extractedItems: ExtractedIntent[] = [],
     householdId?: string,
+    previousOptions: Array<{ value: string; label: string }> = [],
   ): Promise<boolean> {
     const missing = computeMissingRequired(drafts);
     let changed = false;
@@ -1853,40 +1933,31 @@ export class CaptureService {
     }
     if (missing.includes('species')) {
       const candidates = await this.catalog.resolveSpeciesText(text);
-      if (candidates.length === 1 && !candidates[0].isGeneric) {
-        const species = candidates[0];
-        const unitDraft = drafts.find(
-          (draft) => draft.entityType === 'PRODUCTION_UNIT',
-        );
-        if (unitDraft) {
-          unitDraft.payload.speciesId = species.speciesId;
-          unitDraft.payload.speciesLabel = species.name;
-          unitDraft.payload.catalogStatus = speciesCatalogStatus(true);
-          unitDraft.fieldProvenance.push(
-            {
-              path: 'speciesId',
-              value: species.speciesId,
-              source,
-              status: 'confirmed',
-            },
-            {
-              path: 'speciesLabel',
-              value: species.name,
-              source,
-              status: 'confirmed',
-            },
+      let species: SpeciesCandidate | null =
+        candidates.length === 1 && !candidates[0].isGeneric
+          ? candidates[0]
+          : null;
+      if (!species && isAffirmativeReply(text)) {
+        const option = previousOptions.find((item) => item.label.trim());
+        if (option) {
+          const entries = await this.catalog.resolveAlias(
+            option.label || option.value,
           );
-          const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
-          if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
-            const name = `${SITE_TYPE_LABEL[siteDraft.payload.siteType] ?? 'Luống'} ${species.name}`;
-            siteDraft.payload.name = name;
-            const existing = siteDraft.fieldProvenance.find(
-              (entry) => entry.path === 'name',
-            );
-            if (existing) existing.value = name;
+          const entry = entries.find(
+            (item) => item.kind === 'SPECIES' && !item.isGeneric,
+          );
+          if (entry) {
+            species = {
+              speciesId: entry.code ?? entry.id,
+              name: entry.name,
+              isGeneric: entry.isGeneric,
+              matchedAlias: entry.name,
+            };
           }
-          changed = true;
         }
+      }
+      if (species && this.applySpeciesToDrafts(drafts, species, source)) {
+        changed = true;
       }
     }
     if (missing.includes('target')) {
@@ -2511,13 +2582,18 @@ export class CaptureService {
     householdId: string,
     missing: string[],
     excludeUnitId?: string,
+    speciesHints: SpeciesCandidate[] = [],
   ): Promise<Array<{ value: string; label: string }>> {
     if (missing.includes('species')) {
       const species = await this.catalog.listSpecies(false);
-      return species.slice(0, 5).map((item) => ({
-        value: item.speciesId,
-        label: item.name,
-      }));
+      const ordered = new Map<string, string>();
+      for (const item of [...speciesHints, ...species]) {
+        if (!ordered.has(item.speciesId))
+          ordered.set(item.speciesId, item.name);
+      }
+      return [...ordered.entries()]
+        .slice(0, 5)
+        .map(([value, label]) => ({ value, label }));
     }
     if (missing.includes('householdLocation')) {
       const [communes, provinces] = await Promise.all([
@@ -2901,7 +2977,9 @@ function isAffirmativeReply(text: string): boolean {
   if (/\b(khong|khong co|khong muon|chua|huy|thoi)\b/.test(normalized)) {
     return false;
   }
-  return /\b(co|vang|ok|duoc|dong y|muon|khai bao)\b/.test(normalized);
+  return /\b(co|vang|ok|duoc|dong y|muon|khai bao|dung|phai|chinh xac)\b/.test(
+    normalized,
+  );
 }
 
 function farmNameFromReply(text: string): string | null {

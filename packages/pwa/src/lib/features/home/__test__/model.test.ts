@@ -9,6 +9,7 @@ import {
 	resolveLocationLabel,
 	weatherImpactSeverityLabel,
 	weatherViewModel,
+	weatherWarning,
 } from '../model';
 
 const weatherSeed: WeatherCurrentResponse = {
@@ -75,6 +76,11 @@ describe('home model', () => {
 			...weatherSeed,
 			snapshot: {
 				...snapshot,
+				hourly: [
+					{ time: '2026-12-17T00:00', temperature_2m: 24, precipitation_probability: 20 },
+					{ time: '2026-12-17T12:00', temperature_2m: 27, precipitation_probability: 60 },
+					{ time: '2026-12-18T06:00', temperature_2m: 17, precipitation_probability: 5 },
+				],
 				daily: [
 					{
 						time: '2026-12-17',
@@ -95,6 +101,28 @@ describe('home model', () => {
 		expect(view.forecast).toHaveLength(2);
 		expect(view.forecast[0]).toMatchObject({ temp: '27°/20°', kind: 'rain' });
 		expect(view.forecast[1].kind).toBe('cold');
+		expect(view.daily).toEqual([
+			expect.objectContaining({
+				day: 'Hôm nay',
+				weekday: 'Thứ Năm',
+				date: '17/12',
+				high: '27°',
+				low: '20°',
+				rain: '4 mm',
+				rainProbability: '60%',
+				condition: 'Mưa 4 mm',
+			}),
+			expect.objectContaining({
+				day: 'Thứ Sáu',
+				weekday: 'Thứ Sáu',
+				date: '18/12',
+				high: '19°',
+				low: '15°',
+				rainProbability: '5%',
+				condition: 'Trời rét',
+			}),
+		]);
+		expect(view.updatedAtLabel).toBe('07:00');
 	});
 
 	it('maps weather impacts generic and per-unit groups with fallback labels', () => {
@@ -161,6 +189,35 @@ describe('home model', () => {
 		});
 		expect(view.missingDataNote).toBe('Thiếu dữ liệu loài cho 1 đơn vị.');
 		expect(weatherImpactSeverityLabel('SEVERE')).toBe('Nghiêm trọng');
+	});
+
+	it('uses a weather alert first and falls back to the top impact for the warning banner', () => {
+		expect(weatherWarning(weatherViewModel(weatherSeed))).toEqual({
+			title: 'Mưa lớn tại Hà Nội',
+			description: 'Kiểm tra rãnh thoát nước.',
+			recommendation: null,
+		});
+		const view = weatherViewModel({
+			...weatherSeed,
+			alerts: [],
+			impacts: [
+				{
+					code: 'COLD.GENERIC',
+					severity: 'WATCH',
+					signal: 'COLD',
+					description: 'Rét đậm có thể ảnh hưởng sinh trưởng cây trồng.',
+					recommendation: 'Che giữ ấm và lùi hoạt động ngoài trời.',
+					action: 'POSTPONE_OUTDOOR',
+					policyVersion: 'weather-impact.v1',
+					unitId: null,
+				},
+			],
+		});
+		expect(weatherWarning(view)).toEqual({
+			title: 'Theo dõi',
+			description: 'Rét đậm có thể ảnh hưởng sinh trưởng cây trồng.',
+			recommendation: 'Che giữ ấm và lùi hoạt động ngoài trời.',
+		});
 	});
 
 	it('defaults impacts to empty when the API omits additive fields', () => {

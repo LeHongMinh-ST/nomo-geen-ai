@@ -107,6 +107,7 @@ export type {
 	SpeechSynthesisRequest,
 	SpeechSynthesisResponse,
 	SpeechTranscriptionResponse,
+	SpeechTtsStatusResponse,
 	SubmitAdvisoryFeedbackRequest,
 	SubmitCaptureTurnRequest,
 	UpdatePreferencesRequest,

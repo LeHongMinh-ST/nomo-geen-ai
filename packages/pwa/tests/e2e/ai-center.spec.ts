@@ -1,6 +1,12 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { API_BASE_URL, isApiResponse } from './helpers';
+import {
+	API_BASE_URL,
+	expectVoiceAssistant,
+	isApiResponse,
+	openVoiceAssistant,
+	sendAssistantMessage,
+} from './helpers';
 
 async function apiList<T>(request: APIRequestContext, token: string, path: string): Promise<T> {
 	const response = await request.get(`${API_BASE_URL}${path}`, {
@@ -10,19 +16,8 @@ async function apiList<T>(request: APIRequestContext, token: string, path: strin
 	return (await response.json()) as T;
 }
 
-async function sendChat(page: Page, text: string) {
-	const input = page.getByRole('textbox', { name: 'Nhắn cho NomoGreen…' });
-	await expect(input).toBeVisible();
-	await input.fill(text);
-	const responsePromise = page.waitForResponse((response) =>
-		isApiResponse(response, '/assistant/messages', 'POST'),
-	);
-	await page.getByRole('button', { name: 'Gửi', exact: true }).click();
-	const response = await responsePromise;
-	return { response, body: await response.json() };
-}
-
 async function openHistoryConversation(page: Page) {
+	await page.goto('/voice?stage=answer');
 	await page.getByRole('button', { name: 'Lịch sử hội thoại' }).click();
 	const sheet = page.getByRole('dialog');
 	await expect(sheet.getByRole('heading', { name: 'Lịch sử hội thoại' })).toBeVisible();
@@ -31,15 +26,15 @@ async function openHistoryConversation(page: Page) {
 	await item.click();
 }
 
-test.describe('AI Center /ai thật qua Assistant API', () => {
+test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 	test('khai báo trồng cải qua chat: chưa lưu trước xác nhận, sửa được, xác nhận rồi reload vẫn còn', async ({
 		page,
 		authSession,
 	}) => {
-		await page.goto('/ai');
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await openVoiceAssistant(page);
+		await expectVoiceAssistant(page);
 
-		const { response, body } = await sendChat(
+		const { response, body } = await sendAssistantMessage(
 			page,
 			'Hôm nay tôi trồng 1 luống cải ngọt diện tích 10 m2',
 		);
@@ -129,7 +124,7 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		expect(sitesAfter.some((site) => site.name === 'Luống cải ngọt số 1')).toBe(true);
 
 		await page.reload();
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
 		await expect(page.getByText('Tên: Luống cải ngọt số 1')).toBeVisible();
@@ -141,21 +136,38 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		).toHaveLength(1);
 	});
 
+	test('câu nói thiếu loài: hỏi ngược có phải Cải ngọt không, trả lời đúng rồi tạo đề xuất', async ({
+		page,
+	}) => {
+		await openVoiceAssistant(page);
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng một luống rau cải');
+		expect(first.body.kind).toBe('CLARIFY');
+		expect(first.body.clarification?.question).toContain('Cải ngọt');
+		expect(first.body.clarification?.options?.[0]?.label).toBe('Cải ngọt');
+		await expect(page.getByText(/có phải bạn muốn trồng Cải ngọt không/i)).toBeVisible();
+
+		const second = await sendAssistantMessage(page, 'Đúng rồi tôi vừa trồng một luống rau cải');
+		expect(second.body.kind).toBe('PROPOSAL');
+		expect(second.body.captureSessionId).toBe(first.body.captureSessionId);
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByText('Loài: Cải ngọt').first()).toBeVisible();
+	});
+
 	test('khai báo hồ sơ vườn qua chat: trường + nguồn, chỉ lưu sau xác nhận', async ({
 		page,
 		authSession,
 	}) => {
-		await page.goto('/ai');
-		const started = await sendChat(
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(
 			page,
 			'Khai báo hồ sơ vườn: diện tích 50 m2, đất thịt, nguồn nước giếng khoan',
 		);
 		expect(started.body.kind).toBe('CLARIFY');
 		await expect(page.getByText('Bạn muốn đặt tên hồ sơ vườn là gì?')).toBeVisible();
-		const named = await sendChat(page, 'Vườn nhà Lan');
+		const named = await sendAssistantMessage(page, 'Vườn nhà Lan');
 		expect(named.body.kind).toBe('CLARIFY');
 		await expect(page.getByText('Vườn của bạn ở tỉnh và xã nào ạ?')).toBeVisible();
-		const proposal = await sendChat(page, 'Hà Nội, Ba Đình');
+		const proposal = await sendAssistantMessage(page, 'Hà Nội, Ba Đình');
 		expect(proposal.body.kind).toBe('PROPOSAL');
 		expect(proposal.body.captureSessionId).toBe(started.body.captureSessionId);
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
@@ -179,26 +191,18 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		expect(farms[0]?.soilType).toBe('đất thịt');
 	});
 
-	test('hỏi KB: ANSWER có nguồn/chunkId/disclaimer, nghe đọc TTS thật, reload xem lại từ lịch sử', async ({
+	test('hỏi KB: ANSWER có nguồn/chunkId/disclaimer, text hiển thị đầy đủ, reload xem lại từ lịch sử', async ({
 		page,
 	}) => {
-		await page.addInitScript(() => {
-			const played: string[] = [];
-			Object.defineProperty(window, '__ngPlayedAudio', { value: played, configurable: true });
-			HTMLMediaElement.prototype.play = function play() {
-				played.push(this.src);
-				return Promise.resolve();
-			};
-		});
-		await page.goto('/ai');
+		await openVoiceAssistant(page);
 		const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
-		const { response, body } = await sendChat(page, question);
+		const { response, body } = await sendAssistantMessage(page, question);
 		expect(response.status()).toBe(200);
 		expect(body.kind).toBe('ANSWER');
-		expect(body.answer.answerKind).toBe('GROUNDED');
-		const citation = (
-			body.answer.citations as Array<{ title: string; chunkId?: string; version: number }>
-		).find((item) => item.title === 'Phòng trừ sâu tơ trên cải ngọt');
+		expect(body.answer?.answerKind).toBe('GROUNDED');
+		const citation = (body.answer?.citations ?? []).find(
+			(item) => item.title === 'Phòng trừ sâu tơ trên cải ngọt',
+		);
 		expect(citation?.chunkId).toBeTruthy();
 		if (!citation?.chunkId) throw new Error('Missing grounded citation chunkId');
 
@@ -207,26 +211,10 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		await expect(page.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
 		await expect(page.getByText(/Thông tin mang tính tham khảo/)).toBeVisible();
 
-		const ttsPromise = page.waitForResponse((res) => isApiResponse(res, '/speech/tts', 'POST'));
-		await page.getByRole('button', { name: 'Nghe đọc' }).click();
-		const ttsResponse = await ttsPromise;
-		expect(ttsResponse.status()).toBe(200);
-		const ttsBody = (await ttsResponse.json()) as { audio: { url: string; mediaId: string } };
-		expect(ttsBody.audio.url).toContain('/api/v1/media-assets/');
-		await expect
-			.poll(() =>
-				page.evaluate((mediaId: string) => {
-					const played = Reflect.get(window, '__ngPlayedAudio');
-					return (
-						Array.isArray(played) &&
-						played.some((src) => typeof src === 'string' && src.includes(mediaId))
-					);
-				}, ttsBody.audio.mediaId),
-			)
-			.toBe(true);
+		await expect(page.getByRole('button', { name: 'Nghe đọc' })).toHaveCount(0);
 
 		await page.reload();
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText(question).first()).toBeVisible();
 		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
@@ -245,20 +233,19 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 				configurable: true,
 			});
 		});
-		await page.goto('/ai');
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await openVoiceAssistant(page);
+		await expectVoiceAssistant(page);
 
-		await page.getByRole('button', { name: 'Nói bằng giọng nói' }).click();
+		await page.getByRole('button', { name: 'Bắt đầu nói' }).first().click();
 		await expect(page.getByText(/Chưa được cấp quyền mic/)).toBeVisible();
-		await expect(page.getByRole('textbox', { name: 'Nhắn cho NomoGreen…' })).toBeEnabled();
+		await page.getByRole('button', { name: 'Gõ câu hỏi' }).click();
+		await expect(page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý AI' })).toBeEnabled();
 
-		const first = await sendChat(page, 'Hôm nay tôi vừa trồng 1 luống rau cải');
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải');
 		expect(first.response.status()).toBe(200);
 		expect(first.body.kind).toBe('CLARIFY');
 		expect(first.body.captureSessionId).toBeTruthy();
-		const options = (
-			first.body.clarification.options as Array<{ value: string; label: string }>
-		).map((option) => option.label);
+		const options = (first.body.clarification?.options ?? []).map((option) => option.label);
 		expect(options.length).toBeGreaterThan(0);
 		await expect(page.getByText('Trợ lý cần hỏi thêm')).toBeVisible();
 		for (const label of options) {
@@ -279,7 +266,7 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
 
 		await page.getByRole('button', { name: 'Hội thoại mới' }).click();
-		const blocked = await sendChat(page, 'Phun thuốc cho cải ngọt liều bao nhiêu?');
+		const blocked = await sendAssistantMessage(page, 'Phun thuốc cho cải ngọt liều bao nhiêu?');
 		expect(blocked.body.kind).toBe('BLOCKED');
 		expect(blocked.body.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
 		await expect(page.getByText('Không thể thực hiện')).toBeVisible();
@@ -302,10 +289,11 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 			}
 			await route.continue();
 		});
-		await page.goto('/ai');
-		const input = page.getByRole('textbox', { name: 'Nhắn cho NomoGreen…' });
+		await openVoiceAssistant(page);
+		await page.getByRole('button', { name: 'Gõ câu hỏi' }).click();
+		const input = page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý AI' });
 		await input.fill('Hôm nay tôi trồng 1 luống cải ngọt diện tích 10 m2');
-		await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+		await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).first().click();
 		await expect(page.getByText('Chưa gửi được')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible();
 
@@ -343,30 +331,30 @@ test.describe('AI Center /ai thật qua Assistant API', () => {
 		).toHaveLength(1);
 	});
 
-	test('mở /ai?q=... đã encode từ Home tự gửi câu hỏi và hiển thị câu trả lời', async ({
+	test('mở /voice?q=... đã encode từ Home tự gửi câu hỏi và hiển thị câu trả lời', async ({
 		page,
 	}) => {
 		const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
-		await page.goto(`/ai?q=${encodeURIComponent(question)}`);
+		await page.goto(`/voice?q=${encodeURIComponent(question)}`);
 
-		await expect(page.getByRole('heading', { level: 1, name: 'Trợ lý NomoGreen' })).toBeVisible();
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await expect(page.getByText(question).first()).toBeVisible();
 		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
 		await expect(page.getByText(/Mã đoạn:/).first()).toBeVisible();
 	});
 
-	test('/ai?q rỗng hoặc chỉ khoảng trắng không gửi câu hỏi', async ({ page }) => {
+	test('/voice?q rỗng hoặc chỉ khoảng trắng không gửi câu hỏi', async ({ page }) => {
 		const messageRequests: string[] = [];
 		page.on('request', (request) => {
 			if (new URL(request.url()).pathname === '/api/v1/assistant/messages') {
 				messageRequests.push(request.url());
 			}
 		});
-		await page.goto('/ai?q=%20%20');
+		await page.goto('/voice?q=%20%20');
 		await page.waitForLoadState('networkidle');
 
-		await expect(page.getByText('Bắt đầu trò chuyện')).toBeVisible();
-		await expect(page.getByText('Thử một câu:')).toBeVisible();
+		await expectVoiceAssistant(page);
+		await expect(page.getByText('Khai báo trồng 1 luống cải ngọt')).toBeVisible();
 		expect(messageRequests).toHaveLength(0);
 	});
 });
@@ -376,8 +364,8 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		page,
 		authSession,
 	}) => {
-		await page.goto('/ai');
-		const started = await sendChat(
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(
 			page,
 			'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2, nhà tôi có trẻ nhỏ, muốn bán ra thị trường',
 		);
@@ -441,10 +429,10 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 	}) => {
 		await page.goto('/profile/info');
 		await page.getByRole('button', { name: /Nói để sửa thông tin/ }).click();
-		await expect(page).toHaveURL(/\/ai\?q=/);
+		await expect(page).toHaveURL(/\/voice\?q=/);
 		await expect(page.getByText(/muốn sửa thông tin nào của hồ sơ hộ/i)).toBeVisible();
 
-		const updated = await sendChat(page, 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường');
+		const updated = await sendAssistantMessage(page, 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường');
 		expect(updated.body.kind).toBe('PROPOSAL');
 		await expect(page.getByText('Hồ sơ hộ').first()).toBeVisible();
 		await expect(page.getByText('Cũ: —').first()).toBeVisible();

@@ -22,6 +22,10 @@ export const aiCenterCopy = {
 	emptyTitle: 'Bắt đầu trò chuyện',
 	emptyDescription:
 		'Nói hoặc gõ việc cô muốn làm: khai báo hồ sơ vườn, ghi nhật ký chăm sóc hoặc hỏi kiến thức nông nghiệp.',
+	greetingTitle: 'Trợ lý NomoGreen',
+	greeting: 'Xin chào cô! Em là trợ lý NomoGreen. Cô nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
+	greetingSpeech:
+		'Xin chào cô! Em là trợ lý NomoGreen. Cô nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
 	starterTitle: 'Thử một câu:',
 	starterQuestions: [
 		{

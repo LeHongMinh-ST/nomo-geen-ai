@@ -127,4 +127,29 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
     expect(ambiguous.ambiguous).toBe(true);
     expect(ambiguous.candidates).toHaveLength(2);
   });
+
+  it('suggests a species for a clarification question without auto-filling speech noise', async () => {
+    const { catalog, repo } = await makeCatalog();
+    for (const entry of [
+      { code: 'CROP_CABBAGE_SWEET', name: 'Cải ngọt', aliases: ['cải ngọt'] },
+      { code: 'CROP_WATER_SPINACH', name: 'Rau muống', aliases: ['rau muống'] },
+      { code: 'CROP_TOMATO', name: 'Cà chua', aliases: ['cà chua'] },
+    ]) {
+      await repo.upsertReferenceEntry({
+        kind: 'SPECIES',
+        code: entry.code,
+        name: entry.name,
+        normalizedName: normalizeText(entry.name),
+        aliases: entry.aliases,
+        isGeneric: false,
+      });
+    }
+    const text = 'Hôm nay tôi vừa trồng một luống rau ngọt';
+    expect(await catalog.resolveSpeciesText(text)).toEqual([]);
+    const hints = await catalog.suggestSpecies(text);
+    expect(hints[0]).toMatchObject({
+      speciesId: 'CROP_CABBAGE_SWEET',
+      name: 'Cải ngọt',
+    });
+  });
 });

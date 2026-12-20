@@ -21,6 +21,12 @@ export const voiceRegionLabels: Record<VoiceRegion, string> = {
 	nam: 'Miền Nam',
 };
 
+export const voiceRegionDescriptions: Record<VoiceRegion, string> = {
+	bac: 'Giọng chuẩn Hà Nội',
+	trung: 'Giọng chuẩn Huế / Đà Nẵng',
+	nam: 'Giọng chuẩn Sài Gòn',
+};
+
 const STORAGE_KEY_PREFIX = 'nomogreen-settings-v1';
 
 function storageKey(scope?: string): string {

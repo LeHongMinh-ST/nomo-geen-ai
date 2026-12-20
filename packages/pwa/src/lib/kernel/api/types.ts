@@ -227,6 +227,25 @@ export interface SpeechTranscriptionResponse {
 	media?: Record<string, unknown>;
 }
 
+export interface SpeechAsrStatusResponse {
+	providerId: string;
+	providerKind: string;
+	localFallback: boolean;
+	modelVersion: string;
+}
+
+export interface SpeechTtsStatusResponse {
+	providerId: string;
+	providerKind: string;
+	localFallback: boolean;
+	modelVersion: string;
+	regionVoices?: {
+		bac?: string;
+		trung?: string;
+		nam?: string;
+	};
+}
+
 export interface WeatherLocation {
 	provinceCode: string;
 	communeCode: string;

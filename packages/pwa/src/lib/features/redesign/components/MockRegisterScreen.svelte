@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { MockCheckbox, MockInput } from '#lib/components';
+	import { Logo, MockCheckbox, MockInput } from '#lib/components';
 	import { authRoutes, register } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import MockLogo from './MockLogo.svelte';
 	import NgIcon from './NgIcon.svelte';
 
 	let fullName = $state('');
@@ -84,9 +83,10 @@
 
 <div class="ng-frame ng-frame--flow">
 	<svg
-		width="390"
+		width="100%"
 		height="230"
 		viewBox="0 0 390 230"
+		preserveAspectRatio="xMidYMid slice"
 		aria-hidden="true"
 		style="position:absolute;left:0;top:0;"
 	>
@@ -103,12 +103,12 @@
 		<path d="M0 196 Q120 184 230 194 T390 192 L390 230 L0 230 Z" fill="#B5D9A8" />
 	</svg>
 
-	<div style="position:absolute;left:0;right:0;top:44px;display:flex;justify-content:center;">
-		<MockLogo />
+	<div style="position:absolute;left:0;right:0;top:38px;display:flex;justify-content:center;">
+		<Logo width={160} />
 	</div>
 
 	<div style="position:absolute;left:24px;right:24px;top:108px;text-align:center;">
-		<h1 style="margin:0;font-size:26px;font-weight:800;line-height:1.25;">Tạo tài khoản mới</h1>
+		<h1 style="margin:0;font-size:24px;font-weight:600;line-height:32px;">Tạo tài khoản mới</h1>
 	</div>
 
 	<form
@@ -123,7 +123,7 @@
 				bind:value={fullName}
 				autocomplete="name"
 				placeholder="Nhập họ và tên"
-				style="font-size:16px;"
+				style="font-size:17px;"
 				oninput={clearFeedback}
 			/>
 		</div>
@@ -134,7 +134,7 @@
 		<div class="ng-in ng-field" style="gap:10px;">
 			<span
 				aria-hidden="true"
-				style="font-weight:700;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
+				style="font-weight:500;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
 				>+84</span
 			>
 			<MockInput
@@ -144,7 +144,7 @@
 				inputmode="tel"
 				autocomplete="tel"
 				placeholder="Nhập số điện thoại"
-				style="flex:1;font-size:16px;"
+				style="flex:1;font-size:17px;"
 				oninput={clearFeedback}
 			/>
 		</div>
@@ -159,7 +159,7 @@
 				type={showPassword ? 'text' : 'password'}
 				autocomplete="new-password"
 				placeholder="Tối thiểu 8 ký tự"
-				style="flex:1;font-size:16px;"
+				style="flex:1;font-size:17px;"
 				oninput={clearFeedback}
 			/>
 			<button
@@ -184,7 +184,7 @@
 				type="password"
 				autocomplete="new-password"
 				placeholder="Nhập lại mật khẩu"
-				style="font-size:16px;"
+				style="font-size:17px;"
 				oninput={clearFeedback}
 			/>
 		</div>
@@ -208,7 +208,7 @@
 			type="submit"
 			class="ng-btn"
 			disabled={submitting}
-			style="margin-top:14px;width:100%;height:52px;box-sizing:border-box;border-radius:26px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
+			style="margin-top:14px;width:100%;height:52px;box-sizing:border-box;border-radius:26px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
 		>
 			{submitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
 		</button>
@@ -238,7 +238,7 @@
 						x="11"
 						y="15"
 						text-anchor="middle"
-						font-family="Be Vietnam Pro, sans-serif"
+						font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif"
 						font-size="9"
 						font-weight="800"
 						fill="#FFFFFF">Zalo</text
@@ -270,7 +270,7 @@
 			<div
 				role="status"
 				aria-live="polite"
-				style="margin-top:12px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
+				style="margin-top:12px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:13px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
 			>
 				{notice}
 			</div>
@@ -284,7 +284,7 @@
 				type="button"
 				class="ng-btn"
 				onclick={() => void goto(resolve(authRoutes.login))}
-				style="font-size:15px;font-weight:700;color:rgb(63,125,58);">Đăng nhập</button
+				style="font-size:15px;font-weight:600;color:rgb(63,125,58);">Đăng nhập</button
 			>
 		</div>
 	</div>

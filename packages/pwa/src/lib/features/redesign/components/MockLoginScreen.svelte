@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { MockInput } from '#lib/components';
+	import { Logo, MockInput } from '#lib/components';
 	import { authCopy, authRoutes, login } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import MockLogo from './MockLogo.svelte';
 	import NgIcon from './NgIcon.svelte';
 
 	let phone = $state('');
@@ -69,9 +68,10 @@
 
 <div class="ng-frame ng-frame--flow">
 	<svg
-		width="390"
+		width="100%"
 		height="260"
 		viewBox="0 0 390 260"
+		preserveAspectRatio="xMidYMid slice"
 		aria-hidden="true"
 		style="position:absolute;left:0;top:0;"
 	>
@@ -89,11 +89,11 @@
 	</svg>
 
 	<div style="position:absolute;left:0;right:0;top:64px;display:flex;justify-content:center;">
-		<MockLogo />
+		<Logo width={180} />
 	</div>
 
 	<div style="position:absolute;left:24px;right:24px;top:140px;text-align:center;">
-		<h1 style="margin:0;font-size:26px;font-weight:800;line-height:1.25;">Chào mừng bạn trở lại</h1>
+		<h1 style="margin:0;font-size:24px;font-weight:600;line-height:32px;">Chào mừng bạn trở lại</h1>
 	</div>
 
 	<form
@@ -103,14 +103,14 @@
 	>
 		<label
 			for="ng-login-phone"
-			style="display:block;font-size:15px;font-weight:700;color:rgb(74,92,71);">Số điện thoại</label
+			style="display:block;font-size:15px;font-weight:600;color:rgb(74,92,71);">Số điện thoại</label
 		>
 		<div
 			class="ng-field"
 			style="margin-top:8px;display:flex;align-items:center;height:56px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:16px;background:rgb(255,255,255);padding:0 14px;gap:10px;"
 		>
 			<span
-				style="font-size:17px;font-weight:700;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
+				style="font-size:17px;font-weight:500;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
 				>+84</span
 			>
 			<MockInput
@@ -133,7 +133,7 @@
 
 		<label
 			for="ng-login-password"
-			style="display:block;margin-top:14px;font-size:15px;font-weight:700;color:rgb(74,92,71);"
+			style="display:block;margin-top:14px;font-size:15px;font-weight:600;color:rgb(74,92,71);"
 			>Mật khẩu</label
 		>
 		<div
@@ -161,13 +161,13 @@
 			</button>
 		</div>
 		<div
-			style="margin-top:8px;text-align:right;font-size:14px;font-weight:600;color:rgb(63,125,58);"
+			style="margin-top:8px;text-align:right;font-size:13px;font-weight:500;color:rgb(63,125,58);"
 		>
 			<button
 				type="button"
 				class="ng-btn"
 				onclick={handleForgotPassword}
-				style="font-size:14px;font-weight:600;color:inherit;">Quên mật khẩu?</button
+				style="font-size:13px;font-weight:500;color:inherit;">Quên mật khẩu?</button
 			>
 		</div>
 
@@ -175,13 +175,13 @@
 			type="submit"
 			class="ng-btn"
 			disabled={submitting}
-			style="margin-top:14px;width:100%;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
+			style="margin-top:14px;width:100%;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
 		>
 			{submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
 		</button>
 
 		<div
-			style="margin-top:14px;display:flex;align-items:center;gap:12px;font-size:14px;color:rgb(138,154,134);"
+			style="margin-top:14px;display:flex;align-items:center;gap:12px;font-size:13px;color:rgb(138,154,134);"
 		>
 			<div style="flex:1;height:1px;background:rgb(225,234,217);"></div>hoặc<div
 				style="flex:1;height:1px;background:rgb(225,234,217);"
@@ -193,7 +193,7 @@
 				type="button"
 				class="ng-btn"
 				onclick={() => handleSocial('Zalo')}
-				style="height:52px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:26px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:700;color:rgb(31,42,31);"
+				style="height:52px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:26px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;color:rgb(31,42,31);"
 			>
 				<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
 					<rect width="22" height="22" rx="6" fill="#0068FF" />
@@ -201,7 +201,7 @@
 						x="11"
 						y="15"
 						text-anchor="middle"
-						font-family="Be Vietnam Pro, sans-serif"
+						font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif"
 						font-size="9"
 						font-weight="800"
 						fill="#FFFFFF">Zalo</text
@@ -213,7 +213,7 @@
 				type="button"
 				class="ng-btn"
 				onclick={() => handleSocial('Google')}
-				style="height:52px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:26px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:700;color:rgb(31,42,31);"
+				style="height:52px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:26px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;color:rgb(31,42,31);"
 			>
 				<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
 					<path
@@ -237,7 +237,7 @@
 		{#if errorMessage}
 			<p
 				role="alert"
-				style="margin:10px 0 0;font-size:14px;line-height:1.45;color:rgb(180,35,24);"
+				style="margin:10px 0 0;font-size:13px;line-height:1.45;color:rgb(180,35,24);"
 			>
 				{errorMessage}
 			</p>
@@ -247,7 +247,7 @@
 			<div
 				role="status"
 				aria-live="polite"
-				style="margin-top:10px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:14px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
+				style="margin-top:10px;box-sizing:border-box;padding:10px 14px;border-radius:14px;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.12) 0 4px 12px;font-size:13px;line-height:1.45;color:rgb(74,92,71);text-align:center;"
 			>
 				{notice}
 			</div>
@@ -261,7 +261,7 @@
 				type="button"
 				class="ng-btn"
 				onclick={() => void goto(resolve(authRoutes.register))}
-				style="font-size:15px;font-weight:700;color:rgb(63,125,58);">Đăng ký</button
+				style="font-size:15px;font-weight:600;color:rgb(63,125,58);">Đăng ký</button
 			>
 		</div>
 		<div style="margin-top:10px;font-size:13px;line-height:1.5;color:rgb(122,138,118);">

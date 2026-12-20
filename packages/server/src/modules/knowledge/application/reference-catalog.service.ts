@@ -235,6 +235,42 @@ export class ReferenceCatalogService implements OnModuleInit {
     return [...selected.values()];
   }
 
+  /**
+   * Rank non-generic species by distinctive word overlap with a spoken/text
+   * phrase. Used only to phrase a clarification question, never to auto-fill.
+   */
+  async suggestSpecies(text: string, limit = 3): Promise<SpeciesCandidate[]> {
+    const entries = await this.repo.listReferenceEntries('SPECIES', true);
+    const queryTokens = speciesTokens(text);
+    if (queryTokens.length === 0) return [];
+    const scored = entries
+      .filter((entry) => !entry.isGeneric)
+      .map((entry) => {
+        const tokens = new Set(
+          [entry.name, ...aliasesOf(entry)].flatMap((name) =>
+            speciesTokens(name),
+          ),
+        );
+        const score = queryTokens.reduce(
+          (total, token) => total + (tokens.has(token) ? token.length : 0),
+          0,
+        );
+        return { entry, score };
+      })
+      .filter((item) => item.score > 0)
+      .sort(
+        (left, right) =>
+          right.score - left.score ||
+          left.entry.name.localeCompare(right.entry.name),
+      );
+    return scored.slice(0, limit).map(({ entry }) => ({
+      speciesId: entry.code ?? entry.id,
+      name: entry.name,
+      isGeneric: entry.isGeneric,
+      matchedAlias: entry.name,
+    }));
+  }
+
   async resolveAlias(query: string): Promise<ReferenceEntry[]> {
     const entries = await this.repo.listReferenceEntries(undefined, true);
     const normalized = normalizeText(query);
@@ -371,6 +407,39 @@ function locationNames(entry: ReferenceEntry): string[] {
     .trim();
   if (short && short !== entry.name) names.push(short);
   return names;
+}
+
+const SPECIES_STOP_TOKENS: Record<string, true> = {
+  rau: true,
+  cay: true,
+  qua: true,
+  trong: true,
+  hom: true,
+  nay: true,
+  vua: true,
+  mot: true,
+  luong: true,
+  toi: true,
+  cua: true,
+  cho: true,
+  va: true,
+  la: true,
+  co: true,
+  muon: true,
+  dang: true,
+  se: true,
+  nha: true,
+  tren: true,
+  duoi: true,
+  thang: true,
+  ngay: true,
+  nam: true,
+};
+
+function speciesTokens(value: string): string[] {
+  return normalizeText(value)
+    .split(/[^a-z0-9]+/g)
+    .filter((token) => token.length >= 3 && !SPECIES_STOP_TOKENS[token]);
 }
 
 function aliasesOf(entry: ReferenceEntry): string[] {

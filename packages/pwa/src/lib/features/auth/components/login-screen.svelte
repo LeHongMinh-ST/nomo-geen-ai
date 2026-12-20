@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button, HeaderLandscape, InlineBanner, TextField, TextLink } from '#lib/components';
+	import { Button, HeaderLandscape, InlineBanner, Logo, TextField, TextLink } from '#lib/components';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { authCopy } from '../constants';
 	import { authRoutes } from '../routes';
 	import { login } from '../store.svelte';
@@ -65,13 +65,7 @@
 	<div class="relative h-[250px] shrink-0 overflow-hidden">
 		<HeaderLandscape class="absolute inset-x-0 top-0 h-full w-full" />
 		<div class="safe-top-login relative z-10 flex flex-col items-center px-5 text-center">
-			<img
-				src={asset('logo-nomogreen-wordmark.webp')}
-				alt={authCopy.logoAlt}
-				width="167"
-				height="30"
-				class="block h-[30px] w-[167px]"
-			/>
+			<Logo width={170} />
 			<p class="type-caption m-0 mt-1.5 text-ink-2">{authCopy.tagline}</p>
 		</div>
 	</div>

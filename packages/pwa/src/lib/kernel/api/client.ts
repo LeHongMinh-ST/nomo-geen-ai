@@ -47,9 +47,11 @@ import type {
 	SafetyStatusResponse,
 	SendAssistantMessageRequest,
 	SkipCareTaskRequest,
+	SpeechAsrStatusResponse,
 	SpeechSynthesisRequest,
 	SpeechSynthesisResponse,
 	SpeechTranscriptionResponse,
+	SpeechTtsStatusResponse,
 	SubmitAdvisoryFeedbackRequest,
 	SubmitCaptureTurnRequest,
 	UpdatePreferencesRequest,
@@ -88,6 +90,8 @@ export interface ApiClient {
 	confirmCapture(sessionId: string, body: ConfirmCaptureRequest): Promise<CaptureCommitResponse>;
 	cancelCapture(sessionId: string): Promise<CaptureSessionResponse>;
 	transcribeAudio(audio: Blob, filename?: string): Promise<SpeechTranscriptionResponse>;
+	getAsrStatus(): Promise<SpeechAsrStatusResponse>;
+	getTtsStatus(): Promise<SpeechTtsStatusResponse>;
 	synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse>;
 	sendAssistantMessage(body: SendAssistantMessageRequest): Promise<AssistantResponse>;
 	askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse>;
@@ -393,6 +397,18 @@ export function createApiClient({
 			});
 			const response = await apiFetch(request);
 			return readResponse<SpeechTranscriptionResponse>(response);
+		},
+		async getAsrStatus(): Promise<SpeechAsrStatusResponse> {
+			const response = await apiFetch(
+				new Request(`${baseUrl}/speech/asr/status`, { credentials: 'include' }),
+			);
+			return readResponse<SpeechAsrStatusResponse>(response);
+		},
+		async getTtsStatus(): Promise<SpeechTtsStatusResponse> {
+			const response = await apiFetch(
+				new Request(`${baseUrl}/speech/tts/status`, { credentials: 'include' }),
+			);
+			return readResponse<SpeechTtsStatusResponse>(response);
 		},
 		currentWeather(query?: {
 			provinceCode?: string;

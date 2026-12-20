@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import NgIcon from './NgIcon.svelte';
 
 	interface Props {
@@ -9,7 +9,7 @@
 	let { active = 'home' }: Props = $props();
 
 	function go(path: string): void {
-		void goto(path);
+		navigatePrimaryPage(path);
 	}
 </script>
 

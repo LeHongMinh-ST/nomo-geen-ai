@@ -11,6 +11,11 @@
 		touch-action: manipulation;
 		-webkit-text-size-adjust: 100%;
 		-webkit-tap-highlight-color: transparent;
+		font-kerning: normal;
+		font-optical-sizing: auto;
+		font-synthesis-weight: none;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
 		text-rendering: optimizeLegibility;
 	}
 

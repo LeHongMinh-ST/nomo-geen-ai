@@ -1,14 +1,20 @@
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { EmptyState, ErrorState, Icon, InlineBanner, SkeletonRow } from '#lib/components';
+	import { Icon } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { notificationRoutes, notificationsCopy, notificationTabs } from '../constants';
 	import {
+		notificationComponentsCopy,
+		notificationRoutes,
+		notificationsCopy,
+		notificationTabs,
+	} from '../constants';
+	import {
+		type NotificationCategory,
 		type NotificationEntry,
 		type NotificationTab,
 		notificationsForTab,
@@ -47,7 +53,6 @@
 			notificationTabs.findIndex((tab) => tab.value === activeTab),
 		),
 	);
-	const tabIndicatorWidth = $derived(`${100 / Math.max(1, notificationTabs.length)}%`);
 	const mutationError = $derived(
 		markReadMutation.isError
 			? apiErrorMessage(markReadMutation.error)
@@ -55,6 +60,12 @@
 				? apiErrorMessage(markAllMutation.error)
 				: '',
 	);
+	const categoryStyles: Record<NotificationCategory, string> = {
+		weather: 'background:rgb(234,242,251);color:rgb(47,95,168);',
+		qa: 'background:rgb(238,247,232);color:rgb(63,125,58);',
+		reminder: 'background:rgb(255,246,214);color:rgb(138,90,0);',
+		news: 'background:rgb(238,242,246);color:rgb(74,92,71);',
+	};
 
 	function selectTab(next: NotificationTab): void {
 		if (next === activeTab) return;
@@ -95,174 +106,150 @@
 	<meta name="description" content={notificationsCopy.metaDescription} />
 </svelte:head>
 
-<div class="app-frame flex min-h-dvh flex-col bg-white">
-	<header
-		class="safe-top-header sticky top-0 z-30 bg-gradient-panel px-4 pb-0 shadow-lift-1"
-	>
-		<div class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
-			<button
-				type="button"
-				aria-label={notificationsCopy.backLabel}
-				class="flex size-11 items-center justify-center rounded-pill bg-transparent text-ink transition-transform active:scale-95 active:bg-white/45"
-				onclick={() => goBack(resolve(notificationRoutes.home))}
-			>
-				<Icon name="arrow-left" size={22} strokeWidth={1.85} />
-			</button>
-			<h1 class="m-0 truncate text-center text-19 leading-7 font-semibold text-ink">
-				{notificationsCopy.headerTitle}
-			</h1>
-			<span class="size-11" aria-hidden="true"></span>
-		</div>
-
-		<div
-			role="tablist"
-			aria-label={notificationsCopy.tabsLabel}
-			class="relative mt-1 flex items-end"
+<div class="ng-frame ng-notif-frame">
+	<header class="ng-notif-head">
+		<button
+			type="button"
+			aria-label={notificationsCopy.backLabel}
+			class="ng-btn ng-notif-back"
+			onclick={() => goBack(resolve(notificationRoutes.home))}
 		>
+			<Icon name="arrow-left" size={19} strokeWidth={2.2} />
+		</button>
+		<h1 class="ng-notif-title">{notificationsCopy.headerTitle}</h1>
+	</header>
+
+	<div class="ng-notif-scroll">
+		<div role="tablist" aria-label={notificationsCopy.tabsLabel} class="ng-notif-tabs">
+			<span
+				class="tab-indicator ng-notif-tab-indicator"
+				aria-hidden="true"
+				style:width={`calc((100% - 8px) / ${notificationTabs.length})`}
+				style:transform={`translate3d(${activeTabIndex * 100}%, 0, 0)`}
+			></span>
 			{#each notificationTabs as tab (tab.value)}
 				{@const count = tabUnread(tab.value)}
 				<button
 					type="button"
 					role="tab"
 					aria-selected={activeTab === tab.value}
-					class={cn(
-						'relative flex min-h-11 flex-1 items-center justify-center gap-1.5 px-1 pb-2.5 text-15 transition-colors duration-200',
-						activeTab === tab.value
-							? 'font-semibold text-green-700'
-							: 'font-normal text-ink-2 active:text-ink',
-					)}
+					class="ng-btn ng-notif-tab"
 					onclick={() => selectTab(tab.value)}
 				>
 					<span>{tab.label}</span>
 					{#if tab.value !== 'all' && count > 0}
-						<span
-							class="inline-flex size-[21px] items-center justify-center rounded-pill bg-red-500 text-12 leading-none font-semibold text-white"
-						>
+						<span class="ng-notif-tab-count">
 							{count}<span class="sr-only"> chưa đọc</span>
 						</span>
 					{/if}
 				</button>
 			{/each}
-			<span
-				class="pointer-events-none absolute inset-x-0 bottom-0 block h-[3px]"
-				aria-hidden="true"
-			>
-				<span
-					class="tab-indicator block h-[3px]"
-					style:width={tabIndicatorWidth}
-					style:transform={`translate3d(${activeTabIndex * 100}%, 0, 0)`}
-				>
-					<span class="mx-3 block h-[3px] rounded-t-pill bg-green-action"></span>
-				</span>
-			</span>
 		</div>
-	</header>
 
-	<main class="flex-1 pb-[calc(32px+env(safe-area-inset-bottom,0px))]">
-		<div class="flex items-center justify-between px-4 pt-3.5">
+		<div class="ng-notif-actions">
 			<button
 				type="button"
 				disabled={!hasUnread || markAllMutation.isPending}
-				class="inline-flex min-h-11 items-center gap-2 bg-transparent text-15 font-medium text-green-700 transition-opacity disabled:opacity-45"
+				class="ng-btn ng-notif-action ng-notif-action--read"
 				onclick={markNotificationsRead}
 			>
-				<span class="relative inline-flex h-[18px] w-[22px] shrink-0" aria-hidden="true">
-					<Icon name="check" size={16} strokeWidth={2} class="absolute top-0 left-0" />
-					<Icon name="check" size={16} strokeWidth={2} class="absolute top-[2px] left-[5px]" />
-				</span>
+				<Icon name="check" size={15} strokeWidth={2.2} />
 				{notificationsCopy.markAllRead}
 			</button>
 			<button
 				type="button"
 				disabled={visibleNotifications.length === 0}
-				class="inline-flex min-h-11 items-center gap-1.5 bg-transparent text-15 font-medium text-red-500 transition-opacity disabled:opacity-45"
+				class="ng-btn ng-notif-action ng-notif-action--danger"
 				onclick={clearNotifications}
 			>
-				<Icon name="trash" size={18} strokeWidth={1.85} />
+				<Icon name="trash" size={15} strokeWidth={1.9} />
 				{notificationsCopy.clearAll}
 			</button>
 		</div>
 
 		{#if mutationError}
-			<div class="px-4 pt-2">
-				<InlineBanner
-					tone="danger"
-					title={notificationsCopy.updateErrorTitle}
-					description={mutationError}
-				/>
+			<div class="ng-notif-error" role="alert">
+				<Icon name="alert-circle" size={18} strokeWidth={1.9} />
+				<div>
+					<div class="ng-notif-error-title">{notificationsCopy.updateErrorTitle}</div>
+					<div class="ng-notif-error-text">{mutationError}</div>
+				</div>
 			</div>
 		{/if}
 
 		<div
 			role="tabpanel"
 			aria-label={notificationTabs.find((tab) => tab.value === activeTab)?.label ?? ''}
-			class="mt-2.5 px-4"
+			class="ng-notif-panel"
 		>
 			{#key activeTab}
 				<div
 					class={cn(
-						'flex flex-col gap-3',
+						'ng-notif-list',
 						hasSwitchedTabs &&
 							(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev'),
 					)}
 				>
 					{#if notificationsQuery.isPending && !cleared}
-						<div role="status" aria-label={notificationsCopy.loading} class="flex flex-col gap-3">
-							<p class="m-0 text-14 text-ink-2">{notificationsCopy.loading}</p>
-							<SkeletonRow />
-							<SkeletonRow />
+						<div role="status" aria-label={notificationsCopy.loading} class="ng-notif-loading">
+							<p>{notificationsCopy.loading}</p>
+							<div class="ng-notif-skel"></div>
+							<div class="ng-notif-skel"></div>
 						</div>
 					{:else if notificationsQuery.isError && !cleared}
-						<ErrorState
-							title={notificationsCopy.errorTitle}
-							description={apiErrorMessage(notificationsQuery.error)}
-							actionLabel={notificationsCopy.retry}
-							onAction={() => void notificationsQuery.refetch()}
-						/>
+						<div class="ng-notif-state" role="alert">
+							<span class="ng-notif-state-icon">
+								<Icon name="alert-circle" size={26} strokeWidth={1.8} />
+							</span>
+							<h2>{notificationsCopy.errorTitle}</h2>
+							<p>{apiErrorMessage(notificationsQuery.error)}</p>
+							<button
+								type="button"
+								class="ng-btn ng-notif-primary"
+								onclick={() => void notificationsQuery.refetch()}
+							>
+								{notificationsCopy.retry}
+							</button>
+						</div>
 					{:else}
 						{#each visibleNotifications as item (item.id)}
 							<button
 								type="button"
-								class={cn(
-									'relative flex w-full items-start gap-3 rounded-[20px] border-[1.5px] p-3.5 text-left transition-transform active:scale-[0.995]',
-									item.unread
-										? 'border-mint-200 bg-mint-50'
-										: 'border-card-border-soft bg-white',
-								)}
+								class={cn('ng-btn ng-notif-card', item.unread && 'is-unread')}
 								onclick={() => openNotification(item)}
 							>
-								<span
-									class="flex size-[52px] shrink-0 items-center justify-center rounded-icon-tile border border-mint-200 bg-white text-green-700 shadow-lift-sm"
-									aria-hidden="true"
-								>
-									<Icon name={item.icon} size={24} strokeWidth={1.8} />
+								<span class="ng-notif-icon" aria-hidden="true">
+									<Icon name={item.icon} size={22} strokeWidth={1.85} />
 								</span>
-								<span class="flex min-w-0 flex-1 flex-col">
-									<span class="block pr-4 text-17 leading-[24px] font-semibold text-ink">
-										{item.title}
-									</span>
-									<span class="mt-1 block text-15 leading-[22px] text-ink-2">{item.body}</span>
-									<span class="mt-1.5 block text-13 leading-[18px] text-ink-2">
-										{item.timeLabel}
+								<span class="ng-notif-content">
+									<span class="ng-notif-item-title">{item.title}</span>
+									<span class="ng-notif-item-body">{item.body}</span>
+									<span class="ng-notif-meta">
+										<span
+											class="ng-notif-category"
+											style={categoryStyles[item.category]}
+										>
+											{notificationComponentsCopy.categories[item.category]}
+										</span>
+										<span class="ng-notif-time">{item.timeLabel}</span>
 									</span>
 								</span>
 								{#if item.unread}
-									<span
-										class="absolute top-4 right-4 size-2.5 rounded-pill bg-green-leaf"
-										aria-hidden="true"
-									></span>
+									<span class="ng-notif-dot" aria-hidden="true"></span>
 								{/if}
 							</button>
 						{:else}
-							<EmptyState
-								title={notificationsCopy.emptyTitle}
-								description={notificationsCopy.emptyDescription}
-								class="mt-2"
-							/>
+							<div class="ng-notif-state">
+								<span class="ng-notif-state-icon">
+									<Icon name="thong-bao" size={26} strokeWidth={1.8} />
+								</span>
+								<h2>{notificationsCopy.emptyTitle}</h2>
+								<p>{notificationsCopy.emptyDescription}</p>
+							</div>
 						{/each}
 					{/if}
 				</div>
 			{/key}
 		</div>
-	</main>
+	</div>
 </div>

@@ -3,9 +3,46 @@ import { isNavigatorOnline } from '#lib/offline';
 
 export type VoiceInputStatus = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
+interface BrowserSpeechResult {
+	isFinal: boolean;
+	0?: { transcript?: string };
+}
+
+interface BrowserSpeechEvent {
+	resultIndex: number;
+	results: ArrayLike<BrowserSpeechResult>;
+}
+
+interface BrowserSpeechRecognition {
+	lang: string;
+	interimResults: boolean;
+	continuous: boolean;
+	maxAlternatives: number;
+	onresult: ((event: BrowserSpeechEvent) => void) | null;
+	onerror: ((event: { error?: string }) => void) | null;
+	onend: (() => void) | null;
+	start(): void;
+	stop(): void;
+	abort(): void;
+}
+
+type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
+function browserSpeechRecognition(): BrowserSpeechRecognitionCtor | undefined {
+	const scope = globalThis as unknown as {
+		SpeechRecognition?: BrowserSpeechRecognitionCtor;
+		webkitSpeechRecognition?: BrowserSpeechRecognitionCtor;
+	};
+	return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+}
+
 export interface VoiceInputOptions {
 	transcribe: (audio: Blob) => Promise<{ transcript: string }>;
 	onTranscript: (transcript: string) => void | Promise<void>;
+	/** Live partial text while the user speaks (browser speech mode). */
+	onInterim?: (transcript: string) => void;
+	/** Use the browser speech recognizer when the server ASR is a local dev stub. */
+	preferBrowserSpeech?: () => boolean;
 	isOnline?: () => boolean;
 }
 
@@ -42,6 +79,9 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 	let error = $state('');
 	let recorder: MediaRecorder | undefined;
 	let stream: MediaStream | undefined;
+	let recognition: BrowserSpeechRecognition | undefined;
+	let silenceTimer: ReturnType<typeof setInterval> | undefined;
+	let audioContext: AudioContext | undefined;
 	let chunks: Blob[] = [];
 	let disposed = false;
 	let generation = 0;
@@ -51,6 +91,17 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		if (!stream) return;
 		for (const track of stream.getTracks()) track.stop();
 		stream = undefined;
+	}
+
+	function clearSilenceWatcher(): void {
+		if (silenceTimer !== undefined) {
+			clearInterval(silenceTimer);
+			silenceTimer = undefined;
+		}
+		if (audioContext) {
+			void audioContext.close().catch(() => {});
+			audioContext = undefined;
+		}
 	}
 
 	function stopRecorder(): void {
@@ -64,9 +115,75 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 	}
 
 	function cleanup(): void {
+		clearSilenceWatcher();
 		recorder = undefined;
 		chunks = [];
 		stopStream();
+	}
+
+	function startSilenceWatcher(media: MediaStream, run: number): void {
+		const scope = globalThis as unknown as {
+			AudioContext?: typeof AudioContext;
+			webkitAudioContext?: typeof AudioContext;
+		};
+		const AudioCtx = scope.AudioContext ?? scope.webkitAudioContext;
+		if (!AudioCtx || typeof media.getAudioTracks !== 'function') return;
+		let context: AudioContext;
+		try {
+			context = new AudioCtx();
+		} catch {
+			return;
+		}
+		try {
+			const source = context.createMediaStreamSource(media);
+			const analyser = context.createAnalyser();
+			analyser.fftSize = 1024;
+			source.connect(analyser);
+			const data = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+			let heardSpeech = false;
+			let silentSince = 0;
+			silenceTimer = setInterval(() => {
+				if (disposed || run !== generation || status !== 'recording') {
+					clearSilenceWatcher();
+					return;
+				}
+				analyser.getByteTimeDomainData(data);
+				let sum = 0;
+				for (const sample of data) {
+					const centered = (sample - 128) / 128;
+					sum += centered * centered;
+				}
+				const rms = Math.sqrt(sum / data.length);
+				if (rms > 0.02) {
+					heardSpeech = true;
+					silentSince = 0;
+					return;
+				}
+				if (!heardSpeech) return;
+				if (silentSince === 0) silentSince = Date.now();
+				if (Date.now() - silentSince >= 2000) stopRecorder();
+			}, 100);
+			audioContext = context;
+		} catch {
+			void context.close().catch(() => {});
+		}
+	}
+
+	async function submitTranscript(transcript: string, run: number): Promise<void> {
+		if (disposed || run !== generation) return;
+		status = 'transcribing';
+		try {
+			await options.onTranscript(transcript);
+			if (disposed || run !== generation) return;
+			status = 'idle';
+		} catch (cause) {
+			if (disposed || run !== generation) return;
+			error =
+				cause instanceof Error || cause instanceof TypeError
+					? apiErrorMessage(cause)
+					: voiceInputCopy.asrFailed;
+			status = 'idle';
+		}
 	}
 
 	async function handleBlob(blob: Blob, run: number): Promise<void> {
@@ -91,15 +208,78 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 				status = 'idle';
 				return;
 			}
-			await options.onTranscript(transcript);
-			if (disposed || run !== generation) return;
-			status = 'idle';
+			await submitTranscript(transcript, run);
 		} catch (cause) {
 			if (disposed || run !== generation) return;
 			error =
 				cause instanceof Error || cause instanceof TypeError
 					? apiErrorMessage(cause)
 					: voiceInputCopy.asrFailed;
+			status = 'idle';
+		}
+	}
+
+	function startBrowserSpeech(run: number, Ctor: BrowserSpeechRecognitionCtor): void {
+		let settled = false;
+		let active: BrowserSpeechRecognition;
+		try {
+			active = new Ctor();
+		} catch {
+			error = voiceInputCopy.openFailed;
+			status = 'idle';
+			return;
+		}
+		active.lang = 'vi-VN';
+		active.interimResults = true;
+		active.continuous = false;
+		active.maxAlternatives = 1;
+		active.onresult = (event) => {
+			if (disposed || run !== generation) return;
+			let interim = '';
+			let finalText = '';
+			for (let index = event.resultIndex; index < event.results.length; index += 1) {
+				const result = event.results[index];
+				const transcript = result?.[0]?.transcript ?? '';
+				if (!transcript) continue;
+				if (result.isFinal) finalText += transcript;
+				else interim += transcript;
+			}
+			if (interim.trim()) options.onInterim?.(interim.trim());
+			const transcript = finalText.trim();
+			if (!transcript || settled) return;
+			settled = true;
+			recognition = undefined;
+			void submitTranscript(transcript, run);
+		};
+		active.onerror = (event) => {
+			if (disposed || run !== generation || settled) return;
+			settled = true;
+			recognition = undefined;
+			const name = event.error ?? '';
+			error =
+				name === 'not-allowed' || name === 'service-not-allowed'
+					? voiceInputCopy.denied
+					: name === 'no-speech'
+						? voiceInputCopy.empty
+						: voiceInputCopy.asrFailed;
+			status = 'idle';
+		};
+		active.onend = () => {
+			if (disposed || run !== generation || settled) return;
+			settled = true;
+			recognition = undefined;
+			if (status === 'recording' || status === 'requesting' || status === 'transcribing') {
+				status = 'idle';
+				if (!error) error = voiceInputCopy.empty;
+			}
+		};
+		try {
+			active.start();
+			recognition = active;
+			status = 'recording';
+		} catch {
+			recognition = undefined;
+			error = voiceInputCopy.openFailed;
 			status = 'idle';
 		}
 	}
@@ -111,6 +291,15 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			error = voiceInputCopy.offline;
 			return;
 		}
+		const run = ++generation;
+		if (options.preferBrowserSpeech?.()) {
+			const Ctor = browserSpeechRecognition();
+			if (Ctor) {
+				status = 'requesting';
+				startBrowserSpeech(run, Ctor);
+				return;
+			}
+		}
 		if (
 			typeof navigator === 'undefined' ||
 			!navigator.mediaDevices?.getUserMedia ||
@@ -119,7 +308,6 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			error = voiceInputCopy.unavailable;
 			return;
 		}
-		const run = ++generation;
 		status = 'requesting';
 		try {
 			const media = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -143,6 +331,7 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			};
 			mediaRecorder.start();
 			status = 'recording';
+			startSilenceWatcher(media, run);
 		} catch (cause) {
 			if (disposed || run !== generation) return;
 			cleanup();
@@ -156,6 +345,18 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 	}
 
 	function stop(): void {
+		if (recognition) {
+			if (status === 'recording' || status === 'requesting') {
+				status = 'transcribing';
+				try {
+					recognition.stop();
+				} catch {
+					recognition = undefined;
+					status = 'idle';
+				}
+			}
+			return;
+		}
 		if (status === 'requesting') {
 			generation += 1;
 			cleanup();
@@ -169,6 +370,14 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 
 	function cancel(): void {
 		generation += 1;
+		if (recognition) {
+			try {
+				recognition.abort();
+			} catch {
+				// Recognition already ended; cleanup below still runs.
+			}
+			recognition = undefined;
+		}
 		stopRecorder();
 		cleanup();
 		status = 'idle';
