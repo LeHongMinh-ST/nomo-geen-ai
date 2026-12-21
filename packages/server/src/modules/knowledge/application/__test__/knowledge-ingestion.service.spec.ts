@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from '../../../../shared/clock/clock.js';
 import type { EmbeddingPort } from '../../../ai-gateway/domain/ai.ports.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
+import {
+  chunkKnowledgeItem,
+  DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
+  KNOWLEDGE_CHUNKER_VERSION,
+} from '../../domain/knowledge-chunker.js';
 import type {
   ClaimIngestionResult,
   KnowledgeIngestionStateRepository,
@@ -15,6 +20,24 @@ import type {
 import { KnowledgeService } from '../knowledge.service.js';
 import { KnowledgeChunkService } from '../knowledge-chunk.service.js';
 import { KnowledgeIngestionService } from '../knowledge-ingestion.service.js';
+
+function longKnowledgeItem(): KnowledgeItem {
+  const content: unknown[] = [{ type: 'heading', text: 'Nhận biết' }];
+  for (let index = 0; index < 85; index += 1) {
+    if (index === 45) {
+      content.push({ type: 'heading', text: 'Xử lý an toàn' });
+    }
+    content.push({
+      type: 'paragraph',
+      text: `Đoạn ${index}: ${'Kiểm tra mặt dưới lá vào sáng sớm để phát hiện sâu non và phân sâu. '.repeat(8)}`,
+    });
+  }
+  return {
+    ...item,
+    summary: 'Tóm tắt dài cho tài liệu tri thức về sâu tơ trên cải ngọt.',
+    content,
+  };
+}
 
 const item = {
   id: '01900000-0000-7000-8000-000000000201',
@@ -114,10 +137,12 @@ function statefulSetup(
     claim?: ClaimIngestionResult;
     embedding?: EmbeddingPort;
     clock?: Clock;
+    item?: KnowledgeItem;
   } = {},
 ) {
+  const itemForService = options.item ?? item;
   const repo = {
-    findItemById: vi.fn(async () => item),
+    findItemById: vi.fn(async () => itemForService),
   } as unknown as KnowledgeRepository;
   const { index, rows } = makeIndex();
   const chunks = new KnowledgeChunkService(repo, index, options.clock);
@@ -550,6 +575,150 @@ describe('KnowledgeIngestionService durable state (#72)', () => {
     });
     expect(rows.size).toBe(0);
     expect(index.upsertChunks).not.toHaveBeenCalled();
+  });
+
+  it('ingests more than 50 chunks with section and chunkerVersion metadata', async () => {
+    const longItem = longKnowledgeItem();
+    expect(
+      chunkKnowledgeItem(longItem, DEFAULT_KNOWLEDGE_CHUNKER_POLICY).chunks
+        .length,
+    ).toBeGreaterThan(50);
+    const { ingestion, embedding, index, rows, states } = statefulSetup({
+      item: longItem,
+    });
+    const result = await ingestion.ingestApprovedItem(longItem);
+    expect(result).toMatchObject({
+      ingested: true,
+      chunkerVersion: KNOWLEDGE_CHUNKER_VERSION,
+    });
+    expect(result.chunks).toBeGreaterThan(50);
+    expect(index.upsertChunks).toHaveBeenCalledTimes(1);
+    expect(embedding.embed).toHaveBeenCalledTimes(1);
+    expect(rows.size).toBe(result.chunks);
+    const stored = [...rows.values()].filter((row) => row.active);
+    expect(stored).toHaveLength(result.chunks);
+    const input = stored[0]?.input;
+    expect(input?.chunks).toHaveLength(result.chunks);
+    for (const [chunkIndex, chunk] of (input?.chunks ?? []).entries()) {
+      expect(chunk.chunkIndex).toBe(chunkIndex);
+      expect(chunk.metadata).toMatchObject({
+        chunkIndex,
+        title: longItem.title,
+        charCount: chunk.text.length,
+        chunkerVersion: KNOWLEDGE_CHUNKER_VERSION,
+        kind: longItem.kind,
+        updatedAt: longItem.updatedAt.toISOString(),
+      });
+      const metadata = chunk.metadata as {
+        section?: string;
+        sections?: string[];
+      };
+      expect(metadata.section ?? metadata.sections).toBeDefined();
+    }
+    const sections = (input?.chunks ?? []).flatMap((chunk) => {
+      const metadata = chunk.metadata as {
+        section?: string;
+        sections?: string[];
+      };
+      return metadata.section ? [metadata.section] : (metadata.sections ?? []);
+    });
+    expect(sections).toEqual(
+      expect.arrayContaining(['Tóm tắt', 'Nhận biết', 'Xử lý an toàn']),
+    );
+    const joined = (input?.chunks ?? []).map((chunk) => chunk.text).join('\n');
+    expect(joined).toContain('Đoạn 0:');
+    expect(joined).toContain('Đoạn 84:');
+    expect(states.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        knowledgeItemId: longItem.id,
+        knowledgeVersion: longItem.version,
+        chunkerVersion: KNOWLEDGE_CHUNKER_VERSION,
+      }),
+    );
+  });
+
+  it('rejects more than 50 chunks with TOO_MANY_CHUNKS and writes nothing', async () => {
+    const longItem = longKnowledgeItem();
+    const chunkerPolicy = {
+      ...DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
+      maxChunks: 50,
+    };
+    expect(chunkKnowledgeItem(longItem, chunkerPolicy).truncated).toBe(true);
+    const { ingestion, states, embedding, index, rows } = statefulSetup({
+      item: longItem,
+    });
+    const result = await ingestion.ingestApprovedItem(longItem, {
+      chunkerPolicy,
+    });
+    expect(result).toEqual({
+      ingested: false,
+      chunks: 0,
+      reason: 'TOO_MANY_CHUNKS',
+      chunkerVersion: chunkerPolicy.version,
+    });
+    expect(embedding.embed).not.toHaveBeenCalled();
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+    expect(states.claim).not.toHaveBeenCalled();
+    expect(states.fail).toHaveBeenCalledWith({
+      knowledgeItemId: longItem.id,
+      knowledgeVersion: longItem.version,
+      lastError: 'TOO_MANY_CHUNKS',
+    });
+    expect(rows.size).toBe(0);
+    await expect(
+      ingestion.ingestApprovedItem(longItem, {
+        chunkerPolicy,
+        throwOnFailure: true,
+      }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_CHUNKS' });
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+    expect(rows.size).toBe(0);
+  });
+
+  it('fails with EMPTY_CONTENT and writes nothing for blank text', async () => {
+    const emptyItem = {
+      ...item,
+      title: 'Tiêu đề có chữ nhưng nội dung rỗng',
+      summary: '   ',
+      content: [{ type: 'paragraph', text: ' \n ' }],
+    } as KnowledgeItem;
+    const { ingestion, states, embedding, index, rows } = statefulSetup({
+      item: emptyItem,
+    });
+    const result = await ingestion.ingestApprovedItem(emptyItem);
+    expect(result).toEqual({
+      ingested: false,
+      chunks: 0,
+      reason: 'EMPTY_CONTENT',
+      chunkerVersion: DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
+    });
+    expect(embedding.embed).not.toHaveBeenCalled();
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+    expect(states.claim).not.toHaveBeenCalled();
+    expect(states.fail).toHaveBeenCalledWith({
+      knowledgeItemId: emptyItem.id,
+      knowledgeVersion: emptyItem.version,
+      lastError: 'EMPTY_CONTENT',
+    });
+    expect(rows.size).toBe(0);
+  });
+
+  it('records the policy chunkerVersion in metadata and completion state', async () => {
+    const { ingestion, rows, states } = statefulSetup();
+    const chunkerPolicy = {
+      ...DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
+      version: '2026.12.3-test',
+    };
+    const result = await ingestion.ingestApprovedItem(item, { chunkerPolicy });
+    expect(result.chunkerVersion).toBe('2026.12.3-test');
+    const stored = [...rows.values()].filter((row) => row.active);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.input.chunks[0]?.metadata).toMatchObject({
+      chunkerVersion: '2026.12.3-test',
+    });
+    expect(states.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ chunkerVersion: '2026.12.3-test' }),
+    );
   });
 
   it('skipItem persists SKIPPED via ensure + skip', async () => {

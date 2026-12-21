@@ -849,8 +849,9 @@ stateDiagram-v2
 
 ### 13.3 Chunker (#73)
 
-- `knowledge-chunker.ts`: policy mặc định `version=2026.12.2`, `maxChars=900`, `maxTokens=220` (xấp xỉ 4 ký tự/token), `overlapChars=120`, `maxChunks=200`, `includeTitleInChunk=true`.
-- Chunker deterministic, ưu tiên heading/paragraph/câu, overlap có kiểm soát, metadata `chunkerVersion`/`section`/`sections`/`charCount`; vượt `maxChunks` trả `TOO_MANY_CHUNKS` (không còn `.slice(0,50)` âm thầm).
+- `knowledge-chunker.ts`: policy mặc định `version=2026.12.3`, `maxChars=900`, `maxTokens=220` (xấp xỉ 4 ký tự/token), `overlapChars=120`, `maxChunks=200`, `includeTitleInChunk=true`.
+- Chunker deterministic, ưu tiên heading/paragraph/câu, giữ bảng/danh sách theo dòng, overlap có kiểm soát, title dài bị rút gọn trong text nhưng giữ nguyên ở `metadata.title` và mọi chunk dài ≤ `maxChars`; metadata `chunkerVersion`/`section`/`sections`/`charCount`; text rỗng trả 0 chunk → `EMPTY_CONTENT`; vượt `maxChunks` trả `TOO_MANY_CHUNKS` (không còn `.slice(0,50)` âm thầm).
+- `contentHash` = `sha256(text)` (không gộp version); `chunkerVersion` lưu trong metadata chunk và `KnowledgeIngestionState`, nên đổi `chunkerVersion` khiến reindex coi chunk/state cũ là chưa embed và re-chunk/re-embed. Test vector: bảng/list/heading, tiếng Việt có dấu/không dấu, nội dung trùng, rỗng, title dài, >50 chunk và giới hạn `maxChunks` không ghi partial.
 
 ### 13.4 Import dữ liệu embedding (#74)
 

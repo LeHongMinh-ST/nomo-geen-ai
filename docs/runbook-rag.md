@@ -14,12 +14,12 @@
 
 1. `POST /api/v1/knowledge/items/:id/submit` (EDITOR/ADMIN): `DRAFT` → `REVIEW`.
 2. `POST /api/v1/knowledge/items/:id/approve` (EDITOR/ADMIN, người duyệt khác người tạo):
-   - Trong cùng transaction: cập nhật `APPROVED`, upsert `KnowledgeIngestionState` (`PENDING`, `chunkerVersion=2026.12.2`, `attempts=0`, `lockedUntil=null`) và ghi outbox `knowledge.embedding.requested`.
+   - Trong cùng transaction: cập nhật `APPROVED`, upsert `KnowledgeIngestionState` (`PENDING`, `chunkerVersion=2026.12.3`, `attempts=0`, `lockedUntil=null`) và ghi outbox `knowledge.embedding.requested`.
    - Nếu item có `supersedesId`: bản cũ chuyển `RETIRED`, state bản cũ `SKIPPED`; chunk bản cũ bị deactivate (giữ `isActive=false` để audit).
    - Request trả `{ embedding: { ingested: false, chunks: 0, reason: "QUEUED" } }`; approve **không chờ** provider và không fail nếu embedding lỗi.
 3. Worker outbox (`KnowledgeIngestionHandler`) đọc item hiện tại, chỉ ingest khi `status=APPROVED` và còn hiệu lực (`validFrom <= now <= validTo` nếu có):
    - Claim state theo `(knowledgeItemId, knowledgeVersion)` bằng atomic `UPDATE ... WHERE lockedUntil IS NULL OR lockedUntil < now` (lease `RAG_INGEST_LOCK_MS`, mặc định 300000ms): state `INGESTING`, `attempts += 1`, set `lockedUntil`. Worker khác gặp lock trả lỗi để outbox retry sau, không chạy song song cùng item.
-   - Chunk theo `chunkerPolicy` (`chunkerVersion=2026.12.2`), throttle per-process `RAG_EMBED_MIN_INTERVAL_MS` (mặc định `0`), gọi `EmbeddingPort` qua route `AI_ROUTING_JSON` (`rag.embed.documents`). Outbox xử lý tuần tự mỗi process (`OUTBOX_CONCURRENCY=1` mặc định; tăng có kiểm soát nếu provider cho phép).
+   - Chunk theo `chunkerPolicy` (`chunkerVersion=2026.12.3`), throttle per-process `RAG_EMBED_MIN_INTERVAL_MS` (mặc định `0`), gọi `EmbeddingPort` qua route `AI_ROUTING_JSON` (`rag.embed.documents`). Outbox xử lý tuần tự mỗi process (`OUTBOX_CONCURRENCY=1` mặc định; tăng có kiểm soát nếu provider cho phép).
    - Validate descriptor (`provider`, `model`, `dimension=1024`, `inputType` document/none, `normalized`, `version`), vector hữu hạn/đúng chiều/norm nếu `normalized=true`, `contentHash` khớp text.
    - Thành công: ghi `KnowledgeChunk` active (deactivate toàn bộ chunk cũ của item trong cùng transaction; unique constraint + partial active index chặn trùng), rồi state `EMBEDDED` + `embeddingDescriptor` + `embeddedAt` + `chunkerVersion`, xóa `lastError`/`lockedUntil`.
    - Provider lỗi/timeout/thiếu route/sai descriptor: state `FAILED` + `lastError` (mã lý do), không ghi chunk giả; worker throw để outbox retry/backoff (`OUTBOX_MAX_ATTEMPTS`, mặc định 8) rồi `DEAD`.
