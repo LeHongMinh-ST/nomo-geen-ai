@@ -1,5 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
@@ -51,6 +53,7 @@ export class KnowledgeReindexService {
     @Optional()
     @Inject(KNOWLEDGE_CHUNK_INDEX_PORT)
     private readonly index?: KnowledgeChunkIndexPort,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   async run(
@@ -101,6 +104,15 @@ export class KnowledgeReindexService {
     item: KnowledgeItem,
     options: { force: boolean; dryRun: boolean },
   ): Promise<ReindexItemResult> {
+    if (!isKnowledgeItemEffective(item, this.clock?.now())) {
+      return {
+        knowledgeItemId: item.id,
+        version: item.version,
+        status: 'skipped',
+        chunks: 0,
+        reason: 'NOT_EFFECTIVE',
+      };
+    }
     const chunked = chunkKnowledgeItem(item);
     if (chunked.truncated) {
       return {

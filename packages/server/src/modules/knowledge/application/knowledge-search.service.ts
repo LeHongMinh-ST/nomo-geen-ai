@@ -1,5 +1,6 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
@@ -11,6 +12,7 @@ import {
 } from '../../ai-gateway/domain/ai.tokens.js';
 import {
   chatTextOfContent,
+  isKnowledgeItemEffective,
   type KnowledgeScope,
   relevanceScore,
   scopeMatches,
@@ -49,15 +51,16 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     private readonly embedding: EmbeddingPort,
     @Inject(RERANKER_PORT)
     private readonly reranker: RerankerPort,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   async search(query: KnowledgeSearchQuery): Promise<KnowledgeSearchResult> {
     const startedAt = Date.now();
     const approved = await this.repo.findApprovedItems();
-    const now = new Date();
+    const now = this.clock?.now() ?? new Date();
     const allowed = approved.filter((item) => {
-      if (item.validFrom && item.validFrom > now) return false;
-      if (item.validTo && item.validTo < now) return false;
+      if (item.status !== 'APPROVED') return false;
+      if (!isKnowledgeItemEffective(item, now)) return false;
       return scopeMatches(item.scope as KnowledgeScope, {
         speciesId: query.speciesId,
         regionCode: query.regionCode,

@@ -65,6 +65,32 @@ describe('KnowledgeIngestionHandler (#72)', () => {
     expect(ingestion.ingestApprovedItemStrict).not.toHaveBeenCalled();
   });
 
+  it('skips approved items outside their validity window', async () => {
+    let registered:
+      | ((event: { payload: Record<string, unknown> }) => Promise<void>)
+      | undefined;
+    const handlers = {
+      register: vi.fn((_type: string, handler: typeof registered) => {
+        registered = handler;
+      }),
+    } as unknown as OutboxHandlers;
+    const ingestion = {
+      ingestApprovedItemStrict: vi.fn(),
+    } as unknown as KnowledgeIngestionService;
+    const repo = {
+      findItemById: vi.fn().mockResolvedValue({
+        ...approved,
+        validTo: new Date('2026-12-20T00:00:00.000Z'),
+      }),
+    } as unknown as KnowledgeRepository;
+    const handler = new KnowledgeIngestionHandler(handlers, ingestion, repo, {
+      now: () => new Date('2026-12-21T00:00:00.000Z'),
+    });
+    handler.onModuleInit();
+    await registered?.({ payload: { knowledgeItemId: approved.id } });
+    expect(ingestion.ingestApprovedItemStrict).not.toHaveBeenCalled();
+  });
+
   it('propagates failures so the outbox dispatcher retries with backoff', async () => {
     let registered:
       | ((event: { payload: Record<string, unknown> }) => Promise<void>)

@@ -735,7 +735,13 @@ async function main() {
     });
   }
 
-  console.log('Seed MVP-1 hoàn tất.');
+  const [approvedKnowledge, activeChunks] = await Promise.all([
+    prisma.knowledgeItem.count({ where: { status: 'APPROVED' } }),
+    prisma.knowledgeChunk.count({ where: { isActive: true } }),
+  ]);
+  console.log(
+    `Seed MVP-1 hoàn tất. Knowledge APPROVED=${approvedKnowledge}, KnowledgeChunk active=${activeChunks}; seed không tự tạo vector — nếu chưa cấu hình embedding provider, RAG dùng lexical fallback (xem docs/runbook-rag.md).`,
+  );
 }
 
 await main()

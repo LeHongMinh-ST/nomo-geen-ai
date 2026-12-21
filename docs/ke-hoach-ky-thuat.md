@@ -720,6 +720,8 @@ stateDiagram-v2
 ### 12.3 RAG & trích dẫn
 
 - Duyệt `KnowledgeItem` tự động chunk (paragraph, tối đa ~900 ký tự) + embed qua `EMBEDDING_PORT`; descriptor phải 1024 chiều, inputType document/none. Embedding lỗi/không cấu hình → giữ fallback lexical, không ghi chunk giả. Version mới/retire tự deactivate chunk cũ. Seed dev (`AI_PROVIDER=local`) không tạo chunk/embedding (provider local không có embedding); hệ thống chạy retrieval lexical fallback cho tới khi cấu hình route embedding + duyệt lại tri thức. Runbook: cấu hình `AI_ROUTING_JSON` cho `rag.embed.documents`, gọi duyệt/tri thức hoặc re-approve để ingest.
+  - Chỉ ingest/retrieve item `APPROVED` còn hiệu lực (`validFrom`/`validTo`); ngoài khoảng hiệu lực trả `NOT_EFFECTIVE`, không tạo chunk, cần reindex khi tới hiệu lực.
+  - Runbook editor/admin đầy đủ: `docs/runbook-rag.md` (trạng thái seed, kiểm tra status, reindex, fallback lexical, log an toàn).
 - Citation gồm `knowledgeItemId`, `version`, `title`, `chunkId`, `scope` (vùng/loài/toàn quốc), `updatedAt`; câu trả lời nêu dòng “Phạm vi dữ liệu: …”. Ưu tiên nguồn hẹp hơn khi lexical tương đương; chỉ nhận citation từ chunk APPROVED đã retrieve.
 - Câu hỏi dữ liệu hồ sơ (“vườn tôi rộng bao nhiêu?”, “mục tiêu của tôi?”, “nhà tôi có trẻ nhỏ không?”) trả từ `ContextSnapshot` dữ liệu thật, không gọi KB; thiếu dữ liệu thì FALLBACK, không bịa.
 
@@ -755,7 +757,7 @@ stateDiagram-v2
 
 - `approveItem()` ghi `KnowledgeItem` + `OutboxEvent` `knowledge.embedding.requested` trong cùng transaction khi repository chạy trong app (có `OutboxService`); worker `KnowledgeIngestionHandler` gọi `KnowledgeIngestionService.ingestApprovedItemStrict()`, lỗi sẽ throw để outbox retry/backoff/DEAD, không silent fallback.
 - `KnowledgeReindexService` (API `POST /api/v1/knowledge/embeddings/reindex`, CLI `pnpm --dir packages/server rag:reindex -- [--dry-run] [--force] [--limit N] [--batch N] [--item-id UUID]`) xử lý danh sách `APPROVED`; mặc định bỏ qua item đã có chunk đúng `chunkerVersion`; `--force` re-embed; `--dry-run` không ghi DB; trả summary JSON.
-- Trạng thái lưu qua outbox event + `KnowledgeChunk` (không thêm bảng riêng); lịch sử lỗi ở `lastError`; `GET /knowledge/embeddings/items/:id/status` trả trạng thái theo item (`EMBEDDED|PENDING|INGESTING|FAILED|SKIPPED|NOT_APPROVED`, chunks, attempts, lastError); đổi model/dimension/version phải chạy `--force` (search chỉ dùng vector cùng descriptor, không trộn không gian).
+- Trạng thái lưu qua outbox event + `KnowledgeChunk` (không thêm bảng riêng); lịch sử lỗi ở `lastError`; `GET /knowledge/embeddings/items/:id/status` trả trạng thái theo item (`EMBEDDED|PENDING|INGESTING|FAILED|SKIPPED|NOT_APPROVED`, chunks, attempts, lastError); đổi model/dimension/version phải chạy `--force` (search chỉ dùng vector cùng descriptor, không trộn không gian). Item `APPROVED` ngoài `validFrom/validTo` bị worker/reindex bỏ qua (`NOT_EFFECTIVE`); chunk cũ chỉ deactivate, không xóa cứng.
 - Lưu ý vận hành: approve không còn chờ embedding trong request; đợi worker xử lý rồi kiểm tra status.
 
 ### 13.3 Chunker (#73)
@@ -767,7 +769,7 @@ stateDiagram-v2
 
 - `POST /api/v1/knowledge/import/preview` (EDITOR/ADMIN) nhận `items` hoặc `content` (`format=json|jsonl|markdown`), trả chunk preview/số chunk/ước tính token/warnings/errors (thiếu nguồn, scope không tồn tại, trùng nội dung/externalId); không ghi DB.
 - `POST /api/v1/knowledge/import` tạo `KnowledgeItem` ở `DRAFT`/`REVIEW`, idempotent theo `externalId` (hoặc hash nội dung `import:<sha256>`), không tự approve; `KnowledgeItem.externalId` unique được thêm bằng migration `20261221090000_knowledge_import_external_id`.
-- Fixture mẫu: `packages/server/prisma/seed-data/knowledge-rag-sample.json`; lệnh `pnpm --dir packages/server rag:sample` tạo bản ghi `REVIEW`, thêm `--approve` để seed mẫu đã duyệt + xếp hàng embedding.
+- Fixture mẫu: `packages/server/prisma/seed-data/knowledge-rag-sample.json`; lệnh `pnpm --dir packages/server rag:sample` tạo bản ghi `REVIEW`, thêm `--approve` để seed mẫu đã duyệt + xếp hàng embedding. Lệnh in rõ `activeChunks`/`pendingEmbeddingEvents`/`embeddingState`; seed không tự sinh vector, chưa cấu hình embedding thì RAG dùng lexical fallback (xem `docs/runbook-rag.md`).
 
 ### 13.5 Observability & debug RAG (#75)
 
