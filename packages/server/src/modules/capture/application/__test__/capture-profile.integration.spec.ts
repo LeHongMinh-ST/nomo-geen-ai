@@ -17,6 +17,7 @@ import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
+import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
@@ -1246,6 +1247,176 @@ describeDb('Capture farm profile + memory integration', () => {
         ]),
       },
     });
+  });
+
+  it('keeps per-unit onboarding species/domain/siteType and commits two independent sites, units and events in both unit orders', async () => {
+    const localAi = new LocalAiProvider(new ConfigService({}));
+    const orders = [
+      'Khai báo sản xuất: tôi trồng cải ngọt 20m2 và nuôi 50 con gà ở Hà Nội, Ba Đình',
+      'Khai báo sản xuất: tôi nuôi 50 con gà và trồng cải ngọt 20m2 ở Hà Nội, Ba Đình',
+    ];
+    for (const text of orders) {
+      const h = await createHousehold();
+      const actor = { householdId: h.householdId, accountId: h.accountId };
+      extractMock.mockImplementation((value: string) => localAi.extract(value));
+      const session = await capture.createSession(actor, {
+        screen: 'voice',
+      });
+      const turn = await capture.submitTurn(actor, session.sessionId, {
+        modality: 'TEXT',
+        text,
+      });
+      expect(turn.state, text).toBe('CONFIRMING');
+      const siteDrafts = turn.drafts.filter(
+        (draft) => draft.entityType === 'SITE',
+      );
+      const unitDrafts = turn.drafts.filter(
+        (draft) => draft.entityType === 'PRODUCTION_UNIT',
+      );
+      const eventDrafts = turn.drafts.filter(
+        (draft) => draft.entityType === 'EVENT_LOG',
+      );
+      expect(siteDrafts, text).toHaveLength(2);
+      expect(unitDrafts, text).toHaveLength(2);
+      expect(eventDrafts, text).toHaveLength(2);
+      expect(
+        new Set(siteDrafts.map((draft) => draft.payload.localRef)).size,
+        text,
+      ).toBe(2);
+      expect(
+        new Set(unitDrafts.map((draft) => draft.payload.localRef)).size,
+        text,
+      ).toBe(2);
+
+      const cropUnit = unitDrafts.find(
+        (draft) => draft.payload.speciesLabel === 'Cải ngọt',
+      );
+      const chickenUnit = unitDrafts.find(
+        (draft) => draft.payload.speciesLabel === 'Gà',
+      );
+      expect(cropUnit?.payload, text).toMatchObject({
+        speciesId: 'CROP_CABBAGE_SWEET',
+        speciesLabel: 'Cải ngọt',
+        catalogStatus: 'VERIFIED',
+        domain: 'CROP',
+      });
+      expect(chickenUnit?.payload, text).toMatchObject({
+        speciesId: 'LIVESTOCK_CHICKEN',
+        speciesLabel: 'Gà',
+        catalogStatus: 'VERIFIED',
+        domain: 'LIVESTOCK',
+        stockCount: 50,
+      });
+      const siteByRef = new Map(
+        siteDrafts.map((draft) => [draft.payload.localRef, draft.payload]),
+      );
+      expect(siteByRef.get(cropUnit?.payload.siteRef), text).toMatchObject({
+        siteType: 'LUONG',
+        name: 'Luống Cải ngọt',
+        areaM2: 20,
+      });
+      expect(siteByRef.get(chickenUnit?.payload.siteRef), text).toMatchObject({
+        siteType: 'CHUONG',
+        name: 'Chuồng Gà',
+      });
+      expect(
+        new Set(eventDrafts.map((draft) => draft.payload.unitRef)).size,
+        text,
+      ).toBe(2);
+      expect(
+        new Set(eventDrafts.map((draft) => draft.payload.siteRef)).size,
+        text,
+      ).toBe(2);
+
+      const commit = await capture.confirm(actor, session.sessionId, {
+        draftVersion: turn.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      });
+      expect(commit.status, text).toBe('COMMITTED');
+      const [units, sites, events] = await Promise.all([
+        prisma.productionUnit.findMany({
+          where: { site: { farm: { householdId: h.householdId } } },
+          include: { site: true },
+        }),
+        prisma.site.findMany({
+          where: { farm: { householdId: h.householdId } },
+          include: { units: true },
+        }),
+        prisma.eventLog.findMany({
+          where: { householdId: h.householdId },
+        }),
+      ]);
+      expect(units, text).toHaveLength(2);
+      expect(sites, text).toHaveLength(2);
+      expect(events, text).toHaveLength(2);
+      expect(
+        sites.map((site) => site.units.length),
+        text,
+      ).toEqual([1, 1]);
+      expect(
+        events.every((event) => event.unitId && event.siteId),
+        text,
+      ).toBe(true);
+      const savedCrop = units.find((unit) => unit.speciesLabel === 'Cải ngọt');
+      const savedChicken = units.find((unit) => unit.speciesLabel === 'Gà');
+      if (!savedCrop || !savedChicken) {
+        throw new Error(`Missing saved units for ${text}`);
+      }
+      expect(savedCrop, text).toMatchObject({
+        speciesId: 'CROP_CABBAGE_SWEET',
+        domain: 'CROP',
+        catalogStatus: 'VERIFIED',
+        site: { name: 'Luống Cải ngọt', type: 'LUONG', areaM2: 20 },
+      });
+      expect(savedChicken, text).toMatchObject({
+        speciesId: 'LIVESTOCK_CHICKEN',
+        domain: 'LIVESTOCK',
+        catalogStatus: 'VERIFIED',
+        stockCount: 50,
+        site: { name: 'Chuồng Gà', type: 'CHUONG' },
+      });
+      expect(savedCrop.siteId, text).not.toBe(savedChicken.siteId);
+      const eventsByUnit = new Map(
+        events.map((event) => [event.unitId, event]),
+      );
+      expect(eventsByUnit.get(savedCrop.id)?.siteId, text).toBe(
+        savedCrop.siteId,
+      );
+      expect(eventsByUnit.get(savedChicken.id)?.siteId, text).toBe(
+        savedChicken.siteId,
+      );
+    }
+  });
+
+  it('keeps item rawLabel UNVERIFIED instead of resolving a different species from ctx.text', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'create_crop_planting',
+          slots: { speciesLabel: 'Cây lạ', areaM2: 5 },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const turn = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Hôm nay tôi trồng cải ngọt 5m2 nhưng thực ra là cây lạ',
+    });
+    const unitDraft = turn.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitDraft?.payload).toMatchObject({
+      speciesLabel: 'Cây lạ',
+      catalogStatus: 'UNVERIFIED',
+    });
+    expect(unitDraft?.payload.speciesId).toBeUndefined();
+    expect(
+      turn.drafts.find((draft) => draft.entityType === 'SITE')?.payload.name,
+    ).toBe('Luống Cây lạ');
   });
 
   it('commits HOUSEHOLD_PROFILE onboarding + farm bundle atomically and idempotently', async () => {

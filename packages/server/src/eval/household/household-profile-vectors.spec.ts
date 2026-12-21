@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { normalizeHouseholdProfilePatch } from '../../modules/access-household/domain/household.js';
 import { CANONICAL_INTENTS } from '../../modules/ai-gateway/domain/intent.js';
 import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
-import { householdSlotsFromText } from '../../modules/capture/application/capture-support.js';
 import { ALLOWED_CAPTURE_INTENTS } from '../../modules/capture/domain/capture.types.js';
 import {
   HOUSEHOLD_GOALS,
@@ -15,6 +14,7 @@ import {
   HOUSEHOLD_PROFILE_SLOTS,
   SENSITIVE_GROUPS,
 } from '../../shared/household-profile.js';
+import { extractHouseholdSlots } from '../../shared/text/slot-extraction.js';
 
 interface VectorExpected {
   localIntent?: string;
@@ -222,9 +222,10 @@ describe('HOUSEHOLD_PROFILE conversation vectors (P0.1 #52 + P0.2 #53)', () => {
       expect(['positive', 'negative']).toContain(vector.kind);
 
       if (vector.expected.parsed !== undefined) {
-        expect(householdSlotsFromText(vector.utterance), vector.id).toEqual(
-          vector.expected.parsed,
-        );
+        expect(
+          extractHouseholdSlots(vector.utterance).slots,
+          vector.id,
+        ).toEqual(vector.expected.parsed);
       }
 
       if (vector.expected.localIntent !== undefined) {
@@ -232,6 +233,60 @@ describe('HOUSEHOLD_PROFILE conversation vectors (P0.1 #52 + P0.2 #53)', () => {
         expect(result.items[0]?.intent, vector.id).toBe(
           vector.expected.localIntent,
         );
+        const intents = result.items.map((item) => item.intent);
+        if (vector.expected.alsoDeclarationIntent) {
+          expect(intents, vector.id).toContain(
+            vector.expected.alsoDeclarationIntent,
+          );
+        }
+        for (const intent of vector.expected.alsoIntents ?? []) {
+          expect(intents, vector.id).toContain(intent);
+        }
+        if (vector.expected.slots !== undefined) {
+          expect(result.items[0]?.slots, vector.id).toMatchObject(
+            vector.expected.slots,
+          );
+        }
+        if (
+          vector.expected.localIntent === vector.intent &&
+          Object.keys(vector.expected.parsed ?? {}).length > 0
+        ) {
+          const contractItem = result.items.find(
+            (item) => item.intent === vector.intent,
+          );
+          expect(contractItem?.slots, vector.id).toMatchObject(
+            vector.expected.parsed ?? {},
+          );
+        }
+        for (const item of result.items) {
+          expect(item.confidence, vector.id).toBeGreaterThanOrEqual(0);
+          expect(item.confidence, vector.id).toBeLessThanOrEqual(1);
+          expect(item.rawQuote, vector.id).toBeTruthy();
+          expect(
+            vector.utterance.includes(item.rawQuote ?? ''),
+            `${vector.id}: rawQuote`,
+          ).toBe(true);
+          for (const slot of Object.keys(item.slots)) {
+            const meta = item.slotProvenance?.[slot];
+            expect(meta, `${vector.id}:${item.intent}:${slot}`).toBeDefined();
+            expect(
+              meta?.confidence,
+              `${vector.id}:${slot}`,
+            ).toBeGreaterThanOrEqual(0);
+            expect(
+              meta?.confidence,
+              `${vector.id}:${slot}`,
+            ).toBeLessThanOrEqual(1);
+            expect(
+              meta?.rawQuote.length,
+              `${vector.id}:${slot}`,
+            ).toBeGreaterThan(0);
+            expect(
+              vector.utterance.includes(meta?.rawQuote ?? ''),
+              `${vector.id}:${slot}:rawQuote`,
+            ).toBe(true);
+          }
+        }
       }
 
       const patch = vector.expected.profilePatch;
