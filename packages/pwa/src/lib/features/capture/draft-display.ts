@@ -31,8 +31,11 @@ const KEY_LABELS: Record<string, string> = {
 	area_m2: 'Diện tích',
 	areaM2: 'Diện tích',
 	area_precision: 'Độ chính xác',
+	productionScale: 'Quy mô',
 	plant_count: 'Số gốc',
 	plantCount: 'Số gốc',
+	stockCount: 'Số con',
+	headCount: 'Số lượng',
 	domain: 'Lĩnh vực',
 	species_id: 'Loài',
 	speciesId: 'Loài',
@@ -196,6 +199,16 @@ function entityLabel(item: EntityDraftBundleItem): string {
 	return ENTITY_LABELS[item.entity_type] ?? item.entity_type;
 }
 
+function fieldKeyFromProvenancePath(path: string, bundleIndex: number): string | undefined {
+	const prefix = `bundle[${bundleIndex}]`;
+	if (!path.startsWith(prefix)) return undefined;
+	const rest = path.slice(prefix.length).replace(/^\./, '');
+	if (!rest) return undefined;
+	const payload = rest.startsWith('payload.') ? rest.slice('payload.'.length) : rest;
+	const key = payload.split('.')[0];
+	return key || undefined;
+}
+
 function provenanceForField(
 	provenance: FieldProvenance[],
 	bundleIndex: number,
@@ -222,15 +235,25 @@ export function formatDraftRows(
 	draft: EntityDraft,
 	options: { previous?: Record<string, unknown> | null } = {},
 ): DraftDisplayRow[] {
+	const unitScaleDeferred = draft.bundle.some((item, index) => {
+		if (item.entity_type !== 'PRODUCTION_UNIT') return false;
+		return draft.field_provenance.some((entry) => {
+			if (entry.status !== 'deferred' && entry.status !== 'unknown') return false;
+			const key = fieldKeyFromProvenancePath(entry.path, index);
+			return key === 'areaM2' || key === 'stockCount' || key === 'productionScale';
+		});
+	});
 	return draft.bundle.map((item, bundleIndex) => {
 		const lines: string[] = [];
 		const fieldLines: DraftDisplayLine[] = [];
+		const renderedKeys = new Set<string>();
 		const approxArea =
 			typeof item.payload.area_precision === 'string' && item.payload.area_precision === 'approx';
 		const previous = item.entity_type === 'HOUSEHOLD_PROFILE' ? (options.previous ?? null) : null;
 		for (const [key, value] of Object.entries(item.payload)) {
 			if (HIDDEN_KEYS[key]) continue;
 			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
+			renderedKeys.add(key);
 			const isHousehold = item.entity_type === 'HOUSEHOLD_PROFILE';
 			const label =
 				key === 'displayName' && isHousehold ? 'Họ và tên' : (KEY_LABELS[key] ?? readable(key));
@@ -261,6 +284,68 @@ export function formatDraftRows(
 				...(previousText ? { previousText } : {}),
 				provenance,
 			});
+		}
+		if (item.entity_type === 'HOUSEHOLD_PROFILE') {
+			const hasLocation = renderedKeys.has('provinceCode') || renderedKeys.has('communeCode');
+			const deferred = new Map<string, FieldProvenance>();
+			for (let index = draft.field_provenance.length - 1; index >= 0; index -= 1) {
+				const entry = draft.field_provenance[index];
+				if (!entry) continue;
+				if (entry.status !== 'deferred' && entry.status !== 'unknown') continue;
+				const key = fieldKeyFromProvenancePath(entry.path, bundleIndex);
+				if (!key) continue;
+				const canonical =
+					key === 'provinceCode' || key === 'communeCode' || key === 'householdLocation'
+						? 'householdLocation'
+						: key;
+				if (canonical === 'householdLocation' && hasLocation && key !== 'householdLocation') {
+					continue;
+				}
+				if (renderedKeys.has(canonical) || deferred.has(canonical)) continue;
+				deferred.set(canonical, entry);
+			}
+			for (const [key, entry] of deferred) {
+				if (key === 'householdLocation' && hasLocation) continue;
+				const label = KEY_LABELS[key] ?? readable(key);
+				const text = `${label}: ?`;
+				lines.push(text);
+				fieldLines.push({ key, label, text, provenance: entry });
+			}
+		} else if (item.entity_type === 'PRODUCTION_UNIT') {
+			const deferred = new Map<string, FieldProvenance>();
+			for (let index = draft.field_provenance.length - 1; index >= 0; index -= 1) {
+				const entry = draft.field_provenance[index];
+				if (!entry) continue;
+				if (entry.status !== 'deferred' && entry.status !== 'unknown') continue;
+				const key = fieldKeyFromProvenancePath(entry.path, bundleIndex);
+				if (!key || HIDDEN_KEYS[key]) continue;
+				const canonical =
+					key === 'areaM2' || key === 'stockCount' || key === 'productionScale'
+						? 'productionScale'
+						: key;
+				if (renderedKeys.has(canonical) || deferred.has(canonical)) continue;
+				deferred.set(canonical, entry);
+			}
+			for (const [key, entry] of deferred) {
+				const label = KEY_LABELS[key] ?? readable(key);
+				const text = `${label}: ?`;
+				lines.push(text);
+				fieldLines.push({ key, label, text, provenance: entry });
+			}
+		} else if (item.entity_type === 'SITE') {
+			for (let index = draft.field_provenance.length - 1; index >= 0; index -= 1) {
+				const entry = draft.field_provenance[index];
+				if (!entry) continue;
+				if (entry.status !== 'deferred' && entry.status !== 'unknown') continue;
+				const key = fieldKeyFromProvenancePath(entry.path, bundleIndex);
+				if (!key || HIDDEN_KEYS[key]) continue;
+				if ((key === 'areaM2' || key === 'productionScale') && unitScaleDeferred) continue;
+				if (renderedKeys.has(key)) continue;
+				const label = KEY_LABELS[key] ?? readable(key);
+				const text = `${label}: ?`;
+				lines.push(text);
+				fieldLines.push({ key, label, text, provenance: entry });
+			}
 		}
 		if (lines.length === 0) {
 			lines.push('Chưa có thông tin');

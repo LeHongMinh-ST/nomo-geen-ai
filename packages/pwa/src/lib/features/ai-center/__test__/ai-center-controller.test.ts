@@ -142,6 +142,27 @@ describe('AI Center controller', () => {
 		expect(typeof choiceBody?.clientMessageId).toBe('string');
 	});
 
+	it('forwards a Để sau clarify choice as the existing defer text path', async () => {
+		const send = vi.fn().mockResolvedValue({
+			kind: 'PROPOSAL',
+			conversationId: 'conv-1',
+			messageId: 'msg-4',
+			captureSessionId: 'cap-1',
+			draftVersion: 2,
+			answer: { text: 'Đã tạo đề xuất.', answerKind: 'ESCALATE', citations: [] },
+		} satisfies AssistantResponse);
+		const controller = createAiCenterController(
+			fakeClient({ sendAssistantMessage: send as ApiClient['sendAssistantMessage'] }),
+		);
+		const turn = await controller.chooseClarification({ value: 'defer', label: 'Để sau' });
+		expect(turn?.kind).toBe('PROPOSAL');
+		expect(send.mock.calls[0]?.[0]).toMatchObject({
+			text: 'Để sau',
+			modality: 'CHIP',
+			choice: { value: 'defer', label: 'Để sau' },
+		});
+	});
+
 	it('maps BLOCKED with a clear reason and never fabricates sources', async () => {
 		const send = vi.fn().mockResolvedValue({
 			kind: 'BLOCKED',

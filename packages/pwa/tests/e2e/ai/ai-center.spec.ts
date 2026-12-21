@@ -604,4 +604,190 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect(after.household.goals).toEqual(['market_sale']);
 		expect(after.household.sensitiveGroups).toEqual(['children']);
 	});
+
+	test('onboarding từ /ai thiếu quy mô → chip → Để sau → sửa bằng chip → xác nhận, hồ sơ + farm/unit đúng', async ({
+		page,
+		authSession,
+	}) => {
+		await page.goto('/ai');
+		await expect(page).toHaveURL(/\/voice/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+
+		const started = await sendAssistantMessage(
+			page,
+			'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình',
+		);
+		expect(started.response.status()).toBe(200);
+		expect(started.body.kind).toBe('CLARIFY');
+		expect(started.body.captureSessionId).toBeTruthy();
+		await expect(page.getByText(/Quy mô bao nhiêu/)).toBeVisible();
+
+		const scaleResponse = page.waitForResponse((res) =>
+			isApiResponse(res, '/assistant/messages', 'POST'),
+		);
+		await page.getByRole('button', { name: '~20 m²', exact: true }).click();
+		expect((await scaleResponse).status()).toBe(200);
+		await expect(page.getByText(/mục tiêu nào/i)).toBeVisible();
+
+		const goalsSkipResponse = page.waitForResponse((res) =>
+			isApiResponse(res, '/assistant/messages', 'POST'),
+		);
+		await page.getByRole('button', { name: 'Để sau', exact: true }).last().click();
+		expect((await goalsSkipResponse).status()).toBe(200);
+		await expect(page.getByText(/ai cần chú ý/i)).toBeVisible();
+
+		const groupsSkipResponse = page.waitForResponse((res) =>
+			isApiResponse(res, '/assistant/messages', 'POST'),
+		);
+		await page.getByRole('button', { name: 'Để sau', exact: true }).last().click();
+		expect((await groupsSkipResponse).status()).toBe(200);
+
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByText('Mục tiêu: ?', { exact: true })).toBeVisible();
+		await expect(page.getByText('Nhóm cần chú ý: ?', { exact: true })).toBeVisible();
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/sites'),
+		).toHaveLength(0);
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
+		).toHaveLength(0);
+
+		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
+		await page.getByRole('button', { name: /Mục tiêu/ }).click();
+		await expect(page.getByText(/Đang sửa: Mục tiêu/)).toBeVisible();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: 'Bán ra thị trường', exact: true })
+			.click();
+		const correctPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/correct-field$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Xong', exact: true }).click();
+		expect((await correctPromise).status()).toBe(201);
+		await expect(page.getByText('Mục tiêu: Bán ra thị trường').first()).toBeVisible();
+		await expect(page.getByText('Nhóm cần chú ý: ?', { exact: true })).toBeVisible();
+
+		const confirmPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		const confirmResponse = await confirmPromise;
+		expect(confirmResponse.status()).toBe(201);
+		const commit = (await confirmResponse.json()) as {
+			status: string;
+			createdRefs: Array<{ entityType: string }>;
+		};
+		expect(commit.status).toBe('COMMITTED');
+		expect(commit.createdRefs.map((ref) => ref.entityType)).toEqual(
+			expect.arrayContaining(['HOUSEHOLD_PROFILE', 'SITE', 'PRODUCTION_UNIT', 'EVENT_LOG']),
+		);
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Về Trang chủ' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hỏi AI tiếp' })).toBeVisible();
+
+		const after = await apiList<{
+			household: {
+				provinceCode: string;
+				communeCode: string;
+				goals?: string[];
+				sensitiveGroups?: string[];
+			};
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(after.household).toMatchObject({
+			provinceCode: '01',
+			communeCode: '00004',
+			goals: ['market_sale'],
+			sensitiveGroups: [],
+		});
+
+		const profile = await apiList<{
+			sites: Array<{
+				name?: string;
+				areaM2?: number | null;
+				units?: Array<{ speciesLabel: string; catalogStatus?: string }>;
+			}>;
+		}>(page.request, authSession.accessToken, '/farm-records/profile');
+		expect(profile.sites).toHaveLength(1);
+		expect(profile.sites[0]).toMatchObject({ name: 'Luống Cải ngọt', areaM2: 20 });
+		expect(profile.sites[0]?.units).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ speciesLabel: 'Cải ngọt', catalogStatus: 'VERIFIED' }),
+			]),
+		);
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
+		).toHaveLength(1);
+	});
+
+	test('hỏi kiến thức giữa onboarding trả lời RAG, giữ draft và tiếp tục bằng chip', async ({
+		page,
+		authSession,
+	}) => {
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(
+			page,
+			'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình',
+		);
+		expect(started.body.kind).toBe('CLARIFY');
+		expect(started.body.captureSessionId).toBeTruthy();
+
+		const kb = await sendAssistantMessage(page, 'Sâu tơ trên cải ngọt xử lý thế nào?');
+		expect(kb.response.status()).toBe(200);
+		expect(kb.body.kind).toBe('ANSWER');
+		expect(kb.body.answer?.answerKind).toBe('GROUNDED');
+		expect(String(kb.body.answer?.text ?? '')).toContain('còn bản nháp hồ sơ chưa lưu');
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+
+		const nextPromise = page.waitForResponse((res) =>
+			isApiResponse(res, '/assistant/messages', 'POST'),
+		);
+		await page.getByRole('button', { name: '~10 m²', exact: true }).click();
+		expect((await nextPromise).status()).toBe(200);
+		await expect(page.getByText(/mục tiêu nào/i)).toBeVisible();
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/sites'),
+		).toHaveLength(0);
+	});
+
+	test('Dùng ngay hỏi tối đa 2 câu rồi trả lời bằng chip, không tạo bản nháp', async ({
+		page,
+		authSession,
+	}) => {
+		await openVoiceAssistant(page);
+		const first = await sendAssistantMessage(page, 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?');
+		expect(first.response.status()).toBe(200);
+		expect(first.body.kind).toBe('CLARIFY');
+		expect(String(first.body.clarification?.question ?? '')).toMatch(/trồng cây gì/i);
+		expect(first.body.captureSessionId).toBeUndefined();
+
+		const second = await sendAssistantMessage(page, 'cải ngọt');
+		expect(second.body.kind).toBe('CLARIFY');
+		expect(String(second.body.clarification?.question ?? '')).toMatch(/bao lâu/i);
+		expect(second.body.captureSessionId).toBeUndefined();
+
+		const answerPromise = page.waitForResponse((res) =>
+			isApiResponse(res, '/assistant/messages', 'POST'),
+		);
+		await page.getByRole('button', { name: 'Trả lời luôn', exact: true }).last().click();
+		const answerResponse = await answerPromise;
+		expect(answerResponse.status()).toBe(200);
+		const answer = (await answerResponse.json()) as {
+			kind: string;
+			captureSessionId?: string;
+			answer?: { answerKind?: string };
+		};
+		expect(answer.kind).toBe('ANSWER');
+		expect(answer.answer?.answerKind).toBe('GROUNDED');
+		expect(answer.captureSessionId).toBeUndefined();
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		expect(
+			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/sites'),
+		).toHaveLength(0);
+	});
 });

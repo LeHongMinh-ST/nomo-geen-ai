@@ -19,6 +19,8 @@
 	} from '#lib/features/capture';
 	import { type ApiClient, api, apiErrorMessage } from '#lib/kernel/api';
 	import { appOutbox } from '#lib/offline';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { aiCenterCopy } from '../ai-center-constants';
 	import { buildDraftEditTargets, coerceDraftEditValue, type DraftEditTarget } from '../draft-edit';
 
@@ -236,6 +238,7 @@
 			<Badge compact tone="safe">{aiCenterCopy.proposal.saved}</Badge>
 			<span class="type-caption text-ink-2">{aiCenterCopy.proposal.savedHint}</span>
 		</div>
+		<p class="m-0 type-caption text-ink-2">{aiCenterCopy.proposal.savedNextHint}</p>
 		{#if rows.length}
 			<div class="flex flex-col gap-2">
 				{#each rows as row (row.key)}
@@ -243,6 +246,14 @@
 				{/each}
 			</div>
 		{/if}
+		<div class="grid grid-cols-2 gap-2.5">
+			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve('/home'))}>
+				{aiCenterCopy.proposal.savedHome}
+			</Button>
+			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve('/voice'))}>
+				{aiCenterCopy.proposal.savedAi}
+			</Button>
+		</div>
 	</div>
 {:else if cancelled}
 	<InlineBanner

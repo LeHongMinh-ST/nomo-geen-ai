@@ -153,6 +153,9 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		expect(confirmCapture.mock.calls[0]?.[0]).toBe('sess-hh');
 		expect(confirmCapture.mock.calls[0]?.[1]).toMatchObject({ draftVersion: 2 });
 		expect(await findByText('Đã lưu')).toBeTruthy();
+		expect(await findByText(/về Trang chủ xem trang trại hoặc hỏi AI tiếp/)).toBeTruthy();
+		expect(await findByRole('button', { name: 'Về Trang chủ' })).toBeTruthy();
+		expect(await findByRole('button', { name: 'Hỏi AI tiếp' })).toBeTruthy();
 		expect(onConfirmed).toHaveBeenCalledOnce();
 	});
 
@@ -210,6 +213,77 @@ describe('ProposalCard (AI Center household proposal)', () => {
 			source: 'user_text',
 		});
 		expect(await findByText('Họ và tên: Nguyễn Thị Hoa')).toBeTruthy();
+	});
+
+	it('adds a deferred optional household field via chip instead of a text form', async () => {
+		const pending = householdSession({
+			drafts: [
+				{
+					draftId: 'draft-hh',
+					operation: 'UPDATE',
+					entityType: 'HOUSEHOLD_PROFILE',
+					payload: {
+						intent: 'onboarding_conversation',
+						provinceCode: '01',
+						communeCode: '00004',
+					},
+					fieldProvenance: [
+						{ path: 'goals', value: null, source: 'user_skip', status: 'deferred' },
+					],
+					missingRequired: [],
+					missingRecommended: [],
+					warnings: [],
+					status: 'AWAITING_CONFIRM',
+				},
+			],
+		});
+		const updated = householdSession({
+			draftVersion: 3,
+			drafts: [
+				{
+					draftId: 'draft-hh',
+					operation: 'UPDATE',
+					entityType: 'HOUSEHOLD_PROFILE',
+					payload: {
+						intent: 'onboarding_conversation',
+						provinceCode: '01',
+						communeCode: '00004',
+						goals: ['market_sale'],
+					},
+					fieldProvenance: [
+						{ path: 'goals', value: ['market_sale'], source: 'user_chip', status: 'confirmed' },
+					],
+					missingRequired: [],
+					missingRecommended: [],
+					warnings: [],
+					status: 'AWAITING_CONFIRM',
+				},
+			],
+		});
+		const correctCaptureField = vi.fn().mockResolvedValue(updated);
+		const { findByText, findByRole, getByRole } = render(ProposalCard, {
+			props: {
+				captureSessionId: 'sess-hh',
+				client: fakeClient({
+					getCaptureSession: vi.fn().mockResolvedValue(pending),
+					correctCaptureField,
+				}),
+			},
+		});
+		expect(await findByText('Mục tiêu: ?')).toBeTruthy();
+
+		await fireEvent.click(await findByRole('button', { name: 'Sửa' }));
+		await fireEvent.click(await findByRole('button', { name: /Mục tiêu/ }));
+		await fireEvent.click(await findByRole('button', { name: 'Bán ra thị trường' }));
+		await fireEvent.click(getByRole('button', { name: 'Xong' }));
+
+		expect(correctCaptureField).toHaveBeenCalledWith('sess-hh', {
+			draftId: 'draft-hh',
+			path: 'goals',
+			value: ['market_sale'],
+			source: 'user_chip',
+		});
+		expect(await findByText('Mục tiêu: Bán ra thị trường')).toBeTruthy();
 	});
 
 	it('shows per-field 422 errors and keeps the edited draft intact', async () => {

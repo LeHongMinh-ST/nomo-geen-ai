@@ -415,6 +415,11 @@
 		void controller.chooseClarification(option ?? { value: selected, label: selected });
 	}
 
+	function deferClarify(turn: AssistantTurn): void {
+		if (!turn.captureSessionId || controller.sending) return;
+		void controller.chooseClarification({ value: 'defer', label: 'Để sau' });
+	}
+
 	async function submitFeedback(
 		turn: AssistantTurn,
 		value: 'useful' | 'not-useful',
@@ -938,6 +943,17 @@
 									maxCandidates={turn.clarification.options.length}
 									onchange={(value) => chooseClarify(turn, value)}
 								/>
+							{/if}
+							{#if turn.captureSessionId}
+								<button
+									type="button"
+									class="ng-btn"
+									disabled={controller.sending}
+									onclick={() => deferClarify(turn)}
+									style="align-self:flex-start;min-height:44px;border-radius:999px;border:1px dashed #DCE6DF;background:#FFFFFF;padding:0 16px;font-size:15px;color:#5F6F66;"
+								>
+									Để sau
+								</button>
 							{/if}
 						</article>
 					{:else if turn.kind === 'PROPOSAL'}
