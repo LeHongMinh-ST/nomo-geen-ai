@@ -64,11 +64,48 @@ async function main() {
     });
     created += 1;
   }
-  console.log(
-    JSON.stringify({
-      created,
-      status: approve ? 'APPROVED (đã xếp hàng embedding)' : 'REVIEW',
+  const sampleItems = await prisma.knowledgeItem.findMany({
+    where: { externalId: { in: items.map((item) => item.externalId) } },
+    select: { id: true, externalId: true, status: true, version: true },
+  });
+  const sampleIds = sampleItems.map((item) => item.id);
+  const [activeChunks, pendingEmbeddingEvents] = await Promise.all([
+    prisma.knowledgeChunk.count({
+      where: { knowledgeItemId: { in: sampleIds }, isActive: true },
     }),
+    prisma.outboxEvent.count({
+      where: {
+        type: KNOWLEDGE_INGESTION_EVENT,
+        aggregateId: { in: sampleIds },
+        status: { in: ['PENDING', 'PROCESSING'] },
+      },
+    }),
+  ]);
+  const approved = sampleItems.filter(
+    (item) => item.status === 'APPROVED',
+  ).length;
+  console.log(
+    JSON.stringify(
+      {
+        created,
+        total: sampleItems.length,
+        approved,
+        review: sampleItems.filter((item) => item.status === 'REVIEW').length,
+        status: approve ? 'APPROVED (đã xếp hàng embedding)' : 'REVIEW',
+        activeChunks,
+        pendingEmbeddingEvents,
+        embeddingState:
+          activeChunks > 0
+            ? 'ACTIVE_CHUNKS_PRESENT'
+            : 'NO_ACTIVE_CHUNKS_LEXICAL_FALLBACK',
+        note:
+          activeChunks > 0
+            ? 'Đã có chunk active; kiểm tra GET /api/v1/knowledge/embeddings/status.'
+            : 'Chưa có chunk/vector: seed không tự sinh embedding. Nếu chưa cấu hình embedding provider hoặc worker chưa xử lý outbox, RAG dùng lexical fallback; xem docs/runbook-rag.md.',
+      },
+      null,
+      2,
+    ),
   );
 }
 

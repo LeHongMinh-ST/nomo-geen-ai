@@ -694,6 +694,8 @@ packages/server/src/modules/ai-gateway/
 
 - Embedding config: `.env.example` có mẫu env nhanh và `AI_ROUTING_JSON`; schema fail-fast bắt thiếu route `rag.embed.documents|queries` hoặc dimension khác 1024; local fallback chỉ là chế độ có cảnh báo, không che lỗi (`EMBEDDING_ROUTE_NOT_CONFIGURED`).
 - Chunk/embedding lifecycle: outbox event `knowledge.embedding.requested` do `approveItem` tạo cùng transaction; worker strict + retry/backoff; `rag:reindex` cho backfill/reindex có dry-run/force/batch; chunker version hóa (`2026.12.2`), không silent truncate.
+- Hiệu lực & version: chỉ ingest/retrieve item `APPROVED` còn hiệu lực (`validFrom`/`validTo`); version mới/retire deactivate chunk cũ (`isActive=false`, giữ audit); descriptor được validate và vector search lọc đúng `provider/model/dimension/normalized/version`, không trộn không gian vector.
+- Vận hành: seed dev không sinh vector giả (chưa cấu hình embedding → lexical fallback, trạng thái in rõ khi seed); runbook editor/admin tại `docs/runbook-rag.md`.
 - Import: preview/commit JSON/JSONL/Markdown, `externalId` unique idempotent, tạo DRAFT/REVIEW, lưu ý không auto-approve.
 - Retrieval/observability: `KnowledgeSearchResult.diagnostics` + `fallbackReason`, debug endpoint và `/knowledge/embeddings/status|health`; eval hybrid trong `test:eval`.
 - Vector store: `pgvector` mặc định; `QdrantKnowledgeChunkIndex` là adapter tùy chọn sau `ChunkIndexPort` (`VECTOR_STORE=qdrant`, sync CLI, healthCheck); không đổi domain/use case.

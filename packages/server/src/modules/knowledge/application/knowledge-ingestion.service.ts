@@ -1,11 +1,13 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   badRequest,
   serviceUnavailable,
 } from '../../../shared/errors/domain-error.js';
 import type { EmbeddingPort } from '../../ai-gateway/domain/ai.ports.js';
 import { EMBEDDING_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   chunkKnowledgeItem,
   DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
@@ -37,6 +39,7 @@ export class KnowledgeIngestionService {
     @Inject(EMBEDDING_PORT)
     private readonly embedding: EmbeddingPort,
     private readonly chunks: KnowledgeChunkService,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   async ingestApprovedItem(
@@ -52,6 +55,14 @@ export class KnowledgeIngestionService {
         );
       }
       return { ingested: false, chunks: 0, reason: 'NOT_APPROVED' };
+    }
+    if (!isKnowledgeItemEffective(item, this.clock?.now())) {
+      return {
+        ingested: false,
+        chunks: 0,
+        reason: 'NOT_EFFECTIVE',
+        chunkerVersion: policy.version,
+      };
     }
     const chunked = chunkKnowledgeItem(item, policy);
     if (chunked.truncated) {

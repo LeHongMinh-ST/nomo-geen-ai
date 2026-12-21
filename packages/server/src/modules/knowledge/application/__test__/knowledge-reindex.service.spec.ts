@@ -1,5 +1,6 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import type { Clock } from '../../../../shared/clock/clock.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import { KNOWLEDGE_CHUNKER_VERSION } from '../../domain/knowledge-chunker.js';
 import type { KnowledgeChunkIndexPort } from '../../domain/knowledge-search.port.js';
@@ -24,6 +25,7 @@ function makeService(
     items?: KnowledgeItem[];
     active?: { chunks: number; chunkerVersions: string[] };
     ingested?: { ingested: boolean; chunks: number; reason?: string };
+    clock?: Clock;
   } = {},
 ) {
   const repo = {
@@ -43,7 +45,7 @@ function makeService(
       .mockResolvedValue(options.active ?? { chunks: 0, chunkerVersions: [] }),
   } as unknown as KnowledgeChunkIndexPort;
   return {
-    service: new KnowledgeReindexService(repo, ingestion, index),
+    service: new KnowledgeReindexService(repo, ingestion, index, options.clock),
     repo,
     ingestion,
     index,
@@ -75,6 +77,26 @@ describe('KnowledgeReindexService (#72)', () => {
     const forced = await service.run({ force: true });
     expect(forced.embedded).toBe(1);
     expect(ingestion.ingestApprovedItem).toHaveBeenCalledOnce();
+  });
+
+  it('skips approved items outside their validity window', async () => {
+    const clock: Clock = { now: () => new Date('2026-12-21T00:00:00.000Z') };
+    const expired = {
+      ...approved,
+      validTo: new Date('2026-12-20T00:00:00.000Z'),
+    } as KnowledgeItem;
+    const { service, ingestion } = makeService({
+      items: [expired],
+      clock,
+    });
+    const summary = await service.run({ limit: 5 });
+    expect(summary.skipped).toBe(1);
+    expect(summary.embedded).toBe(0);
+    expect(summary.items[0]).toMatchObject({
+      status: 'skipped',
+      reason: 'NOT_EFFECTIVE',
+    });
+    expect(ingestion.ingestApprovedItem).not.toHaveBeenCalled();
   });
 
   it('reports failures without aborting the batch', async () => {

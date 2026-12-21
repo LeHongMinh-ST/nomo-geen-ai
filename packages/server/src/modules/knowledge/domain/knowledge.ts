@@ -32,6 +32,16 @@ export interface KnowledgeContext {
   question?: string;
 }
 
+/** Only APPROVED items inside their validity window may be ingested/retrieved. */
+export function isKnowledgeItemEffective(
+  item: { validFrom?: Date | null; validTo?: Date | null },
+  now: Date = new Date(),
+): boolean {
+  if (item.validFrom && item.validFrom > now) return false;
+  if (item.validTo && item.validTo < now) return false;
+  return true;
+}
+
 export const KNOWLEDGE_STATUSES = [
   'DRAFT',
   'REVIEW',

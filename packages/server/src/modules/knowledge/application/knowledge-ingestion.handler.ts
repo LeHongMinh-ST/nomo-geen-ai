@@ -1,6 +1,8 @@
-import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit, Optional } from '@nestjs/common';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { KNOWLEDGE_INGESTION_EVENT } from '../domain/knowledge.events.js';
+import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
@@ -14,6 +16,7 @@ export class KnowledgeIngestionHandler implements OnModuleInit {
     private readonly ingestion: KnowledgeIngestionService,
     @Inject(KNOWLEDGE_REPOSITORY)
     private readonly repo: KnowledgeRepository,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   onModuleInit(): void {
@@ -30,6 +33,7 @@ export class KnowledgeIngestionHandler implements OnModuleInit {
     if (!itemId) return;
     const item = await this.repo.findItemById(itemId);
     if (item?.status !== 'APPROVED') return;
+    if (!isKnowledgeItemEffective(item, this.clock?.now())) return;
     await this.ingestion.ingestApprovedItemStrict(item);
   }
 }

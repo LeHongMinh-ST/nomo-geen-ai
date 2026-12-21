@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   badRequest,
   conflict,
@@ -8,6 +9,7 @@ import {
 } from '../../../shared/errors/domain-error.js';
 import { sha256Hex } from '../../../shared/text/text.util.js';
 import { assertValidVector } from '../../../shared/vector/vector.util.js';
+import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
@@ -19,12 +21,12 @@ import {
 } from '../domain/knowledge-search.port.js';
 
 const descriptorSchema = z.object({
-  provider: z.string().min(1),
-  model: z.string().min(1),
+  provider: z.string().trim().min(1),
+  model: z.string().trim().min(1),
   dimension: z.number().int().positive(),
   inputType: z.enum(['document', 'query', 'none']),
   normalized: z.boolean(),
-  version: z.string().min(1),
+  version: z.string().trim().min(1),
 });
 
 const chunkSchema = z.object({
@@ -57,6 +59,7 @@ export class KnowledgeChunkService {
     private readonly repo: KnowledgeRepository,
     @Inject(KNOWLEDGE_CHUNK_INDEX_PORT)
     private readonly index: KnowledgeChunkIndexPort,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   async ingestChunks(
@@ -80,6 +83,12 @@ export class KnowledgeChunkService {
       throw conflict(
         'KNOWLEDGE_NOT_APPROVED',
         'Chỉ tri thức đã duyệt mới được ingest embedding.',
+      );
+    }
+    if (!isKnowledgeItemEffective(item, this.clock?.now())) {
+      throw conflict(
+        'KNOWLEDGE_NOT_EFFECTIVE',
+        'Chỉ tri thức đã duyệt còn hiệu lực mới được ingest embedding.',
       );
     }
     const knowledgeVersion = input.knowledgeVersion ?? item.version;

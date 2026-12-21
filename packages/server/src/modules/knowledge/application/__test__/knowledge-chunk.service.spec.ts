@@ -1,5 +1,6 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import type { Clock } from '../../../../shared/clock/clock.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import type { KnowledgeChunkIndexPort } from '../../domain/knowledge-search.port.js';
 import { KnowledgeChunkService } from '../knowledge-chunk.service.js';
@@ -35,7 +36,7 @@ const validPayload = {
   ],
 };
 
-function makeService(options: { item?: KnowledgeItem } = {}) {
+function makeService(options: { item?: KnowledgeItem; clock?: Clock } = {}) {
   const repo = {
     findItemById: vi.fn().mockResolvedValue(options.item ?? item),
   } as unknown as KnowledgeRepository;
@@ -43,7 +44,7 @@ function makeService(options: { item?: KnowledgeItem } = {}) {
     upsertChunks: vi.fn().mockResolvedValue({ chunks: 1 }),
   } as unknown as KnowledgeChunkIndexPort;
   return {
-    service: new KnowledgeChunkService(repo, index),
+    service: new KnowledgeChunkService(repo, index, options.clock),
     index,
   };
 }
@@ -78,6 +79,13 @@ describe('KnowledgeChunkService', () => {
       unapproved.service.ingestChunks(item.id, validPayload),
     ).rejects.toMatchObject({ code: 'KNOWLEDGE_NOT_APPROVED' });
 
+    const retired = makeService({
+      item: { ...item, status: 'RETIRED' } as KnowledgeItem,
+    });
+    await expect(
+      retired.service.ingestChunks(item.id, validPayload),
+    ).rejects.toMatchObject({ code: 'KNOWLEDGE_NOT_APPROVED' });
+
     const { service } = makeService();
     await expect(
       service.ingestChunks(item.id, {
@@ -85,5 +93,100 @@ describe('KnowledgeChunkService', () => {
         embedding: { ...validPayload.embedding, dimension: 512 },
       }),
     ).rejects.toMatchObject({ code: 'EMBEDDING_SPACE_MISMATCH' });
+  });
+
+  it('rejects approved knowledge outside its validity window', async () => {
+    const clock: Clock = { now: () => new Date('2026-12-21T00:00:00.000Z') };
+    for (const candidate of [
+      {
+        ...item,
+        validFrom: null,
+        validTo: new Date('2026-12-20T00:00:00.000Z'),
+      },
+      {
+        ...item,
+        validFrom: new Date('2026-12-22T00:00:00.000Z'),
+        validTo: null,
+      },
+    ]) {
+      const { service, index } = makeService({
+        item: candidate as KnowledgeItem,
+        clock,
+      });
+      await expect(
+        service.ingestChunks(candidate.id, validPayload),
+      ).rejects.toMatchObject({ code: 'KNOWLEDGE_NOT_EFFECTIVE' });
+      expect(index.upsertChunks).not.toHaveBeenCalled();
+    }
+  });
+
+  it('rejects malformed descriptors and inconsistent vector/hash fields', async () => {
+    const invalidInputs: Array<{ input: unknown; code: string }> = [
+      {
+        input: {
+          ...validPayload,
+          embedding: { ...validPayload.embedding, provider: '   ' },
+        },
+        code: 'INVALID_EMBEDDING_PAYLOAD',
+      },
+      {
+        input: {
+          ...validPayload,
+          embedding: { ...validPayload.embedding, model: '' },
+        },
+        code: 'INVALID_EMBEDDING_PAYLOAD',
+      },
+      {
+        input: {
+          ...validPayload,
+          embedding: { ...validPayload.embedding, version: '' },
+        },
+        code: 'INVALID_EMBEDDING_PAYLOAD',
+      },
+      {
+        input: {
+          ...validPayload,
+          embedding: { ...validPayload.embedding, normalized: 'yes' },
+        },
+        code: 'INVALID_EMBEDDING_PAYLOAD',
+      },
+      {
+        input: {
+          ...validPayload,
+          embedding: { ...validPayload.embedding, inputType: 'query' },
+        },
+        code: 'EMBEDDING_INPUT_TYPE_INVALID',
+      },
+      {
+        input: { ...validPayload, knowledgeVersion: 2 },
+        code: 'KNOWLEDGE_VERSION_MISMATCH',
+      },
+      {
+        input: {
+          ...validPayload,
+          chunks: [{ ...validPayload.chunks[0], contentHash: '0'.repeat(64) }],
+        },
+        code: 'EMBEDDING_HASH_MISMATCH',
+      },
+      {
+        input: {
+          ...validPayload,
+          chunks: [
+            {
+              ...validPayload.chunks[0],
+              vector: new Array<number>(1024).fill(1),
+            },
+          ],
+        },
+        code: 'INVALID_EMBEDDING_VECTOR',
+      },
+    ];
+    for (const { input, code } of invalidInputs) {
+      const { service, index } = makeService();
+      await expect(service.ingestChunks(item.id, input)).rejects.toMatchObject({
+        code,
+      });
+      expect(index.upsertChunks).not.toHaveBeenCalled();
+    }
   });
 });

@@ -1,5 +1,6 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import type { Clock } from '../../../../shared/clock/clock.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
@@ -49,9 +50,13 @@ function makeSearch(options: {
   embedding?: Partial<EmbeddingPort>;
   index?: Partial<KnowledgeChunkIndexPort>;
   reranker?: Partial<RerankerPort>;
+  items?: KnowledgeItem[];
+  clock?: Clock;
 }): KnowledgeSearchService {
   const repo = {
-    findApprovedItems: vi.fn().mockResolvedValue([approvedItem]),
+    findApprovedItems: vi
+      .fn()
+      .mockResolvedValue(options.items ?? [approvedItem]),
   } as unknown as KnowledgeRepository;
   const index = {
     vectorSearch: vi.fn().mockResolvedValue([]),
@@ -66,7 +71,13 @@ function makeSearch(options: {
     rerank: vi.fn().mockRejectedValue(new Error('not configured')),
     ...options.reranker,
   } as unknown as RerankerPort;
-  return new KnowledgeSearchService(repo, index, embedding, reranker);
+  return new KnowledgeSearchService(
+    repo,
+    index,
+    embedding,
+    reranker,
+    options.clock,
+  );
 }
 
 describe('KnowledgeSearchService', () => {
@@ -135,6 +146,120 @@ describe('KnowledgeSearchService', () => {
     expect(result.chunks).toHaveLength(1);
     expect(result.chunks[0]?.chunkId).toBe(`legacy:${approvedItem.id}@1`);
     expect(result.chunks[0]?.excerpt).toContain('Bắt sâu thủ công');
+  });
+
+  it('falls back to lexical index when the embedding provider is missing', async () => {
+    const hit = {
+      chunkId: 'chunk-lexical',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Bắt sâu thủ công vào sáng sớm.',
+      metadata: {},
+      lexicalScore: 0.9,
+    };
+    const vectorSearch = vi.fn().mockResolvedValue([]);
+    const service = makeSearch({
+      embedding: {
+        embed: vi.fn(async () => {
+          throw Object.assign(new Error('no provider'), {
+            code: 'EMBEDDING_ROUTE_NOT_CONFIGURED',
+          });
+        }),
+      },
+      index: {
+        vectorSearch,
+        lexicalSearch: vi.fn().mockResolvedValue([hit]),
+      },
+    });
+    const result = await service.search({ question: 'sâu tơ trên cải ngọt' });
+    expect(vectorSearch).not.toHaveBeenCalled();
+    expect(result.retrievalMode).toBe('lexical');
+    expect(result.fallbackReason).toBe('EMBEDDING_ROUTE_NOT_CONFIGURED');
+    expect(result.chunks.map((chunk) => chunk.chunkId)).toEqual([
+      'chunk-lexical',
+    ]);
+  });
+
+  it('does not run vector search when the query embedding dimension mismatches', async () => {
+    const base = embeddingResult();
+    const hit = {
+      chunkId: 'chunk-lexical',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Bắt sâu thủ công vào sáng sớm.',
+      metadata: {},
+      lexicalScore: 0.9,
+    };
+    const vectorSearch = vi.fn().mockResolvedValue([]);
+    const service = makeSearch({
+      embedding: {
+        embed: vi.fn(async () => ({
+          ...base,
+          descriptor: { ...base.descriptor, dimension: 512 },
+        })),
+      },
+      index: {
+        vectorSearch,
+        lexicalSearch: vi.fn().mockResolvedValue([hit]),
+      },
+    });
+    const result = await service.search({ question: 'sâu tơ trên cải ngọt' });
+    expect(vectorSearch).not.toHaveBeenCalled();
+    expect(result.fallbackReason).toBe('EMBEDDING_SPACE_MISMATCH');
+    expect(result.retrievalMode).toBe('lexical');
+    expect(result.chunks).toHaveLength(1);
+  });
+
+  it('only searches APPROVED items inside their validity window', async () => {
+    const clock: Clock = { now: () => new Date('2026-12-21T00:00:00.000Z') };
+    const valid = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000251',
+    } as KnowledgeItem;
+    const draft = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000252',
+      status: 'DRAFT',
+    } as KnowledgeItem;
+    const expired = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000253',
+      validTo: new Date('2026-12-20T00:00:00.000Z'),
+    } as KnowledgeItem;
+    const future = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000254',
+      validFrom: new Date('2026-12-22T00:00:00.000Z'),
+    } as KnowledgeItem;
+    const lexicalSearch = vi.fn().mockResolvedValue([
+      {
+        chunkId: 'chunk-valid',
+        knowledgeItemId: valid.id,
+        knowledgeVersion: 1,
+        content: 'Bắt sâu thủ công vào sáng sớm.',
+        metadata: {},
+        lexicalScore: 0.9,
+      },
+    ]);
+    const service = makeSearch({
+      items: [valid, draft, expired, future],
+      clock,
+      embedding: {
+        embed: vi.fn(async () => {
+          throw Object.assign(new Error('no provider'), {
+            code: 'EMBEDDING_ROUTE_NOT_CONFIGURED',
+          });
+        }),
+      },
+      index: { lexicalSearch },
+    });
+    const result = await service.search({ question: 'sâu tơ trên cải ngọt' });
+    expect(lexicalSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ knowledgeItemIds: [valid.id] }),
+    );
+    expect(result.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      valid.id,
+    ]);
   });
 
   it('prefers region-scoped approved sources and carries scope/updatedAt into chunks', async () => {
