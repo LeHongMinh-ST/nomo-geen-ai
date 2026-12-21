@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
+	import { page } from '$app/state';
 	import Icon from './Icon.svelte';
 	import NavIcon from './NavIcon.svelte';
 	import type { NavValue } from './types';
@@ -11,18 +13,34 @@
 		class?: string;
 	}
 
-	let {
-		active = 'trang-chu',
-		fixed = true,
-		onNavigate,
-		class: className = ''
-	}: Props = $props();
+	let { active, fixed = true, onNavigate, class: className = '' }: Props = $props();
 
-	const items: { value: NavValue; label: string }[] = [
-		{ value: 'trang-chu', label: 'Trang chủ' },
-		{ value: 'ai', label: 'AI' },
-		{ value: 'ca-nhan', label: 'Cá nhân' }
+	const items: { value: NavValue; label: string; href: string }[] = [
+		{ value: 'trang-chu', label: 'Trang chủ', href: '/home' },
+		{ value: 'ai', label: 'Hỏi AI', href: '/voice' },
+		{ value: 'ho-so', label: 'Hồ sơ sản xuất', href: '/farm' },
 	];
+
+	function activeFromPath(pathname: string): NavValue | undefined {
+		if (pathname === '/home' || pathname.startsWith('/home/')) return 'trang-chu';
+		if (pathname === '/voice' || pathname.startsWith('/voice/') || pathname === '/ai') return 'ai';
+		if (pathname === '/farm' || pathname.startsWith('/farm/')) return 'ho-so';
+		return undefined;
+	}
+
+	const current = $derived(active ?? activeFromPath(page.url.pathname));
+
+	function select(item: { value: NavValue; href: string }): void {
+		if (onNavigate) {
+			onNavigate(item.value);
+			return;
+		}
+		if (current === item.value) {
+			window.scrollTo({ top: 0 });
+			return;
+		}
+		navigatePrimaryPage(item.href);
+	}
 </script>
 
 <div
@@ -42,10 +60,10 @@
 			{#if item.value === 'ai'}
 				<button
 					type="button"
-					aria-label="AI"
-					aria-current={active === 'ai' ? 'page' : undefined}
+					aria-label={item.label}
+					aria-current={current === item.value ? 'page' : undefined}
 					class="mx-auto flex h-12 min-w-[88px] items-center justify-center gap-1.5 self-start rounded-pill bg-green-action px-4 text-white shadow-cta-ai transition-transform duration-100 active:scale-95 active:brightness-95"
-					onclick={() => onNavigate?.('ai')}
+					onclick={() => select(item)}
 				>
 					<Icon name="nhan-dien" size={24} strokeWidth={2} />
 					<span class="text-13 leading-[18px] font-semibold">{item.label}</span>
@@ -53,16 +71,17 @@
 			{:else}
 				<button
 					type="button"
-					aria-current={active === item.value ? 'page' : undefined}
+					aria-label={item.label}
+					aria-current={current === item.value ? 'page' : undefined}
 					class={cn(
 						'flex flex-col items-center gap-[3px] text-13 leading-[18px] transition-transform duration-100 active:scale-95',
-						active === item.value
+						current === item.value
 							? 'font-semibold text-green-700'
 							: 'font-normal text-ink-2'
 					)}
-					onclick={() => onNavigate?.(item.value)}
+					onclick={() => select(item)}
 				>
-					<NavIcon name={item.value} size={30} />
+					<NavIcon name={item.value as 'trang-chu' | 'ho-so'} size={30} />
 					{item.label}
 				</button>
 			{/if}
