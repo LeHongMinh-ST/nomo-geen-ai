@@ -12,7 +12,6 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -103,20 +102,21 @@ describeDb('FarmRecords profile API integration', () => {
         },
         {
           provide: CarePlanningService,
-          useValue: { listPlans: vi.fn().mockResolvedValue({ items: [] }) },
+          useValue: {
+            getActivePlanContext: async () => ({
+              available: true,
+              activePlan: null,
+              upcomingTasks: [],
+            }),
+          },
         },
         {
           provide: SafetyDecisionService,
           useValue: {
-            getStatus: vi.fn().mockResolvedValue({
-              verdict: 'A',
-              dataCompleteness: 0,
-              reasonCodes: [],
+            getLatestSafetyState: async () => ({
+              available: true,
               windows: [],
-              warnings: [],
-              evidenceRefs: [],
-              policyVersion: 'test',
-              rulePackVersion: 'test',
+              latestCheck: null,
             }),
           },
         },
@@ -286,7 +286,12 @@ describeDb('FarmRecords profile API integration', () => {
     });
     expect(body.care).toHaveLength(1);
     expect(body.care[0]).toMatchObject({ id: eventA, eventType: 'WATERING' });
-    expect(body.plan).toEqual({ available: true, items: [] });
+    expect(body.plan).toMatchObject({
+      available: true,
+      items: [],
+      activePlan: null,
+      tasks: [],
+    });
     expect(body.health).toMatchObject({
       available: true,
       summary: {
@@ -306,20 +311,12 @@ describeDb('FarmRecords profile API integration', () => {
       },
       cases: [],
     });
-    expect(body.safety).toEqual({
+    expect(body.safety).toMatchObject({
       available: true,
       profile: null,
-      status: {
-        verdict: 'A',
-        dataCompleteness: 0,
-        reasonCodes: [],
-        windows: [],
-        warnings: [],
-        evidenceRefs: [],
-        policyVersion: 'test',
-        rulePackVersion: 'test',
-      },
       items: [],
+      windows: [],
+      latestCheck: null,
     });
 
     const other = await app.inject({
@@ -332,7 +329,7 @@ describeDb('FarmRecords profile API integration', () => {
       farm: null,
       sites: [],
       care: [],
-      plan: { available: true, items: [] },
+      plan: { available: true, items: [], activePlan: null, tasks: [] },
       health: {
         available: true,
         summary: {
@@ -345,7 +342,13 @@ describeDb('FarmRecords profile API integration', () => {
         },
         cases: [],
       },
-      safety: { available: true, profile: null, items: [] },
+      safety: {
+        available: true,
+        profile: null,
+        items: [],
+        windows: [],
+        latestCheck: null,
+      },
     });
   });
 

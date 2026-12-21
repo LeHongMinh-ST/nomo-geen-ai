@@ -57,12 +57,14 @@ export const personalInfoCopy = {
 
 export const settingsCopy = {
 	metaTitle: 'Cài đặt — NomoGreen AI',
-	metaDescription: 'Cài đặt chữ to và thông báo.',
+	metaDescription: 'Cài đặt chữ to, thông báo và giờ yên lặng.',
 	headerTitle: 'Cài đặt',
 	largeTextTitle: 'Chữ to',
 	largeTextDescription: 'Để đọc dễ hơn trên điện thoại',
 	notificationsTitle: 'Thông báo',
 	notificationsDescription: 'Nhắc việc, cảnh báo thời tiết',
+	saving: 'Đang lưu…',
+	saved: 'Đã lưu cài đặt.',
 } as const;
 
 export const supportCopy = {
@@ -136,7 +138,7 @@ export const profileComponentsCopy = {
 	notificationSettings: {
 		title: 'Cài đặt thông báo',
 		subtitle: 'Ưu tiên cảnh báo an toàn, gom nhắc việc buổi sáng và tôn trọng giờ yên lặng.',
-		masterLabel: 'Bật thông báo',
+		masterLabel: 'Thông báo',
 		masterDescription: 'Nhận nhắc việc và cảnh báo trên ứng dụng',
 		weatherLabel: 'Cảnh báo thời tiết',
 		weatherDescription: 'Mưa lớn, gió mạnh, rủi ro ao thiếu oxy',

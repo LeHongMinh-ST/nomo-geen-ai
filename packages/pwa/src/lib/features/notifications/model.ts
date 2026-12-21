@@ -13,31 +13,20 @@ export interface NotificationEntry {
 	body: string;
 	timeLabel: string;
 	unread: boolean;
-	priority?: string;
+	/** Backend category, used for tap routing (CARE_REMINDER, SAFETY_ALERT, …). */
+	kind?: string;
 	/** Target diagnosis case for DIAGNOSIS_RESULT notifications. */
 	caseId: string | null;
 	careTaskId?: string | null;
-	unitId?: string | null;
 	planId?: string | null;
+	unitId?: string | null;
 	checkId?: string | null;
 	windowId?: string | null;
 }
 
-/** Canonical product route for a notification tap, or null when it has no target. */
-export function notificationTarget(item: NotificationEntry): string | null {
-	if (item.caseId) {
-		return `/diagnosis?case=${encodeURIComponent(item.caseId)}`;
-	}
-	if (item.careTaskId) {
-		return `/home?taskId=${encodeURIComponent(item.careTaskId)}`;
-	}
-	if (item.unitId) {
-		return `/farm?unitId=${encodeURIComponent(item.unitId)}`;
-	}
-	if (item.windowId || item.checkId || item.planId) {
-		return '/farm';
-	}
-	return null;
+export interface NotificationDestination {
+	route: '/home' | '/farm' | '/diagnosis';
+	query: string;
 }
 
 export function notificationsForTab(
@@ -62,6 +51,11 @@ export function markAllAsRead(items: readonly NotificationEntry[]): Notification
 	return items.map((item) => (item.unread ? { ...item, unread: false } : item));
 }
 
+function refString(payloadRefs: Record<string, unknown> | undefined, key: string): string | null {
+	const value = payloadRefs?.[key];
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
 /** Map a backend notification (GET /notifications) to its UI view model. */
 export function notificationFromApi(
 	item: NotificationApiItem,
@@ -72,17 +66,13 @@ export function notificationFromApi(
 		WEATHER_ALERT: { category: 'weather', icon: 'mua' },
 		DIAGNOSIS_RESULT: { category: 'qa', icon: 'chat' },
 		CAPTURE_SAVED: { category: 'reminder', icon: 'nhat-ky' },
-		CARE_REMINDER: { category: 'reminder', icon: 'nhat-ky' },
-		SAFETY_ALERT: { category: 'safety', icon: 'alert-circle' },
+		CARE_REMINDER: { category: 'reminder', icon: 'lich' },
+		SAFETY_ALERT: { category: 'safety', icon: 'an-toan' },
 		SYSTEM: { category: 'news', icon: 'thong-bao' },
 	};
 	const preset = presets[category] ?? { category: 'news', icon: 'thong-bao' };
-	const refs = item.payloadRefs ?? {};
-	const refText = (key: string): string | null => {
-		const value = refs[key];
-		return typeof value === 'string' && value.trim() ? value.trim() : null;
-	};
-	const caseId = category === 'DIAGNOSIS_RESULT' ? refText('caseId') : null;
+	const refs = item.payloadRefs;
+	const caseId = refString(refs, 'caseId');
 	return {
 		id: item.notificationId,
 		category: preset.category,
@@ -91,16 +81,13 @@ export function notificationFromApi(
 		body: item.body,
 		timeLabel: formatTimeLabel(item.createdAt, now),
 		unread: !item.readAt,
-		priority: item.priority,
+		kind: category,
 		caseId,
-		careTaskId:
-			category === 'CARE_REMINDER' || category === 'SAFETY_ALERT'
-				? (refText('careTaskId') ?? refText('taskId'))
-				: null,
-		unitId: refText('unitId'),
-		planId: refText('planId'),
-		checkId: refText('checkId'),
-		windowId: refText('windowId'),
+		careTaskId: refString(refs, 'careTaskId') ?? refString(refs, 'taskId'),
+		planId: refString(refs, 'planId'),
+		unitId: refString(refs, 'unitId'),
+		checkId: refString(refs, 'checkId'),
+		windowId: refString(refs, 'windowId'),
 	};
 }
 
@@ -109,6 +96,30 @@ export function notificationsFromApi(
 	now = new Date(),
 ): NotificationEntry[] {
 	return response.items.map((item) => notificationFromApi(item, now));
+}
+
+/**
+ * Resolve the in-app destination for tapping a notification.
+ * Missing/invalid refs fall back safely to the module root or no navigation.
+ */
+export function notificationDestination(item: NotificationEntry): NotificationDestination | null {
+	const kind = item.kind;
+	if (kind === 'DIAGNOSIS_RESULT' || (!kind && item.category === 'qa')) {
+		return item.caseId
+			? { route: '/diagnosis', query: `case=${encodeURIComponent(item.caseId)}` }
+			: null;
+	}
+	if (kind === 'CARE_REMINDER' || (!kind && item.category === 'reminder')) {
+		return item.careTaskId
+			? { route: '/home', query: `taskId=${encodeURIComponent(item.careTaskId)}` }
+			: { route: '/home', query: '' };
+	}
+	if (kind === 'SAFETY_ALERT' || (!kind && item.category === 'safety')) {
+		return item.careTaskId
+			? { route: '/farm', query: `taskId=${encodeURIComponent(item.careTaskId)}` }
+			: { route: '/farm', query: '' };
+	}
+	return null;
 }
 
 export function readNotificationInState(

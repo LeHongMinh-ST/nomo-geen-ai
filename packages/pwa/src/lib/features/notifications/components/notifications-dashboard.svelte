@@ -17,9 +17,9 @@
 		type NotificationCategory,
 		type NotificationEntry,
 		type NotificationTab,
+		notificationDestination,
 		notificationsForTab,
 		notificationsFromApi,
-		notificationTarget,
 		unreadCountForTab,
 	} from '../model';
 	import {
@@ -43,7 +43,7 @@
 	);
 
 	const notifications = $derived<NotificationEntry[]>(
-		!notificationsQuery.data ? [] : notificationsFromApi(notificationsQuery.data),
+		notificationsQuery.data ? notificationsFromApi(notificationsQuery.data) : [],
 	);
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
 	const hasUnread = $derived(notifications.some((item) => item.unread));
@@ -65,7 +65,7 @@
 		qa: 'background:rgb(238,247,232);color:rgb(63,125,58);',
 		reminder: 'background:rgb(255,246,214);color:rgb(138,90,0);',
 		news: 'background:rgb(238,242,246);color:rgb(74,92,71);',
-		safety: 'background:rgb(255,235,233);color:rgb(180,35,24);',
+		safety: 'background:rgb(253,232,232);color:rgb(176,44,44);',
 	};
 
 	function selectTab(next: NotificationTab): void {
@@ -90,8 +90,10 @@
 		if (item.unread) {
 			markReadMutation.mutate(item.id);
 		}
-		const target = notificationTarget(item);
-		if (target) void goto(target);
+		const destination = notificationDestination(item);
+		if (!destination) return;
+		const suffix = destination.query ? `?${destination.query}` : '';
+		void goto(`${resolve(destination.route)}${suffix}`);
 	}
 </script>
 

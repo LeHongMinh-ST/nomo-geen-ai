@@ -221,6 +221,9 @@ export class NotificationsConsumer implements OnModuleInit {
         alertId,
         unitId: payload.unitId,
         taskId: payload.taskId,
+        ...(typeof payload.taskId === 'string'
+          ? { careTaskId: payload.taskId }
+          : {}),
         windowId: payload.windowId,
         checkId: payload.checkId,
       },

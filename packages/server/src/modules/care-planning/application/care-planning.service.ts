@@ -1,9 +1,8 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type {
   CarePlan,
   CareTask,
   CareTemplate,
-  OutputType,
   Prisma,
   ProductionUnit,
   Site,
@@ -16,6 +15,7 @@ import {
   badRequest,
   conflict,
   notFound,
+  unprocessable,
 } from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
@@ -46,7 +46,6 @@ import {
   parseDailyForecast,
 } from '../domain/care-planning.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
-import { CareReminderScheduler } from './care-reminder.scheduler.js';
 import { vietnamDayRangeUtc } from './care-reminder-time.js';
 
 interface BuildCareDraftInput {
@@ -95,14 +94,8 @@ export class CarePlanningService {
     private readonly outbox: OutboxService,
     private readonly households: HouseholdService,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Optional() private readonly safety?: SafetyDecisionService,
-    @Optional() private readonly reminders?: CareReminderScheduler,
+    private readonly safetyDecision?: SafetyDecisionService,
   ) {}
-
-  /** Emits due/overdue reminders right after a plan commits instead of waiting for the next poll. */
-  async triggerDueReminders(): Promise<void> {
-    await this.reminders?.tick();
-  }
 
   /**
    * Deterministically builds a CARE_PLAN Capture draft from an APPROVED
@@ -142,7 +135,6 @@ export class CarePlanningService {
       careTemplateMatchesUnit(candidate, {
         speciesId: unit.speciesId,
         speciesLabel: unit.speciesLabel,
-        domain: unit.domain,
       }),
     );
     const contextSnapshot = this.buildContextSnapshot({
@@ -362,7 +354,6 @@ export class CarePlanningService {
       !careTemplateMatchesUnit(template, {
         speciesId: unit.speciesId,
         speciesLabel: unit.speciesLabel,
-        domain: unit.domain,
       }) ||
       !careTemplateMatchesLocation(template, {
         provinceCode: household.provinceCode,
@@ -625,6 +616,7 @@ export class CarePlanningService {
         dueTime: task.dueTime,
         status: task.status,
         safetyRequired: task.safetyRequired,
+        completedEventId: task.completedEventId,
       })),
     };
   }
@@ -797,10 +789,10 @@ export class CarePlanningService {
     householdId: string,
     actorId: string,
     taskId: string,
-    input: { idempotencyKey?: string; outputType?: OutputType },
+    input: { idempotencyKey?: string },
   ) {
     const task = await this.findOwnedTask(householdId, taskId);
-    const isHarvestTask = task.taskType.trim().toLowerCase() === 'harvest';
+    const isHarvestTask = task.taskType.toLowerCase() === 'harvest';
     if (task.safetyRequired && !isHarvestTask) {
       throw conflict(
         'CARE_TASK_SAFETY_REQUIRED',
@@ -808,9 +800,9 @@ export class CarePlanningService {
         {
           taskId: task.id,
           careTaskId: task.id,
-          unitId: task.unitId,
           action: 'OPEN_SAFETY_FLOW',
           intent: 'record_input_application',
+          deepLink: `/farm?taskId=${task.id}`,
           safetyRequired: true,
         },
       );
@@ -855,42 +847,6 @@ export class CarePlanningService {
       });
       return this.completionResult(keyOwner, plan, true);
     }
-    if (task.safetyRequired && isHarvestTask) {
-      if (!this.safety) {
-        throw conflict(
-          'CARE_TASK_SAFETY_REQUIRED',
-          'Chưa thể xác nhận an toàn thu hoạch vì thiếu dịch vụ an toàn.',
-          { taskId: task.id, careTaskId: task.id, unitId: task.unitId },
-        );
-      }
-      const safetyCheck = await this.safety.evaluateCheck(
-        { householdId, accountId: actorId },
-        {
-          checkType: 'PRE_HARVEST',
-          unitId: task.unitId,
-          ...(input.outputType ? { outputType: input.outputType } : {}),
-          actionType: 'HARVEST_CHECK',
-        },
-      );
-      if (safetyCheck.verdict !== 'A') {
-        throw conflict(
-          'CARE_TASK_SAFETY_REQUIRED',
-          'Chưa đủ điều kiện an toàn để hoàn thành việc thu hoạch. Vui lòng kiểm tra thời gian cách ly và dữ liệu an toàn.',
-          {
-            taskId: task.id,
-            careTaskId: task.id,
-            unitId: task.unitId,
-            checkId: safetyCheck.checkId,
-            verdict: safetyCheck.verdict,
-            dataCompleteness: safetyCheck.dataCompleteness,
-            reasonCodes: safetyCheck.reasonCodes,
-            safeFrom: safetyCheck.safeFrom ?? null,
-            action: 'OPEN_SAFETY_FLOW',
-            safetyRequired: true,
-          },
-        );
-      }
-    }
     const unit = await this.loadUnit(task.unitId, householdId);
     const now = this.clock.now();
     let outcome: {
@@ -906,6 +862,44 @@ export class CarePlanningService {
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
+        if (task.safetyRequired) {
+          if (!this.safetyDecision) {
+            throw conflict(
+              'CARE_TASK_SAFETY_REQUIRED',
+              'Chưa thể xác thực an toàn trước thu hoạch.',
+              {
+                careTaskId: task.id,
+                action: 'OPEN_SAFETY_FLOW',
+                deepLink: `/farm?taskId=${task.id}`,
+              },
+            );
+          }
+          const check = await this.safetyDecision.evaluatePreHarvest(
+            { householdId, accountId: actorId },
+            {
+              checkType: 'PRE_HARVEST',
+              unitId: task.unitId,
+              actionType: 'HARVEST_CHECK',
+            },
+            now,
+            tx,
+          );
+          if (check.verdict === 'C' || check.dataCompleteness < 100) {
+            throw unprocessable(
+              'CARE_TASK_SAFETY_CHECK_FAILED',
+              'Chưa đạt kiểm tra an toàn trước thu hoạch; chưa thể hoàn thành việc thu hoạch.',
+              {
+                careTaskId: task.id,
+                action: 'OPEN_SAFETY_FLOW',
+                deepLink: `/farm?taskId=${task.id}`,
+                verdict: check.verdict,
+                dataCompleteness: check.dataCompleteness,
+                reasonCodes: check.reasonCodes,
+                checkId: check.checkId,
+              },
+            );
+          }
+        }
         const updated = await tx.careTask.updateMany({
           where: {
             id: task.id,
@@ -1011,117 +1005,6 @@ export class CarePlanningService {
       event: outcome.event,
       replayed: outcome.replayed,
     };
-  }
-
-  async resolveTaskForApplication(
-    householdId: string,
-    taskId: string,
-    idempotencyKey?: string,
-  ) {
-    const task = await this.findOwnedTask(householdId, taskId);
-    if (!task.safetyRequired) {
-      throw badRequest(
-        'CARE_TASK_NOT_SAFETY_REQUIRED',
-        'Việc chăm sóc này không cần luồng an toàn.',
-      );
-    }
-    const unit = await this.loadUnit(task.unitId, householdId);
-    if (!unit) {
-      throw notFound(
-        'PRODUCTION_UNIT_NOT_FOUND',
-        'Không tìm thấy đơn vị sản xuất thuộc hộ.',
-      );
-    }
-    if (task.status === 'DONE') {
-      const key = idempotencyKey?.trim() || undefined;
-      if (key && task.idempotencyKey === key) {
-        const event = task.completedEventId
-          ? await this.prisma.eventLog.findUnique({
-              where: { id: task.completedEventId },
-            })
-          : null;
-        return { task, unit, replayed: true, event };
-      }
-      throw conflict(
-        'CARE_TASK_ALREADY_COMPLETED',
-        'Việc chăm sóc đã hoàn thành.',
-        { taskId: task.id },
-      );
-    }
-    if (task.status !== 'PENDING' && task.status !== 'OVERDUE') {
-      throw conflict(
-        'CARE_TASK_NOT_COMPLETABLE',
-        'Việc chăm sóc đã bỏ qua hoặc bị hủy.',
-        { status: task.status },
-      );
-    }
-    if (task.plan.status !== 'ACTIVE') {
-      throw conflict(
-        'CARE_PLAN_CLOSED',
-        'Kế hoạch chăm sóc không còn hiệu lực.',
-        { planStatus: task.plan.status },
-      );
-    }
-    return { task, unit, replayed: false, event: null };
-  }
-
-  async completeTaskFromApplication(
-    tx: Prisma.TransactionClient,
-    input: {
-      householdId: string;
-      actorId: string;
-      taskId: string;
-      eventId: string;
-      idempotencyKey?: string;
-      completedAt?: Date;
-    },
-  ): Promise<void> {
-    const now = input.completedAt ?? this.clock.now();
-    const key = input.idempotencyKey?.trim() || undefined;
-    if (key) {
-      const keyOwner = await tx.careTask.findFirst({
-        where: { idempotencyKey: key },
-      });
-      if (keyOwner && keyOwner.id !== input.taskId) {
-        throw conflict(
-          'IDEMPOTENCY_KEY_REUSED',
-          'Idempotency key đã được dùng cho việc khác.',
-        );
-      }
-    }
-    const updated = await tx.careTask.updateMany({
-      where: {
-        id: input.taskId,
-        plan: { householdId: input.householdId, status: 'ACTIVE' },
-        status: { in: ['PENDING', 'OVERDUE'] },
-        completedEventId: null,
-      },
-      data: {
-        status: 'DONE',
-        completedAt: now,
-        completedEventId: input.eventId,
-        ...(key ? { idempotencyKey: key } : {}),
-        version: { increment: 1 },
-      },
-    });
-    if (updated.count === 0) {
-      const current = await tx.careTask.findFirst({
-        where: { id: input.taskId, plan: { householdId: input.householdId } },
-      });
-      if (
-        current?.status === 'DONE' &&
-        current.completedEventId === input.eventId
-      ) {
-        return;
-      }
-      throw conflict(
-        'CARE_TASK_NOT_COMPLETABLE',
-        'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
-        current
-          ? { status: current.status, version: current.version }
-          : undefined,
-      );
-    }
   }
 
   async skipTask(

@@ -7,7 +7,7 @@ import { FarmRecordsService } from './application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from './infrastructure/prisma-farm-records.repository.js';
 
 @Module({
-  imports: [DiagnosisModule, CarePlanningModule, SafetyDecisionModule],
+  imports: [CarePlanningModule, DiagnosisModule, SafetyDecisionModule],
   controllers: [FarmRecordsController],
   providers: [FarmRecordsService, PrismaFarmRecordsRepository],
   exports: [FarmRecordsService],

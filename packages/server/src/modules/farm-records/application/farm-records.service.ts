@@ -18,8 +18,8 @@ export class FarmRecordsService {
     private readonly repo: PrismaFarmRecordsRepository,
     @Inject(DIAGNOSIS_HEALTH_READ_PORT)
     private readonly diagnosisHealth: DiagnosisHealthReadPort,
-    private readonly carePlanning: CarePlanningService,
-    private readonly safety: SafetyDecisionService,
+    private readonly carePlanning?: CarePlanningService,
+    private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
   commitCaptureBundle(
@@ -30,26 +30,58 @@ export class FarmRecordsService {
   }
 
   async getProfile(householdId: string) {
-    const [profile, health, plans, safetyStatus] = await Promise.all([
-      this.repo.getProfile(householdId),
-      this.diagnosisHealth.getHouseholdHealth(householdId),
-      this.carePlanning.listPlans(householdId),
-      this.safety.getStatus({ householdId }, {}),
+    const profile = await this.repo.getProfile(householdId);
+    const health = await this.diagnosisHealth.getHouseholdHealth(householdId);
+    const unitIds = (profile.sites ?? []).flatMap(
+      (site: { units?: Array<{ id: string }> }) =>
+        (site.units ?? []).map((unit) => unit.id),
+    );
+    const [planContext, safetyState] = await Promise.all([
+      this.carePlanning
+        ? this.carePlanning.getActivePlanContext(householdId, unitIds)
+        : Promise.resolve(null),
+      this.safetyDecision
+        ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
+        : Promise.resolve(null),
     ]);
-    const activePlans = plans.items.filter((plan) => plan.status === 'ACTIVE');
+    const planTasks = (planContext?.upcomingTasks ?? []).map(
+      (task: Record<string, unknown>) => ({
+        id: task.id,
+        code: task.taskType,
+        title: task.title,
+        status: task.status,
+        dueOn: task.dueDate,
+        safetyRequired: task.safetyRequired,
+        unitId: task.unitId,
+        completedEventId: task.completedEventId ?? null,
+      }),
+    );
     return {
       ...profile,
-      plan: {
-        available: true,
-        items: activePlans,
-      },
-      safety: {
-        available: true,
-        profile: profile.safety.profile,
-        status: safetyStatus,
-        items: safetyStatus.windows,
-      },
       health,
+      plan: planContext
+        ? {
+            available: true,
+            items: planTasks,
+            activePlan: planContext.activePlan ?? null,
+            tasks: planTasks,
+          }
+        : { available: false, items: [], activePlan: null, tasks: [] },
+      safety: safetyState
+        ? {
+            available: true,
+            profile: profile.safety?.profile ?? null,
+            items: [],
+            windows: safetyState.windows ?? [],
+            latestCheck: safetyState.latestCheck ?? null,
+          }
+        : {
+            available: false,
+            profile: profile.safety?.profile ?? null,
+            items: [],
+            windows: [],
+            latestCheck: null,
+          },
     };
   }
 

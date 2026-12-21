@@ -7,7 +7,6 @@ import type {
 	AdvisoryConversation,
 	AdvisoryConversationDetail,
 	AdvisoryFeedback,
-	ApprovedProductApi,
 	AskAdvisoryQuestionRequest,
 	AskAdvisoryQuestionResponse,
 	AssistantResponse,
@@ -43,8 +42,6 @@ import type {
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,
 	paths,
-	RecordCareTaskApplicationRequest,
-	RecordCareTaskApplicationResponse,
 	RegisterRequest,
 	RescheduleCareTaskRequest,
 	SafetyCheckResponse,
@@ -125,10 +122,6 @@ export interface ApiClient {
 		taskId: string,
 		body?: CompleteCareTaskRequest,
 	): Promise<CompleteCareTaskResponse>;
-	recordCareTaskApplication(
-		taskId: string,
-		body: RecordCareTaskApplicationRequest,
-	): Promise<RecordCareTaskApplicationResponse>;
 	skipCareTask(taskId: string, body?: SkipCareTaskRequest): Promise<CareTaskApiItem>;
 	rescheduleCareTask(taskId: string, body: RescheduleCareTaskRequest): Promise<CareTaskApiItem>;
 	uploadMediaAsset(
@@ -143,11 +136,6 @@ export interface ApiClient {
 		caseId: string,
 		body: DiagnosisFeedbackRequest,
 	): Promise<DiagnosisFeedbackResponse>;
-	selectDiagnosisCandidate(
-		caseId: string,
-		selectedCandidateId: string,
-	): Promise<DiagnosisCaseResponse>;
-	listApprovedProducts(): Promise<ApprovedProductApi[]>;
 	getFarmProfile(): Promise<FarmProfileResponse>;
 	patchFarmProfile(body: PatchFarmProfileRequest): Promise<FarmProfileFarm>;
 	patchProductionUnit(unitId: string, body: PatchProductionUnitRequest): Promise<unknown>;
@@ -185,6 +173,9 @@ function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown)
 export function normalizeHouseholdProfile(profile: HouseholdProfile): HouseholdProfile {
 	return {
 		...profile,
+		reminderEnabled: profile.reminderEnabled ?? true,
+		quietHoursStart: profile.quietHoursStart ?? null,
+		quietHoursEnd: profile.quietHoursEnd ?? null,
 		...canonicalHouseholdLists(profile.goals, profile.sensitiveGroups),
 	};
 }
@@ -201,13 +192,9 @@ export function toHouseholdProfile(record: HouseholdRecordLike): HouseholdProfil
 		notifyWeather: record.notifyWeather,
 		notifyDiagnosis: record.notifyDiagnosis,
 		notifyCapture: record.notifyCapture,
-		...(record.reminderEnabled !== undefined ? { reminderEnabled: record.reminderEnabled } : {}),
-		...(record.quietHoursStart !== undefined || record.quietHoursEnd !== undefined
-			? {
-					quietHoursStart: record.quietHoursStart ?? null,
-					quietHoursEnd: record.quietHoursEnd ?? null,
-				}
-			: {}),
+		reminderEnabled: record.reminderEnabled ?? true,
+		quietHoursStart: record.quietHoursStart ?? null,
+		quietHoursEnd: record.quietHoursEnd ?? null,
 		...canonicalHouseholdLists(record.goals, record.sensitiveGroups),
 	};
 }
@@ -494,17 +481,6 @@ export function createApiClient({
 				}),
 			);
 		},
-		recordCareTaskApplication(
-			taskId: string,
-			body: RecordCareTaskApplicationRequest,
-		): Promise<RecordCareTaskApplicationResponse> {
-			return unwrap(
-				client.POST('/capture/care-tasks/{taskId}/application', {
-					params: { path: { taskId } },
-					body,
-				}),
-			);
-		},
 		skipCareTask(taskId: string, body: SkipCareTaskRequest = {}): Promise<CareTaskApiItem> {
 			return unwrap(
 				client.POST('/care/tasks/{id}/skip', {
@@ -598,20 +574,6 @@ export function createApiClient({
 					body,
 				}),
 			);
-		},
-		selectDiagnosisCandidate(
-			caseId: string,
-			selectedCandidateId: string,
-		): Promise<DiagnosisCaseResponse> {
-			return unwrap(
-				client.PATCH('/diagnosis/cases/{id}/selected-candidate', {
-					params: { path: { id: caseId } },
-					body: { selectedCandidateId },
-				}),
-			);
-		},
-		listApprovedProducts(): Promise<ApprovedProductApi[]> {
-			return unwrap(client.GET('/knowledge/products'));
 		},
 		getFarmProfile(): Promise<FarmProfileResponse> {
 			return unwrap(client.GET('/farm-records/profile'));

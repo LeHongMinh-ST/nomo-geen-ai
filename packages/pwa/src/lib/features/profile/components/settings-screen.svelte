@@ -1,16 +1,24 @@
 <script lang="ts">
 	import { Card, InlineBanner, PageHeader, Switch } from '#lib/components';
 	import { authState, updatePreferences } from '#lib/features/auth';
-	import { QuietHoursSetting } from '#lib/features/notifications';
+	import {
+		notificationComponentsCopy,
+		QuietHoursSetting,
+	} from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
-	import { applyTextScale, loadAppSettings, saveAppSettings } from '#lib/kernel/settings/app-settings';
-	import { profileRoutes } from '../constants';
+	import {
+		applyTextScale,
+		loadAppSettings,
+		saveAppSettings,
+	} from '#lib/kernel/settings/app-settings';
+	import { profileRoutes, settingsCopy } from '../constants';
+	import type { NotificationPreferences } from '../types';
+	import NotificationSettings from './NotificationSettings.svelte';
 
-	interface SettingsSnapshot {
+	interface SettingsState {
 		largeText: boolean;
-		voiceEnabled: boolean;
-		notifications: boolean;
-		reminderEnabled: boolean;
+		readAnswers: boolean;
+		notifications: NotificationPreferences;
 		quietEnabled: boolean;
 		quietStart: string;
 		quietEnd: string;
@@ -18,155 +26,166 @@
 
 	const household = authState.session?.household;
 	const settingsScope = household?.householdId;
-	const localSettings = loadAppSettings(settingsScope);
+	const local = loadAppSettings(settingsScope);
+	const quietStartInitial = household?.quietHoursStart ?? '22:00';
+	const quietEndInitial = household?.quietHoursEnd ?? '06:00';
+	const quietEnabledInitial = Boolean(household?.quietHoursStart && household?.quietHoursEnd);
 
-	function initialSnapshot(): SettingsSnapshot {
-		const quietStart = household?.quietHoursStart ?? '22:00';
-		const quietEnd = household?.quietHoursEnd ?? '06:00';
+	function initialSettings(): SettingsState {
+		if (!household) {
+			return {
+				largeText: local.largeText,
+				readAnswers: local.readAnswers,
+				notifications: {
+					enabled: local.notifications,
+					weather: local.notifications,
+					schedule: local.notifications,
+					safety: true,
+					community: local.notifications,
+					aiResults: local.notifications,
+				},
+				quietEnabled: false,
+				quietStart: quietStartInitial,
+				quietEnd: quietEndInitial,
+			};
+		}
+		const enabled =
+			household.notifyWeather ||
+			household.notifyDiagnosis ||
+			household.notifyCapture ||
+			household.reminderEnabled;
 		return {
-			largeText: household ? household.textScale === 'large' : localSettings.largeText,
-			voiceEnabled: household?.voiceEnabled ?? true,
-			notifications: household?.notifyWeather ?? localSettings.notifications,
-			reminderEnabled: household?.reminderEnabled ?? true,
-			quietEnabled: Boolean(household?.quietHoursStart || household?.quietHoursEnd),
-			quietStart,
-			quietEnd,
+			largeText: household.textScale === 'large',
+			readAnswers: household.voiceEnabled,
+			notifications: {
+				enabled,
+				weather: household.notifyWeather,
+				schedule: household.reminderEnabled,
+				safety: true,
+				community: household.notifyCapture,
+				aiResults: household.notifyDiagnosis,
+			},
+			quietEnabled: quietEnabledInitial,
+			quietStart: quietStartInitial,
+			quietEnd: quietEndInitial,
 		};
 	}
 
-	const initial = initialSnapshot();
-	let largeText = $state(initial.largeText);
-	let voiceEnabled = $state(initial.voiceEnabled);
-	let notifications = $state(initial.notifications);
-	let reminderEnabled = $state(initial.reminderEnabled);
-	let quietEnabled = $state(initial.quietEnabled);
-	let quietStart = $state(initial.quietStart);
-	let quietEnd = $state(initial.quietEnd);
+	function cloneSettings(value: SettingsState): SettingsState {
+		return {
+			...value,
+			notifications: { ...value.notifications },
+		};
+	}
+
+	const initial = initialSettings();
+	let settings = $state<SettingsState>(cloneSettings(initial));
+	let persisted = $state<SettingsState>(cloneSettings(initial));
 	let quietError = $state('');
 	let errorMessage = $state('');
+	let savedMessage = $state('');
 	let saving = $state(false);
 	let syncInFlight = false;
 	let pendingSync = false;
 
-	function snapshot(): SettingsSnapshot {
-		return {
-			largeText,
-			voiceEnabled,
-			notifications,
-			reminderEnabled,
-			quietEnabled,
-			quietStart,
-			quietEnd,
-		};
-	}
-
-	let persisted = $state<SettingsSnapshot>(initial);
-
-	function applyVisual(value: Pick<SettingsSnapshot, 'largeText'>): void {
-		applyTextScale(value.largeText);
-		if (settingsScope) {
-			saveAppSettings(
-				{
-					largeText: value.largeText,
-					readAnswers: voiceEnabled,
-					notifications,
-					voiceRegion: localSettings.voiceRegion,
-				},
-				settingsScope,
-			);
-		}
-	}
+	const QUIET_HOURS_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 	$effect(() => {
-		applyTextScale(largeText);
+		applyTextScale(settings.largeText);
 		if (settingsScope) {
 			saveAppSettings(
 				{
-					largeText,
-					readAnswers: voiceEnabled,
-					notifications,
-					voiceRegion: localSettings.voiceRegion,
+					...local,
+					largeText: settings.largeText,
+					readAnswers: settings.readAnswers,
+					notifications: settings.notifications.enabled,
 				},
 				settingsScope,
 			);
 		}
 	});
 
-	function rollback(): void {
-		largeText = persisted.largeText;
-		voiceEnabled = persisted.voiceEnabled;
-		notifications = persisted.notifications;
-		reminderEnabled = persisted.reminderEnabled;
-		quietEnabled = persisted.quietEnabled;
-		quietStart = persisted.quietStart;
-		quietEnd = persisted.quietEnd;
-		applyVisual(persisted);
+	function validateQuietHours(): string {
+		if (!settings.quietEnabled) return '';
+		if (
+			!QUIET_HOURS_PATTERN.test(settings.quietStart) ||
+			!QUIET_HOURS_PATTERN.test(settings.quietEnd)
+		) {
+			return 'Giờ yên lặng phải theo định dạng HH:mm.';
+		}
+		if (settings.quietStart === settings.quietEnd) {
+			return notificationComponentsCopy.quietHours.sameTimeError;
+		}
+		return '';
 	}
 
-	function validateQuietHours(): boolean {
+	function rollback(): void {
+		settings = cloneSettings(persisted);
 		quietError = '';
-		if (!quietEnabled) return true;
-		if (!/^\d{2}:\d{2}$/.test(quietStart) || !/^\d{2}:\d{2}$/.test(quietEnd)) {
-			quietError = 'Giờ yên lặng phải theo định dạng HH:mm.';
-			return false;
-		}
-		if (quietStart === quietEnd) {
-			quietError = 'Giờ bắt đầu và kết thúc không được trùng nhau.';
-			return false;
-		}
-		return true;
+	}
+
+	function notificationEnabled(notifications: NotificationPreferences): boolean {
+		return notifications.enabled;
 	}
 
 	async function syncPreferences(): Promise<void> {
-		if (!authState.session || !validateQuietHours()) return;
+		if (!authState.session) return;
+		quietError = validateQuietHours();
+		if (quietError) return;
 		if (syncInFlight) {
 			pendingSync = true;
 			return;
 		}
 		syncInFlight = true;
 		saving = true;
+		savedMessage = '';
 		try {
 			do {
 				pendingSync = false;
-				if (!validateQuietHours()) break;
-				const current = snapshot();
+				const snapshot: SettingsState = cloneSettings(settings);
+				const master = notificationEnabled(snapshot.notifications);
+				const quietStart = snapshot.quietEnabled ? snapshot.quietStart : null;
+				const quietEnd = snapshot.quietEnabled ? snapshot.quietEnd : null;
 				try {
 					const result = await updatePreferences({
-						textScale: current.largeText ? 'large' : 'normal',
-						voiceEnabled: current.voiceEnabled,
-						notifyWeather: current.notifications,
-						notifyDiagnosis: current.notifications,
-						notifyCapture: current.notifications,
-						reminderEnabled: current.reminderEnabled,
-						quietHoursStart: current.quietEnabled ? current.quietStart : null,
-						quietHoursEnd: current.quietEnabled ? current.quietEnd : null,
+						textScale: snapshot.largeText ? 'large' : 'normal',
+						voiceEnabled: snapshot.readAnswers,
+						notifyWeather: master && snapshot.notifications.weather,
+						notifyDiagnosis: master && snapshot.notifications.aiResults,
+						notifyCapture: master && snapshot.notifications.community,
+						reminderEnabled: master && snapshot.notifications.schedule,
+						quietHoursStart: quietStart,
+						quietHoursEnd: quietEnd,
 					});
+					const resultEnabled =
+						result.notifyWeather ||
+						result.notifyDiagnosis ||
+						result.notifyCapture ||
+						result.reminderEnabled;
 					persisted = {
 						largeText: result.textScale === 'large',
-						voiceEnabled: result.voiceEnabled,
-						notifications: result.notifyWeather,
-						reminderEnabled: result.reminderEnabled ?? current.reminderEnabled,
-						quietEnabled:
-							result.quietHoursStart !== undefined || result.quietHoursEnd !== undefined
-								? Boolean(result.quietHoursStart || result.quietHoursEnd)
-								: current.quietEnabled,
-						quietStart: result.quietHoursStart ?? current.quietStart,
-						quietEnd: result.quietHoursEnd ?? current.quietEnd,
+						readAnswers: result.voiceEnabled,
+						notifications: {
+							enabled: resultEnabled,
+							weather: result.notifyWeather,
+							schedule: result.reminderEnabled,
+							safety: true,
+							community: result.notifyCapture,
+							aiResults: result.notifyDiagnosis,
+						},
+						quietEnabled: Boolean(result.quietHoursStart && result.quietHoursEnd),
+						quietStart: result.quietHoursStart ?? snapshot.quietStart,
+						quietEnd: result.quietHoursEnd ?? snapshot.quietEnd,
 					};
 					if (!pendingSync) {
-						largeText = persisted.largeText;
-						voiceEnabled = persisted.voiceEnabled;
-						notifications = persisted.notifications;
-						reminderEnabled = persisted.reminderEnabled;
-						quietEnabled = persisted.quietEnabled;
-						quietStart = persisted.quietStart;
-						quietEnd = persisted.quietEnd;
+						settings = cloneSettings(persisted);
 						errorMessage = '';
-						applyVisual(persisted);
+						savedMessage = settingsCopy.saved;
 					}
 				} catch (error) {
 					rollback();
 					pendingSync = false;
+					savedMessage = '';
 					errorMessage = apiErrorMessage(error);
 					break;
 				}
@@ -177,85 +196,79 @@
 		}
 	}
 
-	function updateSimple(
-		key: 'largeText' | 'voiceEnabled' | 'notifications' | 'reminderEnabled',
-		checked: boolean,
-	): void {
-		if (key === 'largeText') largeText = checked;
-		else if (key === 'voiceEnabled') voiceEnabled = checked;
-		else if (key === 'notifications') notifications = checked;
-		else reminderEnabled = checked;
+	function updateLargeText(checked: boolean): void {
+		settings = { ...settings, largeText: checked };
 		errorMessage = '';
+		savedMessage = '';
 		void syncPreferences();
 	}
 
-	function updateQuietHours(value: { enabled: boolean; start: string; end: string }): void {
-		quietEnabled = value.enabled;
-		quietStart = value.start;
-		quietEnd = value.end;
+	function updateNotifications(next: NotificationPreferences): void {
+		const turnedOn = next.enabled && !settings.notifications.enabled;
+		const notifications = turnedOn
+			? { ...next, weather: true, schedule: true, community: true, aiResults: true }
+			: next;
+		settings = { ...settings, notifications };
 		errorMessage = '';
-		if (validateQuietHours()) void syncPreferences();
+		savedMessage = '';
+		void syncPreferences();
+	}
+
+	function updateQuietHours(next: { enabled: boolean; start: string; end: string }): void {
+		settings = {
+			...settings,
+			quietEnabled: next.enabled,
+			quietStart: next.start,
+			quietEnd: next.end,
+		};
+		errorMessage = '';
+		savedMessage = '';
+		quietError = validateQuietHours();
+		if (!quietError) void syncPreferences();
 	}
 </script>
 
 <svelte:head>
-	<title>Cài đặt — NomoGreen AI</title>
-	<meta name="description" content="Cài đặt chữ to, giọng nói, thông báo và giờ yên lặng." />
+	<title>{settingsCopy.metaTitle}</title>
+	<meta name="description" content={settingsCopy.metaDescription} />
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
-	<PageHeader title="Cài đặt" backHref={profileRoutes.profile} class="bg-surface-board" />
+	<PageHeader title={settingsCopy.headerTitle} backHref={profileRoutes.profile} class="bg-surface-board" />
 
 	<main class="safe-pb-page flex flex-col gap-4 px-5 pt-5">
 		{#if errorMessage}
 			<InlineBanner tone="danger" description={errorMessage} />
 		{/if}
 		{#if saving}
-			<p class="m-0 type-caption text-ink-2" role="status">Đang lưu cài đặt…</p>
+			<p class="m-0 type-caption text-ink-2" role="status">{settingsCopy.saving}</p>
+		{:else if savedMessage}
+			<p class="m-0 type-caption text-green-700" role="status">{savedMessage}</p>
 		{/if}
 		<Card class="divide-y divide-line-soft rounded-[22px] p-0 shadow-lift-1">
 			<div class="px-4 py-2.5">
 				<Switch
-					checked={largeText}
-					label="Chữ to"
-					description="Để đọc dễ hơn trên điện thoại"
-					onchange={(checked) => updateSimple('largeText', checked)}
-				/>
-			</div>
-			<div class="px-4 py-2.5">
-				<Switch
-					checked={voiceEnabled}
-					label="Giọng nói đọc câu trả lời"
-					description="Tự phát câu trả lời của trợ lý AI khi bạn cần"
-					onchange={(checked) => updateSimple('voiceEnabled', checked)}
-				/>
-			</div>
-			<div class="px-4 py-2.5">
-				<Switch
-					checked={notifications}
-					label="Thông báo"
-					description="Cảnh báo thời tiết và kết quả chẩn đoán"
-					onchange={(checked) => updateSimple('notifications', checked)}
-				/>
-			</div>
-			<div class="px-4 py-2.5">
-				<Switch
-					checked={reminderEnabled}
-					label="Nhắc lịch chăm sóc"
-					description="Nhắc việc tưới, bón, tiêm phòng và thu hoạch theo kế hoạch"
-					onchange={(checked) => updateSimple('reminderEnabled', checked)}
+					checked={settings.largeText}
+					label={settingsCopy.largeTextTitle}
+					description={settingsCopy.largeTextDescription}
+					onchange={updateLargeText}
 				/>
 			</div>
 		</Card>
 
-		<Card class="p-4">
-			<QuietHoursSetting
-				bind:enabled={quietEnabled}
-				bind:start={quietStart}
-				bind:end={quietEnd}
-				error={quietError}
-				onchange={updateQuietHours}
-			/>
-		</Card>
+		<NotificationSettings
+			value={settings.notifications}
+			disabled={saving}
+			onchange={updateNotifications}
+		/>
+
+		<QuietHoursSetting
+			enabled={settings.quietEnabled}
+			start={settings.quietStart}
+			end={settings.quietEnd}
+			disabled={saving}
+			error={quietError}
+			onchange={updateQuietHours}
+		/>
 	</main>
 </div>

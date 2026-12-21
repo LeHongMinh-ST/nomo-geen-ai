@@ -114,8 +114,14 @@ function makeProfile(overrides: Partial<FarmProfileResponse> = {}): FarmProfileR
 				createdAt: recent,
 			},
 		],
-		plan: { available: false, items: [] },
-		safety: { available: false, profile: { groups: ['children', 'elderly'] }, items: [] },
+		plan: { available: false, items: [], activePlan: null, tasks: [] },
+		safety: {
+			available: false,
+			profile: { groups: ['children', 'elderly'] },
+			items: [],
+			windows: [],
+			latestCheck: null,
+		},
 		health: {
 			available: true,
 			summary: {
@@ -329,6 +335,9 @@ describe('Hồ sơ sản xuất /farm', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				reminderEnabled: true,
+				quietHoursStart: null,
+				quietHoursEnd: null,
 				goals: [],
 				sensitiveGroups: [],
 			},
@@ -383,8 +392,8 @@ describe('Hồ sơ sản xuất /farm', () => {
 			farm: null,
 			sites: [],
 			care: [],
-			plan: { available: false, items: [] },
-			safety: { available: false, profile: null, items: [] },
+			plan: { available: false, items: [], activePlan: null, tasks: [] },
+			safety: { available: false, profile: null, items: [], windows: [], latestCheck: null },
 			health: {
 				available: true,
 				summary: {
