@@ -164,6 +164,45 @@ describe('DiagnosisAnalysisHandler', () => {
     );
   });
 
+  it('passes scientific name and symptom criteria to vision catalog', async () => {
+    const richProfile = {
+      ...profile,
+      scientificName: 'Plutella xylostella',
+      symptomTags: ['lỗ trên lá', 'phân sâu'],
+    } as unknown as PestDiseaseProfile;
+    const { handler, vision } = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        retakeReason: 'Ngoài danh mục',
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v3',
+      },
+      { profileRecord: richProfile },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(vision.analyze).toHaveBeenCalledWith(
+      expect.objectContaining({
+        catalog: [
+          {
+            profileId: richProfile.id,
+            label: 'Sâu tơ',
+            scientificName: 'Plutella xylostella',
+            symptomTags: ['lỗ trên lá', 'phân sâu'],
+          },
+        ],
+      }),
+      { householdId: 'household-1', diagnosisCaseId: 'case-1' },
+    );
+  });
+
   it('uses real SafetyDecision read port to allow chemical guidance only when harvest window is safe', async () => {
     const linkedCase = {
       ...diagnosisCase,

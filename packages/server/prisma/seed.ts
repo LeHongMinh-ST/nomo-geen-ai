@@ -15,11 +15,13 @@ const HOUSEHOLD_IDS = {
 const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
 const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
 const KNOWLEDGE_LEAF_SPOT_ID = '01900000-0000-7000-8000-000000000203';
+const KNOWLEDGE_ANTHRACNOSE_ID = '01900000-0000-7000-8000-000000000204';
 const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
 const PROFILE_MILDEW_ID = '01900000-0000-7000-8000-000000000302';
 const PROFILE_NEWCASTLE_ID = '01900000-0000-7000-8000-000000000303';
 const PROFILE_WHITE_SPOT_ID = '01900000-0000-7000-8000-000000000304';
 const PROFILE_LEAF_SPOT_ID = '01900000-0000-7000-8000-000000000305';
+const PROFILE_ANTHRACNOSE_ID = '01900000-0000-7000-8000-000000000306';
 const NEWS_ARTICLE_ID = '01900000-0000-7000-8000-000000000401';
 const PRODUCT_ABAGREEN_ID = '01900000-0000-7000-8000-000000000601';
 const PRODUCT_TOLTRAVET_ID = '01900000-0000-7000-8000-000000000602';
@@ -150,6 +152,52 @@ async function main() {
       sources: [
         {
           title: 'Kỹ thuật tưới rau an toàn',
+          publisher: 'Tài liệu nội bộ mẫu MVP',
+        },
+      ],
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.knowledgeItem.upsert({
+    where: { id: KNOWLEDGE_ANTHRACNOSE_ID },
+    create: {
+      id: KNOWLEDGE_ANTHRACNOSE_ID,
+      kind: 'PEST_DISEASE',
+      title: 'Phòng trừ bệnh thán thư trên cây trồng',
+      summary:
+        'Bệnh thán thư do nấm Colletotrichum gây vết bệnh nâu sẫm, thường có vân đồng tâm và viền vàng, nặng làm khô lá và thối quả. Tỉa bỏ bộ phận bệnh, giữ vườn thông thoáng, tránh tưới lên lá và tham khảo cán bộ kỹ thuật trước khi dùng thuốc.',
+      content: [
+        {
+          type: 'paragraph',
+          text: 'Vết bệnh thường bắt đầu là đốm nâu sẫm nhỏ, lan thành mảng lớn có vân đồng tâm và viền vàng, mô bệnh khô đi.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Cắt bỏ lá, quả hoặc cành bị bệnh nặng mang ra khỏi khu trồng để giảm nguồn nấm lây lan.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Tỉa cây để vườn thông thoáng, tưới gốc thay vì tưới lên mặt lá và theo dõi vết bệnh lan rộng để hỏi cán bộ kỹ thuật.',
+        },
+      ],
+      scope: {
+        speciesIds: [
+          'CROP_CABBAGE_SWEET',
+          'CROP_TOMATO',
+          'CROP_CUCUMBER',
+          'CROP_CHILI',
+          'CROP_WATER_SPINACH',
+        ],
+      },
+      sources: [
+        {
+          title: 'Hướng dẫn phòng trừ bệnh thán thư trên cây trồng',
           publisher: 'Tài liệu nội bộ mẫu MVP',
         },
       ],
@@ -409,6 +457,97 @@ async function main() {
       knowledgeItemId: KNOWLEDGE_LEAF_SPOT_ID,
       knowledgeVersion: 1,
       domain: 'CROP',
+    },
+  });
+
+  await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_ANTHRACNOSE_ID },
+    create: {
+      id: PROFILE_ANTHRACNOSE_ID,
+      knowledgeItemId: KNOWLEDGE_ANTHRACNOSE_ID,
+      knowledgeVersion: 1,
+      domain: 'CROP',
+      speciesIds: leafSpotSpecies,
+      commonName: 'Bệnh thán thư',
+      scientificName: 'Colletotrichum spp.',
+      symptomTags: [
+        'vết bệnh nâu sẫm',
+        'vân đồng tâm',
+        'viền vàng',
+        'hoại tử khô',
+        'đốm lớn lan rộng',
+        'khô lá',
+      ],
+      severity: 'HIGH',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CULTURAL',
+          instruction:
+            'Tỉa bỏ bộ phận bệnh, vệ sinh đồng ruộng và tránh tưới lên mặt lá.',
+        },
+        {
+          order: 2,
+          kind: 'MANUAL',
+          instruction:
+            'Loại bỏ lá, quả bị bệnh nặng khỏi khu trồng để giảm nguồn nấm.',
+        },
+        {
+          order: 3,
+          kind: 'BIOLOGICAL',
+          instruction:
+            'Dùng biện pháp sinh học theo hướng dẫn và tham khảo cán bộ kỹ thuật trước khi dùng thuốc.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ bệnh thán thư mẫu MVP' }],
+      scope: { speciesIds: leafSpotSpecies },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {
+      knowledgeItemId: KNOWLEDGE_ANTHRACNOSE_ID,
+      knowledgeVersion: 1,
+      domain: 'CROP',
+      speciesIds: leafSpotSpecies,
+      commonName: 'Bệnh thán thư',
+      scientificName: 'Colletotrichum spp.',
+      symptomTags: [
+        'vết bệnh nâu sẫm',
+        'vân đồng tâm',
+        'viền vàng',
+        'hoại tử khô',
+        'đốm lớn lan rộng',
+        'khô lá',
+      ],
+      severity: 'HIGH',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CULTURAL',
+          instruction:
+            'Tỉa bỏ bộ phận bệnh, vệ sinh đồng ruộng và tránh tưới lên mặt lá.',
+        },
+        {
+          order: 2,
+          kind: 'MANUAL',
+          instruction:
+            'Loại bỏ lá, quả bị bệnh nặng khỏi khu trồng để giảm nguồn nấm.',
+        },
+        {
+          order: 3,
+          kind: 'BIOLOGICAL',
+          instruction:
+            'Dùng biện pháp sinh học theo hướng dẫn và tham khảo cán bộ kỹ thuật trước khi dùng thuốc.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ bệnh thán thư mẫu MVP' }],
+      scope: { speciesIds: leafSpotSpecies },
+      status: 'APPROVED',
     },
   });
 

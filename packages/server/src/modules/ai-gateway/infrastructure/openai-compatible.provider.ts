@@ -200,13 +200,26 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const catalogText =
       input.catalog && input.catalog.length > 0
         ? input.catalog
-            .map((entry) => `- profileId=${entry.profileId}: ${entry.label}`)
+            .map((entry) => {
+              const details = [`profileId=${entry.profileId}: ${entry.label}`];
+              if (entry.scientificName) {
+                details.push(
+                  `(tên khoa học: ${untrustedData(entry.scientificName)})`,
+                );
+              }
+              if (entry.symptomTags && entry.symptomTags.length > 0) {
+                details.push(
+                  `— dấu hiệu nhận biết: ${entry.symptomTags.map((tag) => untrustedData(tag)).join(', ')}`,
+                );
+              }
+              return `- ${details.join(' ')}`;
+            })
             .join('\n')
         : '- (danh mục trống, không được bịa profileId)';
     const content: Array<Record<string, unknown>> = [
       {
         type: 'text',
-        text: `Chẩn đoán sơ bộ sức khỏe ${domainLabel} từ ảnh. Chỉ được chọn profileId/label trong danh mục đã duyệt bên dưới; nếu ảnh mờ hoặc không đủ rõ thì đặt needsRetake=true và trả candidates rỗng. Không đưa liều thuốc, không chẩn đoán chắc chắn ngoài danh mục. Trả JSON object đúng cấu trúc: {"candidates":[{"profileId":string,"label":string,"confidence":number,"observedSymptoms":string[],"severity":string,"qualityFlags":string[]}],"needsRetake":boolean,"retakeReason":string}. Danh mục hồ sơ đã duyệt:\n${catalogText}`,
+        text: `Chẩn đoán sơ bộ sức khỏe ${domainLabel} từ ảnh. Chỉ được chọn profileId/label trong danh mục đã duyệt bên dưới. Hãy đối chiếu hình ảnh với tên khoa học và dấu hiệu nhận biết của từng hồ sơ; không chọn theo tên bệnh chung chung nếu dấu hiệu không khớp. Nếu ảnh mờ, thiếu bộ phận quan trọng, hoặc không có hồ sơ nào trong danh mục khớp rõ ràng (kể cả khi ảnh rõ nhưng bệnh có thể nằm ngoài danh mục đã duyệt), đặt needsRetake=true, trả candidates rỗng và nêu lý do trong retakeReason; tuyệt đối không chọn hồ sơ gần nhất khi không khớp. Chỉ dùng confidence 0..1 phản ánh độ khớp thị giác; không đưa liều thuốc, không chẩn đoán chắc chắn ngoài danh mục. Trả JSON object đúng cấu trúc: {"candidates":[{"profileId":string,"label":string,"confidence":number,"observedSymptoms":string[],"severity":string,"qualityFlags":string[]}],"needsRetake":boolean,"retakeReason":string}. Danh mục hồ sơ đã duyệt:\n${catalogText}`,
       },
       ...input.images.map((image) => ({
         type: 'image_url',
@@ -233,7 +246,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       retakeReason: structured.data.retakeReason,
       providerAvailable: true,
       modelVersion: structured.response.model ?? this.visionModelName(),
-      promptVersion: 'openai-vision.v2',
+      promptVersion: 'openai-vision.v3',
       provider: this.providerName(),
       ...(this.profile?.id ? { providerId: this.profile.id } : {}),
       usage: readUsage(structured.response),

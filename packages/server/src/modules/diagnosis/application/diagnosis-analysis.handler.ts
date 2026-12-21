@@ -91,10 +91,17 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
           images,
           speciesId,
           domain: diagnosisCase.subjectDomain,
-          catalog: profiles.map((profile) => ({
-            profileId: profile.id,
-            label: profile.commonName,
-          })),
+          catalog: profiles.map((profile) => {
+            const symptomTags = asStringArray(profile.symptomTags);
+            return {
+              profileId: profile.id,
+              label: profile.commonName,
+              ...(profile.scientificName
+                ? { scientificName: profile.scientificName }
+                : {}),
+              ...(symptomTags.length > 0 ? { symptomTags } : {}),
+            };
+          }),
         },
         {
           householdId: diagnosisCase.householdId,

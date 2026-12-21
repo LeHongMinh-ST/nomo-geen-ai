@@ -343,7 +343,14 @@ describe('OpenAiCompatibleProvider', () => {
           data: Buffer.from([1, 2, 3]),
         },
       ],
-      catalog: [{ profileId: 'profile-1', label: 'Bệnh Newcastle' }],
+      catalog: [
+        {
+          profileId: 'profile-1',
+          label: 'Bệnh Newcastle',
+          scientificName: 'Newcastle disease virus',
+          symptomTags: ['vẹo cổ', 'khó thở'],
+        },
+      ],
     });
 
     expect(result.providerAvailable).toBe(true);
@@ -354,7 +361,14 @@ describe('OpenAiCompatibleProvider', () => {
     };
     expect(JSON.stringify(request.messages)).toContain('profile-1');
     expect(JSON.stringify(request.messages)).toContain('Bệnh Newcastle');
+    expect(JSON.stringify(request.messages)).toContain(
+      'Newcastle disease virus',
+    );
+    expect(JSON.stringify(request.messages)).toContain('vẹo cổ');
     expect(JSON.stringify(request.messages)).toContain('chăn nuôi');
+    expect(JSON.stringify(request.messages)).toContain(
+      'không có hồ sơ nào trong danh mục khớp rõ ràng',
+    );
   });
 
   it('keeps retrieved content and questions as untrusted data in delimiters', async () => {

@@ -75,6 +75,8 @@ export interface VisionCandidate {
 export interface VisionCatalogEntry {
   profileId: string;
   label: string;
+  scientificName?: string;
+  symptomTags?: string[];
 }
 
 export interface VisionImageInput {
