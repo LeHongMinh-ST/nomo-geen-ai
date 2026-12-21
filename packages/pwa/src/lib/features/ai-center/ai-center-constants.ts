@@ -248,6 +248,7 @@ export const aiCenterCopy = {
 		openCase: 'Mở chi tiết ca',
 		retry: 'Thử lại',
 		discard: 'Hủy',
+		observedSymptomsLabel: 'Dấu hiệu AI ghi nhận:',
 		loadErrorTitle: 'Không tải được kết quả chẩn đoán',
 		uploadErrorTitle: 'Chưa gửi được ảnh chẩn đoán',
 		uploadedPhotoAlt: 'Ảnh đã tải lên để chẩn đoán',

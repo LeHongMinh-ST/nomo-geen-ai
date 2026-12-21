@@ -186,7 +186,7 @@
 
 			{#if view.top.observedSymptoms.length > 0}
 				<p class="m-0 type-caption text-ink-2">
-					<span class="font-semibold text-ink">Dấu hiệu AI ghi nhận:</span>
+					<span class="font-semibold text-ink">{copy.observedSymptomsLabel}</span>
 					{view.top.observedSymptoms.join(' · ')}
 				</p>
 			{/if}
