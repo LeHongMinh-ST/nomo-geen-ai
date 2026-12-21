@@ -1,5 +1,6 @@
+import { Logger } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Clock } from '../../../../shared/clock/clock.js';
 import type {
   EmbeddingPort,
@@ -81,6 +82,11 @@ function makeSearch(options: {
 }
 
 describe('KnowledgeSearchService', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
   it('merges vector and lexical hits by RRF and applies reranker', async () => {
     const chunkA = {
       chunkId: 'chunk-a',
@@ -400,6 +406,274 @@ describe('KnowledgeSearchService', () => {
     expect(result.chunks[0]?.kind).toBe('PEST_DISEASE');
     expect(result.chunks[0]?.status).toBe('APPROVED');
     expect(itemIds.has(result.chunks[0]?.knowledgeItemId ?? '')).toBe(true);
+  });
+
+  it('reports NO_CHUNKS fallback with diagnostics when both indexes return no hits', async () => {
+    const service = makeSearch({
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([]),
+        lexicalSearch: vi.fn().mockResolvedValue([]),
+      },
+    });
+
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+    });
+
+    expect(result.retrievalMode).toBe('fallback');
+    expect(result.fallbackReason).toBe('NO_CHUNKS');
+    expect(result.diagnostics).toMatchObject({
+      vectorHits: 0,
+      lexicalHits: 0,
+      rerankApplied: false,
+      fallbackReason: 'NO_CHUNKS',
+      embeddingDescriptor: expect.objectContaining({
+        model: 'voyage-4',
+        dimension: 1024,
+      }),
+    });
+    expect(result.chunks).toHaveLength(1);
+    expect(result.chunks[0]?.chunkId).toBe(`legacy:${approvedItem.id}@1`);
+    expect(result.kbVersion).toBe(`${approvedItem.id}@1`);
+  });
+
+  it('logs structured rag.search metadata without PII on hybrid success', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const debug = vi
+      .spyOn(Logger.prototype, 'debug')
+      .mockImplementation(() => undefined);
+    const question = 'Nguyễn Văn A 0912345678 hỏi phòng trừ sâu tơ';
+    const chunkA = {
+      chunkId: 'chunk-a',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Bí mật nội dung chunk A',
+      metadata: {},
+      vectorScore: 0.9,
+      lexicalScore: 0.2,
+    };
+    const chunkB = {
+      chunkId: 'chunk-b',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Bí mật nội dung chunk B',
+      metadata: {},
+      vectorScore: 0.5,
+      lexicalScore: 0.8,
+    };
+    const service = makeSearch({
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([chunkA, chunkB]),
+        lexicalSearch: vi.fn().mockResolvedValue([chunkB, chunkA]),
+      },
+      reranker: {
+        rerank: vi.fn().mockResolvedValue({
+          scores: [0.1, 0.9],
+          indices: [1, 0],
+        }),
+      },
+    });
+
+    const result = await service.search({ question });
+    expect(result.retrievalMode).toBe('hybrid');
+    expect(result.fallbackReason).toBeUndefined();
+
+    const logs = debug.mock.calls
+      .map(
+        ([message]) => JSON.parse(String(message)) as Record<string, unknown>,
+      )
+      .filter((entry) => entry.event === 'rag.search');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      event: 'rag.search',
+      retrievalMode: 'hybrid',
+      vectorHits: 2,
+      lexicalHits: 2,
+      rerankApplied: true,
+      fallbackReason: null,
+      model: 'voyage-4',
+      embeddingDescriptor: expect.objectContaining({
+        model: 'voyage-4',
+        dimension: 1024,
+      }),
+      kbVersion: `${approvedItem.id}@1`,
+    });
+    expect(logs[0]?.latencyMs).toEqual(expect.any(Number));
+    expect(logs[0]?.latencyMs as number).toBeGreaterThanOrEqual(0);
+    const serialized = JSON.stringify(logs[0]);
+    expect(serialized).not.toContain(question);
+    expect(serialized).not.toContain('Nguyễn');
+    expect(serialized).not.toContain('0912345678');
+    expect(serialized).not.toContain('Bí mật nội dung chunk');
+    expect(Object.keys(logs[0] ?? {})).not.toEqual(
+      expect.arrayContaining(['question', 'content', 'excerpt']),
+    );
+  });
+
+  it('logs fallbackReason, retrievalMode and hit counts without PII for error branches', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const debug = vi
+      .spyOn(Logger.prototype, 'debug')
+      .mockImplementation(() => undefined);
+    const question = 'Nguyễn Văn A 0912345678 hỏi phòng trừ sâu tơ';
+    const hit = {
+      chunkId: 'chunk-lexical',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Bí mật nội dung chunk',
+      metadata: {},
+      lexicalScore: 0.9,
+    };
+
+    const embeddingFailure = makeSearch({
+      embedding: {
+        embed: vi.fn().mockRejectedValue(new Error('provider down')),
+      },
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([]),
+        lexicalSearch: vi.fn().mockResolvedValue([hit]),
+      },
+    });
+    const embeddingOutcome = await embeddingFailure.search({ question });
+    expect(embeddingOutcome).toMatchObject({
+      retrievalMode: 'lexical',
+      fallbackReason: 'EMBEDDING_UNAVAILABLE',
+      diagnostics: {
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'EMBEDDING_UNAVAILABLE',
+      },
+    });
+
+    const vectorFailure = makeSearch({
+      index: {
+        vectorSearch: vi.fn().mockRejectedValue(new Error('vector down')),
+        lexicalSearch: vi.fn().mockResolvedValue([hit]),
+      },
+    });
+    const vectorResult = await vectorFailure.search({ question });
+    expect(vectorResult).toMatchObject({
+      retrievalMode: 'lexical',
+      fallbackReason: 'VECTOR_ERROR',
+      diagnostics: {
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'VECTOR_ERROR',
+      },
+    });
+
+    const base = embeddingResult();
+    const mismatchSearch = makeSearch({
+      embedding: {
+        embed: vi.fn(async () => ({
+          ...base,
+          descriptor: { ...base.descriptor, dimension: 512 },
+        })),
+      },
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([]),
+        lexicalSearch: vi.fn().mockResolvedValue([hit]),
+      },
+    });
+    const mismatchResult = await mismatchSearch.search({ question });
+    expect(mismatchResult).toMatchObject({
+      retrievalMode: 'lexical',
+      fallbackReason: 'EMBEDDING_SPACE_MISMATCH',
+      diagnostics: {
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'EMBEDDING_SPACE_MISMATCH',
+        embeddingDescriptor: expect.objectContaining({ dimension: 512 }),
+      },
+    });
+
+    const noChunks = makeSearch({
+      index: {
+        vectorSearch: vi.fn().mockResolvedValue([]),
+        lexicalSearch: vi.fn().mockResolvedValue([]),
+      },
+    });
+    const noChunksResult = await noChunks.search({ question });
+    expect(noChunksResult).toMatchObject({
+      retrievalMode: 'fallback',
+      fallbackReason: 'NO_CHUNKS',
+      diagnostics: {
+        vectorHits: 0,
+        lexicalHits: 0,
+        rerankApplied: false,
+        fallbackReason: 'NO_CHUNKS',
+      },
+    });
+
+    const logs = debug.mock.calls
+      .map(
+        ([message]) => JSON.parse(String(message)) as Record<string, unknown>,
+      )
+      .filter((entry) => entry.event === 'rag.search');
+    expect(logs).toHaveLength(4);
+    expect(logs).toEqual([
+      expect.objectContaining({
+        event: 'rag.search',
+        retrievalMode: 'lexical',
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'EMBEDDING_UNAVAILABLE',
+        model: null,
+        embeddingDescriptor: null,
+        kbVersion: `${approvedItem.id}@1`,
+        latencyMs: expect.any(Number),
+      }),
+      expect.objectContaining({
+        event: 'rag.search',
+        retrievalMode: 'lexical',
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'VECTOR_ERROR',
+        model: 'voyage-4',
+        embeddingDescriptor: expect.objectContaining({ dimension: 1024 }),
+        kbVersion: `${approvedItem.id}@1`,
+        latencyMs: expect.any(Number),
+      }),
+      expect.objectContaining({
+        event: 'rag.search',
+        retrievalMode: 'lexical',
+        vectorHits: 0,
+        lexicalHits: 1,
+        rerankApplied: false,
+        fallbackReason: 'EMBEDDING_SPACE_MISMATCH',
+        model: 'voyage-4',
+        embeddingDescriptor: expect.objectContaining({ dimension: 512 }),
+        kbVersion: `${approvedItem.id}@1`,
+        latencyMs: expect.any(Number),
+      }),
+      expect.objectContaining({
+        event: 'rag.search',
+        retrievalMode: 'fallback',
+        vectorHits: 0,
+        lexicalHits: 0,
+        rerankApplied: false,
+        fallbackReason: 'NO_CHUNKS',
+        model: 'voyage-4',
+        embeddingDescriptor: expect.objectContaining({ dimension: 1024 }),
+        kbVersion: `${approvedItem.id}@1`,
+        latencyMs: expect.any(Number),
+      }),
+    ]);
+    for (const log of logs) {
+      const serialized = JSON.stringify(log);
+      expect(serialized).not.toContain(question);
+      expect(serialized).not.toContain('Nguyễn');
+      expect(serialized).not.toContain('0912345678');
+      expect(serialized).not.toContain('Bí mật nội dung chunk');
+      expect(Object.keys(log)).not.toEqual(
+        expect.arrayContaining(['question', 'content', 'excerpt']),
+      );
+    }
   });
 
   it('ranks a species-limited item before an unrestricted item in fallback search', async () => {

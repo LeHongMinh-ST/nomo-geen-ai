@@ -45,6 +45,17 @@ const statusPayload = {
   },
 };
 
+const healthPayload = {
+  vectorStore: 'pgvector',
+  index: {
+    ok: true,
+    hnsw: true,
+    fts: true,
+    trgm: true,
+  },
+  status: statusPayload,
+};
+
 const reindexSummary = {
   dryRun: true,
   force: false,
@@ -69,6 +80,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
   let app: NestFastifyApplication;
   let role: AccountRole;
   const getStatus = vi.fn();
+  const getHealth = vi.fn();
   const listItemStatuses = vi.fn();
   const runReindex = vi.fn();
   const recordAudit = vi.fn();
@@ -76,6 +88,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
   beforeEach(async () => {
     role = 'EDITOR';
     getStatus.mockReset().mockResolvedValue(statusPayload);
+    getHealth.mockReset().mockResolvedValue(healthPayload);
     listItemStatuses.mockReset().mockResolvedValue({
       total: 1,
       aggregate: {
@@ -119,7 +132,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
           provide: KnowledgeEmbeddingStatusService,
           useValue: {
             getStatus,
-            getHealth: vi.fn(),
+            getHealth,
             getItemStatus: vi.fn(),
             listItemStatuses,
           },
@@ -184,6 +197,37 @@ describe('KnowledgeController embeddings API (#72)', () => {
     expect(farmer.statusCode).toBe(403);
     expect(JSON.parse(farmer.body)).toMatchObject({ code: 'FORBIDDEN' });
     expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks index health for EDITOR and ADMIN, rejects FARMER', async () => {
+    const editor = await app.inject({
+      method: 'GET',
+      url: '/api/v1/knowledge/embeddings/health',
+    });
+    expect(editor.statusCode).toBe(200);
+    expect(JSON.parse(editor.body)).toEqual(healthPayload);
+    expect(getHealth).toHaveBeenCalledTimes(1);
+
+    role = 'ADMIN';
+    const admin = await app.inject({
+      method: 'GET',
+      url: '/api/v1/knowledge/embeddings/health',
+    });
+    expect(admin.statusCode).toBe(200);
+    expect(JSON.parse(admin.body)).toMatchObject({
+      vectorStore: 'pgvector',
+      index: { ok: true, hnsw: true, fts: true, trgm: true },
+    });
+    expect(getHealth).toHaveBeenCalledTimes(2);
+
+    role = 'FARMER';
+    const farmer = await app.inject({
+      method: 'GET',
+      url: '/api/v1/knowledge/embeddings/health',
+    });
+    expect(farmer.statusCode).toBe(403);
+    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'FORBIDDEN' });
+    expect(getHealth).toHaveBeenCalledTimes(2);
   });
 
   it('lists per-item embedding status for EDITOR and rejects FARMER', async () => {
