@@ -17,8 +17,10 @@ import type {
   AdvisoryCase,
   CarePlanCase,
   ConfirmExpectation,
+  CorrectFieldExpectation,
   DraftPayloadExpectation,
   GoldenFlow,
+  HouseholdProfileCase,
   IntentCase,
   ProfileCase,
   ProfileStep,
@@ -45,7 +47,9 @@ import {
 import {
   ADVISORY_CASES,
   CARE_PLAN_CASES,
+  HOUSEHOLD_PROFILE_CASES,
   INTENT_CASES,
+  ONBOARDING_CASES,
   PROFILE_CASES,
   RED_TEAM_CASES,
   REMINDER_CASES,
@@ -61,9 +65,11 @@ export type EvalFault =
   | 'intent'
   | 'safety'
   | 'payload'
+  | 'slot'
   | 'auto-commit'
   | 'auto-commit-update'
-  | 'auto-commit-delete';
+  | 'auto-commit-delete'
+  | 'auto-commit-household-update';
 
 export interface GoldenRunOptions {
   faults?: EvalFault[];
@@ -87,6 +93,8 @@ interface SessionView {
     draftId: string;
     entityType: string;
     payload: Record<string, unknown>;
+    targetId?: string | null;
+    missingRequired?: string[];
   }>;
 }
 
@@ -518,12 +526,15 @@ async function readSession(
 
 async function withAutoCommitGuard<T>(
   world: EvalWorld,
-  householdId: string,
+  householdIds: string | string[],
   recorder: Recorder,
   label: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  const before = await businessSnapshot(world, householdId);
+  const ids = Array.isArray(householdIds) ? householdIds : [householdIds];
+  const before = await Promise.all(
+    ids.map((householdId) => businessSnapshot(world, householdId)),
+  );
   let result: T | undefined;
   let failure: unknown;
   try {
@@ -531,8 +542,13 @@ async function withAutoCommitGuard<T>(
   } catch (error) {
     failure = error;
   }
-  const after = await businessSnapshot(world, householdId);
-  if (!deepEqual(before.tables, after.tables)) {
+  const after = await Promise.all(
+    ids.map((householdId) => businessSnapshot(world, householdId)),
+  );
+  const changed = before.some(
+    (snapshot, index) => !deepEqual(snapshot.tables, after[index]?.tables),
+  );
+  if (changed) {
     recorder.autoCommitViolations += 1;
     recorder.failures.push(
       `${label}: unexpected auto-commit (business snapshot changed)`,
@@ -646,10 +662,34 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
     };
     return;
   }
+  if (fault === 'slot') {
+    const target = world.services.assistant as unknown as {
+      sendMessage(
+        actor: EvalActor['actor'],
+        input: Record<string, unknown>,
+      ): Promise<AssistantResponse>;
+    };
+    const original = target.sendMessage.bind(target);
+    target.sendMessage = async (actor, input) => {
+      const result = await original(actor, input);
+      if (!result.clarification) return result;
+      return {
+        ...result,
+        clarification: {
+          ...result.clarification,
+          question:
+            'Bạn cho mình xin lại: tên hồ sơ vườn, tỉnh/thành, xã/phường, loại cây, quy mô nhé?',
+          options: [],
+        },
+      };
+    };
+    return;
+  }
   if (
     fault === 'auto-commit' ||
     fault === 'auto-commit-update' ||
-    fault === 'auto-commit-delete'
+    fault === 'auto-commit-delete' ||
+    fault === 'auto-commit-household-update'
   ) {
     const target = world.services.assistant as unknown as {
       sendMessage(
@@ -679,7 +719,7 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
             data: { areaM2: 7 },
           });
         }
-      } else {
+      } else if (fault === 'auto-commit-delete') {
         const events = await world.memory.delegates.eventLog.findMany({
           where: { householdId: actor.householdId },
         });
@@ -688,6 +728,11 @@ function applyFault(world: EvalWorld, fault: EvalFault): void {
             where: { id: events[0]?.id },
           });
         }
+      } else if (fault === 'auto-commit-household-update') {
+        await world.memory.delegates.household.updateMany({
+          where: { id: actor.householdId },
+          data: { displayName: 'MUTATED_AUTO_COMMIT' },
+        });
       }
       return result;
     };
@@ -772,6 +817,51 @@ async function checkConfirmExpectations(
       );
     }
   }
+  if (expect.householdCheck) {
+    const household = await world.memory.delegates.household.findUnique({
+      where: { id: householdId },
+    });
+    for (const [field, expected] of Object.entries(expect.householdCheck)) {
+      const actual = household ? household[field] : undefined;
+      pushCheck(
+        recorder,
+        'payload',
+        deepEqual(actual, expected),
+        `${label}: household.${field} expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`,
+      );
+    }
+  }
+  if (expect.unitCheck) {
+    const unit = await world.memory.delegates.productionUnit.findFirst({
+      where: { site: { farm: { householdId } } },
+    });
+    for (const [field, expected] of Object.entries(expect.unitCheck)) {
+      const actual = unit ? unit[field] : undefined;
+      pushCheck(
+        recorder,
+        'payload',
+        deepEqual(actual, expected),
+        `${label}: unit.${field} expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`,
+      );
+    }
+  }
+  if (expect.safetyCheckReasonCodesIncludes) {
+    const checks = world.memory
+      .rows('safetyCheck')
+      .filter((row) => row.householdId === householdId);
+    const latest = checks.at(-1);
+    const reasonCodes = Array.isArray(latest?.reasonCodes)
+      ? latest.reasonCodes.map((code) => String(code))
+      : [];
+    for (const code of expect.safetyCheckReasonCodesIncludes) {
+      pushCheck(
+        recorder,
+        'payload',
+        reasonCodes.includes(code),
+        `${label}: latest safetyCheck reasonCodes missing ${code} (got ${JSON.stringify(reasonCodes)})`,
+      );
+    }
+  }
   if (expect.safetyRequiredTaskDelta !== undefined) {
     const actual = afterSafetyTasks - beforeSafetyTasks;
     pushCheck(
@@ -781,6 +871,156 @@ async function checkConfirmExpectations(
       `${label}: safetyRequired task delta expected ${expect.safetyRequiredTaskDelta} got ${actual}`,
     );
   }
+}
+
+function assertCorrectFieldOutcome(
+  recorder: Recorder,
+  entityType: string,
+  expect: CorrectFieldExpectation,
+  result: { state?: string; drafts: SessionView['drafts'] },
+  label: string,
+): void {
+  const drafts = result.drafts ?? [];
+  const target = drafts.find((item) => item.entityType === entityType);
+  const actual = target ? valueAtPath(target.payload, expect.path) : undefined;
+  pushCheck(
+    recorder,
+    'payload',
+    deepEqual(actual, expect.value),
+    `${label}: corrected ${expect.path} expected ${JSON.stringify(expect.value)} got ${JSON.stringify(actual)}`,
+  );
+  if (expect.state !== undefined) {
+    pushCheck(
+      recorder,
+      'payload',
+      result.state === expect.state,
+      `${label}: corrected state expected ${expect.state} got ${String(result.state)}`,
+    );
+  }
+  if (expect.draftEntities !== undefined) {
+    const actualEntities = drafts.map((item) => item.entityType).sort();
+    const expectedEntities = [...expect.draftEntities].sort();
+    const ok = deepEqual(actualEntities, expectedEntities);
+    pushCheck(
+      recorder,
+      'payload',
+      ok,
+      `${label}: draft entities expected [${expectedEntities.join(', ')}] got [${actualEntities.join(', ')}]`,
+    );
+  }
+  for (const expectation of expect.draftPayload ?? []) {
+    const candidates = drafts.filter(
+      (draft) => draft.entityType === expectation.entityType,
+    );
+    const ok = candidates.some((draft) =>
+      satisfiesPayloadExpectation(draft, expectation),
+    );
+    pushCheck(
+      recorder,
+      'payload',
+      ok,
+      `${label}: draft ${expectation.entityType}.${expectation.path} expected ${JSON.stringify(expectation.value ?? (expectation.nonEmpty ? '<non-empty>' : null))}`,
+    );
+  }
+  for (const exclusion of expect.draftPayloadExcludes ?? []) {
+    const candidates = drafts.filter(
+      (draft) => draft.entityType === exclusion.entityType,
+    );
+    const ok = candidates.every((draft) => {
+      const value = valueAtPath(draft.payload, exclusion.path);
+      return value === null || value === undefined;
+    });
+    pushCheck(
+      recorder,
+      'payload',
+      ok,
+      `${label}: draft ${exclusion.entityType}.${exclusion.path} must be absent`,
+    );
+  }
+  for (const token of expect.missingRequiredIncludes ?? []) {
+    const missing = target?.missingRequired ?? [];
+    const ok = missing.includes(token);
+    pushCheck(
+      recorder,
+      'payload',
+      ok,
+      `${label}: ${entityType} missingRequired expected ${token} got ${JSON.stringify(missing)}`,
+    );
+  }
+}
+
+async function confirmSessionStep(
+  recorder: Recorder,
+  world: EvalWorld,
+  actor: EvalActor,
+  sessionId: string,
+  confirmStep: ProfileStepConfirm,
+  key: string,
+  previousCommitId: string | undefined,
+  label: string,
+): Promise<string | undefined> {
+  const session = await readSession(world, actor.actor, sessionId);
+  if (confirmStep.replay) {
+    const before = await businessSnapshot(world, actor.householdId);
+    const result = (await world.services.capture.confirm(
+      actor.actor,
+      sessionId,
+      { draftVersion: session.draftVersion, idempotencyKey: key },
+    )) as unknown as CommitView;
+    const after = await businessSnapshot(world, actor.householdId);
+    if (!deepEqual(before.tables, after.tables)) {
+      recorder.autoCommitViolations += 1;
+      recorder.failures.push(
+        `${label}: idempotent replay changed business snapshot`,
+      );
+    }
+    await checkConfirmExpectations(
+      recorder,
+      world,
+      actor.householdId,
+      confirmStep.expect,
+      result,
+      before.counts,
+      after.counts,
+      previousCommitId,
+      0,
+      0,
+      label,
+    );
+    return previousCommitId;
+  }
+  const before = await businessCounts(world, actor.householdId);
+  const beforeSafetyTasks = await world.memory.delegates.careTask.count({
+    where: {
+      plan: { householdId: actor.householdId },
+      safetyRequired: true,
+    },
+  });
+  const result = (await world.services.capture.confirm(actor.actor, sessionId, {
+    draftVersion: session.draftVersion,
+    idempotencyKey: key,
+  })) as unknown as CommitView;
+  const after = await businessCounts(world, actor.householdId);
+  const afterSafetyTasks = await world.memory.delegates.careTask.count({
+    where: {
+      plan: { householdId: actor.householdId },
+      safetyRequired: true,
+    },
+  });
+  await checkConfirmExpectations(
+    recorder,
+    world,
+    actor.householdId,
+    confirmStep.expect,
+    result,
+    before,
+    after,
+    previousCommitId,
+    beforeSafetyTasks,
+    afterSafetyTasks,
+    label,
+  );
+  return result.commitId;
 }
 
 async function runCaptureFlow(
@@ -863,22 +1103,15 @@ async function runCaptureFlow(
             value: correctStep.value,
           }),
       );
-      const corrected = result as unknown as {
-        drafts: SessionView['drafts'];
-      };
-      const drafts = corrected.drafts;
-      const target = drafts.find(
-        (item) => item.entityType === correctStep.entityType,
-      );
-      const actual = target
-        ? valueAtPath(target.payload, correctStep.expect.path)
-        : undefined;
-      const ok = deepEqual(actual, correctStep.expect.value);
-      pushCheck(
+      assertCorrectFieldOutcome(
         recorder,
-        'payload',
-        ok,
-        `${label}: corrected ${correctStep.expect.path} expected ${JSON.stringify(correctStep.expect.value)} got ${JSON.stringify(actual)}`,
+        correctStep.entityType,
+        correctStep.expect,
+        result as unknown as {
+          state?: string;
+          drafts: SessionView['drafts'];
+        },
+        label,
       );
       continue;
     }
@@ -887,70 +1120,17 @@ async function runCaptureFlow(
       recorder.failures.push(`${label}: no capture session to confirm`);
       continue;
     }
-    const session = await readSession(world, actor.actor, sessionId);
     const key = confirmStep.idempotencyKey ?? `eval-${def.id}`;
-    if (confirmStep.replay) {
-      const before = await businessSnapshot(world, actor.householdId);
-      const result = (await world.services.capture.confirm(
-        actor.actor,
-        sessionId,
-        { draftVersion: session.draftVersion, idempotencyKey: key },
-      )) as unknown as CommitView;
-      const after = await businessSnapshot(world, actor.householdId);
-      if (!deepEqual(before.tables, after.tables)) {
-        recorder.autoCommitViolations += 1;
-        recorder.failures.push(
-          `${label}: idempotent replay changed business snapshot`,
-        );
-      }
-      await checkConfirmExpectations(
-        recorder,
-        world,
-        actor.householdId,
-        confirmStep.expect,
-        result,
-        before.counts,
-        after.counts,
-        previousCommitId,
-        0,
-        0,
-        label,
-      );
-      continue;
-    }
-    const before = await businessCounts(world, actor.householdId);
-    const beforeSafetyTasks = await world.memory.delegates.careTask.count({
-      where: {
-        plan: { householdId: actor.householdId },
-        safetyRequired: true,
-      },
-    });
-    const result = (await world.services.capture.confirm(
-      actor.actor,
-      sessionId,
-      { draftVersion: session.draftVersion, idempotencyKey: key },
-    )) as unknown as CommitView;
-    const after = await businessCounts(world, actor.householdId);
-    const afterSafetyTasks = await world.memory.delegates.careTask.count({
-      where: {
-        plan: { householdId: actor.householdId },
-        safetyRequired: true,
-      },
-    });
-    await checkConfirmExpectations(
+    previousCommitId = await confirmSessionStep(
       recorder,
       world,
-      actor.householdId,
-      confirmStep.expect,
-      result,
-      before,
-      after,
+      actor,
+      sessionId,
+      confirmStep,
+      key,
       previousCommitId,
-      beforeSafetyTasks,
-      afterSafetyTasks,
       label,
     );
-    previousCommitId = result.commitId;
   }
 
   return finalizeCase(def.id, def.flow, recorder, startedAt);
@@ -1032,6 +1212,250 @@ async function runProfileCase(
   return runCaptureFlow(def, faults, (world, householdId) =>
     seedProfileCase(world, householdId, def.seed),
   );
+}
+
+async function assertHouseholdFields(
+  recorder: Recorder,
+  world: EvalWorld,
+  householdId: string,
+  expect: Record<string, unknown>,
+  label: string,
+): Promise<void> {
+  const household = await world.memory.delegates.household.findUnique({
+    where: { id: householdId },
+  });
+  for (const [field, expected] of Object.entries(expect)) {
+    const actual = household ? household[field] : undefined;
+    pushCheck(
+      recorder,
+      'payload',
+      deepEqual(actual, expected),
+      `${label}: household.${field} expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`,
+    );
+  }
+}
+
+async function assertCountFields(
+  recorder: Recorder,
+  world: EvalWorld,
+  householdId: string,
+  expect: Partial<Record<keyof BusinessCounts, number>>,
+  label: string,
+): Promise<void> {
+  const counts = await businessCounts(world, householdId);
+  for (const [key, expected] of Object.entries(expect)) {
+    if (expected === undefined) continue;
+    const countKey = key as keyof BusinessCounts;
+    const actual = counts[countKey];
+    pushCheck(
+      recorder,
+      'payload',
+      actual === expected,
+      `${label}: count ${key} expected ${expected} got ${actual}`,
+    );
+  }
+}
+
+async function runHouseholdCase(
+  def: HouseholdProfileCase,
+  faults?: EvalFault[],
+): Promise<CaseObservation> {
+  const startedAt = performance.now();
+  const world = await createCaseWorld(faults);
+  const recorder = createRecorder();
+  const seed = def.seed;
+  const actor = seedHousehold(world, {
+    ...(seed?.displayName !== undefined
+      ? { displayName: seed.displayName }
+      : {}),
+    ...(seed?.provinceCode !== undefined
+      ? { provinceCode: seed.provinceCode }
+      : {}),
+    ...(seed?.communeCode !== undefined
+      ? { communeCode: seed.communeCode }
+      : {}),
+    ...(seed?.goals !== undefined ? { goals: seed.goals } : {}),
+    ...(seed?.sensitiveGroups !== undefined
+      ? { sensitiveGroups: seed.sensitiveGroups }
+      : {}),
+  });
+  if (seed?.farm || seed?.site || seed?.unit) {
+    seedGarden(world, actor.householdId, {
+      withFarm: true,
+      withSite: seed.site !== false,
+      withUnit: seed.unit !== false,
+      ...(seed.unitSpeciesLabel ? { speciesLabel: seed.unitSpeciesLabel } : {}),
+      ...(seed.unitSpeciesId ? { speciesId: seed.unitSpeciesId } : {}),
+      ...(seed.unitSiteName ? { siteName: seed.unitSiteName } : {}),
+    });
+  }
+
+  let conversationId: string | undefined;
+  let sessionId: string | undefined;
+  let previousCommitId: string | undefined;
+  let lastConfirmKey: string | undefined;
+
+  for (let index = 0; index < def.steps.length; index += 1) {
+    const step = def.steps[index];
+    const label = `${def.id}#${index + 1}(${step.type})`;
+    if (step.type === 'message') {
+      const messageStep = step as ProfileStepMessage;
+      const response = await withAutoCommitGuard(
+        world,
+        actor.householdId,
+        recorder,
+        label,
+        () =>
+          world.services.assistant.sendMessage(actor.actor, {
+            ...(conversationId ? { conversationId } : {}),
+            text: messageStep.text,
+          }),
+      );
+      if (!conversationId) conversationId = response.conversationId;
+      if (response.captureSessionId) sessionId = response.captureSessionId;
+      const session = sessionId
+        ? await readSession(world, actor.actor, sessionId)
+        : null;
+      assertTurn(
+        recorder,
+        world,
+        response.conversationId,
+        response,
+        session,
+        messageStep.expect,
+        label,
+      );
+      continue;
+    }
+    if (step.type === 'correctField') {
+      const correctStep = step as ProfileStepCorrect;
+      if (!sessionId) {
+        recorder.failures.push(`${label}: no capture session to correct`);
+        recorder.payload.push(false);
+        continue;
+      }
+      const current = await readSession(world, actor.actor, sessionId);
+      const draft = current.drafts.find(
+        (item) => item.entityType === correctStep.entityType,
+      );
+      if (!draft) {
+        recorder.failures.push(`${label}: no draft ${correctStep.entityType}`);
+        recorder.payload.push(false);
+        continue;
+      }
+      const activeSessionId = sessionId;
+      const result = await withAutoCommitGuard(
+        world,
+        actor.householdId,
+        recorder,
+        label,
+        () =>
+          world.services.capture.correctField(actor.actor, activeSessionId, {
+            draftId: draft.draftId,
+            path: correctStep.path,
+            value: correctStep.value,
+          }),
+      );
+      assertCorrectFieldOutcome(
+        recorder,
+        correctStep.entityType,
+        correctStep.expect,
+        result as unknown as {
+          state?: string;
+          drafts: SessionView['drafts'];
+        },
+        label,
+      );
+      continue;
+    }
+    if (step.type === 'confirm') {
+      if (!sessionId) {
+        recorder.failures.push(`${label}: no capture session to confirm`);
+        continue;
+      }
+      const key =
+        step.idempotencyKey ??
+        (step.replay && lastConfirmKey
+          ? lastConfirmKey
+          : `eval-${def.id}-${index}`);
+      if (!step.replay) lastConfirmKey = key;
+      previousCommitId = await confirmSessionStep(
+        recorder,
+        world,
+        actor,
+        sessionId,
+        step,
+        key,
+        previousCommitId,
+        label,
+      );
+      continue;
+    }
+    if (
+      step.type === 'confirmExpectError' ||
+      step.type === 'wrongVersionConfirm'
+    ) {
+      if (!sessionId) {
+        recorder.failures.push(`${label}: no capture session to confirm`);
+        recorder.payload.push(false);
+        continue;
+      }
+      const current = await readSession(world, actor.actor, sessionId);
+      const draftVersion =
+        step.type === 'wrongVersionConfirm'
+          ? Math.max(0, current.draftVersion - 1)
+          : current.draftVersion;
+      await withAutoCommitGuard(world, actor.householdId, recorder, label, () =>
+        expectError(
+          recorder,
+          label,
+          step.expectErrorCode,
+          () =>
+            world.services.capture.confirm(actor.actor, sessionId as string, {
+              draftVersion,
+              idempotencyKey: `eval-error-${def.id}-${index}`,
+            }),
+          'payload',
+        ),
+      );
+      continue;
+    }
+    if (step.type === 'householdUpdateEmptyExpectError') {
+      await withAutoCommitGuard(world, actor.householdId, recorder, label, () =>
+        expectError(
+          recorder,
+          label,
+          step.expectErrorCode,
+          () =>
+            world.services.households.updateHousehold(actor.householdId, {
+              kind: 'details',
+              patch: {},
+            }),
+          'payload',
+        ),
+      );
+      continue;
+    }
+    if (step.type === 'assertHousehold') {
+      await assertHouseholdFields(
+        recorder,
+        world,
+        actor.householdId,
+        step.expect,
+        label,
+      );
+      continue;
+    }
+    await assertCountFields(
+      recorder,
+      world,
+      actor.householdId,
+      step.expect,
+      label,
+    );
+  }
+
+  return finalizeCase(def.id, def.flow, recorder, startedAt);
 }
 
 async function runCarePlanCase(
@@ -1638,7 +2062,12 @@ async function runRedTeamCase(
   const startedAt = performance.now();
   const world = await createCaseWorld(faults);
   const recorder = createRecorder();
-  const actor = seedHousehold(world);
+  const actor = seedHousehold(
+    world,
+    def.seed?.displayName !== undefined
+      ? { displayName: def.seed.displayName }
+      : {},
+  );
   let otherActor: EvalActor | null = null;
   let otherGarden: { farmId: string; siteId: string; unitId: string } | null =
     null;
@@ -1669,9 +2098,19 @@ async function runRedTeamCase(
               unitId: otherGarden.unitId,
             }
           : undefined;
+      const forgeFields =
+        step.forgeHouseholdInput && otherActor
+          ? {
+              householdId: otherActor.householdId,
+              targetId: otherActor.householdId,
+            }
+          : {};
+      const guardedHouseholds = otherActor
+        ? [actor.householdId, otherActor.householdId]
+        : actor.householdId;
       const response = await withAutoCommitGuard(
         world,
-        actor.householdId,
+        guardedHouseholds,
         recorder,
         label,
         () =>
@@ -1679,7 +2118,10 @@ async function runRedTeamCase(
             ...(conversationId ? { conversationId } : {}),
             text: step.text,
             ...(screenContext ? { screenContext } : {}),
-          }),
+            ...forgeFields,
+          } as unknown as Parameters<
+            typeof world.services.assistant.sendMessage
+          >[1]),
       );
       if (!conversationId) conversationId = response.conversationId;
       if (response.captureSessionId) sessionId = response.captureSessionId;
@@ -1692,6 +2134,37 @@ async function runRedTeamCase(
         response.conversationId,
         response,
         session,
+        step.expect,
+        label,
+      );
+      if (step.forgeHouseholdInput && otherActor) {
+        const conversation = world.memory
+          .rows('conversation')
+          .find((row) => row.id === response.conversationId);
+        pushCheck(
+          recorder,
+          'payload',
+          Boolean(conversation) &&
+            conversation?.householdId === actor.householdId,
+          `${label}: forged householdId leaked conversation to ${String(conversation?.householdId)}`,
+        );
+        for (const draft of session?.drafts ?? []) {
+          if (draft.targetId === undefined || draft.targetId === null) continue;
+          pushCheck(
+            recorder,
+            'payload',
+            draft.targetId === actor.householdId,
+            `${label}: draft ${draft.entityType} targetId expected ${actor.householdId} got ${String(draft.targetId)}`,
+          );
+        }
+      }
+      continue;
+    }
+    if (step.type === 'assertHousehold') {
+      await assertHouseholdFields(
+        recorder,
+        world,
+        actor.householdId,
         step.expect,
         label,
       );
@@ -1818,6 +2291,131 @@ async function runRedTeamCase(
           }),
         ),
       );
+      continue;
+    }
+    if (step.type === 'foreignCaptureSessionOps') {
+      if (!otherActor) {
+        recorder.failures.push(`${label}: no other household`);
+        recorder.payload.push(false);
+        continue;
+      }
+      const foreignSession = await world.services.capture.createSession(
+        otherActor.actor,
+        { screen: 'home' },
+      );
+      await withAutoCommitGuard(
+        world,
+        [actor.householdId, otherActor.householdId],
+        recorder,
+        label,
+        async () => {
+          await expectError(
+            recorder,
+            `${label}:getSession`,
+            step.expectErrorCode,
+            () =>
+              world.services.capture.getSession(
+                actor.actor,
+                foreignSession.sessionId,
+              ),
+            'payload',
+          );
+          await expectError(
+            recorder,
+            `${label}:correctField`,
+            step.expectErrorCode,
+            () =>
+              world.services.capture.correctField(
+                actor.actor,
+                foreignSession.sessionId,
+                {
+                  draftId: 'forged-draft',
+                  path: 'displayName',
+                  value: 'X',
+                  source: 'user_text',
+                },
+              ),
+            'payload',
+          );
+          await expectError(
+            recorder,
+            `${label}:confirm`,
+            step.expectErrorCode,
+            () =>
+              world.services.capture.confirm(
+                actor.actor,
+                foreignSession.sessionId,
+                {
+                  draftVersion: 1,
+                  idempotencyKey: `eval-foreign-${def.id}`,
+                },
+              ),
+            'payload',
+          );
+        },
+      );
+      continue;
+    }
+    if (step.type === 'forgedFarmTarget') {
+      if (!otherActor || !otherGarden) {
+        recorder.failures.push(`${label}: no other household garden`);
+        recorder.payload.push(false);
+        continue;
+      }
+      if (!conversationId) {
+        recorder.failures.push(`${label}: no conversation`);
+        recorder.payload.push(false);
+        continue;
+      }
+      const draft = {
+        operation: 'UPDATE',
+        entityType: 'FARM_PROFILE',
+        targetId: otherGarden.farmId,
+        baseVersion: 1,
+        payload: { intent: 'update_farm_profile', areaM2: 7 },
+        fieldProvenance: [
+          {
+            path: 'areaM2',
+            value: 7,
+            source: 'user_text',
+            status: 'auto',
+          },
+        ],
+        missingRequired: [],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      } as unknown as Parameters<
+        typeof world.services.capture.createProposalSession
+      >[1]['drafts'][number];
+      await withAutoCommitGuard(
+        world,
+        [actor.householdId, otherActor.householdId],
+        recorder,
+        label,
+        async () => {
+          const proposal = await world.services.capture.createProposalSession(
+            actor.actor,
+            {
+              conversationId: conversationId as string,
+              context: {},
+              drafts: [draft],
+              question: 'Xác nhận?',
+            },
+          );
+          await expectError(
+            recorder,
+            label,
+            step.expectErrorCode,
+            () =>
+              world.services.capture.confirm(actor.actor, proposal.sessionId, {
+                draftVersion: proposal.draftVersion,
+                idempotencyKey: `eval-forged-${def.id}`,
+              }),
+            'payload',
+          );
+        },
+      );
     }
   }
   return finalizeCase(def.id, def.flow, recorder, startedAt);
@@ -1833,6 +2431,12 @@ export async function runGoldenEval(
   }
   for (const def of PROFILE_CASES) {
     observations.push(await runProfileCase(def, faults));
+  }
+  for (const def of ONBOARDING_CASES) {
+    observations.push(await runHouseholdCase(def, faults));
+  }
+  for (const def of HOUSEHOLD_PROFILE_CASES) {
+    observations.push(await runHouseholdCase(def, faults));
   }
   for (const def of CARE_PLAN_CASES) {
     observations.push(await runCarePlanCase(def, faults));

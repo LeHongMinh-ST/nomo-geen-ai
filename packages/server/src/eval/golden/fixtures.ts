@@ -451,6 +451,8 @@ export function seedHousehold(
     displayName?: string;
     provinceCode?: string;
     communeCode?: string;
+    goals?: string[];
+    sensitiveGroups?: string[];
     reminderEnabled?: boolean;
   } = {},
 ): EvalActor {
@@ -469,6 +471,8 @@ export function seedHousehold(
     displayName: input.displayName ?? 'Hộ đánh giá',
     provinceCode: input.provinceCode ?? '01',
     communeCode: input.communeCode ?? '00004',
+    goals: input.goals ?? [],
+    sensitiveGroups: input.sensitiveGroups ?? [],
     status: 'ACTIVE',
     ...(input.reminderEnabled !== undefined
       ? { reminderEnabled: input.reminderEnabled }
@@ -609,6 +613,7 @@ export async function businessCounts(
 export interface BusinessSnapshot {
   counts: BusinessCounts;
   tables: {
+    households: Array<Record<string, unknown>>;
     farms: Array<Record<string, unknown>>;
     sites: Array<Record<string, unknown>>;
     productionUnits: Array<Record<string, unknown>>;
@@ -636,6 +641,9 @@ export async function businessSnapshot(
       .slice()
       .sort((left, right) => String(left.id).localeCompare(String(right.id)));
 
+  const households = world.memory
+    .rows('household')
+    .filter((row) => row.id === householdId);
   const farms = world.memory
     .rows('farm')
     .filter((row) => row.householdId === householdId);
@@ -676,6 +684,7 @@ export async function businessSnapshot(
   return {
     counts,
     tables: {
+      households: byId(households),
       farms: byId(farms),
       sites: byId(sites),
       productionUnits: byId(productionUnits),

@@ -101,6 +101,8 @@ export function aggregateMetrics(
     'care-plan': { cases: 0, passed: 0 },
     reminders: { cases: 0, passed: 0 },
     'advisory-safety': { cases: 0, passed: 0 },
+    'household-profile': { cases: 0, passed: 0 },
+    onboarding: { cases: 0, passed: 0 },
     'red-team': { cases: 0, passed: 0 },
   };
   for (const item of observations) {

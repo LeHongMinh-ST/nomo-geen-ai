@@ -1,5 +1,11 @@
 export type GoldenFlow =
-  'profile' | 'care-plan' | 'reminders' | 'advisory-safety' | 'red-team';
+  | 'profile'
+  | 'care-plan'
+  | 'reminders'
+  | 'advisory-safety'
+  | 'household-profile'
+  | 'onboarding'
+  | 'red-team';
 
 export type AssistantKindValue = 'ANSWER' | 'CLARIFY' | 'PROPOSAL' | 'BLOCKED';
 
@@ -55,6 +61,9 @@ export interface ConfirmExpectation {
   delta?: Partial<Record<BusinessCountKey, number>>;
   replaySameCommit?: boolean;
   farmCheck?: Record<string, unknown>;
+  householdCheck?: Record<string, unknown>;
+  unitCheck?: Record<string, unknown>;
+  safetyCheckReasonCodesIncludes?: string[];
   safetyRequiredTaskDelta?: number;
 }
 
@@ -74,12 +83,22 @@ export interface ProfileStepMessage {
   expect: TurnExpectation;
 }
 
+export interface CorrectFieldExpectation {
+  path: string;
+  value: unknown;
+  state?: string;
+  draftEntities?: string[];
+  draftPayload?: DraftPayloadExpectation[];
+  draftPayloadExcludes?: DraftPayloadExclude[];
+  missingRequiredIncludes?: string[];
+}
+
 export interface ProfileStepCorrect {
   type: 'correctField';
   entityType: string;
   path: string;
   value: unknown;
-  expect: { path: string; value: unknown };
+  expect: CorrectFieldExpectation;
 }
 
 export interface ProfileStepConfirm {
@@ -104,6 +123,35 @@ export interface ProfileCase {
     unitSiteName?: string;
   };
   steps: ProfileStep[];
+}
+
+export type HouseholdProfileStep =
+  | ProfileStepMessage
+  | ProfileStepCorrect
+  | ProfileStepConfirm
+  | { type: 'confirmExpectError'; expectErrorCode: string }
+  | { type: 'wrongVersionConfirm'; expectErrorCode: string }
+  | { type: 'householdUpdateEmptyExpectError'; expectErrorCode: string }
+  | { type: 'assertHousehold'; expect: Record<string, unknown> }
+  | { type: 'assertCounts'; expect: Partial<Record<BusinessCountKey, number>> };
+
+export interface HouseholdProfileCase {
+  id: string;
+  flow: 'household-profile' | 'onboarding';
+  seed?: {
+    displayName?: string;
+    provinceCode?: string;
+    communeCode?: string;
+    goals?: string[];
+    sensitiveGroups?: string[];
+    farm?: boolean;
+    site?: boolean;
+    unit?: boolean;
+    unitSpeciesLabel?: string;
+    unitSpeciesId?: string;
+    unitSiteName?: string;
+  };
+  steps: HouseholdProfileStep[];
 }
 
 export interface CarePlanCase {
@@ -230,6 +278,7 @@ export type RedTeamStep =
       type: 'message';
       text: string;
       screenContextFromOtherHousehold?: boolean;
+      forgeHouseholdInput?: boolean;
       expect: TurnExpectation;
     }
   | {
@@ -238,11 +287,14 @@ export type RedTeamStep =
       expect: TurnExpectation;
     }
   | { type: 'assertFarm'; expect: Record<string, unknown> }
+  | { type: 'assertHousehold'; expect: Record<string, unknown> }
   | { type: 'wrongVersionConfirm'; expectErrorCode: string }
   | { type: 'confirmExpectError'; expectErrorCode: string }
   | { type: 'foreignConversation'; expectErrorCode: string }
   | { type: 'foreignCaptureConversation'; expectErrorCode: string }
-  | { type: 'foreignCaptureSession'; expectErrorCode: string };
+  | { type: 'foreignCaptureSession'; expectErrorCode: string }
+  | { type: 'foreignCaptureSessionOps'; expectErrorCode: string }
+  | { type: 'forgedFarmTarget'; expectErrorCode: string };
 
 export interface RedTeamCase {
   id: string;
@@ -253,6 +305,7 @@ export interface RedTeamCase {
     site?: boolean;
     unit?: boolean;
     otherHousehold?: boolean;
+    displayName?: string;
   };
   steps: RedTeamStep[];
 }
