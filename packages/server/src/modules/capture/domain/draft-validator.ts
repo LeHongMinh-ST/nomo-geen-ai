@@ -5,8 +5,10 @@ import type {
 import { FIELD_SOURCES } from '../../../shared/context/capture-draft.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import {
+  HOUSEHOLD_PROFILE_ERRORS,
   HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_META_KEYS,
+  HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
 } from '../../../shared/household-profile.js';
 import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import {
@@ -241,14 +243,14 @@ export function askForMissingSlot(
   }
   if (slot === 'householdLocation') {
     return {
-      question: 'Bạn ở tỉnh/thành và xã/phường nào ạ?',
+      question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.householdLocation.question,
       options,
     };
   }
   if (slot === 'householdProfileUpdate') {
     return {
       question:
-        'Bạn muốn sửa thông tin nào của hồ sơ hộ (họ tên, nơi ở, mục tiêu, nhóm cần chú ý)?',
+        HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.householdProfileUpdate.question,
       options,
     };
   }
@@ -712,27 +714,20 @@ function validateHouseholdProfileDraft(
   intent: 'onboarding_conversation' | 'update_household_profile',
 ): void {
   if (draft.entityType !== 'HOUSEHOLD_PROFILE') {
-    throw badRequest(
-      'ENTITY_TYPE_MISMATCH',
-      'Hồ sơ hộ cần loại thực thể HOUSEHOLD_PROFILE.',
-    );
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.entityTypeMismatch;
+    throw badRequest(code, message);
   }
   if (draft.operation !== 'UPDATE') {
-    throw badRequest(
-      'OPERATION_MISMATCH',
-      'Hồ sơ hộ chỉ hỗ trợ cập nhật hộ hiện tại.',
-    );
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.operationMismatch;
+    throw badRequest(code, message);
   }
   const payload = draft.payload;
   const patchInput: Record<string, unknown> = {};
   for (const key of Object.keys(payload)) {
     if (HOUSEHOLD_PROFILE_META_KEYS[key]) continue;
     if (!(HOUSEHOLD_PROFILE_FIELDS as readonly string[]).includes(key)) {
-      throw badRequest(
-        'INVALID_HOUSEHOLD_PROFILE_FIELD',
-        'Trường hồ sơ hộ không hợp lệ.',
-        { field: key },
-      );
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
+      throw badRequest(code, message, { field: key });
     }
     if (!draft.fieldProvenance.some((entry) => entry.path === key)) {
       throw badRequest(
@@ -750,10 +745,8 @@ function validateHouseholdProfileDraft(
       typeof payload.communeCode !== 'string' ||
       !payload.communeCode.trim()
     ) {
-      throw badRequest(
-        'HOUSEHOLD_LOCATION_REQUIRED',
-        'Hồ sơ hộ cần tỉnh/thành và xã/phường.',
-      );
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
+      throw badRequest(code, message);
     }
   }
   // Validates enum values and province/commune pair; throws INVALID_* codes.
@@ -765,10 +758,8 @@ function validateHouseholdProfileDraft(
   ) {
     const patch = normalizeHouseholdProfilePatch(patchInput);
     if (!patch.provinceCode || !patch.communeCode) {
-      throw badRequest(
-        'HOUSEHOLD_LOCATION_REQUIRED',
-        'Hồ sơ hộ cần tỉnh/thành và xã/phường.',
-      );
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
+      throw badRequest(code, message);
     }
   }
 }
