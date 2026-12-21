@@ -3,6 +3,7 @@ import type { NotificationApiItem, NotificationsResponse } from '#lib/kernel/api
 import {
 	markAllAsRead,
 	markAsRead,
+	notificationDestination,
 	notificationFromApi,
 	notificationsForTab,
 	readAllNotificationsInState,
@@ -60,6 +61,91 @@ describe('notifications model', () => {
 		expect(diagnosisWithCase.caseId).toBe('case-123');
 	});
 
+	it('maps CARE_REMINDER and SAFETY_ALERT with payloadRefs and tap destinations', () => {
+		const care = notificationFromApi({
+			notificationId: 'noti-care',
+			category: 'CARE_REMINDER',
+			priority: 'NORMAL',
+			title: 'Đến lịch chăm sóc',
+			body: 'Tưới cải.',
+			payloadRefs: {
+				careTaskId: 'task-1',
+				planId: 'plan-1',
+				unitId: 'unit-1',
+			},
+			readAt: null,
+			createdAt: '2026-12-17T01:00:00.000Z',
+		});
+		expect(care).toMatchObject({
+			category: 'reminder',
+			icon: 'lich',
+			kind: 'CARE_REMINDER',
+			careTaskId: 'task-1',
+			planId: 'plan-1',
+			unitId: 'unit-1',
+		});
+		expect(notificationDestination(care)).toEqual({
+			route: '/home',
+			query: 'taskId=task-1',
+		});
+
+		const safety = notificationFromApi({
+			notificationId: 'noti-safety',
+			category: 'SAFETY_ALERT',
+			priority: 'HIGH',
+			title: 'Cần xử lý an toàn',
+			body: 'Kiểm tra cách ly.',
+			payloadRefs: {
+				careTaskId: 'task-2',
+				windowId: 'window-1',
+				checkId: 'check-1',
+			},
+			readAt: null,
+			createdAt: '2026-12-17T01:00:00.000Z',
+		});
+		expect(safety).toMatchObject({
+			category: 'safety',
+			icon: 'an-toan',
+			kind: 'SAFETY_ALERT',
+			careTaskId: 'task-2',
+			windowId: 'window-1',
+			checkId: 'check-1',
+		});
+		expect(notificationDestination(safety)).toEqual({
+			route: '/farm',
+			query: 'taskId=task-2',
+		});
+
+		expect(
+			notificationDestination({
+				...safety,
+				careTaskId: null,
+			}),
+		).toEqual({ route: '/farm', query: '' });
+		expect(
+			notificationDestination({
+				...care,
+				careTaskId: null,
+			}),
+		).toEqual({ route: '/home', query: '' });
+		expect(
+			notificationDestination(
+				notificationFromApi({
+					...fixture[1],
+					payloadRefs: { caseId: 'case-9' },
+				}),
+			),
+		).toEqual({ route: '/diagnosis', query: 'case=case-9' });
+		expect(
+			notificationDestination(
+				notificationFromApi({
+					...fixture[0],
+					payloadRefs: {},
+				}),
+			),
+		).toBeNull();
+	});
+
 	it('shows empty state for fresh household and maps tab counts', () => {
 		const empty: NotificationsResponse = { items: [], unreadCount: 0 };
 		expect(empty.items).toHaveLength(0);
@@ -73,6 +159,24 @@ describe('notifications model', () => {
 		expect(notificationsForTab(items, 'all')).toHaveLength(3);
 		expect(notificationsForTab(items, 'weather').map((item) => item.id)).toEqual(['noti-weather']);
 		expect(notificationsForTab(items, 'qa').map((item) => item.id)).toEqual(['noti-diagnosis']);
+		const care = notificationFromApi({
+			...fixture[2],
+			notificationId: 'noti-care',
+			category: 'CARE_REMINDER',
+			payloadRefs: { careTaskId: 'task-1' },
+		});
+		const safety = notificationFromApi({
+			...fixture[2],
+			notificationId: 'noti-safety',
+			category: 'SAFETY_ALERT',
+			payloadRefs: { careTaskId: 'task-2' },
+		});
+		const withNew = [...items, care, safety];
+		expect(notificationsForTab(withNew, 'reminder').map((item) => item.id)).toEqual([
+			'noti-capture',
+			'noti-care',
+		]);
+		expect(notificationsForTab(withNew, 'safety').map((item) => item.id)).toEqual(['noti-safety']);
 	});
 
 	it('marks one or all notifications read without mutating the source', () => {

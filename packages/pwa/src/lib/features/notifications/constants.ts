@@ -17,8 +17,8 @@ export const notificationsCopy = {
 	headerTitle: 'Thông báo',
 	backLabel: 'Quay lại',
 	tabsLabel: 'Lọc thông báo',
-	markAllRead: 'Đánh dấu đã đọc',
-	clearAll: 'Xóa tất cả',
+	markAllRead: 'Đánh dấu tất cả đã đọc',
+	clearAll: 'Đánh dấu tất cả đã đọc',
 	emptyTitle: 'Chưa có thông báo',
 	emptyDescription: 'Cảnh báo thời tiết, trả lời chuyên gia và tin mới sẽ xuất hiện tại đây.',
 	loading: 'Đang tải thông báo…',
@@ -31,6 +31,8 @@ export const notificationTabs: { value: NotificationTab; label: string }[] = [
 	{ value: 'all', label: 'Mới nhất' },
 	{ value: 'weather', label: 'Thời tiết' },
 	{ value: 'qa', label: 'Hỏi đáp' },
+	{ value: 'reminder', label: 'Nhắc việc' },
+	{ value: 'safety', label: 'An toàn' },
 ];
 
 export const notificationComponentsCopy = {

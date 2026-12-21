@@ -48,6 +48,9 @@ export interface HouseholdProfile {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	reminderEnabled: boolean;
+	quietHoursStart: string | null;
+	quietHoursEnd: string | null;
 	goals: HouseholdGoal[];
 	sensitiveGroups: SensitiveGroup[];
 }
@@ -64,6 +67,9 @@ export interface HouseholdRecord {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	reminderEnabled: boolean;
+	quietHoursStart: string | null;
+	quietHoursEnd: string | null;
 	goals: HouseholdGoal[];
 	sensitiveGroups: SensitiveGroup[];
 	status: string;
@@ -113,6 +119,9 @@ export interface UpdatePreferencesRequest {
 	notifyWeather?: boolean;
 	notifyDiagnosis?: boolean;
 	notifyCapture?: boolean;
+	reminderEnabled?: boolean;
+	quietHoursStart?: string | null;
+	quietHoursEnd?: string | null;
 }
 
 export type CaptureFieldSource =

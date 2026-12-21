@@ -700,3 +700,10 @@ packages/server/src/modules/ai-gateway/
 - Import: preview/commit JSON/JSONL/Markdown, `externalId` unique idempotent, tạo DRAFT/REVIEW, lưu ý không auto-approve.
 - Retrieval/observability: `KnowledgeSearchResult.diagnostics` + `fallbackReason`, debug endpoint và `/knowledge/embeddings/status|health`; eval hybrid trong `test:eval`.
 - Vector store: `pgvector` mặc định; `QdrantKnowledgeChunkIndex` là adapter tùy chọn sau `ChunkIndexPort` (`VECTOR_STORE=qdrant`, sync CLI, healthCheck); không đổi domain/use case.
+
+## 13. Bổ sung hợp đồng P0.2 (#85)
+
+- Farm profile aggregate đọc plan/safety qua facade service owner (`CarePlanningService.getActivePlanContext`, `SafetyDecisionService.getLatestSafetyState`) thay vì query Prisma trùng lặp trong `farm-records`.
+- Vòng đời task `safetyRequired` khép kín: `PRE_ACTION` gắn `careTaskId` trong draft capture và cập nhật `CareTask` trong cùng transaction với `SafetyCheck`/`SafetyWindow`/`EventLog`; `PRE_HARVEST` gọi `evaluatePreHarvest` server-side trong transaction của `completeTask`, fail-closed khi thiếu dữ liệu/verdict C.
+- Notification dùng `payloadRefs` chuẩn (`careTaskId`, `windowId`, `checkId`, `caseId`, `planId`, `unitId`) để PWA route đúng màn; `SAFETY_ALERT` giữ ưu tiên và không bị quiet hours chặn.
+- Preferences nhắc việc/giờ yên lặng được đồng bộ qua `PATCH /households/me/preferences` và session PWA; `/profile/settings` là màn thật dùng `NotificationSettings` + `QuietHoursSetting`.
