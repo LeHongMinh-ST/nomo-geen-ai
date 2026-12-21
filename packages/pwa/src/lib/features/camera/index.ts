@@ -12,6 +12,8 @@ export { default as UnknownProductNotice } from './components/UnknownProductNoti
 export type {
 	CameraMode,
 	CameraPermission,
+	DiagnosisGuidePart,
+	DiagnosisGuidePartOption,
 	DiagnosisPlantPart,
 	DiagnosisPossibility,
 	DiagnosisResult,

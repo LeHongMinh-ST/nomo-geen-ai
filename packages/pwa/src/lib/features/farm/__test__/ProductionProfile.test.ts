@@ -2,26 +2,21 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
-import {
-	ApiError,
-	type CarePlansResponse,
-	type CareTaskApiItem,
-	type CareTodayResponse,
-	type FarmProfileFarm,
-	type FarmProfileResponse,
-	type SafetyStatusResponse,
-} from '#lib/kernel/api';
+import { ApiError, type FarmProfileFarm, type FarmProfileResponse } from '#lib/kernel/api';
+import { page } from '$app/state';
+import FarmProfileScreen from '../components/FarmProfileScreen.svelte';
 import { buildUnitPatch, healthStatusMeta, unitToForm } from '../profile-model';
 import FarmProfileHarness from './FarmProfileHarness.svelte';
+
+function setPageUrl(url: string): void {
+	Object.assign(page, { url: new URL(url) });
+}
 
 const apiMock = vi.hoisted(() => ({
 	getFarmProfile: vi.fn(),
 	patchFarmProfile: vi.fn(),
 	patchProductionUnit: vi.fn(),
 	patchFarmSite: vi.fn(),
-	getCarePlans: vi.fn(),
-	getCareToday: vi.fn(),
-	getSafetyStatus: vi.fn(),
 	evaluateSafetyCheck: vi.fn(),
 }));
 
@@ -114,13 +109,57 @@ function makeProfile(overrides: Partial<FarmProfileResponse> = {}): FarmProfileR
 				createdAt: recent,
 			},
 		],
-		plan: { available: false, items: [], activePlan: null, tasks: [] },
+		plan: {
+			available: true,
+			activePlan: {
+				id: 'plan-1',
+				unitId: 'unit-1',
+				templateId: 'tpl-cai',
+				templateVersion: 1,
+				startDate: '2026-12-01',
+				status: 'ACTIVE',
+			},
+			tasks: [
+				{
+					id: 'task-1',
+					code: 'watering',
+					title: 'Tưới sáng cho cải',
+					status: 'PENDING',
+					dueOn: '2026-12-18',
+					safetyRequired: false,
+					unitId: 'unit-1',
+					completedEventId: null,
+				},
+			],
+			items: [],
+		},
 		safety: {
-			available: false,
+			available: true,
 			profile: { groups: ['children', 'elderly'] },
 			items: [],
-			windows: [],
-			latestCheck: null,
+			windows: [
+				{
+					id: 'win-1',
+					windowId: 'win-1',
+					unitId: 'unit-1',
+					outputType: 'PRODUCE',
+					productKey: 'ABAGREEN_3_6EC',
+					withholdDays: 7,
+					appliedAt: recent,
+					safeFrom: future,
+					status: 'ACTIVE',
+				},
+			],
+			latestCheck: {
+				id: 'check-1',
+				unitId: 'unit-1',
+				checkType: 'PRE_ACTION',
+				verdict: 'A',
+				dataCompleteness: 100,
+				reasonCodes: [],
+				createdAt: recent,
+			},
+			disclaimer: 'Đánh giá sơ bộ dựa trên dữ liệu đã ghi, không thay thế xét nghiệm dư lượng.',
 		},
 		health: {
 			available: true,
@@ -197,127 +236,14 @@ function makeProfile(overrides: Partial<FarmProfileResponse> = {}): FarmProfileR
 	};
 }
 
-const plansResponse: CarePlansResponse = {
-	items: [
-		{
-			id: 'plan-1',
-			planId: 'plan-1',
-			householdId: 'hh-1',
-			unitId: 'unit-1',
-			templateId: 'tpl-cai',
-			templateVersion: 1,
-			status: 'ACTIVE',
-			startDate: '2026-12-01',
-			confirmedAt: recent,
-			createdAt: recent,
-			updatedAt: recent,
-			tasks: [
-				{
-					id: 'task-1',
-					taskId: 'task-1',
-					planId: 'plan-1',
-					unitId: 'unit-1',
-					title: 'Tưới sáng cho cải',
-					taskType: 'watering',
-					instructions: null,
-					dueDate: '2026-12-18',
-					dueTime: '06:30',
-					status: 'PENDING',
-					safetyRequired: false,
-					completedEventId: null,
-					completedAt: null,
-					skippedReason: null,
-					version: 1,
-					unit: {
-						id: 'unit-1',
-						speciesId: 'CROP_CABBAGE_SWEET',
-						speciesLabel: 'Cải ngọt',
-						siteId: 'site-1',
-						siteName: 'Luống cải',
-					},
-					plan: {
-						id: 'plan-1',
-						status: 'ACTIVE',
-						unitId: 'unit-1',
-						templateId: 'tpl-cai',
-						templateVersion: 1,
-						startDate: '2026-12-01',
-					},
-					createdAt: recent,
-					updatedAt: recent,
-				},
-			],
-		},
-	],
-};
-
-const todayTask: CareTaskApiItem = {
-	...plansResponse.items[0].tasks[0],
-	plan: {
-		id: 'plan-1',
-		status: 'ACTIVE',
-		unitId: 'unit-1',
-		templateId: 'tpl-cai',
-		templateVersion: 1,
-		startDate: '2026-12-01',
-	},
-	actions: {
-		action: 'COMPLETE',
-		canComplete: true,
-		canSkip: true,
-		canReschedule: true,
-		safetyFlowRequired: false,
-		safetyFlowIntent: null,
-	},
-};
-
-const todayResponse: CareTodayResponse = {
-	timezone: 'Asia/Ho_Chi_Minh',
-	date: '2026-12-18',
-	overdue: [],
-	today: [todayTask],
-	tomorrow: [],
-};
-
-const safetyStatusResponse: SafetyStatusResponse = {
-	verdict: 'A',
-	dataCompleteness: 100,
-	reasonCodes: [],
-	windows: [
-		{
-			windowId: 'win-1',
-			householdId: 'hh-1',
-			unitId: 'unit-1',
-			sourceEventId: 'event-1',
-			outputType: 'PRODUCE',
-			productKey: 'ABAGREEN_3_6EC',
-			productVersion: 1,
-			withholdDays: 7,
-			appliedAt: recent,
-			safeFrom: future,
-			status: 'ACTIVE',
-			policyVersion: 'p1',
-			supersedesId: null,
-			createdAt: recent,
-		},
-	],
-	warnings: [],
-	evidenceRefs: [],
-	policyVersion: 'p1',
-	rulePackVersion: 'r1',
-	disclaimer: 'Đánh giá sơ bộ dựa trên dữ liệu đã ghi, không thay thế xét nghiệm dư lượng.',
-};
-
 function mockSuccess(profile = makeProfile()): void {
 	apiMock.getFarmProfile.mockResolvedValue(profile);
-	apiMock.getCarePlans.mockResolvedValue(plansResponse);
-	apiMock.getCareToday.mockResolvedValue(todayResponse);
-	apiMock.getSafetyStatus.mockResolvedValue(safetyStatusResponse);
 }
 
 describe('Hồ sơ sản xuất /farm', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		setPageUrl('http://localhost/farm');
 		authState.session = {
 			account: {
 				accountId: 'acc-1',
@@ -387,13 +313,45 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(apiMock.patchFarmProfile).not.toHaveBeenCalled();
 	});
 
+	it('đọc unitId, cuộn tới khối sức khỏe sau lazy load và làm nổi ca của đơn vị', async () => {
+		mockSuccess();
+		setPageUrl('http://localhost/farm?unitId=unit-1#farm-health-heading');
+		const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+		let scrolledElementId = '';
+		HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
+			scrolledElementId = this.id;
+		});
+		try {
+			const { findByRole, findByText } = render(FarmProfileScreen);
+			expect(await findByText('Vườn E2E')).toBeTruthy();
+			const healthHeading = await findByRole('heading', { level: 2, name: 'Sức khỏe' });
+			expect(healthHeading.id).toBe('farm-health-heading');
+			await waitFor(() => expect(scrolledElementId).toBe('farm-health-heading'));
+			const focusedCase = await findByRole('article', { name: 'Ca gần nhất' });
+			expect(focusedCase.getAttribute('aria-current')).toBe('true');
+		} finally {
+			HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+		}
+	});
+
+	it('highlights the task from a /farm?taskId deep link', async () => {
+		setPageUrl('http://localhost/farm?taskId=task-1');
+		mockSuccess();
+		const { findByText, getByText } = render(FarmProfileHarness);
+
+		expect(await findByText('Vườn E2E')).toBeTruthy();
+		const task = getByText('Tưới sáng cho cải').closest('article');
+		expect(task?.getAttribute('data-task-id')).toBe('task-1');
+		expect(task?.getAttribute('data-highlighted')).toBe('true');
+	});
+
 	it('rỗng từng khối có cấu trúc, không null/vỡ', async () => {
 		mockSuccess({
 			farm: null,
 			sites: [],
 			care: [],
-			plan: { available: false, items: [], activePlan: null, tasks: [] },
-			safety: { available: false, profile: null, items: [], windows: [], latestCheck: null },
+			plan: { available: true, items: [], activePlan: null, tasks: [] },
+			safety: { available: true, profile: null, items: [], windows: [], latestCheck: null },
 			health: {
 				available: true,
 				summary: {
@@ -408,24 +366,6 @@ describe('Hồ sơ sản xuất /farm', () => {
 				},
 				cases: [],
 			},
-		});
-		apiMock.getCarePlans.mockResolvedValue({ items: [] });
-		apiMock.getCareToday.mockResolvedValue({
-			timezone: 'Asia/Ho_Chi_Minh',
-			date: '2026-12-18',
-			overdue: [],
-			today: [],
-			tomorrow: [],
-		});
-		apiMock.getSafetyStatus.mockResolvedValue({
-			verdict: 'A',
-			dataCompleteness: 0,
-			reasonCodes: [],
-			windows: [],
-			warnings: [],
-			evidenceRefs: [],
-			policyVersion: 'p1',
-			rulePackVersion: 'r1',
 		});
 
 		const { findByText, getAllByText, getByText } = render(FarmProfileHarness);
@@ -444,9 +384,6 @@ describe('Hồ sơ sản xuất /farm', () => {
 		apiMock.getFarmProfile
 			.mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'Không thể kết nối máy chủ.', 0))
 			.mockResolvedValueOnce(makeProfile());
-		apiMock.getCarePlans.mockResolvedValue(plansResponse);
-		apiMock.getCareToday.mockResolvedValue(todayResponse);
-		apiMock.getSafetyStatus.mockResolvedValue(safetyStatusResponse);
 
 		const { findByText, getByRole } = render(FarmProfileHarness);
 

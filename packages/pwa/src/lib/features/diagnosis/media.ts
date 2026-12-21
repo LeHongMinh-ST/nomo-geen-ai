@@ -112,20 +112,20 @@ export function revokePreviewUrl(url: string): void {
 	}
 }
 
-function waitForVideoFrame(video: HTMLVideoElement): Promise<void> {
-	if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve();
-	return new Promise((resolve) => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const done = () => {
-			if (timer) clearTimeout(timer);
-			video.removeEventListener('loadedmetadata', done);
-			video.removeEventListener('playing', done);
-			resolve();
-		};
-		video.addEventListener('loadedmetadata', done);
-		video.addEventListener('playing', done);
-		timer = setTimeout(done, 1500);
-	});
+function waitForVideoFrame(video: HTMLVideoElement): Promise<boolean> {
+	if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve(true);
+	const { promise, resolve } = Promise.withResolvers<boolean>();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const done = () => {
+		clearTimeout(timer);
+		video.removeEventListener('loadedmetadata', done);
+		video.removeEventListener('playing', done);
+		resolve(video.videoWidth > 0 && video.videoHeight > 0);
+	};
+	video.addEventListener('loadedmetadata', done);
+	video.addEventListener('playing', done);
+	timer = setTimeout(done, 1500);
+	return promise;
 }
 
 /** Capture the current camera frame as a JPEG blob suitable for POST /media-assets. */
@@ -140,9 +140,13 @@ export async function captureFrameFromStream(stream: MediaStream): Promise<Blob 
 	} catch {
 		// Autoplay may reject without a user gesture; metadata wait below still applies.
 	}
-	await waitForVideoFrame(video);
-	const width = video.videoWidth || 640;
-	const height = video.videoHeight || 480;
+	const hasFrame = await waitForVideoFrame(video);
+	if (!hasFrame) {
+		video.srcObject = null;
+		return null;
+	}
+	const width = video.videoWidth;
+	const height = video.videoHeight;
 	const canvas = document.createElement('canvas');
 	canvas.width = width;
 	canvas.height = height;

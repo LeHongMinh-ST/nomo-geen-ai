@@ -1,20 +1,17 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { ErrorState, PageHeader, PrimaryBottomNav, Skeleton, Toast } from '#lib/components';
+	import { onMount, tick } from 'svelte';
+	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import type { VietGapUnit } from '#lib/features/safety';
 	import {
 		api,
 		apiErrorMessage,
-		type CarePlansResponse,
-		type CareTodayResponse,
 		type FarmProfileResponse,
 		type FarmProfileSite,
 		type FarmProfileUnit,
 		type PatchFarmProfileRequest,
 		type PatchFarmSiteRequest,
 		type PatchProductionUnitRequest,
-		type SafetyStatusResponse,
 		toApiError,
 	} from '#lib/kernel/api';
 	import {
@@ -23,6 +20,7 @@
 		offlineCacheStatus,
 	} from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { page } from '$app/state';
 	import { farmRoutes, productionProfileCopy } from '../constants';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
@@ -34,21 +32,16 @@
 	import UnitEditSheet from './UnitEditSheet.svelte';
 
 	const copy = productionProfileCopy;
+	const requestedUnitId = $derived(page.url.searchParams.get('unitId')?.trim() ?? '');
+	const requestedAnchorId = $derived(page.url.hash.replace(/^#/, '').trim());
+	let lastScrolledKey = '';
 	const householdId = $derived(authState.session?.household.householdId ?? null);
 	const profileCacheKey = $derived(offlineCacheKey(householdId, 'farmProfile'));
 	const profileCache = $derived(offlineCacheStatus(profileCacheKey));
 	let profile = $state<FarmProfileResponse | null>(null);
 	let profileLoading = $state(true);
 	let profileError = $state<string | null>(null);
-	let plans = $state<CarePlansResponse | undefined>(undefined);
-	let plansLoading = $state(true);
-	let plansError = $state<string | null>(null);
-	let today = $state<CareTodayResponse | undefined>(undefined);
-	let todayLoading = $state(true);
-	let todayError = $state<string | null>(null);
-	let safetyStatus = $state<SafetyStatusResponse | undefined>(undefined);
-	let safetyLoading = $state(true);
-	let safetyError = $state<string | null>(null);
+	const linkedTaskId = $derived(page.url.searchParams.get('taskId')?.trim() || null);
 
 	const unitNames = $derived.by(() => {
 		const names = new Map<string, string>();
@@ -85,7 +78,6 @@
 			profile = await fetchWithOfflineCache(householdId, 'farmProfile', () =>
 				api.getFarmProfile(),
 			);
-			adoptAggregateProfile(profile);
 		} catch (error) {
 			profileError = apiErrorMessage(error);
 		} finally {
@@ -93,67 +85,27 @@
 		}
 	}
 
-	async function loadPlans(): Promise<void> {
-		plansLoading = true;
-		plansError = null;
-		try {
-			plans = await api.getCarePlans();
-		} catch (error) {
-			plansError = apiErrorMessage(error);
-		} finally {
-			plansLoading = false;
-		}
-	}
-
-	async function loadToday(): Promise<void> {
-		todayLoading = true;
-		todayError = null;
-		try {
-			today = await api.getCareToday();
-		} catch (error) {
-			todayError = apiErrorMessage(error);
-		} finally {
-			todayLoading = false;
-		}
-	}
-
-	async function loadSafetyStatus(): Promise<void> {
-		safetyLoading = true;
-		safetyError = null;
-		try {
-			safetyStatus = await api.getSafetyStatus();
-		} catch (error) {
-			safetyError = apiErrorMessage(error);
-		} finally {
-			safetyLoading = false;
-		}
-	}
-
-	function adoptAggregateProfile(next: FarmProfileResponse): void {
-		if (next.plan.available) {
-			plans = { items: next.plan.items };
-			plansLoading = false;
-			plansError = null;
-		}
-		if (next.safety.available && next.safety.status) {
-			safetyStatus = next.safety.status;
-			safetyLoading = false;
-			safetyError = null;
-		}
-	}
-
-	async function loadInitial(): Promise<void> {
-		await loadProfile();
-		const loaded = profile;
-		if (loaded?.plan.available) adoptAggregateProfile(loaded);
-		else void loadPlans();
-		if (loaded?.safety.available && loaded.safety.status) adoptAggregateProfile(loaded);
-		else void loadSafetyStatus();
-		void loadToday();
-	}
-
 	onMount(() => {
-		void loadInitial();
+		void loadProfile();
+	});
+
+	async function scrollToRequestedAnchor(): Promise<void> {
+		if (!profile || profileLoading) return;
+		const targetId = requestedAnchorId || (requestedUnitId ? 'farm-health-heading' : '');
+		if (!targetId) return;
+		const key = `${page.url.pathname}${page.url.search}${page.url.hash}`;
+		if (lastScrolledKey === key) return;
+		await tick();
+		const target = document.getElementById(targetId);
+		if (!target) return;
+		lastScrolledKey = key;
+		if (typeof target.scrollIntoView === 'function') {
+			target.scrollIntoView({ block: 'start' });
+		}
+	}
+
+	$effect(() => {
+		void scrollToRequestedAnchor();
 	});
 
 	function notify(message: string): void {
@@ -273,7 +225,7 @@
 				title={copy.errorTitle}
 				description={profileError || copy.errorDetail}
 				actionLabel={'Thử lại'}
-				onAction={() => void loadInitial()}
+				onAction={() => void loadProfile()}
 			/>
 		{:else if profile}
 			<GardenProfileSection farm={profile.farm} onEdit={openProfile} />
@@ -285,26 +237,11 @@
 			/>
 			<PlanProfileSection
 				profilePlan={profile.plan}
-				{plans}
-				{today}
-				{plansLoading}
-				plansError={plansError ?? undefined}
-				{todayLoading}
-				todayError={todayError ?? undefined}
 				{unitNames}
-				onRetryPlans={() => void loadPlans()}
-				onRetryToday={() => void loadToday()}
+				highlightTaskId={linkedTaskId}
 			/>
-			<HealthProfileSection health={profile.health} />
-			<SafetyProfileSection
-				safety={profile.safety}
-				status={safetyStatus}
-				loading={safetyLoading}
-				error={safetyError ?? undefined}
-				{unitNames}
-				units={vietGapUnits}
-				onRetry={() => void loadSafetyStatus()}
-			/>
+			<HealthProfileSection health={profile.health} focusUnitId={requestedUnitId} />
+			<SafetyProfileSection safety={profile.safety} {unitNames} units={vietGapUnits} />
 
 			{#if profile.farm}
 				<ProfileEditSheet
@@ -337,6 +274,5 @@
 			{/if}
 		{/if}
 	</main>
-	<PrimaryBottomNav active="profile" />
 	<Toast bind:open={toastOpen} message={toastMessage} />
 </div>

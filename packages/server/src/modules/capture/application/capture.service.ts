@@ -38,6 +38,7 @@ import type {
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
+import { isPreActionCareTaskType } from '../../care-planning/domain/care-planning.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import type {
   BundleDraft,
@@ -833,7 +834,10 @@ export class CaptureService {
       (draft) => draft.payload.intent === 'record_input_application',
     );
     const preparedByDraftId = new Map<string, PreparedApplication>();
-    const careTaskIdByDraftId = new Map<string, string>();
+    const careTaskIdByDraftId = new Map<
+      string,
+      { id: string; taskType: string }
+    >();
     for (const draft of applicationDrafts) {
       const payload = draft.payload;
       const actionType = String(payload.eventType ?? '').toUpperCase();
@@ -922,6 +926,18 @@ export class CaptureService {
             { careTaskId },
           );
         }
+        if (!isPreActionCareTaskType(careTask.taskType)) {
+          throw conflict(
+            'CARE_TASK_FLOW_MISMATCH',
+            'Việc này cần hoàn thành qua kiểm tra an toàn trước thu hoạch.',
+            {
+              careTaskId: careTask.id,
+              taskType: careTask.taskType,
+              action: 'COMPLETE_SAFETY_TASK',
+              deepLink: `/farm?taskId=${careTask.id}`,
+            },
+          );
+        }
         if (careTask.status !== 'PENDING' && careTask.status !== 'OVERDUE') {
           throw conflict(
             'CARE_TASK_NOT_COMPLETABLE',
@@ -938,7 +954,10 @@ export class CaptureService {
             { careTaskId, unitId, taskUnitId: careTask.unitId },
           );
         }
-        careTaskIdByDraftId.set(draft.id ?? '', careTask.id);
+        careTaskIdByDraftId.set(draft.id ?? '', {
+          id: careTask.id,
+          taskType: careTask.taskType,
+        });
       }
       preparedByDraftId.set(draft.id ?? '', prepared);
     }
@@ -1116,11 +1135,13 @@ export class CaptureService {
               },
             });
           }
-          const careTaskId = careTaskIdByDraftId.get(draft.id ?? '');
-          if (careTaskId) {
+          const careTaskRef = careTaskIdByDraftId.get(draft.id ?? '');
+          if (careTaskRef) {
             const completed = await tx.careTask.updateMany({
               where: {
-                id: careTaskId,
+                id: careTaskRef.id,
+                taskType: careTaskRef.taskType,
+                safetyRequired: true,
                 status: { in: ['PENDING', 'OVERDUE'] },
                 completedEventId: null,
               },
@@ -1135,7 +1156,7 @@ export class CaptureService {
               throw conflict(
                 'CARE_TASK_NOT_COMPLETABLE',
                 'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
-                { careTaskId },
+                { careTaskId: careTaskRef.id },
               );
             }
           }

@@ -18,10 +18,8 @@ export class FarmRecordsService {
     private readonly repo: PrismaFarmRecordsRepository,
     @Inject(DIAGNOSIS_HEALTH_READ_PORT)
     private readonly diagnosisHealth: DiagnosisHealthReadPort,
-    @Optional()
-    private readonly carePlanning?: CarePlanningService,
-    @Optional()
-    private readonly safetyDecision?: SafetyDecisionService,
+    @Optional() private readonly carePlanning?: CarePlanningService,
+    @Optional() private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
   commitCaptureBundle(
@@ -38,25 +36,14 @@ export class FarmRecordsService {
       (site: { units?: Array<{ id: string }> }) =>
         (site.units ?? []).map((unit) => unit.id),
     );
-    const [planContext, safetyState, plans, safetyStatus] = await Promise.all([
-      this.carePlanning &&
-      typeof this.carePlanning.getActivePlanContext === 'function'
+    const [planContext, safetyState] = await Promise.all([
+      this.carePlanning
         ? this.carePlanning.getActivePlanContext(householdId, unitIds)
         : Promise.resolve(null),
-      this.safetyDecision &&
-      typeof this.safetyDecision.getLatestSafetyState === 'function'
+      this.safetyDecision
         ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
         : Promise.resolve(null),
-      this.carePlanning && typeof this.carePlanning.listPlans === 'function'
-        ? this.carePlanning.listPlans(householdId)
-        : Promise.resolve(null),
-      this.safetyDecision && typeof this.safetyDecision.getStatus === 'function'
-        ? this.safetyDecision.getStatus({ householdId }, {})
-        : Promise.resolve(null),
     ]);
-    const activePlans = (plans?.items ?? []).filter(
-      (plan) => plan.status === 'ACTIVE',
-    );
     const planTasks = (planContext?.upcomingTasks ?? []).map(
       (task: Record<string, unknown>) => ({
         id: task.id,
@@ -69,40 +56,37 @@ export class FarmRecordsService {
         completedEventId: task.completedEventId ?? null,
       }),
     );
+    const planAvailable =
+      Boolean(planContext) && planContext?.available !== false;
+    const safetyAvailable =
+      Boolean(safetyState) && safetyState?.available !== false;
     return {
       ...profile,
       health,
-      plan: planContext
-        ? {
-            available: true,
-            items: activePlans,
-            activePlan: planContext.activePlan ?? null,
-            tasks: planTasks,
-          }
-        : plans
-          ? { available: true, items: activePlans }
-          : { available: false, items: [] },
-      safety: safetyState
+      plan:
+        planAvailable && planContext
+          ? {
+              available: true,
+              items: planTasks,
+              activePlan: planContext.activePlan ?? null,
+              tasks: planTasks,
+            }
+          : { available: false, items: [], activePlan: null, tasks: [] },
+      safety: safetyAvailable
         ? {
             available: true,
             profile: profile.safety?.profile ?? null,
-            ...(safetyStatus ? { status: safetyStatus } : {}),
-            items: safetyStatus?.windows ?? [],
-            windows: safetyState.windows ?? [],
-            latestCheck: safetyState.latestCheck ?? null,
+            items: [],
+            windows: safetyState?.windows ?? [],
+            latestCheck: safetyState?.latestCheck ?? null,
           }
-        : safetyStatus
-          ? {
-              available: true,
-              profile: profile.safety?.profile ?? null,
-              status: safetyStatus,
-              items: safetyStatus.windows ?? [],
-            }
-          : {
-              available: false,
-              profile: profile.safety?.profile ?? null,
-              items: [],
-            },
+        : {
+            available: false,
+            profile: profile.safety?.profile ?? null,
+            items: [],
+            windows: [],
+            latestCheck: null,
+          },
     };
   }
 

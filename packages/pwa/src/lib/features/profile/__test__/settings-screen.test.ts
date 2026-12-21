@@ -75,6 +75,25 @@ describe('Profile settings screen', () => {
 		expect(switchByName(container, /Chữ to/).getAttribute('aria-checked')).toBe('true');
 	});
 
+	it('toggles voiceEnabled/readAnswers and rolls back on failure', async () => {
+		signIn();
+		const update = vi
+			.spyOn(api, 'updatePreferences')
+			.mockImplementation(async (patch) => household({ ...patch }));
+		const { getByRole, findByText } = render(SettingsScreen);
+		const voice = getByRole('switch', { name: /Đọc to câu trả lời/ });
+		await fireEvent.click(voice);
+
+		await waitFor(() => expect(update).toHaveBeenCalledOnce());
+		expect(update).toHaveBeenCalledWith(expect.objectContaining({ voiceEnabled: false }));
+		expect(voice.getAttribute('aria-checked')).toBe('false');
+
+		update.mockRejectedValueOnce(new Error('Không lưu được giọng đọc'));
+		await fireEvent.click(voice);
+		expect(await findByText('Không lưu được giọng đọc')).toBeTruthy();
+		await waitFor(() => expect(voice.getAttribute('aria-checked')).toBe('false'));
+	});
+
 	it('master notification switch disables reminder and all notify flags', async () => {
 		signIn();
 		const update = vi.spyOn(api, 'updatePreferences').mockImplementation(async (patch) => ({

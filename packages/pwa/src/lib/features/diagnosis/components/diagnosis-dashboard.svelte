@@ -1233,6 +1233,10 @@
 					</header>
 					<CameraCaptureOverlay
 						mode="diagnosis"
+						title={fieldCopy.cameraTitle}
+						hint={fieldCopy.cameraHint}
+						previewAlt={fieldCopy.previewAlt}
+						parts={fieldCopy.guideParts}
 						permission={permission}
 						errorMessage={cameraError || undefined}
 						stream={stream}

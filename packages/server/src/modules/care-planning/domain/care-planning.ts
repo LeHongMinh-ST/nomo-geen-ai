@@ -76,6 +76,20 @@ const PLANTING_TASK_TYPES: Record<string, true> = {
   sowing: true,
 };
 
+const PRE_ACTION_TASK_TYPES: Record<string, true> = {
+  fertilize: true,
+  spray: true,
+  inject: true,
+};
+
+export function isPreActionCareTaskType(taskType: string): boolean {
+  return PRE_ACTION_TASK_TYPES[taskType.trim().toLowerCase()] === true;
+}
+
+export function isPreHarvestCareTaskType(taskType: string): boolean {
+  return taskType.trim().toLowerCase() === 'harvest';
+}
+
 export function eventTypeForCareTask(taskType: string): EventType {
   return TASK_EVENT_TYPES[taskType.toLowerCase()] ?? 'OBSERVATION';
 }
