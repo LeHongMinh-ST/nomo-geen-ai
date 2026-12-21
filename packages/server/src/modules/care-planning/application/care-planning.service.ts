@@ -613,6 +613,7 @@ export class CarePlanningService {
         dueTime: task.dueTime,
         status: task.status,
         safetyRequired: task.safetyRequired,
+        completedEventId: task.completedEventId,
       })),
     };
   }

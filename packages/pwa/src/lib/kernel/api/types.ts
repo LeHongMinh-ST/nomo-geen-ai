@@ -829,15 +829,30 @@ export interface DiagnosisHealthView {
 	cases: DiagnosisHealthCase[];
 }
 
+export interface FarmProfilePlanTask {
+	id: string;
+	code?: string;
+	title: string;
+	status: string;
+	dueOn: string;
+	safetyRequired: boolean;
+	unitId: string;
+	completedEventId: string | null;
+}
+
 export interface FarmProfilePlanBlock {
 	available: boolean;
 	items: unknown[];
+	activePlan: Record<string, unknown> | null;
+	tasks: FarmProfilePlanTask[];
 }
 
 export interface FarmProfileSafetyBlock {
 	available: boolean;
 	profile: Record<string, unknown> | null;
 	items: unknown[];
+	windows: unknown[];
+	latestCheck: Record<string, unknown> | null;
 }
 
 export interface FarmProfileResponse {
