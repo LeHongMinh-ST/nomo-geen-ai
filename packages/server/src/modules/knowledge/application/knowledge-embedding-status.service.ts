@@ -1,9 +1,18 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { KnowledgeItem } from '@prisma/client';
+import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import { parseEmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { notFound } from '../../../shared/errors/domain-error.js';
 import { AiRoutingConfigService } from '../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { KNOWLEDGE_INGESTION_EVENT } from '../domain/knowledge.events.js';
+import { isKnowledgeItemEffective } from '../domain/knowledge.js';
+import {
+  KNOWLEDGE_INGESTION_STATUSES,
+  type KnowledgeIngestionStatus,
+} from '../domain/knowledge-ingestion-state.js';
 import {
   KNOWLEDGE_CHUNK_INDEX_PORT,
   type KnowledgeChunkIndexPort,
@@ -28,10 +37,11 @@ export interface KnowledgeEmbeddingStatus {
   vectorChunks: number;
   lastEmbeddedAt: string | null;
   lastError: string | null;
+  ingestionStates: Record<KnowledgeIngestionStatus, number>;
 }
 
 export type KnowledgeItemEmbeddingStatus =
-  'EMBEDDED' | 'PENDING' | 'INGESTING' | 'FAILED' | 'SKIPPED' | 'NOT_APPROVED';
+  KnowledgeIngestionStatus | 'NOT_APPROVED';
 
 export interface KnowledgeItemEmbeddingView {
   knowledgeItemId: string;
@@ -39,9 +49,19 @@ export interface KnowledgeItemEmbeddingView {
   status: KnowledgeItemEmbeddingStatus;
   chunks: number;
   chunkerVersions: string[];
+  chunkerVersion: string | null;
+  embeddingDescriptor: EmbeddingDescriptor | null;
+  embeddedAt: string | null;
+  updatedAt: string | null;
   attempts: number;
   lastError: string | null;
   lastEventStatus: string | null;
+}
+
+export interface KnowledgeItemEmbeddingList {
+  total: number;
+  aggregate: Record<KnowledgeItemEmbeddingStatus, number>;
+  items: KnowledgeItemEmbeddingView[];
 }
 
 export interface KnowledgeEmbeddingHealth {
@@ -76,6 +96,7 @@ export class KnowledgeEmbeddingStatusService {
     @Optional()
     @Inject(KNOWLEDGE_CHUNK_INDEX_PORT)
     private readonly index?: KnowledgeChunkIndexPort,
+    @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
 
   async getStatus(): Promise<KnowledgeEmbeddingStatus> {
@@ -104,29 +125,34 @@ export class KnowledgeEmbeddingStatusService {
     }
     const configured = !reason;
 
-    const [approvedItems, aggregate, latestFailure] = await Promise.all([
-      this.prisma.knowledgeItem.count({ where: { status: 'APPROVED' } }),
-      this.prisma.$queryRaw<AggregateRow[]>`
-        SELECT
-          COUNT(c."id")::int AS "activeChunks",
-          COUNT(c."id") FILTER (WHERE c."embedding" IS NOT NULL)::int AS "vectorChunks",
-          COUNT(DISTINCT c."knowledgeItemId")::int AS "itemsWithActiveChunks",
-          MAX(c."updatedAt") FILTER (WHERE c."embedding" IS NOT NULL) AS "lastEmbeddedAt"
-        FROM "KnowledgeChunk" c
-        JOIN "KnowledgeItem" k
-          ON k."id" = c."knowledgeItemId"
-         AND k."version" = c."knowledgeVersion"
-         AND k."status" = 'APPROVED'
-        WHERE c."isActive" = true
-      `,
-      this.prisma.outboxEvent.findFirst({
-        where: {
-          type: KNOWLEDGE_INGESTION_EVENT,
-          lastError: { not: null },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-    ]);
+    const [approvedItems, aggregate, latestFailure, states] = await Promise.all(
+      [
+        this.prisma.knowledgeItem.count({ where: { status: 'APPROVED' } }),
+        this.prisma.$queryRaw<AggregateRow[]>`
+          SELECT
+            COUNT(c."id")::int AS "activeChunks",
+            COUNT(c."id") FILTER (WHERE c."embedding" IS NOT NULL)::int AS "vectorChunks",
+            COUNT(DISTINCT c."knowledgeItemId")::int AS "itemsWithActiveChunks",
+            MAX(c."updatedAt") FILTER (WHERE c."embedding" IS NOT NULL) AS "lastEmbeddedAt"
+          FROM "KnowledgeChunk" c
+          JOIN "KnowledgeItem" k
+            ON k."id" = c."knowledgeItemId"
+           AND k."version" = c."knowledgeVersion"
+           AND k."status" = 'APPROVED'
+          WHERE c."isActive" = true
+        `,
+        this.prisma.outboxEvent.findFirst({
+          where: {
+            type: KNOWLEDGE_INGESTION_EVENT,
+            lastError: { not: null },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.knowledgeIngestionState.findMany({
+          select: { status: true },
+        }),
+      ],
+    );
     const stats = aggregate[0];
     const activeChunks = Number(stats?.activeChunks ?? 0);
     const vectorChunks = Number(stats?.vectorChunks ?? 0);
@@ -137,6 +163,12 @@ export class KnowledgeEmbeddingStatusService {
     const inputTypeAware = embedding
       ? (embedding.inputTypeAware ?? docProvider?.kind === 'voyage')
       : undefined;
+    const ingestionStates = emptyStatusCounts();
+    for (const row of states) {
+      if (isIngestionStatus(row.status)) {
+        ingestionStates[row.status] += 1;
+      }
+    }
     return {
       configured,
       ...(reason ? { reason } : {}),
@@ -163,6 +195,7 @@ export class KnowledgeEmbeddingStatusService {
       vectorChunks,
       lastEmbeddedAt,
       lastError: latestFailure?.lastError ?? null,
+      ingestionStates,
     };
   }
 
@@ -175,43 +208,27 @@ export class KnowledgeEmbeddingStatusService {
     if (!item) {
       throw notFound('KNOWLEDGE_NOT_FOUND', 'Không tìm thấy tri thức.');
     }
-    const active = this.index?.getActiveStatus
-      ? await this.index.getActiveStatus(knowledgeItemId)
-      : { chunks: 0, chunkerVersions: [] };
-    const event = await this.prisma.outboxEvent.findFirst({
-      where: { type: KNOWLEDGE_INGESTION_EVENT, aggregateId: knowledgeItemId },
-      orderBy: { createdAt: 'desc' },
+    return this.buildItemStatus(item);
+  }
+
+  async listItemStatuses(limit = 100): Promise<KnowledgeItemEmbeddingList> {
+    const safeLimit = Math.max(1, Math.min(limit, 500));
+    const items = await this.prisma.knowledgeItem.findMany({
+      orderBy: { updatedAt: 'desc' },
+      take: safeLimit,
     });
-    let status: KnowledgeItemEmbeddingStatus;
-    if (item.status !== 'APPROVED') {
-      status = item.status === 'RETIRED' ? 'SKIPPED' : 'NOT_APPROVED';
-    } else if (event?.status === 'PROCESSING') {
-      status = 'INGESTING';
-    } else if (
-      event?.status === 'DEAD' ||
-      event?.status === 'FAILED' ||
-      (event?.lastError && (event.attempts ?? 0) > 0)
-    ) {
-      status = 'FAILED';
-    } else if (event?.status === 'PENDING') {
-      status = 'PENDING';
-    } else if (active.chunks > 0) {
-      status = 'EMBEDDED';
-    } else if (event?.status === 'DONE') {
-      status = 'FAILED';
-    } else {
-      status = 'PENDING';
+    const views: KnowledgeItemEmbeddingView[] = [];
+    for (const item of items) {
+      views.push(await this.buildItemStatus(item));
     }
-    return {
-      knowledgeItemId,
-      version: item.version,
-      status,
-      chunks: active.chunks,
-      chunkerVersions: active.chunkerVersions,
-      attempts: event?.attempts ?? 0,
-      lastError: event?.lastError ?? null,
-      lastEventStatus: event?.status ?? null,
+    const aggregate: Record<KnowledgeItemEmbeddingStatus, number> = {
+      ...emptyStatusCounts(),
+      NOT_APPROVED: 0,
     };
+    for (const view of views) {
+      aggregate[view.status] += 1;
+    }
+    return { total: views.length, aggregate, items: views };
   }
 
   async getHealth(): Promise<KnowledgeEmbeddingHealth> {
@@ -258,4 +275,97 @@ export class KnowledgeEmbeddingStatusService {
       status,
     };
   }
+
+  private async buildItemStatus(
+    item: KnowledgeItem,
+  ): Promise<KnowledgeItemEmbeddingView> {
+    const active = this.index?.getActiveStatus
+      ? await this.index.getActiveStatus(item.id)
+      : { chunks: 0, chunkerVersions: [] };
+    const [state, event] = await Promise.all([
+      this.prisma.knowledgeIngestionState.findUnique({
+        where: {
+          knowledgeItemId_knowledgeVersion: {
+            knowledgeItemId: item.id,
+            knowledgeVersion: item.version,
+          },
+        },
+      }),
+      this.prisma.outboxEvent.findFirst({
+        where: { type: KNOWLEDGE_INGESTION_EVENT, aggregateId: item.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    let status: KnowledgeItemEmbeddingStatus;
+    let lastError: string | null = state?.lastError ?? null;
+    if (item.status !== 'APPROVED') {
+      status = item.status === 'RETIRED' ? 'SKIPPED' : 'NOT_APPROVED';
+    } else if (
+      this.clock &&
+      !isKnowledgeItemEffective(item, this.clock.now())
+    ) {
+      status = 'SKIPPED';
+    } else if (state) {
+      if (state.status === 'EMBEDDED' && active.chunks === 0) {
+        status = 'FAILED';
+        lastError = lastError ?? 'NO_ACTIVE_CHUNKS';
+      } else if (isIngestionStatus(state.status)) {
+        status = state.status;
+      } else {
+        status = 'FAILED';
+      }
+    } else if (event?.status === 'PROCESSING') {
+      status = 'INGESTING';
+    } else if (
+      event?.status === 'DEAD' ||
+      event?.status === 'FAILED' ||
+      (event?.lastError && (event.attempts ?? 0) > 0)
+    ) {
+      status = 'FAILED';
+      lastError = event?.lastError ?? null;
+    } else if (event?.status === 'PENDING') {
+      status = 'PENDING';
+    } else if (active.chunks > 0) {
+      status = 'EMBEDDED';
+    } else if (event?.status === 'DONE') {
+      status = 'FAILED';
+      lastError = lastError ?? 'NO_ACTIVE_CHUNKS';
+    } else {
+      status = 'PENDING';
+    }
+
+    const descriptor = state
+      ? parseEmbeddingDescriptor(state.embeddingDescriptor)
+      : null;
+    const updatedAt = state?.updatedAt ?? item.updatedAt;
+    return {
+      knowledgeItemId: item.id,
+      version: item.version,
+      status,
+      chunks: active.chunks,
+      chunkerVersions: active.chunkerVersions,
+      chunkerVersion:
+        state?.chunkerVersion ?? active.chunkerVersions[0] ?? null,
+      embeddingDescriptor: descriptor,
+      embeddedAt: state?.embeddedAt ? state.embeddedAt.toISOString() : null,
+      updatedAt:
+        updatedAt instanceof Date && !Number.isNaN(updatedAt.getTime())
+          ? updatedAt.toISOString()
+          : null,
+      attempts: state?.attempts ?? event?.attempts ?? 0,
+      lastError,
+      lastEventStatus: event?.status ?? null,
+    };
+  }
+}
+
+function emptyStatusCounts(): Record<KnowledgeIngestionStatus, number> {
+  return Object.fromEntries(
+    KNOWLEDGE_INGESTION_STATUSES.map((status) => [status, 0]),
+  ) as Record<KnowledgeIngestionStatus, number>;
+}
+
+function isIngestionStatus(value: string): value is KnowledgeIngestionStatus {
+  return (KNOWLEDGE_INGESTION_STATUSES as readonly string[]).includes(value);
 }

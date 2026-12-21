@@ -1,6 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
+import {
+  type EmbeddingDescriptor,
+  embeddingSpacesMatch,
+} from '../../../shared/ai/embedding.types.js';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import { AiRoutingConfigService } from '../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
@@ -9,8 +14,15 @@ import {
 import {
   chunkKnowledgeItem,
   DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
+  type KnowledgeChunkerPolicy,
 } from '../domain/knowledge-chunker.js';
 import {
+  KNOWLEDGE_INGESTION_STATE_REPOSITORY,
+  type KnowledgeIngestionStateRepository,
+  type KnowledgeIngestionStateSnapshot,
+} from '../domain/knowledge-ingestion-state.js';
+import {
+  type ActiveChunkStatus,
   KNOWLEDGE_CHUNK_INDEX_PORT,
   type KnowledgeChunkIndexPort,
 } from '../domain/knowledge-search.port.js';
@@ -54,6 +66,11 @@ export class KnowledgeReindexService {
     @Inject(KNOWLEDGE_CHUNK_INDEX_PORT)
     private readonly index?: KnowledgeChunkIndexPort,
     @Optional() @Inject(CLOCK) private readonly clock?: Clock,
+    @Optional()
+    @Inject(KNOWLEDGE_INGESTION_STATE_REPOSITORY)
+    private readonly states?: KnowledgeIngestionStateRepository,
+    @Optional()
+    private readonly routingConfig?: AiRoutingConfigService,
   ) {}
 
   async run(
@@ -71,18 +88,13 @@ export class KnowledgeReindexService {
     for (let offset = 0; offset < selected.length; offset += batchSize) {
       const batch = selected.slice(offset, offset + batchSize);
       for (const item of batch) {
-        results.push(
-          await this.processItem(item, {
-            force: Boolean(options.force),
-            dryRun: Boolean(options.dryRun),
-          }),
-        );
-        const last = results.at(-1);
-        if (
-          last &&
-          (last.status === 'embedded' || last.status === 'would_embed')
-        ) {
-          chunksTotal += last.chunks;
+        const result = await this.processItem(item, {
+          force: Boolean(options.force),
+          dryRun: Boolean(options.dryRun),
+        });
+        results.push(result);
+        if (result.status === 'embedded' || result.status === 'would_embed') {
+          chunksTotal += result.chunks;
         }
       }
     }
@@ -104,7 +116,9 @@ export class KnowledgeReindexService {
     item: KnowledgeItem,
     options: { force: boolean; dryRun: boolean },
   ): Promise<ReindexItemResult> {
+    const policy = DEFAULT_KNOWLEDGE_CHUNKER_POLICY;
     if (!isKnowledgeItemEffective(item, this.clock?.now())) {
+      if (!options.dryRun) await this.markSkipped(item, policy);
       return {
         knowledgeItemId: item.id,
         version: item.version,
@@ -113,8 +127,10 @@ export class KnowledgeReindexService {
         reason: 'NOT_EFFECTIVE',
       };
     }
-    const chunked = chunkKnowledgeItem(item);
+    const chunked = chunkKnowledgeItem(item, policy);
     if (chunked.truncated) {
+      if (!options.dryRun)
+        await this.markFailed(item, policy, 'TOO_MANY_CHUNKS');
       return {
         knowledgeItemId: item.id,
         version: item.version,
@@ -123,22 +139,33 @@ export class KnowledgeReindexService {
         reason: 'TOO_MANY_CHUNKS',
       };
     }
-    if (!options.force && this.index?.getActiveStatus) {
-      const active = await this.index.getActiveStatus(item.id);
-      const currentVersion =
-        active.chunkerVersions.length > 0 &&
-        active.chunkerVersions.every(
-          (version) => version === DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
-        );
-      if (active.chunks > 0 && currentVersion) {
-        return {
-          knowledgeItemId: item.id,
-          version: item.version,
-          status: 'skipped',
-          chunks: active.chunks,
-          reason: 'ALREADY_EMBEDDED',
-        };
-      }
+    if (chunked.chunks.length === 0) {
+      if (!options.dryRun) await this.markFailed(item, policy, 'EMPTY_CONTENT');
+      return {
+        knowledgeItemId: item.id,
+        version: item.version,
+        status: 'failed',
+        chunks: 0,
+        reason: 'EMPTY_CONTENT',
+      };
+    }
+
+    const expectedDescriptor = this.expectedDocumentDescriptor();
+    const [active, state] = await Promise.all([
+      this.readActiveStatus(item.id),
+      this.states ? this.states.find(item.id, item.version) : null,
+    ]);
+    if (
+      !options.force &&
+      this.isAlreadyEmbedded(active, state, expectedDescriptor)
+    ) {
+      return {
+        knowledgeItemId: item.id,
+        version: item.version,
+        status: 'skipped',
+        chunks: active.chunks,
+        reason: 'ALREADY_EMBEDDED',
+      };
     }
     if (options.dryRun) {
       return {
@@ -148,21 +175,133 @@ export class KnowledgeReindexService {
         chunks: chunked.chunks.length,
       };
     }
-    const result = await this.ingestion.ingestApprovedItem(item);
-    if (!result.ingested) {
+
+    // Reindex has already checked idempotency above, so it may replace an
+    // existing EMBEDDED state (including descriptor/chunker-version changes).
+    const result = await this.ingestion.ingestApprovedItem(item, {
+      chunkerPolicy: policy,
+      allowEmbedded: true,
+    });
+    if (result.ingested) {
       return {
         knowledgeItemId: item.id,
         version: item.version,
-        status: 'failed',
+        status: 'embedded',
+        chunks: result.chunks,
+      };
+    }
+    if (
+      result.reason === 'ALREADY_EMBEDDED' ||
+      result.reason === 'NOT_EFFECTIVE' ||
+      result.reason === 'NOT_APPROVED'
+    ) {
+      return {
+        knowledgeItemId: item.id,
+        version: item.version,
+        status: 'skipped',
         chunks: 0,
-        reason: result.reason ?? 'EMBEDDING_FAILED',
+        reason: result.reason,
       };
     }
     return {
       knowledgeItemId: item.id,
       version: item.version,
-      status: 'embedded',
-      chunks: result.chunks,
+      status: 'failed',
+      chunks: 0,
+      reason: result.reason ?? 'EMBEDDING_FAILED',
     };
+  }
+
+  private async readActiveStatus(
+    knowledgeItemId: string,
+  ): Promise<ActiveChunkStatus> {
+    if (!this.index?.getActiveStatus) {
+      return { chunks: 0, chunkerVersions: [] };
+    }
+    try {
+      return await this.index.getActiveStatus(knowledgeItemId);
+    } catch {
+      return { chunks: 0, chunkerVersions: [] };
+    }
+  }
+
+  private isAlreadyEmbedded(
+    active: ActiveChunkStatus,
+    state: KnowledgeIngestionStateSnapshot | null,
+    expectedDescriptor: EmbeddingDescriptor | null,
+  ): boolean {
+    if (active.chunks <= 0) return false;
+    if (
+      !active.chunkerVersions.length ||
+      !active.chunkerVersions.every(
+        (version) => version === DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
+      )
+    ) {
+      return false;
+    }
+    if (!this.states) return true;
+    if (state?.status !== 'EMBEDDED') return false;
+    if (state.chunkerVersion !== DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version) {
+      return false;
+    }
+    if (
+      expectedDescriptor &&
+      !embeddingSpacesMatch(state.embeddingDescriptor, expectedDescriptor)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private expectedDocumentDescriptor(): EmbeddingDescriptor | null {
+    const routing = this.routingConfig?.routing;
+    if (!routing) return null;
+    const route = routing.routes['rag.embed.documents'];
+    if (!route) return null;
+    const provider = routing.providers.find(
+      (candidate) => candidate.id === route.primary,
+    );
+    const embedding = provider?.embedding;
+    if (!provider || !embedding) return null;
+    return {
+      provider: provider.kind,
+      model: provider.model,
+      dimension: embedding.dimension,
+      inputType: embedding.inputTypeAware === false ? 'none' : 'document',
+      normalized: embedding.normalized !== false,
+      version: embedding.version ?? '1',
+    };
+  }
+
+  private async markSkipped(
+    item: KnowledgeItem,
+    policy: KnowledgeChunkerPolicy,
+  ): Promise<void> {
+    if (!this.states) return;
+    const input = {
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+      chunkerVersion: policy.version,
+    };
+    await this.states.ensure(input);
+    await this.states.skip(input);
+  }
+
+  private async markFailed(
+    item: KnowledgeItem,
+    policy: KnowledgeChunkerPolicy,
+    reason: string,
+  ): Promise<void> {
+    if (!this.states) return;
+    await this.states.ensure({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+      chunkerVersion: policy.version,
+    });
+    await this.states.fail({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+      lastError: reason,
+    });
   }
 }

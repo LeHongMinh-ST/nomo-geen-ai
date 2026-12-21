@@ -79,6 +79,8 @@ describe('NotificationsScreen server data', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				goals: [],
+				sensitiveGroups: [],
 			},
 		};
 	});

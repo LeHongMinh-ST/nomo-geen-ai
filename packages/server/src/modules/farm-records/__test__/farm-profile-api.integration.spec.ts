@@ -823,4 +823,198 @@ describeDb('FarmRecords profile API integration', () => {
       details: [expect.objectContaining({ field: 'districtCode' })],
     });
   });
+
+  it('PATCH /households/me validates canonical enum lists and round-trips partial updates', async () => {
+    const initial = await app.inject({
+      method: 'GET',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+    });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json().household).toMatchObject({
+      displayName: 'Hộ test API',
+      goals: [],
+      sensitiveGroups: [],
+    });
+
+    const invalidGroup = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { sensitiveGroups: ['diabetes'] },
+    });
+    expect(invalidGroup.statusCode).toBe(400);
+    expect(invalidGroup.json()).toMatchObject({
+      code: 'INVALID_SENSITIVE_GROUP',
+    });
+
+    const nonArrayGoal = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { goals: 'market_sale' },
+    });
+    expect(nonArrayGoal.statusCode).toBe(400);
+    expect(nonArrayGoal.json()).toMatchObject({
+      code: 'INVALID_HOUSEHOLD_GOAL',
+    });
+
+    const empty = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: {},
+    });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toMatchObject({ code: 'HOUSEHOLD_PROFILE_EMPTY' });
+
+    const oneSidedLocation = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { provinceCode: '01' },
+    });
+    expect(oneSidedLocation.statusCode).toBe(400);
+    expect(oneSidedLocation.json()).toMatchObject({ code: 'INVALID_LOCATION' });
+
+    const invalidSafetyGroups = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/safety-profile',
+      headers: headers(householdA, accountA),
+      payload: { safetyProfile: { groups: ['diabetes'] } },
+    });
+    expect(invalidSafetyGroups.statusCode).toBe(400);
+    expect(invalidSafetyGroups.json()).toMatchObject({
+      code: 'INVALID_SENSITIVE_GROUP',
+    });
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: {
+        displayName: '  Hộ Canonical  ',
+        goals: [' MARKET_SALE ', 'market_sale', 'family_food'],
+        sensitiveGroups: ['Children', 'pregnant', 'children'],
+      },
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json()).toMatchObject({
+      displayName: 'Hộ Canonical',
+      goals: ['market_sale', 'family_food'],
+      sensitiveGroups: ['children', 'pregnant'],
+    });
+
+    const syncedSafety = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/safety-profile',
+      headers: headers(householdA, accountA),
+      payload: { safetyProfile: { groups: ['Elderly', 'elderly'], note: 'x' } },
+    });
+    expect(syncedSafety.statusCode).toBe(200);
+    expect(syncedSafety.json()).toMatchObject({
+      sensitiveGroups: ['elderly'],
+      safetyProfile: { groups: ['elderly'], note: 'x' },
+    });
+
+    const fetched = await app.inject({
+      method: 'GET',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+    });
+    expect(fetched.statusCode).toBe(200);
+    expect(fetched.json().household).toMatchObject({
+      displayName: 'Hộ Canonical',
+      goals: ['market_sale', 'family_food'],
+      sensitiveGroups: ['elderly'],
+    });
+
+    const cleared = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { goals: [], sensitiveGroups: [] },
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json()).toMatchObject({
+      goals: [],
+      sensitiveGroups: [],
+    });
+  });
+
+  it('PATCH /households/me/profile and /location keep legacy normalization and round-trip via GET', async () => {
+    const profile = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/profile',
+      headers: headers(householdA, accountA),
+      payload: { displayName: '  Lê Văn B  ' },
+    });
+    expect(profile.statusCode).toBe(200);
+    expect(profile.json().displayName).toBe('Lê Văn B');
+
+    const blankName = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/profile',
+      headers: headers(householdA, accountA),
+      payload: { displayName: '   ' },
+    });
+    expect(blankName.statusCode).toBe(400);
+    expect(blankName.json()).toMatchObject({ code: 'INVALID_DISPLAY_NAME' });
+
+    const longName = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/profile',
+      headers: headers(householdA, accountA),
+      payload: { displayName: 'x'.repeat(161) },
+    });
+    expect(longName.statusCode).toBe(400);
+
+    const location = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/location',
+      headers: headers(householdA, accountA),
+      payload: { provinceCode: ' 79 ', communeCode: ' 26743 ' },
+    });
+    expect(location.statusCode).toBe(200);
+    expect(location.json()).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+
+    const badLocation = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/location',
+      headers: headers(householdA, accountA),
+      payload: { provinceCode: '7', communeCode: '26743' },
+    });
+    expect(badLocation.statusCode).toBe(400);
+    expect(badLocation.json()).toMatchObject({ code: 'INVALID_LOCATION' });
+
+    const district = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/location',
+      headers: headers(householdA, accountA),
+      payload: {
+        provinceCode: '01',
+        communeCode: '00004',
+        districtCode: '01001',
+      },
+    });
+    expect(district.statusCode).toBe(400);
+    expect(district.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const fetched = await app.inject({
+      method: 'GET',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+    });
+    expect(fetched.statusCode).toBe(200);
+    expect(fetched.json().household).toMatchObject({
+      displayName: 'Lê Văn B',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: [],
+      sensitiveGroups: [],
+    });
+  });
 });

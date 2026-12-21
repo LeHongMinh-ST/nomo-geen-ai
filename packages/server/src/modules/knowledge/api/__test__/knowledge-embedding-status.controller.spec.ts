@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RolesGuard } from '../../../../shared/auth/roles.guard.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
 import { KnowledgeService } from '../../application/knowledge.service.js';
+import { KnowledgeAuditService } from '../../application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from '../../application/knowledge-chunk.service.js';
 import { KnowledgeEmbeddingStatusService } from '../../application/knowledge-embedding-status.service.js';
 import { KnowledgeImportService } from '../../application/knowledge-import.service.js';
@@ -35,16 +36,75 @@ const statusPayload = {
   vectorChunks: 2,
   lastEmbeddedAt: '2026-12-20T10:00:00.000Z',
   lastError: null,
+  ingestionStates: {
+    PENDING: 0,
+    INGESTING: 0,
+    EMBEDDED: 1,
+    FAILED: 1,
+    SKIPPED: 0,
+  },
 };
 
-describe('KnowledgeController GET /knowledge/embeddings/status', () => {
+const reindexSummary = {
+  dryRun: true,
+  force: false,
+  total: 1,
+  processed: 0,
+  embedded: 0,
+  skipped: 1,
+  failed: 0,
+  chunks: 0,
+  items: [
+    {
+      knowledgeItemId: '01900000-0000-7000-8000-000000000201',
+      version: 1,
+      status: 'skipped' as const,
+      chunks: 0,
+      reason: 'ALREADY_EMBEDDED',
+    },
+  ],
+};
+
+describe('KnowledgeController embeddings API (#72)', () => {
   let app: NestFastifyApplication;
   let role: AccountRole;
   const getStatus = vi.fn();
+  const listItemStatuses = vi.fn();
+  const runReindex = vi.fn();
+  const recordAudit = vi.fn();
 
   beforeEach(async () => {
     role = 'EDITOR';
     getStatus.mockReset().mockResolvedValue(statusPayload);
+    listItemStatuses.mockReset().mockResolvedValue({
+      total: 1,
+      aggregate: {
+        PENDING: 1,
+        INGESTING: 0,
+        EMBEDDED: 0,
+        FAILED: 0,
+        SKIPPED: 0,
+        NOT_APPROVED: 0,
+      },
+      items: [
+        {
+          knowledgeItemId: '01900000-0000-7000-8000-000000000201',
+          version: 1,
+          status: 'PENDING',
+          chunks: 0,
+          chunkerVersions: [],
+          chunkerVersion: '2026.12.2',
+          embeddingDescriptor: null,
+          embeddedAt: null,
+          updatedAt: '2026-12-21T00:00:00.000Z',
+          attempts: 0,
+          lastError: null,
+          lastEventStatus: 'PENDING',
+        },
+      ],
+    });
+    runReindex.mockReset().mockResolvedValue(reindexSummary);
+    recordAudit.mockReset().mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       controllers: [KnowledgeController],
       providers: [
@@ -61,9 +121,11 @@ describe('KnowledgeController GET /knowledge/embeddings/status', () => {
             getStatus,
             getHealth: vi.fn(),
             getItemStatus: vi.fn(),
+            listItemStatuses,
           },
         },
-        { provide: KnowledgeReindexService, useValue: {} },
+        { provide: KnowledgeReindexService, useValue: { run: runReindex } },
+        { provide: KnowledgeAuditService, useValue: { record: recordAudit } },
         { provide: KNOWLEDGE_SEARCH_PORT, useValue: { search: vi.fn() } },
       ],
     }).compile();
@@ -122,5 +184,104 @@ describe('KnowledgeController GET /knowledge/embeddings/status', () => {
     expect(farmer.statusCode).toBe(403);
     expect(JSON.parse(farmer.body)).toMatchObject({ code: 'FORBIDDEN' });
     expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists per-item embedding status for EDITOR and rejects FARMER', async () => {
+    const editor = await app.inject({
+      method: 'GET',
+      url: '/api/v1/knowledge/embeddings/items?limit=5',
+    });
+    expect(editor.statusCode).toBe(200);
+    expect(JSON.parse(editor.body)).toMatchObject({ total: 1 });
+    expect(listItemStatuses).toHaveBeenCalledWith(5);
+
+    role = 'FARMER';
+    const farmer = await app.inject({
+      method: 'GET',
+      url: '/api/v1/knowledge/embeddings/items',
+    });
+    expect(farmer.statusCode).toBe(403);
+    expect(listItemStatuses).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs reindex with jobId/summary and records audit for EDITOR', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/knowledge/embeddings/reindex',
+      payload: {
+        limit: 10,
+        dryRun: true,
+        itemIds: ['01900000-0000-7000-8000-000000000201'],
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as {
+      jobId: string;
+      summary: typeof reindexSummary;
+    };
+    expect(body.jobId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(body.summary).toEqual(reindexSummary);
+    expect(runReindex).toHaveBeenCalledWith(
+      expect.objectContaining({
+        limit: 10,
+        dryRun: true,
+        itemIds: ['01900000-0000-7000-8000-000000000201'],
+      }),
+    );
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EMBEDDING_REINDEX',
+        actorId: 'acc-1',
+        actorRole: 'EDITOR',
+        targetId: '01900000-0000-7000-8000-000000000201',
+        metadata: expect.objectContaining({
+          jobId: body.jobId,
+          filters: expect.objectContaining({
+            limit: 10,
+            dryRun: true,
+            itemIds: ['01900000-0000-7000-8000-000000000201'],
+          }),
+          summary: expect.objectContaining({
+            total: 1,
+            skipped: 1,
+            failed: 0,
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('rejects reindex for FARMER and validates request input with 400', async () => {
+    role = 'FARMER';
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/api/v1/knowledge/embeddings/reindex',
+      payload: {},
+    });
+    expect(forbidden.statusCode).toBe(403);
+    expect(runReindex).not.toHaveBeenCalled();
+    expect(recordAudit).not.toHaveBeenCalled();
+
+    role = 'ADMIN';
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/v1/knowledge/embeddings/reindex',
+      payload: { itemIds: ['not-a-uuid'], limit: 0, batchSize: 101 },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(JSON.parse(invalid.body)).toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(runReindex).not.toHaveBeenCalled();
+
+    const unknownField = await app.inject({
+      method: 'POST',
+      url: '/api/v1/knowledge/embeddings/reindex',
+      payload: { unexpected: true },
+    });
+    expect(unknownField.statusCode).toBe(400);
+    expect(runReindex).not.toHaveBeenCalled();
   });
 });

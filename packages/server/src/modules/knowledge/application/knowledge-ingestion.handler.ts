@@ -32,8 +32,21 @@ export class KnowledgeIngestionHandler implements OnModuleInit {
         : undefined;
     if (!itemId) return;
     const item = await this.repo.findItemById(itemId);
-    if (item?.status !== 'APPROVED') return;
-    if (!isKnowledgeItemEffective(item, this.clock?.now())) return;
+    if (!item) return;
+    if (item.status !== 'APPROVED') {
+      await this.ingestion.skipItem({
+        knowledgeItemId: item.id,
+        knowledgeVersion: item.version,
+      });
+      return;
+    }
+    if (!isKnowledgeItemEffective(item, this.clock?.now())) {
+      await this.ingestion.skipItem({
+        knowledgeItemId: item.id,
+        knowledgeVersion: item.version,
+      });
+      return;
+    }
     await this.ingestion.ingestApprovedItemStrict(item);
   }
 }

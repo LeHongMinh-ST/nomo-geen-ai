@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { type Prisma, PrismaClient } from '@prisma/client';
 import { KNOWLEDGE_INGESTION_EVENT } from '../src/modules/knowledge/domain/knowledge.events.js';
+import { DEFAULT_KNOWLEDGE_CHUNKER_POLICY } from '../src/modules/knowledge/domain/knowledge-chunker.js';
 import { uuidv7 } from '../src/shared/id/uuid-v7.js';
 import { loadProjectEnv } from './load-env.js';
 
@@ -51,6 +52,16 @@ async function main() {
         },
       });
       if (approve) {
+        await tx.knowledgeIngestionState.create({
+          data: {
+            id: uuidv7(),
+            knowledgeItemId: id,
+            knowledgeVersion: 1,
+            status: 'PENDING',
+            attempts: 0,
+            chunkerVersion: DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
+          },
+        });
         await tx.outboxEvent.create({
           data: {
             id: uuidv7(),

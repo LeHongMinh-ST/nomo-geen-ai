@@ -22,7 +22,11 @@ import {
   notFound,
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
-import { HOUSEHOLD_PROFILE_FIELDS } from '../../../shared/household-profile.js';
+import {
+  HOUSEHOLD_PROFILE_ERRORS,
+  HOUSEHOLD_PROFILE_FIELDS,
+  HOUSEHOLD_PROFILE_MAX_CHIPS,
+} from '../../../shared/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -617,10 +621,9 @@ export class CaptureService {
           } else {
             const resolved = await this.drafts.resolveLocationFromText(raw);
             if (!resolved) {
-              throw badRequest(
-                'LOCATION_NOT_FOUND',
-                'Không tìm thấy tỉnh/xã này trong danh mục. Bạn thử nói rõ tỉnh và xã/phường.',
-              );
+              const { code, message } =
+                HOUSEHOLD_PROFILE_ERRORS.locationNotFound;
+              throw badRequest(code, message);
             }
             setProfileDraftField(
               targetInput,
@@ -638,7 +641,9 @@ export class CaptureService {
             );
           }
         } else {
-          throw badRequest('INVALID_LOCATION', 'Mã tỉnh/xã không hợp lệ.');
+          const { code, message } =
+            HOUSEHOLD_PROFILE_ERRORS.locationCodeInvalid;
+          throw badRequest(code, message);
         }
       } else if (input.path === 'goals') {
         const values =
@@ -684,10 +689,8 @@ export class CaptureService {
           'confirmed',
         );
       } else {
-        throw badRequest(
-          'INVALID_HOUSEHOLD_PROFILE_FIELD',
-          'Trường hồ sơ hộ không hợp lệ.',
-        );
+        const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
+        throw badRequest(code, message);
       }
       recomputeMissingRequired(inputs);
       // Continue through the shared persist/recompute block below.
@@ -1509,7 +1512,7 @@ export class CaptureService {
           ordered.set(item.speciesId, item.name);
       }
       return [...ordered.entries()]
-        .slice(0, 5)
+        .slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS)
         .map(([value, label]) => ({ value, label }));
     }
     if (missing.includes('householdLocation')) {
@@ -1520,7 +1523,7 @@ export class CaptureService {
       const provinceNames = new Map(
         provinces.map((entry) => [entry.code ?? '', entry.name]),
       );
-      return communes.slice(0, 4).map((entry) => ({
+      return communes.slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS).map((entry) => ({
         value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
         label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
       }));

@@ -22,6 +22,8 @@ function setSession(): void {
 			notifyWeather: true,
 			notifyDiagnosis: true,
 			notifyCapture: true,
+			goals: [],
+			sensitiveGroups: [],
 		},
 	};
 }

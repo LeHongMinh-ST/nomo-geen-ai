@@ -37,6 +37,8 @@ const householdA: HouseholdProfile = {
 	notifyWeather: true,
 	notifyDiagnosis: true,
 	notifyCapture: true,
+	goals: ['family_food'],
+	sensitiveGroups: ['children'],
 };
 
 const householdB: HouseholdProfile = {
@@ -49,6 +51,8 @@ const householdB: HouseholdProfile = {
 	notifyWeather: true,
 	notifyDiagnosis: true,
 	notifyCapture: true,
+	goals: ['market_sale'],
+	sensitiveGroups: ['elderly'],
 };
 
 let serverHousehold = householdA;
@@ -67,6 +71,8 @@ function rawHousehold(household: HouseholdProfile): HouseholdResponse {
 			notifyWeather: household.notifyWeather,
 			notifyDiagnosis: household.notifyDiagnosis,
 			notifyCapture: household.notifyCapture,
+			goals: household.goals,
+			sensitiveGroups: household.sensitiveGroups,
 			status: 'ACTIVE',
 			createdAt: '2026-12-17T00:00:00.000Z',
 			updatedAt: '2026-12-17T00:00:00.000Z',
