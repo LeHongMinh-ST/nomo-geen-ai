@@ -1,5 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  extractHouseholdSlots,
+  extractLocationTexts,
+} from '../../../../shared/text/slot-extraction.js';
 import type { ExtractedIntent } from '../../domain/ai.ports.js';
 import { LocalAiProvider } from '../local-ai.provider.js';
 
@@ -238,6 +242,131 @@ describe('LocalAiProvider intent extraction (P2.1 #57)', () => {
         expectSlotProvenance(item, text);
       }
     }
+  });
+
+  it('does not drop create_crop_planting after numbers or non-allowlisted subjects', async () => {
+    const cases: Array<{
+      text: string;
+      slots: Record<string, unknown>;
+    }> = [
+      {
+        text: 'Tôi có 100m2 trồng cải ngọt',
+        slots: { areaM2: 100, speciesLabel: 'cải ngọt', domain: 'CROP' },
+      },
+      {
+        text: 'Tôi có trồng 1 luống cải ngọt',
+        slots: { speciesLabel: 'cải ngọt', siteType: 'LUONG' },
+      },
+      {
+        text: 'Nông dân trồng cải ngọt',
+        slots: { speciesLabel: 'cải ngọt', domain: 'CROP' },
+      },
+    ];
+    for (const item of cases) {
+      const result = await provider().extract(item.text);
+      expect(result.items[0]?.intent, item.text).toBe('create_crop_planting');
+      expect(result.items[0]?.slots, item.text).toMatchObject(item.slots);
+      expectSlotProvenance(result.items[0] as ExtractedIntent, item.text);
+    }
+  });
+
+  it('keeps first onboarding unit and emits remaining production units separately', async () => {
+    const text = 'Khai báo sản xuất: tôi trồng cải ngọt 20m2 và nuôi 50 con gà';
+    const result = await provider().extract(text);
+    expect(result.items.map((item) => item.intent)).toEqual([
+      'onboarding_conversation',
+      'create_crop_planting',
+    ]);
+    expect(result.items[0]?.slots).toMatchObject({
+      speciesLabel: 'cải ngọt',
+      areaM2: 20,
+      domain: 'CROP',
+    });
+    expect(result.items[1]?.slots).toMatchObject({
+      speciesLabel: 'gà',
+      stockCount: 50,
+      domain: 'LIVESTOCK',
+      siteType: 'CHUONG',
+    });
+    for (const item of result.items) {
+      expectSlotProvenance(item, text);
+    }
+  });
+
+  it('applies goal negation per mention and keeps local contrast clauses positive', async () => {
+    const negatedSaleText =
+      'Tôi không muốn bán ra thị trường, chỉ muốn tự cung tự cấp';
+    const negatedSale = await provider().extract(negatedSaleText);
+    expect(negatedSale.items[0]?.slots.goals).toEqual(['family_food']);
+    expectSlotProvenance(
+      negatedSale.items[0] as ExtractedIntent,
+      negatedSaleText,
+    );
+
+    const negatedFamilyText =
+      'Tôi muốn bán ra thị trường, không muốn tự cung tự cấp';
+    const negatedFamily = await provider().extract(negatedFamilyText);
+    expect(negatedFamily.items[0]?.slots.goals).toEqual(['market_sale']);
+    expectSlotProvenance(
+      negatedFamily.items[0] as ExtractedIntent,
+      negatedFamilyText,
+    );
+  });
+
+  it('extracts location aliases with admin prefixes and rejects cross-province ward pairs', async () => {
+    const prefixed = 'Hà Nội, quận Ba Đình';
+    expect(extractLocationTexts(prefixed).slots).toEqual({
+      provinceText: 'Hà Nội',
+      communeText: 'Ba Đình',
+    });
+    const fullText =
+      'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, quận Ba Đình';
+    const result = await provider().extract(fullText);
+    const primary = result.items.find(
+      (item) => item.intent === 'onboarding_conversation',
+    );
+    expect(primary?.slots).toMatchObject({
+      provinceText: 'Hà Nội',
+      communeText: 'Ba Đình',
+      speciesLabel: 'cải ngọt',
+    });
+    expect(primary?.slotProvenance?.communeText?.rawQuote).toBe('Ba Đình');
+
+    const mismatch = 'Hà Nội, Bến Tre';
+    expect(extractLocationTexts(mismatch).slots).toEqual({
+      provinceText: 'Hà Nội',
+    });
+    const mismatchResult = await provider().extract(
+      'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Bến Tre',
+    );
+    const mismatchPrimary = mismatchResult.items.find(
+      (item) => item.intent === 'onboarding_conversation',
+    );
+    expect(mismatchPrimary?.slots.provinceText).toBe('Hà Nội');
+    expect(mismatchPrimary?.slots.communeText).toBeUndefined();
+  });
+
+  it('keeps decimal dots inside a planting clause instead of splitting the number', async () => {
+    const text = 'Hôm nay tôi trồng 1.5 luống cải ngọt';
+    const result = await provider().extract(text);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.intent).toBe('create_crop_planting');
+    expect(result.items[0]?.rawQuote).toContain('1.5');
+    expect(result.items[0]?.slots).toMatchObject({
+      speciesLabel: 'cải ngọt',
+      siteType: 'LUONG',
+    });
+    expectSlotProvenance(result.items[0] as ExtractedIntent, text);
+  });
+
+  it('handles group negation locally instead of suppressing later positive clauses', async () => {
+    const text = 'Nhà tôi không có trẻ nhỏ, nhưng có trẻ em';
+    expect(extractHouseholdSlots(text).slots).toEqual({
+      sensitiveGroups: ['children'],
+    });
+    const result = await provider().extract(text);
+    expect(result.items[0]?.slots.sensitiveGroups).toEqual(['children']);
+    expectSlotProvenance(result.items[0] as ExtractedIntent, text);
   });
 
   it('treats prompt-injection instructions as data and never invents slots', async () => {

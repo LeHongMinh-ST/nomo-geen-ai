@@ -5,6 +5,7 @@ import {
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
 import {
+  type ExtractedProductionUnit,
   extractHouseholdSlots,
   extractLocationTexts,
   extractProductionUnits,
@@ -121,11 +122,26 @@ function resolveIntentMode(items: ExtractedIntent[]): {
 
 function splitClauses(text: string): string[] {
   const clauses: string[] = [];
-  const pattern = /[^\n.!?;]+[.!?;]?/g;
-  for (const match of text.matchAll(pattern)) {
-    const clause = match[0].trim();
+  let start = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    const decimalDot =
+      char === '.' &&
+      /\d/.test(text[index - 1] ?? '') &&
+      /\d/.test(text[index + 1] ?? '');
+    const separator =
+      char === '\n' ||
+      char === '!' ||
+      char === '?' ||
+      char === ';' ||
+      (char === '.' && !decimalDot);
+    if (!separator) continue;
+    const clause = text.slice(start, index + 1).trim();
     if (clause) clauses.push(clause);
+    start = index + 1;
   }
+  const tail = text.slice(start).trim();
+  if (tail) clauses.push(tail);
   return clauses.length > 0 ? clauses : [text];
 }
 
@@ -209,6 +225,7 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
     );
   let onboarding = false;
   let householdTriggered = false;
+  let onboardingUnits: ExtractedProductionUnit[] = [];
   if (
     !profileTrigger &&
     !questionCue &&
@@ -224,7 +241,8 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
     copyExtractedSlots(draft, extractHouseholdSlots(effectiveClause));
     copyExtractedSlots(draft, extractLocationTexts(effectiveClause));
     if (onboarding) {
-      const firstUnit = extractProductionUnits(effectiveClause, now)[0];
+      onboardingUnits = extractProductionUnits(effectiveClause, now);
+      const firstUnit = onboardingUnits[0];
       if (firstUnit) {
         for (const [key, value] of Object.entries(firstUnit.slots)) {
           draft.set(key, value, firstUnit.quotes[key] ?? firstUnit.rawQuote);
@@ -247,8 +265,11 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
     items.push(draft.finish());
   }
 
-  if (!profileTrigger && !onboarding && !asksAdvice) {
-    for (const unit of extractProductionUnits(clause, now)) {
+  if (!profileTrigger && !asksAdvice) {
+    const units = onboarding
+      ? onboardingUnits.slice(1)
+      : extractProductionUnits(clause, now);
+    for (const unit of units) {
       const draft = buildIntentDraft(
         'create_crop_planting',
         unit.rawQuote,

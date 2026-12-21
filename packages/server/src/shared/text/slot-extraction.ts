@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs';
 import {
+  HOUSEHOLD_GOAL_CODES,
+  SENSITIVE_GROUP_CODES,
+} from '../household-profile.js';
+import {
   addDaysToDateString,
   isValidDateString,
   toVietnamDateString,
@@ -11,7 +15,7 @@ interface ExtractedSlotSet {
   quotes: Record<string, string>;
 }
 
-interface ExtractedProductionUnit extends ExtractedSlotSet {
+export interface ExtractedProductionUnit extends ExtractedSlotSet {
   rawQuote: string;
 }
 
@@ -40,8 +44,30 @@ interface LocationAliasEntry {
 const LOCATION_UNIT_PREFIX =
   /^(?:thanh pho|tinh|phuong|xa|thi tran|dac khu)\s+/;
 const LOCATION_CUE =
-  /(?:^|\s)(?:o|tai|ve|den|song tai|dang o|chuyen ve)(?:\s|$)/;
+  /(?:^|\s)(?:dang\s+o|song\s+tai|chuyen\s+ve|dia\s+chi|o|tai|ve|den)(?=\s|$)/;
 const WORD_TOKEN = /[a-z0-9]+/g;
+const ADMIN_PREFIXES: Array<{
+  words: string[];
+  display: string[];
+  kind: 'province' | 'commune';
+}> = [
+  { words: ['thanh', 'pho'], display: ['thành', 'phố'], kind: 'province' },
+  { words: ['thi', 'tran'], display: ['thị', 'trấn'], kind: 'commune' },
+  { words: ['dac', 'khu'], display: ['đặc', 'khu'], kind: 'commune' },
+  { words: ['tinh'], display: ['tỉnh'], kind: 'province' },
+  { words: ['quan'], display: ['quận'], kind: 'commune' },
+  { words: ['huyen'], display: ['huyện'], kind: 'commune' },
+  { words: ['phuong'], display: ['phường'], kind: 'commune' },
+  { words: ['xa'], display: ['xã'], kind: 'commune' },
+];
+const LOCATION_CONJUNCTIONS: Record<string, true> = {
+  va: true,
+  voi: true,
+};
+const SEGMENT_SEPARATOR =
+  /[,;.!?]|\b(?:nhung|ma)\b|\bchi\s+(?:muon|co|can|thich)\b/g;
+const NEGATION_CUE = /\b(?:khong|chua|chang|dung)\b/;
+const NON_NEGATING_KHONG_CHI = /\bkhong\s+chi\b/g;
 const GENERIC_SPECIES: Record<string, true> = {
   rau: true,
   'rau cai': true,
@@ -71,38 +97,6 @@ const GENERIC_SPECIES: Record<string, true> = {
   chuong: true,
   dat: true,
 };
-const PLANTING_SUBJECT_HINTS: Record<string, true> = {
-  toi: true,
-  minh: true,
-  em: true,
-  anh: true,
-  chi: true,
-  ong: true,
-  ba: true,
-  me: true,
-  bo: true,
-  nha: true,
-  nay: true,
-  qua: true,
-  kia: true,
-  vua: true,
-  moi: true,
-  da: true,
-  muon: true,
-  dinh: true,
-  bat: true,
-  dau: true,
-  se: true,
-  sang: true,
-  chieu: true,
-  trua: true,
-  can: true,
-  nen: true,
-  khong: true,
-  chua: true,
-  dang: true,
-  hom: true,
-};
 const PLANTING_NEXT_NON_SPECIES: Record<string, true> = {
   vuon: true,
   nha: true,
@@ -113,6 +107,7 @@ const PLANTING_NEXT_NON_SPECIES: Record<string, true> = {
   ho: true,
   thung: true,
   khay: true,
+  chau: true,
   vong: true,
   thoi: true,
   tuan: true,
@@ -127,6 +122,20 @@ const PLANTING_NEXT_NON_SPECIES: Record<string, true> = {
   so: true,
   dat: true,
   trong: true,
+  thanh: true,
+  tinh: true,
+  quan: true,
+  huyen: true,
+  phuong: true,
+  xa: true,
+  ngoai: true,
+  tren: true,
+  duoi: true,
+  canh: true,
+  giua: true,
+  long: true,
+  vung: true,
+  mien: true,
 };
 const SPECIES_BOUNDARY =
   /\b(?:dien tich|quy mo|so luong|nha toi|nha minh|gia dinh|hom nay|hom qua|tu luc|bat dau|xuong ao|trong chuong|thang tuoi|ngay tuoi|nam tuoi|o|tai|ve|den|va|voi|xuong|trong|nuoi|tha|gieo)\b|[,.;:!?]|(?:\s|^)\d/;
@@ -231,6 +240,29 @@ interface LocationAliasIndex {
   byFirst: Map<string, LocationAliasEntry[]>;
 }
 
+interface LocationToken {
+  norm: string;
+  start: number;
+  end: number;
+}
+
+interface LocationAliasMatch {
+  kind: LocationAliasEntry['kind'];
+  entry: LocationAliasEntry;
+}
+
+interface LocationMention {
+  aliases: LocationAliasMatch[];
+  quote: string;
+  hint?: LocationAliasEntry['kind'];
+  nextIndex: number;
+}
+
+interface LocationSlotPick {
+  entry: LocationAliasEntry;
+  quote: string;
+}
+
 let cachedLocationAliases: LocationAliasIndex | null = null;
 
 function locationAliasIndex(): LocationAliasIndex {
@@ -268,117 +300,343 @@ function locationAliasIndex(): LocationAliasIndex {
   return cachedLocationAliases;
 }
 
+function hasOnlyWhitespaceBetween(
+  aligned: AlignedText,
+  tokens: LocationToken[],
+  start: number,
+  end: number,
+): boolean {
+  for (let index = start; index < end; index += 1) {
+    const previous = tokens[index];
+    const next = tokens[index + 1];
+    if (!previous || !next) return false;
+    if (!/^[\s-]+$/.test(aligned.normalized.slice(previous.end, next.start))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesAdminPrefixWord(
+  aligned: AlignedText,
+  token: LocationToken,
+  expectedNormalized: string,
+  expectedDisplay: string,
+): boolean {
+  if (token.norm !== expectedNormalized) return false;
+  const raw = aligned
+    .raw(token.start, token.end)
+    .normalize('NFC')
+    .toLowerCase();
+  const hasDiacritics = raw !== expectedNormalized;
+  return !hasDiacritics || raw === expectedDisplay;
+}
+
+function adminPrefixAt(
+  aligned: AlignedText,
+  tokens: LocationToken[],
+  index: number,
+): { length: number; kind: LocationAliasEntry['kind'] } | null {
+  for (const prefix of ADMIN_PREFIXES) {
+    if (index + prefix.words.length > tokens.length) continue;
+    if (
+      !hasOnlyWhitespaceBetween(
+        aligned,
+        tokens,
+        index,
+        index + prefix.words.length - 1,
+      )
+    ) {
+      continue;
+    }
+    const matched = prefix.words.every((word, offset) => {
+      const token = tokens[index + offset];
+      const display = prefix.display[offset] ?? word;
+      return token
+        ? matchesAdminPrefixWord(aligned, token, word, display)
+        : false;
+    });
+    if (matched) return { length: prefix.words.length, kind: prefix.kind };
+  }
+  return null;
+}
+
+function aliasesAt(
+  aligned: AlignedText,
+  tokens: LocationToken[],
+  index: number,
+): { aliases: LocationAliasEntry[]; length: number; quote: string } | null {
+  const first = tokens[index];
+  if (!first) return null;
+  const { byFirst } = locationAliasIndex();
+  let bestLength = 0;
+  let entries: LocationAliasEntry[] = [];
+  for (const entry of byFirst.get(first.norm) ?? []) {
+    const length = entry.tokens.length;
+    if (index + length > tokens.length) continue;
+    if (!hasOnlyWhitespaceBetween(aligned, tokens, index, index + length - 1)) {
+      continue;
+    }
+    const matched = entry.tokens.every(
+      (part, offset) => tokens[index + offset]?.norm === part,
+    );
+    if (!matched) continue;
+    if (length > bestLength) {
+      bestLength = length;
+      entries = [entry];
+    } else if (length === bestLength) {
+      entries.push(entry);
+    }
+  }
+  if (entries.length === 0) return null;
+  const last = tokens[index + bestLength - 1];
+  if (!last) return null;
+  return {
+    aliases: entries,
+    length: bestLength,
+    quote: aligned.raw(first.start, last.end),
+  };
+}
+
+function locationMentionAt(
+  aligned: AlignedText,
+  tokens: LocationToken[],
+  index: number,
+): LocationMention | null {
+  const prefix = adminPrefixAt(aligned, tokens, index);
+  if (prefix) {
+    const aliasIndex = index + prefix.length;
+    const prefixed = aliasesAt(aligned, tokens, aliasIndex);
+    if (
+      prefixed &&
+      (aliasIndex === index ||
+        hasOnlyWhitespaceBetween(aligned, tokens, aliasIndex - 1, aliasIndex))
+    ) {
+      return {
+        aliases: prefixed.aliases.map((entry) => ({
+          kind: entry.kind,
+          entry,
+        })),
+        quote: prefixed.quote,
+        hint: prefix.kind,
+        nextIndex: aliasIndex + prefixed.length,
+      };
+    }
+  }
+  const direct = aliasesAt(aligned, tokens, index);
+  if (!direct) return null;
+  return {
+    aliases: direct.aliases.map((entry) => ({ kind: entry.kind, entry })),
+    quote: direct.quote,
+    nextIndex: index + direct.length,
+  };
+}
+
+function findLocationCueEnd(aligned: AlignedText): number | null {
+  const match = LOCATION_CUE.exec(aligned.normalized);
+  return match ? (match.index ?? 0) + match[0].length : null;
+}
+
+function resolveLocationMentions(mentions: LocationMention[]): {
+  province: LocationSlotPick | null;
+  commune: LocationSlotPick | null;
+} {
+  let province: LocationSlotPick | null = null;
+  let commune: LocationSlotPick | null = null;
+  for (const mention of mentions) {
+    const provinceAlias = mention.aliases.find(
+      (alias) => alias.kind === 'province',
+    );
+    const communeAliases = mention.aliases.filter(
+      (alias) => alias.kind === 'commune',
+    );
+    const treatAsCommune =
+      mention.hint === 'commune' ||
+      (!mention.hint && !provinceAlias && communeAliases.length > 0);
+    if (treatAsCommune) {
+      if (!commune) {
+        if (!province) {
+          const first = communeAliases[0];
+          if (first) commune = { entry: first.entry, quote: mention.quote };
+        } else {
+          const compatible = communeAliases.find(
+            (alias) => alias.entry.parentCode === province?.entry.code,
+          );
+          if (compatible) {
+            commune = { entry: compatible.entry, quote: mention.quote };
+          }
+        }
+      }
+      continue;
+    }
+    if (provinceAlias) {
+      if (!province) {
+        province = { entry: provinceAlias.entry, quote: mention.quote };
+        if (commune && commune.entry.parentCode !== province.entry.code) {
+          commune = null;
+        }
+      } else if (!commune) {
+        const compatible = communeAliases.find(
+          (alias) => alias.entry.parentCode === province?.entry.code,
+        );
+        if (compatible) {
+          commune = { entry: compatible.entry, quote: mention.quote };
+        }
+      }
+    }
+  }
+  if (province && commune && commune.entry.parentCode !== province.entry.code) {
+    commune = null;
+  }
+  return { province, commune };
+}
+
 export function extractLocationTexts(text: string): ExtractedSlotSet {
   const aligned = alignText(text);
   const slots: Record<string, unknown> = {};
   const quotes: Record<string, string> = {};
-  if (!LOCATION_CUE.test(aligned.normalized)) return { slots, quotes };
-
-  const tokens: Array<{ norm: string; start: number; end: number }> = [];
+  const tokens: LocationToken[] = [];
   for (const match of aligned.normalized.matchAll(WORD_TOKEN)) {
     const start = match.index ?? 0;
-    tokens.push({
-      norm: match[0],
-      start,
-      end: start + match[0].length,
-    });
+    tokens.push({ norm: match[0], start, end: start + match[0].length });
   }
-  const { byFirst } = locationAliasIndex();
-  let province: { entry: LocationAliasEntry; quote: string } | null = null;
-  let commune: { entry: LocationAliasEntry; quote: string } | null = null;
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index];
-    if (!token) continue;
-    for (const entry of byFirst.get(token.norm) ?? []) {
-      if (index + entry.tokens.length > tokens.length) continue;
-      const matched = entry.tokens.every(
-        (part, offset) => tokens[index + offset]?.norm === part,
-      );
-      if (!matched) continue;
-      const last = tokens[index + entry.tokens.length - 1];
-      if (!last) continue;
-      const quote = aligned.raw(token.start, last.end);
-      if (entry.kind === 'province') {
-        if (!province || entry.tokens.length > province.entry.tokens.length) {
-          province = { entry, quote };
-        }
-      } else if (
-        !commune ||
-        entry.tokens.length > commune.entry.tokens.length
-      ) {
-        commune = { entry, quote };
-      }
+  if (tokens.length === 0) return { slots, quotes };
+
+  const cueEnd = findLocationCueEnd(aligned);
+  let cursor = 0;
+  if (cueEnd !== null) {
+    cursor = tokens.findIndex((token) => token.start >= cueEnd);
+    if (cursor < 0) return { slots, quotes };
+  }
+  const mentions: LocationMention[] = [];
+  while (cursor < tokens.length) {
+    const token = tokens[cursor];
+    if (token && LOCATION_CONJUNCTIONS[token.norm]) {
+      cursor += 1;
+      continue;
     }
+    const mention = locationMentionAt(aligned, tokens, cursor);
+    if (!mention) break;
+    mentions.push(mention);
+    cursor = mention.nextIndex;
   }
-  if (province) {
-    slots.provinceText = province.quote;
-    quotes.provinceText = province.quote;
+  const resolved = resolveLocationMentions(mentions);
+  if (resolved.province) {
+    slots.provinceText = resolved.province.quote;
+    quotes.provinceText = resolved.province.quote;
   }
-  if (commune) {
-    slots.communeText = commune.quote;
-    quotes.communeText = commune.quote;
+  if (resolved.commune) {
+    slots.communeText = resolved.commune.quote;
+    quotes.communeText = resolved.commune.quote;
   }
   return { slots, quotes };
+}
+
+interface NormalizedSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function normalizedSegments(normalized: string): NormalizedSegment[] {
+  const segments: NormalizedSegment[] = [];
+  let start = 0;
+  for (const match of normalized.matchAll(SEGMENT_SEPARATOR)) {
+    const index = match.index ?? 0;
+    if (index > start) {
+      segments.push({
+        start,
+        end: index,
+        text: normalized.slice(start, index),
+      });
+    }
+    start = index + match[0].length;
+  }
+  if (start < normalized.length) {
+    segments.push({
+      start,
+      end: normalized.length,
+      text: normalized.slice(start),
+    });
+  }
+  return segments;
+}
+
+function positiveMentionRanges(
+  normalized: string,
+  pattern: RegExp,
+): Array<{ start: number; end: number }> {
+  const flags = pattern.flags.includes('g')
+    ? pattern.flags
+    : `${pattern.flags}g`;
+  const scan = new RegExp(pattern.source, flags);
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const segment of normalizedSegments(normalized)) {
+    scan.lastIndex = 0;
+    for (const match of segment.text.matchAll(scan)) {
+      const localIndex = match.index ?? 0;
+      const prefix = segment.text.slice(0, localIndex);
+      const withoutNonNegation = prefix.replace(NON_NEGATING_KHONG_CHI, ' ');
+      if (NEGATION_CUE.test(withoutNonNegation)) continue;
+      const start = segment.start + localIndex;
+      ranges.push({ start, end: start + match[0].length });
+    }
+  }
+  return ranges;
 }
 
 export function extractHouseholdSlots(text: string): ExtractedSlotSet {
   const aligned = alignText(text);
   const slots: Record<string, unknown> = {};
   const quotes: Record<string, string> = {};
-  const goals: string[] = [];
-  let goalsStart = Number.POSITIVE_INFINITY;
-  let goalsEnd = -1;
-  const goalPatterns: Array<[string, RegExp]> = [
-    ['market_sale', /\b(?:ban ra thi truong|ban ra cho|thuong mai|ban hang)\b/],
-    ['family_food', /\b(?:tu cung tu cap|gia dinh an|cho gia dinh|tu an)\b/],
+  const rangesForCode = (
+    entries: Array<[string, RegExp]>,
+  ): Array<{ code: string; start: number; end: number }> => {
+    const found: Array<{ code: string; start: number; end: number }> = [];
+    for (const [code, pattern] of entries) {
+      const mention = positiveMentionRanges(aligned.normalized, pattern)[0];
+      if (mention) found.push({ code, ...mention });
+    }
+    return found;
+  };
+  const goalMentions = rangesForCode([
     [
-      'safe_produce',
+      HOUSEHOLD_GOAL_CODES.marketSale,
+      /\b(?:ban ra thi truong|ban ra cho|thuong mai|ban hang)\b/,
+    ],
+    [
+      HOUSEHOLD_GOAL_CODES.familyFood,
+      /\b(?:tu cung tu cap|gia dinh an|cho gia dinh|tu an)\b/,
+    ],
+    [
+      HOUSEHOLD_GOAL_CODES.safeProduce,
       /\b(?:san xuat an toan|vietgap|huu co|an toan thuc pham)\b/,
     ],
-    ['cost_saving', /\b(?:tiet kiem chi phi|giam chi phi|tiet kiem)\b/],
-  ];
-  for (const [code, pattern] of goalPatterns) {
-    const match = pattern.exec(aligned.normalized);
-    if (!match) continue;
-    if (!goals.includes(code)) goals.push(code);
-    goalsStart = Math.min(goalsStart, match.index);
-    goalsEnd = Math.max(goalsEnd, match.index + match[0].length);
-  }
-  if (goals.length > 0) {
-    slots.goals = goals;
-    quotes.goals = aligned.raw(goalsStart, goalsEnd);
+    [
+      HOUSEHOLD_GOAL_CODES.costSaving,
+      /\b(?:tiet kiem chi phi|giam chi phi|tiet kiem)\b/,
+    ],
+  ]);
+  if (goalMentions.length > 0) {
+    slots.goals = goalMentions.map((entry) => entry.code);
+    const start = Math.min(...goalMentions.map((entry) => entry.start));
+    const end = Math.max(...goalMentions.map((entry) => entry.end));
+    quotes.goals = aligned.raw(start, end);
   }
 
-  const groups: string[] = [];
-  let groupsStart = Number.POSITIVE_INFINITY;
-  let groupsEnd = -1;
-  const groupRules: Array<[string, RegExp, RegExp]> = [
+  const groupMentions = rangesForCode([
+    [SENSITIVE_GROUP_CODES.children, /\b(?:tre nho|tre em|con nho|co tre)\b/],
+    [SENSITIVE_GROUP_CODES.elderly, /\b(?:nguoi cao tuoi|ong ba|co ong ba)\b/],
     [
-      'children',
-      /\b(?:tre nho|tre em|con nho|co tre)\b/,
-      /\b(?:khong|chua)\s+(?:co\s+|phai\s+)?(?:tre nho|tre em|con nho|co tre)\b/,
-    ],
-    [
-      'elderly',
-      /\b(?:nguoi cao tuoi|ong ba|co ong ba)\b/,
-      /\b(?:khong|chua)\s+(?:co\s+|phai\s+)?(?:nguoi cao tuoi|ong ba|co ong ba)\b/,
-    ],
-    [
-      'pregnant',
+      SENSITIVE_GROUP_CODES.pregnant,
       /\b(?:mang thai|co bau|phu nu mang thai|ba bau)\b/,
-      /\b(?:khong|chua)\s+(?:co\s+|phai\s+)?(?:mang thai|co bau|phu nu mang thai|ba bau)\b/,
     ],
-  ];
-  for (const [code, positive, negative] of groupRules) {
-    const match = positive.exec(aligned.normalized);
-    if (!match || negative.test(aligned.normalized)) continue;
-    groups.push(code);
-    groupsStart = Math.min(groupsStart, match.index);
-    groupsEnd = Math.max(groupsEnd, match.index + match[0].length);
-  }
-  if (groups.length > 0) {
-    slots.sensitiveGroups = groups;
-    quotes.sensitiveGroups = aligned.raw(groupsStart, groupsEnd);
+  ]);
+  if (groupMentions.length > 0) {
+    slots.sensitiveGroups = groupMentions.map((entry) => entry.code);
+    const start = Math.min(...groupMentions.map((entry) => entry.start));
+    const end = Math.max(...groupMentions.map((entry) => entry.end));
+    quotes.sensitiveGroups = aligned.raw(start, end);
   }
 
   const nameMatch = aligned.execRaw(
@@ -551,15 +809,15 @@ function wordAt(
 }
 
 function isPlantingVerbPosition(
-  normalized: string,
+  aligned: AlignedText,
   candidate: { verb: string; start: number; end: number },
 ): boolean {
   if (candidate.verb !== 'trong') return true;
-  const previous = wordAt(normalized, candidate.start, 'before');
-  const next = wordAt(normalized, candidate.end, 'after');
-  if (next && PLANTING_NEXT_NON_SPECIES[next]) return false;
-  if (!previous) return true;
-  return Boolean(PLANTING_SUBJECT_HINTS[previous]);
+  const raw = aligned.raw(candidate.start, candidate.end).toLowerCase();
+  if (raw === 'trồng') return true;
+  if (raw !== 'trong') return false;
+  const next = wordAt(aligned.normalized, candidate.end, 'after');
+  return !(next && PLANTING_NEXT_NON_SPECIES[next]);
 }
 
 function speciesPhrase(
@@ -595,7 +853,7 @@ export function extractProductionUnits(
 ): ExtractedProductionUnit[] {
   const aligned = alignText(text);
   const candidates = verbCandidates(aligned.normalized).filter((candidate) =>
-    isPlantingVerbPosition(aligned.normalized, candidate),
+    isPlantingVerbPosition(aligned, candidate),
   );
   if (candidates.length === 0) return [];
   const units: ExtractedProductionUnit[] = [];
@@ -605,11 +863,21 @@ export function extractProductionUnits(
     if (!candidate) continue;
     const next = candidates[index + 1];
     let segmentEnd = next?.start ?? aligned.normalized.length;
-    const punctuation = /[.;!?]/.exec(
-      aligned.normalized.slice(candidate.end, segmentEnd),
-    );
-    if (punctuation) {
-      segmentEnd = Math.min(segmentEnd, candidate.end + punctuation.index);
+    const tail = aligned.normalized.slice(candidate.end, segmentEnd);
+    for (let offset = 0; offset < tail.length; offset += 1) {
+      const char = tail[offset];
+      const decimalDot =
+        char === '.' &&
+        /\d/.test(tail[offset - 1] ?? '') &&
+        /\d/.test(tail[offset + 1] ?? '');
+      if (char === '.' && !decimalDot) {
+        segmentEnd = candidate.end + offset;
+        break;
+      }
+      if (char === ';' || char === '!' || char === '?') {
+        segmentEnd = candidate.end + offset;
+        break;
+      }
     }
     const rawSegment = aligned
       .raw(candidate.start, segmentEnd)
@@ -647,7 +915,9 @@ export function extractProductionUnits(
       slots.domain = domain;
       quotes.domain = aligned.raw(candidate.start, candidate.end);
     }
-    const area = parseAreaFromText(rawSegment);
+    const area =
+      parseAreaFromText(rawSegment) ??
+      (index === 0 ? parseAreaFromText(aligned.raw(0, candidate.start)) : null);
     if (area) {
       slots.areaM2 = area.value;
       quotes.areaM2 = area.quote;
