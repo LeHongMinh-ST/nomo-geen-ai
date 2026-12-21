@@ -615,7 +615,15 @@ export class AssistantService {
       mode === 'UNCERTAIN'
     ) {
       const dataAnswer = answerHouseholdDataQuestion(text, snapshot);
-      if (dataAnswer) return dataAnswer;
+      if (dataAnswer) {
+        const open = await this.capture.findContinuableSession(
+          actor,
+          input.conversationId,
+          input.captureSessionId,
+          { includeDraftEntityTypes: true },
+        );
+        return this.appendOpenDraftReminder(dataAnswer, open);
+      }
     }
 
     const captureMode = mode === 'LOG' || mode === 'PLAN' || mode === 'PROFILE';
@@ -1128,25 +1136,43 @@ export class AssistantService {
       siteId: input.requestedSiteId,
       contextSnapshot: input.snapshot,
     });
-    const routed = this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
-    if (
-      open &&
-      routed.core.kind === 'ANSWER' &&
-      routed.core.answer?.answerKind === 'GROUNDED'
-    ) {
-      const isProfileDraft =
-        open.draftEntityTypes?.some(
-          (entityType) =>
-            entityType === 'HOUSEHOLD_PROFILE' || entityType === 'FARM_PROFILE',
-        ) ?? false;
-      const reminder = isProfileDraft
-        ? OPEN_DRAFT_REMINDER
-        : OPEN_DRAFT_GENERIC_REMINDER;
-      routed.core.answer = {
-        ...routed.core.answer,
-        text: `${routed.core.answer.text}\n\n${reminder}`,
-      };
+    return this.appendOpenDraftReminder(
+      this.advisoryCore(answer, ASSISTANT_POLICY_VERSION),
+      open,
+      { groundedOnly: true },
+    );
+  }
+
+  private appendOpenDraftReminder<
+    T extends {
+      core: CoreAnswer;
+      modelVersion: string;
+      promptVersion: string;
+      kbVersion: string;
+    },
+  >(
+    routed: T,
+    open: { draftEntityTypes?: string[] } | null,
+    options?: { groundedOnly?: boolean },
+  ): T {
+    if (!open || routed.core.kind !== 'ANSWER' || !routed.core.answer) {
+      return routed;
     }
+    if (options?.groundedOnly && routed.core.answer.answerKind !== 'GROUNDED') {
+      return routed;
+    }
+    const isProfileDraft =
+      open.draftEntityTypes?.some(
+        (entityType) =>
+          entityType === 'HOUSEHOLD_PROFILE' || entityType === 'FARM_PROFILE',
+      ) ?? false;
+    const reminder = isProfileDraft
+      ? OPEN_DRAFT_REMINDER
+      : OPEN_DRAFT_GENERIC_REMINDER;
+    routed.core.answer = {
+      ...routed.core.answer,
+      text: `${routed.core.answer.text}\n\n${reminder}`,
+    };
     return routed;
   }
 

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AssistantResponse } from '../../modules/assistant/domain/assistant.types.js';
 import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import {
@@ -1716,6 +1716,91 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(started.kind).toBe('CLARIFY');
     expect(responseText(started)).toMatch(/loại cây/i);
     expect(responseText(started)).not.toMatch(/tỉnh\/thành|xã\/phường/i);
+  });
+
+  it('does not fabricate missing location/sensitive groups and keeps an open profile draft across household data questions', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, { provinceCode: '', communeCode: '' });
+    const generateSpy = vi.spyOn(world.services.advisory, 'generateAnswer');
+
+    const location = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Tôi ở đâu?',
+      modality: 'TEXT',
+    });
+    expect(location.kind).toBe('ANSWER');
+    expect(location.answer?.answerKind).toBe('FALLBACK');
+    expect(location.answer?.text).toMatch(/chưa có thông tin địa bàn/i);
+    expect(location.answer?.citations).toEqual([]);
+
+    const groups = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Nhà tôi có trẻ nhỏ không?',
+      modality: 'TEXT',
+    });
+    expect(groups.kind).toBe('ANSWER');
+    expect(groups.answer?.answerKind).toBe('FALLBACK');
+    expect(groups.answer?.text).toMatch(
+      /chưa có thông tin nhóm người cần chú ý/i,
+    );
+    expect(groups.answer?.citations).toEqual([]);
+    expect(generateSpy).not.toHaveBeenCalled();
+
+    const draftWorld = await createEvalWorld();
+    const drafted = seedHousehold(draftWorld, {
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    await draftWorld.memory.prisma.household.update({
+      where: { id: drafted.householdId },
+      data: { sensitiveGroups: ['children'] },
+    });
+    const started = await draftWorld.services.assistant.sendMessage(
+      drafted.actor,
+      {
+        text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+        modality: 'TEXT',
+      },
+    );
+    expect(started.kind).toBe('CLARIFY');
+    if (!started.captureSessionId) throw new Error('missing capture session');
+    const sessionBefore = await draftWorld.services.capture.getSession(
+      drafted.actor,
+      started.captureSessionId,
+    );
+    const before = await businessSnapshot(draftWorld, drafted.householdId);
+    const draftGenerateSpy = vi.spyOn(
+      draftWorld.services.advisory,
+      'generateAnswer',
+    );
+
+    const answer = await draftWorld.services.assistant.sendMessage(
+      drafted.actor,
+      {
+        text: 'Nhóm cần chú ý của tôi là gì?',
+        modality: 'TEXT',
+        conversationId: started.conversationId,
+        captureSessionId: started.captureSessionId,
+      },
+    );
+    expect(answer.kind).toBe('ANSWER');
+    expect(answer.answer?.answerKind).toBe('GROUNDED');
+    expect(answer.answer?.text).toMatch(/trẻ nhỏ/i);
+    expect(answer.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
+    expect(answer.answer?.citations).toEqual([
+      expect.objectContaining({ source: 'household_profile' }),
+    ]);
+    expect(draftGenerateSpy).not.toHaveBeenCalled();
+
+    const sessionAfter = await draftWorld.services.capture.getSession(
+      drafted.actor,
+      started.captureSessionId,
+    );
+    expect(sessionAfter.state).toBe(sessionBefore.state);
+    expect(sessionAfter.draftVersion).toBe(sessionBefore.draftVersion);
+    expect(sessionAfter.drafts).toEqual(sessionBefore.drafts);
+    expect(await businessSnapshot(draftWorld, drafted.householdId)).toEqual(
+      before,
+    );
+    expect(draftWorld.memory.rows('captureCommit')).toHaveLength(0);
   });
 
   it('reuses one session, replays clientMessageId, keeps zero auto-commits and isolates households', async () => {

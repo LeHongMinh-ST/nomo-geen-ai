@@ -103,7 +103,7 @@ function createSnapshot(): ContextSnapshot {
   };
 }
 
-function createHarness() {
+function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
   const conversations = new Map<
     string,
     {
@@ -243,7 +243,6 @@ function createHarness() {
     submitTurn,
   } as unknown as CaptureService;
 
-  const snapshot = createSnapshot();
   const contextBuilder = {
     buildWithRefs: vi.fn(async () => ({
       snapshot,
@@ -755,6 +754,96 @@ describe('AssistantService mode routing', () => {
     expect(response.kind).toBe('ANSWER');
     expect(response.answer?.text).toContain('Bạn còn bản nháp chưa lưu');
     expect(response.answer?.text).not.toContain('hồ sơ chưa lưu');
+  });
+
+  it('answers location and sensitive-group questions from the household snapshot with household_profile citations only', async () => {
+    const h = createHarness();
+    const location = await h.assistant.sendMessage(ACTOR, {
+      text: 'Tôi ở đâu?',
+    });
+    expect(location.kind).toBe('ANSWER');
+    expect(location.answer?.answerKind).toBe('GROUNDED');
+    expect(location.answer?.text).toContain('00004');
+    expect(location.answer?.text).toContain('01');
+    expect(location.answer?.citations).toEqual([
+      expect.objectContaining({
+        source: 'household_profile',
+        fields: ['household.provinceCode', 'household.communeCode'],
+      }),
+    ]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+
+    const groups = await h.assistant.sendMessage(ACTOR, {
+      text: 'Nhóm cần chú ý của tôi là gì?',
+    });
+    expect(groups.kind).toBe('ANSWER');
+    expect(groups.answer?.answerKind).toBe('GROUNDED');
+    expect(groups.answer?.text).toContain('trẻ nhỏ');
+    expect(groups.answer?.citations).toEqual([
+      expect.objectContaining({
+        source: 'household_profile',
+        fields: ['household.sensitiveGroups'],
+      }),
+    ]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+  });
+
+  it('does not fabricate missing location or sensitive groups and suggests completing the profile', async () => {
+    const snapshot = createSnapshot();
+    snapshot.household = {
+      ...snapshot.household,
+      provinceCode: '',
+      communeCode: '',
+      sensitiveGroups: [],
+    };
+    const h = createHarness(snapshot);
+    const location = await h.assistant.sendMessage(ACTOR, {
+      text: 'Tôi ở đâu?',
+    });
+    expect(location.kind).toBe('ANSWER');
+    expect(location.answer?.answerKind).toBe('FALLBACK');
+    expect(location.answer?.text).toContain('chưa có thông tin địa bàn');
+    expect(location.answer?.text).toMatch(/bổ sung|khai báo/);
+    expect(location.answer?.citations).toEqual([]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+
+    const groups = await h.assistant.sendMessage(ACTOR, {
+      text: 'Nhà tôi có trẻ nhỏ không?',
+    });
+    expect(groups.kind).toBe('ANSWER');
+    expect(groups.answer?.answerKind).toBe('FALLBACK');
+    expect(groups.answer?.text).toContain(
+      'chưa có thông tin nhóm người cần chú ý',
+    );
+    expect(groups.answer?.text).toMatch(/bổ sung|khai báo/);
+    expect(groups.answer?.citations).toEqual([]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+  });
+
+  it('adds an open-draft reminder to household data answers without touching the session', async () => {
+    const h = createHarness();
+    h.findContinuableSession.mockResolvedValueOnce({
+      sessionId: 'cap-open',
+      draftEntityTypes: ['HOUSEHOLD_PROFILE'],
+    });
+
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Vườn tôi rộng bao nhiêu m2?',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.answerKind).toBe('GROUNDED');
+    expect(response.answer?.text).toContain('diện tích là 100 m²');
+    expect(response.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
+    expect(h.findContinuableSession).toHaveBeenCalledWith(
+      ACTOR,
+      expect.any(String),
+      undefined,
+      { includeDraftEntityTypes: true },
+    );
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
   });
 
   it('answers household data questions from the snapshot and leaves care questions to advisory', async () => {
