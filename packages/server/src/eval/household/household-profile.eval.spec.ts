@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AssistantResponse } from '../../modules/assistant/domain/assistant.types.js';
 import { uuidv7 } from '../../shared/id/uuid-v7.js';
@@ -90,7 +91,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(afterReplay.tables).toEqual(after.tables);
   });
 
-  it('asks missing location then species, never writes before confirm, and preserves draft across a KB question', async () => {
+  it('merges existing location, asks species then scale, never writes before confirm, and preserves draft across a KB question', async () => {
     const world = await createEvalWorld();
     const seeded = seedHousehold(world, {
       provinceCode: '79',
@@ -102,7 +103,34 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     });
     expect(first.kind).toBe('CLARIFY');
     expect(first.captureSessionId).toBeTruthy();
-    expect(responseText(first)).toMatch(/tỉnh\/thành và xã\/phường/i);
+    // Existing household location is merged, so the planner asks species first.
+    expect(responseText(first)).toMatch(/loại cây/i);
+    if (!first.captureSessionId) throw new Error('missing capture session');
+    const initialSession = await world.services.capture.getSession(
+      seeded.actor,
+      first.captureSessionId,
+    );
+    const mergedHousehold = initialSession.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(mergedHousehold?.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    expect(mergedHousehold?.fieldProvenance).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'provinceCode',
+          source: 'context',
+          status: 'confirmed',
+        }),
+        expect.objectContaining({
+          path: 'communeCode',
+          source: 'context',
+          status: 'confirmed',
+        }),
+      ]),
+    );
 
     const location = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Hà Nội, Ba Đình',
@@ -112,6 +140,15 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     });
     expect(location.kind).toBe('CLARIFY');
     expect(responseText(location)).toMatch(/loại cây/i);
+    const locatedSession = await world.services.capture.getSession(
+      seeded.actor,
+      first.captureSessionId,
+    );
+    expect(
+      locatedSession.drafts.find(
+        (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+      )?.payload,
+    ).toMatchObject({ provinceCode: '01', communeCode: '00004' });
 
     // Asking a knowledge question in the middle keeps the draft open.
     const kb = await world.services.assistant.sendMessage(seeded.actor, {
@@ -130,7 +167,8 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       conversationId: first.conversationId,
       captureSessionId: first.captureSessionId,
     });
-    expect(species.kind).toBe('PROPOSAL');
+    expect(species.kind).toBe('CLARIFY');
+    expect(responseText(species)).toMatch(/quy mô/i);
     // Still nothing persisted before confirm.
     const counts = await businessSnapshot(world, seeded.householdId);
     expect(counts.counts.farms).toBe(0);
@@ -139,12 +177,58 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     });
     expect(household.provinceCode).toBe('79');
 
-    await confirmProposal(world, seeded.actor, species, `idem-${uuidv7()}`);
+    const scale = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'khoảng 10 mét vuông',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+      captureSessionId: first.captureSessionId,
+    });
+    expect(scale.kind).toBe('PROPOSAL');
+    expect(scale.draftVersion).toBeGreaterThan(species.draftVersion ?? 0);
+    const scaleSession = await world.services.capture.getSession(
+      seeded.actor,
+      first.captureSessionId,
+    );
+    const siteDraft = scaleSession.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    expect(siteDraft?.payload).toMatchObject({ areaM2: 10 });
+    expect(siteDraft?.fieldProvenance).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'areaM2',
+          value: 10,
+          source: 'user_text',
+          status: 'approx',
+        }),
+      ]),
+    );
+    const unitDraft = scaleSession.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitDraft?.payload).toMatchObject({
+      speciesLabel: 'Cải ngọt',
+      catalogStatus: 'VERIFIED',
+    });
+    expect(
+      (siteDraft?.fieldProvenance ?? []).find(
+        (entry) => entry.path === 'areaM2',
+      )?.rawValue,
+    ).toContain('10');
+
+    await confirmProposal(world, seeded.actor, scale, `idem-${uuidv7()}`);
     const saved = await world.memory.prisma.household.findUniqueOrThrow({
       where: { id: seeded.householdId },
     });
     expect(saved.provinceCode).toBe('01');
     expect(saved.communeCode).toBe('00004');
+    const finalCounts = await businessSnapshot(world, seeded.householdId);
+    expect(finalCounts.counts).toMatchObject({
+      farms: 1,
+      sites: 1,
+      units: 1,
+      events: 1,
+    });
   });
 
   it('updates household profile from conversation with goals and sensitive groups; rejects cross-household access', async () => {
@@ -220,7 +304,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     ).toMatchObject({ goals: [], sensitiveGroups: [] });
   });
 
-  it('re-asks instead of fabricating on "Để sau", keeps negative groups empty, and records audit without values', async () => {
+  it('defers required species with user_skip provenance, never fabricates, and records negative groups/audit correctly', async () => {
     const world = await createEvalWorld();
     const seeded = seedHousehold(world);
     const started = await world.services.assistant.sendMessage(seeded.actor, {
@@ -228,6 +312,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       modality: 'TEXT',
     });
     expect(started.kind).toBe('CLARIFY');
+    expect(responseText(started)).toMatch(/loại cây/i);
     const deferred = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Để sau',
       modality: 'TEXT',
@@ -235,12 +320,46 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       captureSessionId: started.captureSessionId,
     });
     expect(deferred.kind).toBe('CLARIFY');
-    expect(responseText(deferred)).toMatch(/tỉnh\/thành và xã\/phường/i);
+    expect(responseText(deferred)).toMatch(/loài cây\/con/i);
+    expect(responseText(deferred)).toMatch(/\?/);
+    expect(deferred.draftVersion).toBeGreaterThan(started.draftVersion ?? 0);
+    if (!started.captureSessionId) throw new Error('missing session');
+    const deferredSession = await world.services.capture.getSession(
+      seeded.actor,
+      started.captureSessionId,
+    );
+    const unitDraft = deferredSession.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitDraft?.payload.speciesLabel).toBeUndefined();
+    expect(unitDraft?.payload.speciesId).toBeUndefined();
+    expect(unitDraft?.missingRequired).toContain('species');
+    expect(unitDraft?.fieldProvenance).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'speciesLabel',
+          value: null,
+          source: 'user_skip',
+          status: 'deferred',
+          rawValue: 'Để sau',
+        }),
+      ]),
+    );
     expect(
       await world.memory.prisma.household.findUniqueOrThrow({
         where: { id: seeded.householdId },
       }),
     ).toMatchObject({ provinceCode: '01', communeCode: '00004' });
+
+    // Repeating "Để sau" does not churn draft_version or create values.
+    const repeated = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Để sau',
+      modality: 'TEXT',
+      conversationId: started.conversationId,
+      captureSessionId: started.captureSessionId,
+    });
+    expect(repeated.kind).toBe('CLARIFY');
+    expect(repeated.draftVersion).toBe(deferred.draftVersion);
 
     const ask = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Tôi muốn sửa thông tin cá nhân',
@@ -650,5 +769,890 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     const after = await businessSnapshot(world, seeded.householdId);
     expect(after.counts.farms).toBe(0);
     expect(after.counts.units).toBe(0);
+  });
+  it('P0.2 vectors: full declaration takes 0 questions with complete provenance and incomplete asks priority slot', async () => {
+    const vectors = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../test/data/household-profile-vectors.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as { vectors: Array<{ id: string; utterance: string }> };
+    const utterance = (id: string): string => {
+      const vector = vectors.vectors.find((item) => item.id === id);
+      if (!vector) throw new Error(`Missing vector ${id}`);
+      return vector.utterance;
+    };
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const full = await world.services.assistant.sendMessage(seeded.actor, {
+      text: utterance('onb-07'),
+      modality: 'TEXT',
+    });
+    expect(full.kind).toBe('PROPOSAL');
+    if (!full.captureSessionId) throw new Error('missing session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      full.captureSessionId,
+    );
+    expect(session.state).toBe('CONFIRMING');
+    const householdDraft = session.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(householdDraft?.missingRequired).toEqual([]);
+    expect(householdDraft?.payload).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00004',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    for (const field of [
+      'displayName',
+      'provinceCode',
+      'communeCode',
+      'goals',
+      'sensitiveGroups',
+    ]) {
+      const entry = householdDraft?.fieldProvenance.find(
+        (item) => item.path === field,
+      ) as
+        | {
+            source?: string;
+            status?: string;
+            confidence?: number;
+            rawValue?: unknown;
+          }
+        | undefined;
+      expect(entry, field).toBeDefined();
+      expect(entry?.source, field).toBeTruthy();
+      expect(entry?.status, field).toBeTruthy();
+      expect(entry?.confidence, field).toBeGreaterThan(0);
+      expect(entry?.rawValue, field).toBeDefined();
+    }
+    const unitDraft = session.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitDraft?.payload).toMatchObject({
+      speciesLabel: 'Cải ngọt',
+      catalogStatus: 'VERIFIED',
+    });
+    const siteDraft = session.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    expect(siteDraft?.payload).toMatchObject({ areaM2: 20 });
+    const turns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: session.sessionId },
+    });
+    expect(
+      turns.filter(
+        (turn) =>
+          turn.role === 'ASSISTANT' &&
+          Boolean(turn.assistantQuestion?.endsWith('?')),
+      ),
+    ).toHaveLength(0);
+    expect(full.answer?.text).toContain('~20 m²');
+
+    const incompleteWorld = await createEvalWorld();
+    const incompleteSeeded = seedHousehold(incompleteWorld);
+    const incomplete = await incompleteWorld.services.assistant.sendMessage(
+      incompleteSeeded.actor,
+      { text: utterance('onb-03'), modality: 'TEXT' },
+    );
+    expect(incomplete.kind).toBe('CLARIFY');
+    expect(responseText(incomplete)).toMatch(/loại cây/i);
+    expect(responseText(incomplete).trim().split(/\s+/)).not.toHaveLength(0);
+    expect(
+      responseText(incomplete).trim().split(/\s+/).length,
+    ).toBeLessThanOrEqual(15);
+    expect(incomplete.clarification?.options.length ?? 0).toBeLessThanOrEqual(
+      4,
+    );
+    if (!incomplete.captureSessionId) throw new Error('missing session');
+    const incompleteSession = await incompleteWorld.services.capture.getSession(
+      incompleteSeeded.actor,
+      incomplete.captureSessionId,
+    );
+    const incompleteHousehold = incompleteSession.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(incompleteHousehold?.payload).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00004',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    expect(incompleteHousehold?.missingRequired).toEqual([]);
+    expect(
+      incompleteSession.drafts.find(
+        (draft) => draft.entityType === 'PRODUCTION_UNIT',
+      )?.missingRequired,
+    ).toEqual(['species']);
+
+    const noChangeWorld = await createEvalWorld();
+    const noChangeSeeded = seedHousehold(noChangeWorld);
+    const noChange = await noChangeWorld.services.assistant.sendMessage(
+      noChangeSeeded.actor,
+      { text: utterance('upd-01'), modality: 'TEXT' },
+    );
+    expect(noChange.kind).toBe('CLARIFY');
+    expect(responseText(noChange)).toMatch(/muốn sửa thông tin nào/i);
+    if (!noChange.captureSessionId) throw new Error('missing session');
+    const noChangeSession = await noChangeWorld.services.capture.getSession(
+      noChangeSeeded.actor,
+      noChange.captureSessionId,
+    );
+    expect(
+      noChangeSession.drafts.find(
+        (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+      )?.missingRequired,
+    ).toEqual(['householdProfileUpdate']);
+  });
+
+  it('merges existing household profile on update: only changed field, no re-ask for known fields', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, { displayName: 'Hộ nhà Lan' });
+    await world.memory.prisma.household.update({
+      where: { id: seeded.householdId },
+      data: {
+        provinceCode: '79',
+        communeCode: '26743',
+        goals: ['family_food'],
+        sensitiveGroups: ['children'],
+      },
+    });
+    const updated = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Sửa họ tên thành Nguyễn Văn An',
+      modality: 'TEXT',
+    });
+    expect(updated.kind).toBe('PROPOSAL');
+    if (!updated.captureSessionId) throw new Error('missing session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      updated.captureSessionId,
+    );
+    const householdDraft = session.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(householdDraft?.payload).toMatchObject({
+      intent: 'update_household_profile',
+      displayName: 'Nguyễn Văn An',
+    });
+    expect(householdDraft?.payload.goals).toBeUndefined();
+    expect(householdDraft?.payload.sensitiveGroups).toBeUndefined();
+    expect(householdDraft?.payload.provinceCode).toBeUndefined();
+    const nameProof = householdDraft?.fieldProvenance.find(
+      (entry) => entry.path === 'displayName',
+    );
+    expect(nameProof).toMatchObject({
+      path: 'displayName',
+      value: 'Nguyễn Văn An',
+      source: 'user_text',
+    });
+    expect(nameProof?.status).toBeTruthy();
+    expect(
+      householdDraft?.fieldProvenance.some((entry) =>
+        ['goals', 'sensitiveGroups', 'provinceCode', 'communeCode'].includes(
+          entry.path,
+        ),
+      ),
+    ).toBe(false);
+    const turns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: session.sessionId },
+    });
+    expect(
+      turns.filter(
+        (turn) =>
+          turn.role === 'ASSISTANT' &&
+          Boolean(turn.assistantQuestion?.includes('muốn sửa thông tin nào')),
+      ),
+    ).toHaveLength(0);
+
+    await confirmProposal(world, seeded.actor, updated, `idem-${uuidv7()}`);
+    const household = await world.memory.prisma.household.findUniqueOrThrow({
+      where: { id: seeded.householdId },
+    });
+    expect(household).toMatchObject({
+      displayName: 'Nguyễn Văn An',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: ['family_food'],
+      sensitiveGroups: ['children'],
+    });
+    const outbox = world.memory
+      .rows('outboxEvent')
+      .find(
+        (row) =>
+          row.type === 'capture.committed' &&
+          row.householdId === seeded.householdId,
+      );
+    expect(outbox).toMatchObject({
+      payload: {
+        householdProfile: { changedFields: ['displayName'] },
+      },
+    });
+    expect(world.memory.rows('household')).toHaveLength(1);
+  });
+
+  it('merges existing household fields on onboarding and asks 0 questions', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    await world.memory.prisma.household.update({
+      where: { id: seeded.householdId },
+      data: { goals: ['market_sale'], sensitiveGroups: ['children'] },
+    });
+    const started = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt 20 m2',
+      modality: 'TEXT',
+    });
+    expect(started.kind).toBe('PROPOSAL');
+    if (!started.captureSessionId) throw new Error('missing session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      started.captureSessionId,
+    );
+    expect(session.state).toBe('CONFIRMING');
+    const householdDraft = session.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(householdDraft?.missingRequired).toEqual([]);
+    expect(householdDraft?.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+      displayName: 'Hộ nhà Lan',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    for (const field of [
+      'displayName',
+      'provinceCode',
+      'communeCode',
+      'goals',
+      'sensitiveGroups',
+    ]) {
+      expect(
+        householdDraft?.fieldProvenance.find((entry) => entry.path === field),
+      ).toMatchObject({ source: 'context', status: 'confirmed' });
+    }
+    const turns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: session.sessionId },
+    });
+    expect(
+      turns.filter((turn) => {
+        if (turn.role !== 'ASSISTANT') return false;
+        const meta = turn.extractedSlots as Record<string, unknown> | null;
+        return Boolean(meta && typeof meta.slot === 'string');
+      }),
+    ).toHaveLength(0);
+
+    await confirmProposal(world, seeded.actor, started, `idem-${uuidv7()}`);
+    const household = await world.memory.prisma.household.findUniqueOrThrow({
+      where: { id: seeded.householdId },
+    });
+    expect(household).toMatchObject({
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    const counts = await businessSnapshot(world, seeded.householdId);
+    expect(counts.counts).toMatchObject({
+      farms: 1,
+      sites: 1,
+      units: 1,
+      events: 1,
+    });
+    expect(world.memory.rows('household')).toHaveLength(1);
+  });
+
+  it('persists optional "Để sau" as deferred, keeps draft confirmable without fabrication', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const first = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt',
+      modality: 'TEXT',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(responseText(first)).toMatch(/quy mô/i);
+    const deferred = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Để sau',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+      captureSessionId: first.captureSessionId,
+    });
+    expect(deferred.kind).toBe('PROPOSAL');
+    expect(responseText(deferred)).toContain('?');
+    expect(deferred.draftVersion).toBeGreaterThan(first.draftVersion ?? 0);
+    if (!first.captureSessionId) throw new Error('missing session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      first.captureSessionId,
+    );
+    const siteDraft = session.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    const unitDraft = session.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(siteDraft?.payload.areaM2).toBeUndefined();
+    expect(unitDraft?.payload.stockCount).toBeUndefined();
+    expect(siteDraft?.fieldProvenance).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'areaM2',
+          value: null,
+          source: 'user_skip',
+          status: 'deferred',
+          rawValue: 'Để sau',
+        }),
+      ]),
+    );
+    await confirmProposal(world, seeded.actor, deferred, `idem-${uuidv7()}`);
+    const counts = await businessSnapshot(world, seeded.householdId);
+    expect(counts.counts).toMatchObject({
+      farms: 1,
+      sites: 1,
+      units: 1,
+      events: 1,
+    });
+    const savedSite = await world.memory.prisma.site.findFirst({
+      where: { farm: { householdId: seeded.householdId } },
+    });
+    expect(savedSite?.areaM2 ?? null).toBeNull();
+  });
+
+  it('invalidates downstream household fields mid-flow and increments draft_version without duplicates', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      provinceCode: '01',
+      communeCode: '00004',
+    });
+    const session = await world.services.capture.createSession(seeded.actor, {
+      screen: 'voice',
+    });
+    const turn = await world.services.capture.submitTurn(
+      seeded.actor,
+      session.sessionId,
+      {
+        text: 'Cập nhật hồ sơ hộ: chuyển về Thành phố Hồ Chí Minh, Bến Thành',
+        modality: 'TEXT',
+      },
+    );
+    expect(turn.state).toBe('CONFIRMING');
+    const draft = turn.drafts.find(
+      (item) => item.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!draft) throw new Error('missing household draft');
+    expect(draft.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    const v0 = turn.draftVersion;
+    const province = await world.services.capture.correctField(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftId: draft.draftId,
+        path: 'provinceCode',
+        value: '01',
+        source: 'user_text',
+      },
+    );
+    expect(province.state).toBe('CLARIFYING');
+    expect(province.draftVersion).toBe(v0 + 1);
+    expect(province.drafts).toHaveLength(1);
+    const provinceDraft = province.drafts[0];
+    if (!provinceDraft) throw new Error('missing province draft');
+    expect(provinceDraft.payload.provinceCode).toBe('01');
+    expect(provinceDraft.payload.communeCode).toBeUndefined();
+    expect(provinceDraft.missingRequired).toContain('householdLocation');
+    expect(
+      provinceDraft.fieldProvenance.some(
+        (entry) => entry.path === 'communeCode',
+      ),
+    ).toBe(false);
+
+    const commune = await world.services.capture.correctField(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftId: provinceDraft.draftId,
+        path: 'communeCode',
+        value: '00008',
+        source: 'user_text',
+      },
+    );
+    expect(commune.state).toBe('CONFIRMING');
+    expect(commune.draftVersion).toBe(v0 + 2);
+    expect(commune.drafts[0]?.payload).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00008',
+    });
+    const commit = await world.services.capture.confirm(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftVersion: commune.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      },
+    );
+    expect(commit.status).toBe('COMMITTED');
+    expect(
+      await world.memory.prisma.household.findUniqueOrThrow({
+        where: { id: seeded.householdId },
+      }),
+    ).toMatchObject({ provinceCode: '01', communeCode: '00008' });
+    expect(
+      await world.memory.prisma.entityDraft.count({
+        where: { sessionId: session.sessionId },
+      }),
+    ).toBe(1);
+    expect(world.memory.rows('household')).toHaveLength(1);
+  });
+
+  it('invalidates species and scale dependents mid-flow without creating duplicate drafts or records', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const session = await world.services.capture.createSession(seeded.actor, {
+      screen: 'voice',
+    });
+    const turn = await world.services.capture.submitTurn(
+      seeded.actor,
+      session.sessionId,
+      {
+        text: 'Hôm nay tôi trồng 1 luống cải ngọt 20m2',
+        modality: 'TEXT',
+      },
+    );
+    expect(turn.state).toBe('CONFIRMING');
+    expect(turn.drafts).toHaveLength(3);
+    const unit = turn.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    const site = turn.drafts.find((draft) => draft.entityType === 'SITE');
+    if (!unit || !site) throw new Error('missing crop drafts');
+
+    let version = turn.draftVersion;
+    for (const [path, value] of [
+      ['variety', 'Giống cũ'],
+      ['plantingMethod', 'sowing'],
+      ['plantCount', 12],
+    ] as const) {
+      let draftId = unit.draftId;
+      // re-read the latest persisted unit draft id after each edit
+      const latest = await world.services.capture.getSession(
+        seeded.actor,
+        session.sessionId,
+      );
+      const latestUnit = latest.drafts.find(
+        (draft) => draft.entityType === 'PRODUCTION_UNIT',
+      );
+      const latestSite = latest.drafts.find(
+        (draft) => draft.entityType === 'SITE',
+      );
+      draftId =
+        path === 'plantCount' && latestUnit
+          ? latestUnit.draftId
+          : (latestUnit?.draftId ?? draftId);
+      const target =
+        path === 'areaM2' && latestSite ? latestSite.draftId : draftId;
+      const edited = await world.services.capture.correctField(
+        seeded.actor,
+        session.sessionId,
+        { draftId: target, path, value, source: 'user_text' },
+      );
+      version = edited.draftVersion;
+    }
+
+    const beforeSpecies = await world.services.capture.getSession(
+      seeded.actor,
+      session.sessionId,
+    );
+    const unitBefore = beforeSpecies.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    if (!unitBefore) throw new Error('missing unit');
+    expect(unitBefore.payload).toMatchObject({
+      variety: 'Giống cũ',
+      plantingMethod: 'sowing',
+      plantCount: 12,
+    });
+    const species = await world.services.capture.correctField(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftId: unitBefore.draftId,
+        path: 'speciesId',
+        value: 'CROP_TOMATO',
+        source: 'user_text',
+      },
+    );
+    expect(species.draftVersion).toBe(version + 1);
+    version = species.draftVersion;
+    expect(species.drafts).toHaveLength(3);
+    const unitAfterSpecies = species.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitAfterSpecies?.payload).toMatchObject({
+      speciesId: 'CROP_TOMATO',
+      speciesLabel: 'Cà chua',
+    });
+    expect(unitAfterSpecies?.payload.variety).toBeUndefined();
+    expect(unitAfterSpecies?.payload.plantingMethod).toBeUndefined();
+    expect(
+      unitAfterSpecies?.fieldProvenance.some(
+        (entry) => entry.path === 'variety' || entry.path === 'plantingMethod',
+      ),
+    ).toBe(false);
+    // Scale field dependencies are invalidated when the site area changes.
+    const siteAfterSpecies = species.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    if (!siteAfterSpecies) throw new Error('missing site');
+    const scale = await world.services.capture.correctField(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftId: siteAfterSpecies.draftId,
+        path: 'areaM2',
+        value: 30,
+        source: 'user_text',
+      },
+    );
+    expect(scale.draftVersion).toBe(version + 1);
+    expect(scale.drafts).toHaveLength(3);
+    expect(
+      scale.drafts.find((draft) => draft.entityType === 'SITE')?.payload.areaM2,
+    ).toBe(30);
+    const unitAfterScale = scale.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitAfterScale?.payload.plantCount).toBeUndefined();
+    expect(
+      unitAfterScale?.fieldProvenance.some(
+        (entry) => entry.path === 'plantCount',
+      ),
+    ).toBe(false);
+
+    const commit = await world.services.capture.confirm(
+      seeded.actor,
+      session.sessionId,
+      {
+        draftVersion: scale.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      },
+    );
+    expect(commit.status).toBe('COMMITTED');
+    const counts = await businessSnapshot(world, seeded.householdId);
+    expect(counts.counts).toMatchObject({
+      farms: 1,
+      sites: 1,
+      units: 1,
+      events: 1,
+    });
+    expect(
+      await world.memory.prisma.entityDraft.count({
+        where: { sessionId: session.sessionId },
+      }),
+    ).toBe(3);
+  });
+
+  it('applies clarification replies via chip value, text and voice with matching provenance', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const chipSession = await world.services.capture.createSession(
+      seeded.actor,
+      { screen: 'voice' },
+    );
+    const askSpecies = await world.services.capture.submitTurn(
+      seeded.actor,
+      chipSession.sessionId,
+      {
+        text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+        modality: 'TEXT',
+      },
+    );
+    expect(askSpecies.assistantQuestion).toMatch(/loại cây/i);
+    const v1 = askSpecies.draftVersion;
+    const speciesChip = await world.services.capture.submitTurn(
+      seeded.actor,
+      chipSession.sessionId,
+      {
+        modality: 'CHIP',
+        chip: {
+          slot: 'species',
+          value: 'option:CROP_CABBAGE_SWEET',
+          label: 'Cải ngọt',
+        },
+      },
+    );
+    expect(speciesChip.assistantQuestion).toMatch(/quy mô/i);
+    expect(speciesChip.draftVersion).toBe(v1 + 1);
+    const afterSpecies = await world.services.capture.getSession(
+      seeded.actor,
+      chipSession.sessionId,
+    );
+    const unitFromChip = afterSpecies.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitFromChip?.payload).toMatchObject({
+      speciesId: 'CROP_CABBAGE_SWEET',
+      speciesLabel: 'Cải ngọt',
+    });
+    expect(
+      unitFromChip?.fieldProvenance.find(
+        (entry) => entry.path === 'speciesLabel',
+      ),
+    ).toMatchObject({
+      source: 'user_chip',
+      status: 'confirmed',
+      rawValue: 'Cải ngọt',
+    });
+    const scaleChip = await world.services.capture.submitTurn(
+      seeded.actor,
+      chipSession.sessionId,
+      {
+        modality: 'CHIP',
+        chip: {
+          slot: 'productionScale',
+          value: 'option:~10 m²',
+          label: '~10 m²',
+        },
+      },
+    );
+    expect(scaleChip.state).toBe('CONFIRMING');
+    const afterScale = await world.services.capture.getSession(
+      seeded.actor,
+      chipSession.sessionId,
+    );
+    const siteFromChip = afterScale.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    expect(siteFromChip?.payload.areaM2).toBe(10);
+    expect(
+      siteFromChip?.fieldProvenance.find((entry) => entry.path === 'areaM2'),
+    ).toMatchObject({
+      source: 'user_chip',
+      status: 'approx',
+      rawValue: '~10 m²',
+    });
+
+    const voiceSession = await world.services.capture.createSession(
+      seeded.actor,
+      { screen: 'voice' },
+    );
+    const voiceAsk = await world.services.capture.submitTurn(
+      seeded.actor,
+      voiceSession.sessionId,
+      {
+        text: 'Khai báo sản xuất: tôi trồng cải ngọt',
+        modality: 'VOICE',
+      },
+    );
+    expect(voiceAsk.assistantQuestion).toMatch(/quy mô/i);
+    const voiceScale = await world.services.capture.submitTurn(
+      seeded.actor,
+      voiceSession.sessionId,
+      {
+        transcript: 'khoảng 10 mét vuông',
+        modality: 'VOICE',
+      },
+    );
+    expect(voiceScale.state).toBe('CONFIRMING');
+    const afterVoice = await world.services.capture.getSession(
+      seeded.actor,
+      voiceSession.sessionId,
+    );
+    const siteFromVoice = afterVoice.drafts.find(
+      (draft) => draft.entityType === 'SITE',
+    );
+    expect(siteFromVoice?.payload.areaM2).toBe(10);
+    expect(
+      siteFromVoice?.fieldProvenance.find((entry) => entry.path === 'areaM2'),
+    ).toMatchObject({
+      source: 'user_voice',
+      status: 'approx',
+    });
+  });
+
+  it('respects "thôi" (defer) and "hủy" (cancel without writes)', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const session = await world.services.capture.createSession(seeded.actor, {
+      screen: 'voice',
+    });
+    const asked = await world.services.capture.submitTurn(
+      seeded.actor,
+      session.sessionId,
+      {
+        text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+        modality: 'TEXT',
+      },
+    );
+    expect(asked.assistantQuestion).toMatch(/loại cây/i);
+    const deferred = await world.services.capture.submitTurn(
+      seeded.actor,
+      session.sessionId,
+      { text: 'thôi', modality: 'TEXT' },
+    );
+    expect(deferred.state).toBe('CLARIFYING');
+    const deferredUnit = deferred.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(
+      deferredUnit?.fieldProvenance.some(
+        (entry) =>
+          entry.path === 'speciesLabel' &&
+          entry.source === 'user_skip' &&
+          entry.status === 'deferred',
+      ),
+    ).toBe(true);
+
+    const cancelSession = await world.services.capture.createSession(
+      seeded.actor,
+      { screen: 'voice' },
+    );
+    await world.services.capture.submitTurn(
+      seeded.actor,
+      cancelSession.sessionId,
+      {
+        text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+        modality: 'TEXT',
+      },
+    );
+    const cancelled = await world.services.capture.submitTurn(
+      seeded.actor,
+      cancelSession.sessionId,
+      { text: 'hủy', modality: 'TEXT' },
+    );
+    expect(cancelled.state).toBe('DISCARDED');
+    expect(
+      cancelled.drafts.every((draft) => draft.status === 'DISCARDED'),
+    ).toBe(true);
+    const counts = await businessSnapshot(world, seeded.householdId);
+    expect(counts.counts.farms).toBe(0);
+    expect(
+      await world.memory.prisma.captureCommit.count({
+        where: { sessionId: cancelSession.sessionId },
+      }),
+    ).toBe(0);
+  });
+
+  it('enforces Q_max (update=2, onboarding=3) and stops asking without churn', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const updateSession = await world.services.capture.createSession(
+      seeded.actor,
+      { screen: 'voice' },
+    );
+    const q1 = await world.services.capture.submitTurn(
+      seeded.actor,
+      updateSession.sessionId,
+      { text: 'Tôi muốn sửa thông tin cá nhân', modality: 'TEXT' },
+    );
+    expect(q1.state).toBe('CLARIFYING');
+    expect(q1.assistantQuestion).toMatch(/muốn sửa thông tin nào/i);
+    const q2 = await world.services.capture.submitTurn(
+      seeded.actor,
+      updateSession.sessionId,
+      { text: 'ừm', modality: 'TEXT' },
+    );
+    expect(q2.assistantQuestion).toMatch(/muốn sửa thông tin nào/i);
+    const q3 = await world.services.capture.submitTurn(
+      seeded.actor,
+      updateSession.sessionId,
+      { text: 'ừm', modality: 'TEXT' },
+    );
+    expect(q3.state).toBe('CLARIFYING');
+    expect(q3.assistantQuestion).toMatch(/tối đa 2 câu/i);
+    expect(q3.assistantQuestion).not.toMatch(/muốn sửa thông tin nào/i);
+    const updateTurns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: updateSession.sessionId, role: 'ASSISTANT' },
+    });
+    expect(
+      updateTurns.filter((turn) => {
+        const meta = turn.extractedSlots as Record<string, unknown> | null;
+        return Boolean(meta && typeof meta.slot === 'string');
+      }),
+    ).toHaveLength(2);
+
+    const onboardingWorld = await createEvalWorld();
+    const onboardingSeeded = seedHousehold(onboardingWorld);
+    const onboardingSession =
+      await onboardingWorld.services.capture.createSession(
+        onboardingSeeded.actor,
+        { screen: 'voice' },
+      );
+    let turn = await onboardingWorld.services.capture.submitTurn(
+      onboardingSeeded.actor,
+      onboardingSession.sessionId,
+      {
+        text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+        modality: 'TEXT',
+      },
+    );
+    expect(turn.assistantQuestion).toMatch(/loại cây/i);
+    for (let index = 0; index < 2; index += 1) {
+      turn = await onboardingWorld.services.capture.submitTurn(
+        onboardingSeeded.actor,
+        onboardingSession.sessionId,
+        { text: 'ừm', modality: 'TEXT' },
+      );
+      expect(turn.assistantQuestion).toMatch(/loại cây/i);
+    }
+    const stopped = await onboardingWorld.services.capture.submitTurn(
+      onboardingSeeded.actor,
+      onboardingSession.sessionId,
+      { text: 'ừm', modality: 'TEXT' },
+    );
+    expect(stopped.state).toBe('CLARIFYING');
+    expect(stopped.assistantQuestion).toMatch(/tối đa 3 câu/i);
+    const onboardingTurns =
+      await onboardingWorld.memory.prisma.captureTurn.findMany({
+        where: { sessionId: onboardingSession.sessionId, role: 'ASSISTANT' },
+      });
+    expect(
+      onboardingTurns.filter((item) => {
+        const meta = item.extractedSlots as Record<string, unknown> | null;
+        return Boolean(meta && typeof meta.slot === 'string');
+      }),
+    ).toHaveLength(3);
+  });
+
+  it('answers "Dùng ngay" without onboarding questions or commits', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const started = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+      modality: 'TEXT',
+    });
+    expect(started.kind).toBe('CLARIFY');
+    if (!started.captureSessionId) throw new Error('missing session');
+    const before = await world.services.capture.getSession(
+      seeded.actor,
+      started.captureSessionId,
+    );
+    const answer = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Dùng ngay: sâu tơ trên cải ngọt xử lý thế nào?',
+      modality: 'TEXT',
+    });
+    expect(answer.kind).toBe('ANSWER');
+    expect(answer.answer?.answerKind).toBe('GROUNDED');
+    expect(answer.answer?.text).toMatch(/sâu tơ|cải ngọt|bắt sâu/i);
+    expect(world.memory.rows('captureSession')).toHaveLength(1);
+    const after = await world.services.capture.getSession(
+      seeded.actor,
+      started.captureSessionId,
+    );
+    expect(after.draftVersion).toBe(before.draftVersion);
+    expect(after.turns).toHaveLength(before.turns.length);
+    const counts = await businessSnapshot(world, seeded.householdId);
+    expect(counts.counts.farms).toBe(0);
   });
 });

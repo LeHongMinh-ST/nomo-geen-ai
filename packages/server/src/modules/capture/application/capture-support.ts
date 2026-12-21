@@ -3,10 +3,16 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
-import { describeHouseholdProfilePayload } from '../../../shared/household-profile.js';
+import {
+  describeHouseholdProfilePayload,
+  HOUSEHOLD_GOAL_LABELS,
+  HOUSEHOLD_PROFILE_CONFIRMATION_TEMPLATES,
+  resolveHouseholdGoalInput,
+  resolveSensitiveGroupInput,
+  SENSITIVE_GROUP_LABELS,
+} from '../../../shared/household-profile.js';
 import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import {
   DAY_MS,
@@ -17,6 +23,7 @@ import type {
   CaptureIntentCode,
   CaptureSessionContext,
 } from '../domain/capture.types.js';
+import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
 
 type DbDraft = EntityDraft;
 
@@ -29,6 +36,7 @@ export interface BuildContext {
   sessionContext: CaptureSessionContext;
   householdId: string;
   modality: 'TEXT' | 'VOICE' | 'CHIP';
+  existingHousehold?: ExistingHouseholdProfile;
   units: Array<{
     id: string;
     speciesLabel: string;
@@ -95,20 +103,260 @@ export function draftsToInputs(drafts: DbDraft[]): CaptureDraftInput[] {
   }));
 }
 
+const HOUSEHOLD_FIELD_LABELS = {
+  displayName: 'họ tên',
+  provinceCode: 'địa bàn',
+  communeCode: 'địa bàn',
+  goals: 'mục tiêu',
+  sensitiveGroups: 'nhóm cần chú ý',
+  householdLocation: 'địa bàn',
+  species: 'loài cây/con',
+  productionScale: 'quy mô',
+  productionStart: 'ngày bắt đầu',
+  householdProfileUpdate: 'nội dung cần sửa',
+} as const;
+
+function describeHouseholdDraft(draft: CaptureDraftInput): string {
+  const payload = draft.payload;
+  const provenanceFor = (path: string) =>
+    draft.fieldProvenance.find((entry) => entry.path === path);
+  const mark = (path: string, text: string): string => {
+    const entry = provenanceFor(path);
+    if (entry?.status === 'approx') return `~${text}`;
+    if (entry?.status === 'deferred' || entry?.status === 'unknown') {
+      return `${text} ?`;
+    }
+    return text;
+  };
+  const deferred = draft.fieldProvenance.filter(
+    (entry) =>
+      (entry.status === 'deferred' || entry.status === 'unknown') &&
+      !['provinceCode', 'communeCode'].includes(entry.path),
+  );
+  const hasApprox = draft.fieldProvenance.some(
+    (entry) => entry.status === 'approx',
+  );
+  if (deferred.length === 0 && !hasApprox) {
+    return describeHouseholdProfilePayload(payload);
+  }
+  const details: string[] = [];
+  if (typeof payload.displayName === 'string' && payload.displayName.trim()) {
+    details.push(`họ tên ${mark('displayName', payload.displayName.trim())}`);
+  }
+  if (
+    typeof payload.provinceCode === 'string' &&
+    typeof payload.communeCode === 'string'
+  ) {
+    details.push(
+      `địa bàn ${mark('provinceCode', `${payload.provinceCode}/${payload.communeCode}`)}`,
+    );
+  }
+  if (Array.isArray(payload.goals) && payload.goals.length > 0) {
+    const labels = payload.goals
+      .map((goal) =>
+        String(goal) in HOUSEHOLD_GOAL_LABELS
+          ? HOUSEHOLD_GOAL_LABELS[
+              String(goal) as keyof typeof HOUSEHOLD_GOAL_LABELS
+            ]
+          : String(goal),
+      )
+      .map((label) => label.toLowerCase())
+      .join(', ');
+    details.push(`mục tiêu ${mark('goals', labels)}`);
+  }
+  if (
+    Array.isArray(payload.sensitiveGroups) &&
+    payload.sensitiveGroups.length > 0
+  ) {
+    const labels = payload.sensitiveGroups
+      .map((group) =>
+        String(group) in SENSITIVE_GROUP_LABELS
+          ? SENSITIVE_GROUP_LABELS[
+              String(group) as keyof typeof SENSITIVE_GROUP_LABELS
+            ]
+          : String(group),
+      )
+      .map((label) => label.toLowerCase())
+      .join(', ');
+    details.push(`nhóm cần chú ý ${mark('sensitiveGroups', labels)}`);
+  }
+  const seenDeferred = new Set<string>();
+  for (const entry of deferred) {
+    const label =
+      HOUSEHOLD_FIELD_LABELS[
+        entry.path as keyof typeof HOUSEHOLD_FIELD_LABELS
+      ] ?? entry.path;
+    if (seenDeferred.has(label)) continue;
+    seenDeferred.add(label);
+    details.push(`${label} ?`);
+  }
+  const prefix = HOUSEHOLD_PROFILE_CONFIRMATION_TEMPLATES.updatePrefix;
+  return `${prefix}${details.length ? `: ${details.join(', ')}` : ''}.`;
+}
+
+export function canonicalGoalValues(raw: unknown): string[] {
+  const values = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  return values
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => resolveHouseholdGoalInput(item) ?? item.toLowerCase());
+}
+
+export function canonicalSensitiveGroupValues(raw: unknown): string[] {
+  const values = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  return values
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => resolveSensitiveGroupInput(item) ?? item.toLowerCase());
+}
+
+export function removeDraftField(
+  draft: CaptureDraftInput,
+  path: string,
+): boolean {
+  const existed =
+    Object.hasOwn(draft.payload, path) ||
+    draft.fieldProvenance.some((entry) => entry.path === path);
+  delete draft.payload[path];
+  draft.fieldProvenance = draft.fieldProvenance.filter(
+    (entry) => entry.path !== path,
+  );
+  return existed;
+}
+
+export function invalidateHouseholdDependents(
+  draft: CaptureDraftInput,
+  changedPath: string,
+  previousValue: unknown,
+  nextValue: unknown,
+): void {
+  if (JSON.stringify(previousValue) === JSON.stringify(nextValue)) return;
+  if (changedPath === 'provinceCode') {
+    // Changing the province invalidates the prior commune/ward pair.
+    if (
+      draft.payload.communeCode !== undefined &&
+      draft.payload.communeCode !== nextValue
+    ) {
+      removeDraftField(draft, 'communeCode');
+    }
+  }
+}
+
+const SPECIES_DEPENDENT_KEYS = [
+  'variety',
+  'plantingMethod',
+  'carePreview',
+  'careQuantityPreview',
+  'schedule',
+  'reminders',
+  'plantingSchedule',
+  'templateId',
+  'tasks',
+] as const;
+
+const SCALE_DEPENDENT_KEYS = [
+  'plantCount',
+  'plantCountEstimate',
+  'estimatedPlantCount',
+  'plantCountEstimated',
+  'stockCountEstimate',
+  'careQuantityPreview',
+] as const;
+
+export function invalidateCropDependents(
+  drafts: CaptureDraftInput[],
+  target: CaptureDraftInput,
+  change: 'species' | 'scale',
+): void {
+  const affectedUnits: CaptureDraftInput[] = [];
+  if (target.entityType === 'PRODUCTION_UNIT') {
+    affectedUnits.push(target);
+  } else if (target.entityType === 'SITE') {
+    const siteRef = target.payload.localRef;
+    for (const draft of drafts) {
+      if (
+        draft.entityType === 'PRODUCTION_UNIT' &&
+        draft.payload.siteRef === siteRef
+      ) {
+        affectedUnits.push(draft);
+      }
+    }
+  }
+  for (const unit of affectedUnits) {
+    const keys =
+      change === 'species' ? SPECIES_DEPENDENT_KEYS : SCALE_DEPENDENT_KEYS;
+    for (const key of keys) removeDraftField(unit, key);
+  }
+  if (change === 'species') {
+    // A schedule derived from the old species must not be committed.
+    for (let index = drafts.length - 1; index >= 0; index -= 1) {
+      const draft = drafts[index];
+      if (draft?.entityType === 'CARE_PLAN') drafts.splice(index, 1);
+    }
+  }
+}
+
 export function describeDrafts(drafts: CaptureDraftInput[]): string {
   const lines: string[] = [];
   for (const draft of drafts) {
     const payload = draft.payload;
     if (payload.intent === 'create_crop_planting') {
       if (draft.entityType === 'PRODUCTION_UNIT') {
+        const site = draft.payload.siteRef
+          ? drafts.find(
+              (item) =>
+                item.entityType === 'SITE' &&
+                item.payload.localRef === draft.payload.siteRef,
+            )
+          : undefined;
+        const area =
+          typeof payload.areaM2 === 'number'
+            ? payload.areaM2
+            : typeof site?.payload.areaM2 === 'number'
+              ? site.payload.areaM2
+              : undefined;
+        const count =
+          typeof payload.stockCount === 'number'
+            ? payload.stockCount
+            : undefined;
+        const areaEntry =
+          draft.fieldProvenance.find((entry) => entry.path === 'areaM2') ??
+          site?.fieldProvenance.find((entry) => entry.path === 'areaM2');
+        const scaleDeferred =
+          site?.fieldProvenance.some(
+            (entry) =>
+              entry.status === 'deferred' &&
+              ['areaM2', 'productionScale'].includes(entry.path),
+          ) ||
+          draft.fieldProvenance.some(
+            (entry) =>
+              entry.status === 'deferred' &&
+              ['areaM2', 'stockCount', 'productionScale'].includes(entry.path),
+          );
+        const areaText =
+          area !== undefined
+            ? ` (${areaEntry?.status === 'approx' ? '~' : ''}${area} m²)`
+            : count !== undefined
+              ? ` (${count} con)`
+              : scaleDeferred || area === undefined
+                ? ' (quy mô ?)'
+                : '';
         lines.push(
-          `Trồng ${String(payload.speciesLabel ?? 'cây')} tại khu vực đã chọn${
-            typeof payload.areaM2 === 'number' ? ` (${payload.areaM2} m²)` : ''
-          }.`,
+          `Trồng ${String(payload.speciesLabel ?? 'cây')} tại khu vực đã chọn${areaText}.`,
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
-      lines.push(describeHouseholdProfilePayload(payload));
+      lines.push(describeHouseholdDraft(draft));
     } else if (draft.entityType === 'FARM_PROFILE') {
       const name =
         typeof payload.displayName === 'string' ? payload.displayName : 'Vườn';
@@ -218,6 +466,10 @@ export function setProfileDraftField(
   status: FieldProvenance['status'],
   evidence?: { confidence?: number; rawValue?: unknown },
 ): void {
+  const previous = draft.payload[path];
+  if (draft.entityType === 'HOUSEHOLD_PROFILE') {
+    invalidateHouseholdDependents(draft, path, previous, value);
+  }
   draft.payload[path] = value;
   const existing = draft.fieldProvenance.find((entry) => entry.path === path);
   if (existing) {

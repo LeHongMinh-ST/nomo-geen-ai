@@ -32,6 +32,11 @@ import {
   type CaptureIntentCode,
   INPUT_APPLICATION_EVENT_TYPES,
 } from './capture.types.js';
+import {
+  type ExistingHouseholdProfile,
+  hasExistingLocation,
+  householdDraftHasChange,
+} from './household-planner.js';
 
 const ALLOWED_SOURCES = new Set<string>(FIELD_SOURCES);
 const ALLOWED_CARE = new Set<string>(CARE_EVENT_TYPES);
@@ -66,7 +71,10 @@ export function computeMissingRequired(drafts: CaptureDraftInput[]): string[] {
   return [...missing];
 }
 
-export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
+export function recomputeMissingRequired(
+  drafts: CaptureDraftInput[],
+  existing?: ExistingHouseholdProfile,
+): void {
   for (const draft of drafts) {
     const payload = draft.payload;
     const intent = String(payload.intent ?? '');
@@ -145,18 +153,19 @@ export function recomputeMissingRequired(drafts: CaptureDraftInput[]): void {
       const hasCommune =
         typeof payload.communeCode === 'string' &&
         payload.communeCode.trim().length > 0;
-      if (
-        intent === 'onboarding_conversation' &&
-        (!hasProvince || !hasCommune)
-      ) {
-        missing.push('householdLocation');
+      if (intent === 'onboarding_conversation') {
+        const hasLocation =
+          (hasProvince && hasCommune) ||
+          (!hasProvince && !hasCommune && hasExistingLocation(existing));
+        if (!hasLocation) missing.push('householdLocation');
       } else if (hasProvince !== hasCommune) {
         missing.push('householdLocation');
       }
       if (intent === 'update_household_profile') {
-        const hasField = HOUSEHOLD_PROFILE_FIELDS.some((field) =>
-          Object.hasOwn(payload, field),
-        );
+        const hasField =
+          HOUSEHOLD_PROFILE_FIELDS.some((field) =>
+            Object.hasOwn(payload, field),
+          ) && householdDraftHasChange(draft, existing);
         if (!hasField) missing.push('householdProfileUpdate');
       }
     }
@@ -214,8 +223,34 @@ export function askForMissingSlot(
   options: Array<{ value: string; label: string }> = [],
 ): { question: string; options: Array<{ value: string; label: string }> } {
   const slot = missing[0];
+  const template = (
+    key: keyof typeof HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
+  ) => ({
+    question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES[key].question,
+    options:
+      options.length > 0
+        ? options
+        : HOUSEHOLD_PROFILE_QUESTION_TEMPLATES[key].chips.map((chip) => ({
+            value: chip.value,
+            label: chip.label,
+          })),
+  });
   if (slot === 'species') {
-    return { question: 'Bạn muốn trồng loại cây nào?', options };
+    return {
+      question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.species.question,
+      options,
+    };
+  }
+  if (
+    slot === 'householdLocation' ||
+    slot === 'householdProfileUpdate' ||
+    slot === 'productionStart' ||
+    slot === 'productionScale' ||
+    slot === 'displayName' ||
+    slot === 'goals' ||
+    slot === 'sensitiveGroups'
+  ) {
+    return template(slot);
   }
   if (slot === 'target') {
     return {
@@ -241,19 +276,6 @@ export function askForMissingSlot(
   if (slot === 'location') {
     return {
       question: 'Vườn của bạn ở tỉnh và xã nào ạ?',
-      options,
-    };
-  }
-  if (slot === 'householdLocation') {
-    return {
-      question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.householdLocation.question,
-      options,
-    };
-  }
-  if (slot === 'householdProfileUpdate') {
-    return {
-      question:
-        HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.householdProfileUpdate.question,
       options,
     };
   }
@@ -342,7 +364,10 @@ export async function assertValidHouseholdLocations(
 
 export function assertValidDrafts(
   drafts: CaptureDraftInput[],
-  options?: { allowMissingRequired?: boolean },
+  options?: {
+    allowMissingRequired?: boolean;
+    existingHousehold?: ExistingHouseholdProfile;
+  },
 ): void {
   if (drafts.length === 0) {
     throw badRequest('DRAFT_EMPTY', 'Chưa có bản nháp dữ liệu để lưu.');
@@ -359,7 +384,7 @@ export function assertValidDrafts(
     }
     validateProvenance(draft.fieldProvenance);
     assertNoUnsafeKeys(payload);
-    recomputeMissingRequired([draft]);
+    recomputeMissingRequired([draft], options?.existingHousehold);
     if (draft.missingRequired.length > 0) {
       if (options?.allowMissingRequired) continue;
       throw badRequest(
@@ -385,7 +410,7 @@ export function assertValidDrafts(
       intent === 'onboarding_conversation' ||
       intent === 'update_household_profile'
     ) {
-      validateHouseholdProfileDraft(draft, intent);
+      validateHouseholdProfileDraft(draft, intent, options?.existingHousehold);
     }
   }
 }
@@ -794,6 +819,7 @@ function validateFarmProfileDraft(
 function validateHouseholdProfileDraft(
   draft: CaptureDraftInput,
   intent: 'onboarding_conversation' | 'update_household_profile',
+  existing?: ExistingHouseholdProfile,
 ): void {
   if (draft.entityType !== 'HOUSEHOLD_PROFILE') {
     const { code, message } = HOUSEHOLD_PROFILE_ERRORS.entityTypeMismatch;
@@ -820,28 +846,34 @@ function validateHouseholdProfileDraft(
     }
     patchInput[key] = payload[key];
   }
-  if (intent === 'onboarding_conversation') {
-    if (
-      typeof payload.provinceCode !== 'string' ||
-      !payload.provinceCode.trim() ||
-      typeof payload.communeCode !== 'string' ||
-      !payload.communeCode.trim()
-    ) {
-      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
-      throw badRequest(code, message);
-    }
-  }
-  // Validates enum values and province/commune pair; throws INVALID_* codes.
-  normalizeHouseholdProfilePatch(patchInput);
+  const hasPayloadLocation =
+    typeof payload.provinceCode === 'string' &&
+    payload.provinceCode.trim().length > 0 &&
+    typeof payload.communeCode === 'string' &&
+    payload.communeCode.trim().length > 0;
   if (
     intent === 'onboarding_conversation' &&
-    typeof payload.provinceCode === 'string' &&
-    typeof payload.communeCode === 'string'
+    !hasPayloadLocation &&
+    !hasExistingLocation(existing)
   ) {
-    const patch = normalizeHouseholdProfilePatch(patchInput);
-    if (!patch.provinceCode || !patch.communeCode) {
-      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
-      throw badRequest(code, message);
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
+    throw badRequest(code, message);
+  }
+  if (Object.keys(patchInput).length === 0) {
+    if (intent === 'update_household_profile') {
+      // Throws HOUSEHOLD_PROFILE_EMPTY; onboarding with context location is valid.
+      normalizeHouseholdProfilePatch(patchInput);
     }
+    return;
+  }
+  // Validates enum values and province/commune pair; throws INVALID_* codes.
+  const patch = normalizeHouseholdProfilePatch(patchInput);
+  if (
+    intent === 'onboarding_conversation' &&
+    !hasExistingLocation(existing) &&
+    (!patch.provinceCode || !patch.communeCode)
+  ) {
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationRequired;
+    throw badRequest(code, message);
   }
 }
