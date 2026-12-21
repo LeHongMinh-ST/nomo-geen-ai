@@ -975,4 +975,351 @@ describeDb('Capture farm profile + memory integration', () => {
       expect(event.eventType).toBe('OBSERVATION');
     }
   });
+
+  it('rejects household profile location pairs outside the catalog on turn/correct-field/confirm and returns latest draft on 409', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const other = await createHousehold();
+    const otherActor = {
+      householdId: other.householdId,
+      accountId: other.accountId,
+    };
+
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'onboarding_conversation',
+          slots: { provinceCode: '79', communeCode: '00004' },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    await expect(
+      capture.submitTurn(actor, session.sessionId, {
+        modality: 'TEXT',
+        text: 'Khai báo sản xuất tại Hà Nội',
+      }),
+    ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    expect(
+      await prisma.entityDraft.count({
+        where: { session: { householdId: h.householdId } },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({ provinceCode: '01', communeCode: '00004' });
+
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'update_household_profile',
+          slots: {
+            displayName: 'Hộ nhà Lan',
+            goals: ['market_sale'],
+            sensitiveGroups: ['children'],
+          },
+          confidence: 0.91,
+        },
+      ],
+      ...modelMeta,
+    });
+    const updateSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    const updateTurn = await capture.submitTurn(
+      actor,
+      updateSession.sessionId,
+      {
+        modality: 'TEXT',
+        text: 'Cập nhật hồ sơ hộ: muốn bán ra thị trường, nhà có trẻ nhỏ',
+      },
+    );
+    expect(updateTurn.state).toBe('CONFIRMING');
+    const householdDraft = updateTurn.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!householdDraft) throw new Error('Missing HOUSEHOLD_PROFILE draft');
+    expect(
+      (
+        householdDraft.fieldProvenance as Array<{
+          path: string;
+          source: string;
+        }>
+      ).map((entry) => entry.path),
+    ).toEqual(
+      expect.arrayContaining(['displayName', 'goals', 'sensitiveGroups']),
+    );
+    for (const entry of householdDraft.fieldProvenance as Array<{
+      source: string;
+    }>) {
+      expect(entry.source).toBe('user_text');
+    }
+
+    const provinceOnly = await capture.correctField(
+      actor,
+      updateSession.sessionId,
+      {
+        draftId: householdDraft.draftId,
+        path: 'provinceCode',
+        value: '79',
+        source: 'user_text',
+      },
+    );
+    expect(provinceOnly.state).toBe('CLARIFYING');
+    const provinceDraft = provinceOnly.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!provinceDraft) throw new Error('Missing province draft');
+    await expect(
+      capture.correctField(actor, updateSession.sessionId, {
+        draftId: provinceDraft.draftId,
+        path: 'communeCode',
+        value: '00004',
+        source: 'user_text',
+      }),
+    ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({
+      displayName: 'Hộ test hồ sơ',
+      provinceCode: '01',
+      communeCode: '00004',
+      goals: [],
+      sensitiveGroups: [],
+    });
+
+    const corrected = await capture.correctField(
+      actor,
+      updateSession.sessionId,
+      {
+        draftId: provinceDraft.draftId,
+        path: 'communeCode',
+        value: '26743',
+        source: 'user_text',
+      },
+    );
+    expect(corrected.state).toBe('CONFIRMING');
+
+    const latestDraft = corrected.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(latestDraft?.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+
+    const stale = await capture
+      .confirm(actor, updateSession.sessionId, {
+        draftVersion: corrected.draftVersion - 1,
+        idempotencyKey: `idem-${uuidv7()}`,
+      })
+      .catch((error: unknown) => error);
+    expect(stale).toMatchObject({
+      code: 'DRAFT_VERSION_CONFLICT',
+      httpStatus: 409,
+      details: { currentDraftVersion: corrected.draftVersion },
+    });
+    const staleDetails = stale as {
+      details: {
+        latestSession: {
+          draftVersion: number;
+          drafts: Array<{
+            entityType: string;
+            payload: Record<string, unknown>;
+          }>;
+        };
+      };
+    };
+    expect(staleDetails.details.latestSession.draftVersion).toBe(
+      corrected.draftVersion,
+    );
+    expect(
+      staleDetails.details.latestSession.drafts.find(
+        (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+      )?.payload,
+    ).toMatchObject({
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+
+    await expect(
+      capture.confirm(otherActor, updateSession.sessionId, {
+        draftVersion: corrected.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      }),
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
+    });
+
+    const key = `idem-${uuidv7()}`;
+    const commit = await capture.confirm(actor, updateSession.sessionId, {
+      draftVersion: corrected.draftVersion,
+      idempotencyKey: key,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    expect(
+      commit.createdRefs.find((ref) => ref.entityType === 'HOUSEHOLD_PROFILE'),
+    ).toMatchObject({ id: h.householdId });
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+
+    const replay = await capture.confirm(actor, updateSession.sessionId, {
+      draftVersion: corrected.draftVersion,
+      idempotencyKey: key,
+    });
+    expect(replay.commitId).toBe(commit.commitId);
+    expect(
+      await prisma.captureCommit.count({
+        where: { sessionId: updateSession.sessionId },
+      }),
+    ).toBe(1);
+    const outbox = await prisma.outboxEvent.findMany({
+      where: { householdId: h.householdId, type: 'capture.committed' },
+    });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]?.payload).toMatchObject({
+      householdProfile: {
+        changedFields: expect.arrayContaining([
+          'displayName',
+          'provinceCode',
+          'communeCode',
+          'goals',
+          'sensitiveGroups',
+        ]),
+      },
+    });
+  });
+
+  it('commits HOUSEHOLD_PROFILE onboarding + farm bundle atomically and idempotently', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'onboarding_conversation',
+          slots: {
+            displayName: 'Hộ nhà Lan',
+            goals: ['market_sale'],
+            sensitiveGroups: ['children'],
+          },
+          confidence: 0.93,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const turn = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2',
+    });
+    expect(turn.state).toBe('CONFIRMING');
+    expect(turn.drafts.map((draft) => draft.entityType)).toEqual(
+      expect.arrayContaining([
+        'HOUSEHOLD_PROFILE',
+        'SITE',
+        'PRODUCTION_UNIT',
+        'EVENT_LOG',
+      ]),
+    );
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(0);
+    expect(
+      await prisma.productionUnit.count({
+        where: { site: { farm: { householdId: h.householdId } } },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.eventLog.count({ where: { householdId: h.householdId } }),
+    ).toBe(0);
+
+    const key = `idem-${uuidv7()}`;
+    const commit = await capture.confirm(actor, session.sessionId, {
+      draftVersion: turn.draftVersion,
+      idempotencyKey: key,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    expect(commit.createdRefs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entityType: 'HOUSEHOLD_PROFILE',
+          id: h.householdId,
+        }),
+        expect.objectContaining({ entityType: 'SITE' }),
+        expect.objectContaining({ entityType: 'PRODUCTION_UNIT' }),
+        expect.objectContaining({ entityType: 'EVENT_LOG' }),
+      ]),
+    );
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '01',
+      communeCode: '00004',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    const counts = {
+      farms: await prisma.farm.count({
+        where: { householdId: h.householdId },
+      }),
+      sites: await prisma.site.count({
+        where: { farm: { householdId: h.householdId } },
+      }),
+      units: await prisma.productionUnit.count({
+        where: { site: { farm: { householdId: h.householdId } } },
+      }),
+      events: await prisma.eventLog.count({
+        where: { householdId: h.householdId },
+      }),
+    };
+    expect(counts).toEqual({ farms: 1, sites: 1, units: 1, events: 1 });
+
+    const replay = await capture.confirm(actor, session.sessionId, {
+      draftVersion: turn.draftVersion,
+      idempotencyKey: key,
+    });
+    expect(replay.commitId).toBe(commit.commitId);
+    expect({
+      farms: await prisma.farm.count({
+        where: { householdId: h.householdId },
+      }),
+      sites: await prisma.site.count({
+        where: { farm: { householdId: h.householdId } },
+      }),
+      units: await prisma.productionUnit.count({
+        where: { site: { farm: { householdId: h.householdId } } },
+      }),
+      events: await prisma.eventLog.count({
+        where: { householdId: h.householdId },
+      }),
+    }).toEqual(counts);
+    expect(
+      await prisma.captureCommit.count({
+        where: { sessionId: session.sessionId },
+      }),
+    ).toBe(1);
+  });
 });

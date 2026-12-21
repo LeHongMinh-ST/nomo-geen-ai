@@ -304,12 +304,45 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     if (!changed.captureSessionId || changed.draftVersion === undefined) {
       throw new Error('missing proposal fields');
     }
-    await expect(
-      world.services.capture.confirm(seeded.actor, changed.captureSessionId, {
+    const stale = await world.services.capture
+      .confirm(seeded.actor, changed.captureSessionId, {
         draftVersion: Math.max(0, changed.draftVersion - 1),
         idempotencyKey: `idem-${uuidv7()}`,
-      }),
-    ).rejects.toMatchObject({ code: 'DRAFT_VERSION_CONFLICT' });
+      })
+      .catch((error: unknown) => error);
+    expect(stale).toMatchObject({
+      code: 'DRAFT_VERSION_CONFLICT',
+      httpStatus: 409,
+      details: { currentDraftVersion: changed.draftVersion },
+    });
+    const staleDetails = (
+      stale as {
+        details: {
+          latestSession: {
+            sessionId: string;
+            state: string;
+            draftVersion: number;
+            drafts: Array<{
+              entityType: string;
+              payload: Record<string, unknown>;
+            }>;
+          };
+        };
+      }
+    ).details;
+    expect(staleDetails.latestSession).toMatchObject({
+      sessionId: changed.captureSessionId,
+      state: 'CONFIRMING',
+      draftVersion: changed.draftVersion,
+    });
+    expect(
+      staleDetails.latestSession.drafts.find(
+        (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+      )?.payload,
+    ).toMatchObject({
+      intent: 'update_household_profile',
+      goals: ['family_food'],
+    });
 
     const key = `idem-${uuidv7()}`;
     await confirmProposal(world, seeded.actor, changed, key);
@@ -326,6 +359,176 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
         { draftVersion: changed.draftVersion, idempotencyKey: key },
       ),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+  });
+
+  it('enforces real catalog location pairs on draft creation, correctField and confirm without writes', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      provinceCode: '01',
+      communeCode: '00004',
+    });
+    const conversationId = uuidv7();
+    world.memory.seed('conversation', {
+      id: conversationId,
+      householdId: seeded.householdId,
+      context: {},
+    });
+    const invalidDraft = {
+      operation: 'UPDATE' as const,
+      entityType: 'HOUSEHOLD_PROFILE' as const,
+      targetId: seeded.householdId,
+      payload: {
+        intent: 'onboarding_conversation',
+        provinceCode: '79',
+        communeCode: '00004',
+      },
+      fieldProvenance: [
+        {
+          path: 'provinceCode',
+          value: '79',
+          source: 'user_text' as const,
+          status: 'confirmed' as const,
+        },
+        {
+          path: 'communeCode',
+          value: '00004',
+          source: 'user_text' as const,
+          status: 'confirmed' as const,
+        },
+      ],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT' as const,
+    };
+    await expect(
+      world.services.capture.createProposalSession(seeded.actor, {
+        conversationId,
+        context: {},
+        drafts: [invalidDraft],
+        question: 'Xác nhận?',
+      }),
+    ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    expect(world.memory.rows('captureSession')).toHaveLength(0);
+
+    const ask = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Tôi muốn sửa thông tin cá nhân',
+      modality: 'TEXT',
+    });
+    if (!ask.captureSessionId) throw new Error('missing capture session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      ask.captureSessionId,
+    );
+    const draft = session.drafts[0];
+    if (!draft) throw new Error('missing household draft');
+    const householdBefore =
+      await world.memory.prisma.household.findUniqueOrThrow({
+        where: { id: seeded.householdId },
+      });
+    const businessBefore = await businessSnapshot(world, seeded.householdId);
+
+    const provinceOnly = await world.services.capture.correctField(
+      seeded.actor,
+      ask.captureSessionId,
+      {
+        draftId: draft.draftId,
+        path: 'provinceCode',
+        value: '79',
+        source: 'user_text',
+      },
+    );
+    expect(provinceOnly.state).toBe('CLARIFYING');
+    const provinceDraft = provinceOnly.drafts[0];
+    if (!provinceDraft) throw new Error('missing province draft');
+
+    await expect(
+      world.services.capture.correctField(seeded.actor, ask.captureSessionId, {
+        draftId: provinceDraft.draftId,
+        path: 'communeCode',
+        value: '00004',
+        source: 'user_text',
+      }),
+    ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    expect(
+      await world.memory.prisma.household.findUniqueOrThrow({
+        where: { id: seeded.householdId },
+      }),
+    ).toEqual(householdBefore);
+
+    const corrected = await world.services.capture.correctField(
+      seeded.actor,
+      ask.captureSessionId,
+      {
+        draftId: provinceDraft.draftId,
+        path: 'communeCode',
+        value: '26743',
+        source: 'user_text',
+      },
+    );
+    expect(corrected.state).toBe('CONFIRMING');
+
+    const storedDraft = (
+      await world.memory.prisma.entityDraft.findMany({
+        where: { sessionId: ask.captureSessionId },
+      })
+    )[0];
+    if (!storedDraft) throw new Error('missing stored draft');
+    const storedPayload = storedDraft.payload as Record<string, unknown>;
+    await world.memory.prisma.entityDraft.update({
+      where: { id: storedDraft.id },
+      data: {
+        payload: {
+          ...storedPayload,
+          provinceCode: '79',
+          communeCode: '00004',
+        },
+      },
+    });
+    await expect(
+      world.services.capture.confirm(seeded.actor, ask.captureSessionId, {
+        draftVersion: corrected.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      }),
+    ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    expect(
+      await world.memory.prisma.household.findUniqueOrThrow({
+        where: { id: seeded.householdId },
+      }),
+    ).toEqual(householdBefore);
+    expect(await businessSnapshot(world, seeded.householdId)).toEqual(
+      businessBefore,
+    );
+    expect(
+      await world.memory.prisma.captureCommit.count({
+        where: { sessionId: ask.captureSessionId },
+      }),
+    ).toBe(0);
+
+    await world.memory.prisma.entityDraft.update({
+      where: { id: storedDraft.id },
+      data: {
+        payload: {
+          ...storedPayload,
+          provinceCode: '79',
+          communeCode: '26743',
+        },
+      },
+    });
+    const commit = await world.services.capture.confirm(
+      seeded.actor,
+      ask.captureSessionId,
+      {
+        draftVersion: corrected.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      },
+    );
+    expect(commit.status).toBe('COMMITTED');
+    expect(
+      await world.memory.prisma.household.findUniqueOrThrow({
+        where: { id: seeded.householdId },
+      }),
+    ).toMatchObject({ provinceCode: '79', communeCode: '26743' });
   });
 
   it('never auto-commits or writes profile data from prompt-injection free chat', async () => {

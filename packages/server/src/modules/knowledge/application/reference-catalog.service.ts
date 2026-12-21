@@ -155,6 +155,27 @@ export class ReferenceCatalogService implements OnModuleInit {
     return this.repo.listReferenceEntries(kind, true);
   }
 
+  async isLocationPairValid(
+    provinceCode: string,
+    communeCode: string,
+  ): Promise<boolean> {
+    const province = provinceCode.trim().toUpperCase();
+    const commune = communeCode.trim().toUpperCase();
+    if (!province || !commune) return false;
+    const [provinces, communes] = await Promise.all([
+      this.repo.listReferenceEntries('PROVINCE', true),
+      this.repo.listReferenceEntries('COMMUNE', true),
+    ]);
+    return (
+      provinces.some((entry) => entry.code?.toUpperCase() === province) &&
+      communes.some(
+        (entry) =>
+          entry.code?.toUpperCase() === commune &&
+          entry.parentCode?.toUpperCase() === province,
+      )
+    );
+  }
+
   upsertReference(input: {
     kind: ReferenceKind;
     code?: string;

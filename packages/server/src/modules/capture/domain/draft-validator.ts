@@ -15,7 +15,10 @@ import {
   isValidDateString,
   isValidTimeString,
 } from '../../../shared/time/vietnam-time.js';
-import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
+import {
+  normalizeHouseholdProfilePatch,
+  validateLocation,
+} from '../../access-household/domain/household.js';
 import {
   assertFarmLocation,
   FARM_PROFILE_FIELDS,
@@ -304,6 +307,37 @@ export function askForMissingSlot(
     };
   }
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
+}
+
+export async function assertValidHouseholdLocations(
+  drafts: CaptureDraftInput[],
+  locationPairExists: (
+    provinceCode: string,
+    communeCode: string,
+  ) => Promise<boolean>,
+): Promise<void> {
+  for (const draft of drafts) {
+    if (draft.entityType !== 'HOUSEHOLD_PROFILE') continue;
+    const payload = draft.payload;
+    if (
+      typeof payload.provinceCode !== 'string' ||
+      typeof payload.communeCode !== 'string' ||
+      !payload.provinceCode.trim() ||
+      !payload.communeCode.trim()
+    ) {
+      continue;
+    }
+    const location = validateLocation(
+      payload.provinceCode,
+      payload.communeCode,
+    );
+    if (
+      !(await locationPairExists(location.provinceCode, location.communeCode))
+    ) {
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationNotFound;
+      throw badRequest(code, message, location);
+    }
+  }
 }
 
 export function assertValidDrafts(

@@ -19,6 +19,7 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   conflict,
+  DomainError,
   notFound,
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
@@ -66,6 +67,7 @@ import { assertTransition } from '../domain/capture-state-machine.js';
 import {
   askForMissingSlot,
   assertValidDrafts,
+  assertValidHouseholdLocations,
   computeMissingRequired,
   isAllowedIntent,
   recomputeMissingRequired,
@@ -151,6 +153,7 @@ export class CaptureService {
     },
   ) {
     assertValidDrafts(input.drafts, { allowMissingRequired: true });
+    await this.assertHouseholdLocations(input.drafts);
     await this.assertConversationOwned(actor.householdId, input.conversationId);
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
@@ -500,6 +503,7 @@ export class CaptureService {
     if (changed) {
       recomputeMissingRequired(nextDrafts);
     }
+    await this.assertHouseholdLocations(nextDrafts);
     const missing = computeMissingRequired(nextDrafts);
     const speciesHints =
       nextDrafts.length > 0 &&
@@ -745,6 +749,7 @@ export class CaptureService {
       delete targetInput.payload.unitId;
     }
     recomputeMissingRequired(targetInput ? [targetInput] : inputs);
+    await this.assertHouseholdLocations(inputs);
     const missing = computeMissingRequired(inputs);
     const state = missing.length === 0 ? 'CONFIRMING' : 'CLARIFYING';
     if (session.state !== state) assertTransition(session.state, state);
@@ -820,15 +825,12 @@ export class CaptureService {
       );
     }
     if (session.draftVersion !== input.draftVersion) {
-      throw conflict(
-        'DRAFT_VERSION_CONFLICT',
-        'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
-        { currentDraftVersion: session.draftVersion },
-      );
+      throw await this.draftVersionConflict(sessionId);
     }
     const dbDrafts = await this.repo.listDrafts(sessionId);
     const drafts = draftsToInputs(dbDrafts);
     assertValidDrafts(drafts);
+    await this.assertHouseholdLocations(drafts);
 
     const applicationDrafts = drafts.filter(
       (draft) => draft.payload.intent === 'record_input_application',
@@ -1219,6 +1221,12 @@ export class CaptureService {
       }
       return this.presentCommit(commit);
     } catch (error) {
+      if (
+        error instanceof DomainError &&
+        error.code === 'DRAFT_VERSION_CONFLICT'
+      ) {
+        throw await this.draftVersionConflict(sessionId);
+      }
       if (isUniqueViolation(error)) {
         const raced = await this.repo.findCommitByKey(input.idempotencyKey);
         if (raced && raced.householdId === actor.householdId) {
@@ -1705,6 +1713,36 @@ export class CaptureService {
       assistantQuestion: question,
       extractedSlots: { options },
     });
+  }
+
+  private async assertHouseholdLocations(
+    drafts: CaptureDraftInput[],
+  ): Promise<void> {
+    await assertValidHouseholdLocations(drafts, (provinceCode, communeCode) =>
+      this.catalog.isLocationPairValid(provinceCode, communeCode),
+    );
+  }
+
+  private async draftVersionConflict(sessionId: string) {
+    const latestSession = await this.repo.findSessionById(sessionId);
+    if (!latestSession) {
+      return conflict(
+        'DRAFT_VERSION_CONFLICT',
+        'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
+      );
+    }
+    const [turns, drafts] = await Promise.all([
+      this.repo.listTurns(sessionId),
+      this.repo.listDrafts(sessionId),
+    ]);
+    return conflict(
+      'DRAFT_VERSION_CONFLICT',
+      'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
+      {
+        currentDraftVersion: latestSession.draftVersion,
+        latestSession: this.present(latestSession, turns, drafts),
+      },
+    );
   }
 
   private async requireSession(

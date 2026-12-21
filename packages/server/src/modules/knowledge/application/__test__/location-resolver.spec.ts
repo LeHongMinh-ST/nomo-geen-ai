@@ -75,6 +75,16 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
     expect(dataset.some((province) => province.code === '96')).toBe(true);
   });
 
+  it('validates active province/commune pairs including parent province', async () => {
+    const { catalog } = await makeCatalog();
+    expect(await catalog.isLocationPairValid('01', '00004')).toBe(true);
+    expect(await catalog.isLocationPairValid(' 79 ', '26743')).toBe(true);
+    expect(await catalog.isLocationPairValid('99', '00004')).toBe(false);
+    expect(await catalog.isLocationPairValid('01', '99999')).toBe(false);
+    expect(await catalog.isLocationPairValid('01', '26743')).toBe(false);
+    expect(await catalog.isLocationPairValid('', '00004')).toBe(false);
+  });
+
   it('resolves full names, accentless text and codes; returns ambiguous/unknown instead of guessing', async () => {
     const { catalog } = await makeCatalog();
     expect(
