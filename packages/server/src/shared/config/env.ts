@@ -1,10 +1,26 @@
 import { z } from 'zod';
 
-const booleanFromString = z
-  .union([z.boolean(), z.string()])
-  .transform((value) =>
-    typeof value === 'boolean' ? value : value.toLowerCase() === 'true',
+function booleanFromString(defaultValue?: boolean) {
+  return z.preprocess(
+    (value, ctx) => {
+      if (value === undefined || value === null) return defaultValue;
+      if (typeof value === 'boolean') return value;
+      if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === '') return defaultValue;
+        if (normalized === 'true' || normalized === '1') return true;
+        if (normalized === 'false' || normalized === '0') return false;
+      }
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Giá trị boolean chỉ nhận true/false (hoặc 1/0, không phân biệt hoa thường).',
+      });
+      return z.NEVER;
+    },
+    defaultValue === undefined ? z.boolean().optional() : z.boolean(),
   );
+}
 
 export const envSchema = z.object({
   NODE_ENV: z
@@ -24,7 +40,7 @@ export const envSchema = z.object({
     .default('nomo-green-local-access-secret-change-me'),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
-  COOKIE_SECURE: booleanFromString.default(true),
+  COOKIE_SECURE: booleanFromString(true),
   MEDIA_DIR: z.string().default('./storage/media'),
   MEDIA_SIGNING_SECRET: z
     .string()
@@ -50,8 +66,8 @@ export const envSchema = z.object({
   AI_EMBEDDING_BASE_URL: z.string().url().optional(),
   AI_EMBEDDING_API_KEY: z.string().optional(),
   AI_EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(1024),
-  AI_EMBEDDING_NORMALIZED: booleanFromString.default(true),
-  AI_EMBEDDING_INPUT_TYPE_AWARE: booleanFromString.optional(),
+  AI_EMBEDDING_NORMALIZED: booleanFromString(true),
+  AI_EMBEDDING_INPUT_TYPE_AWARE: booleanFromString(),
   AI_EMBEDDING_VERSION: z.string().default('1'),
   VECTOR_STORE: z.enum(['pgvector', 'qdrant']).default('pgvector'),
   QDRANT_URL: z.string().url().optional(),
@@ -59,14 +75,14 @@ export const envSchema = z.object({
   QDRANT_COLLECTION: z.string().default('knowledge_chunks'),
   QDRANT_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
-  MEDIA_CLEANUP_ENABLED: booleanFromString.default(true),
+  MEDIA_CLEANUP_ENABLED: booleanFromString(true),
   MEDIA_CLEANUP_POLL_SECONDS: z.coerce.number().int().positive().default(300),
   WEATHER_PROVIDER: z.enum(['open-meteo', 'local']).default('open-meteo'),
   WEATHER_BASE_URL: z.string().url().default('https://api.open-meteo.com'),
   WEATHER_ALERTS_URL: z.string().url().optional(),
   WEATHER_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
   WEATHER_REFRESH_MINUTES: z.coerce.number().int().positive().default(60),
-  WEATHER_SCHEDULER_ENABLED: booleanFromString.default(true),
+  WEATHER_SCHEDULER_ENABLED: booleanFromString(true),
   WEATHER_SCHEDULER_POLL_SECONDS: z.coerce
     .number()
     .int()
@@ -74,11 +90,11 @@ export const envSchema = z.object({
     .default(60),
   CONFIDENCE_POLICY_JSON: z.string().optional(),
   CAPTURE_SESSION_TTL_MINUTES: z.coerce.number().int().positive().default(60),
-  CARE_REMINDER_ENABLED: booleanFromString.default(true),
+  CARE_REMINDER_ENABLED: booleanFromString(true),
   CARE_REMINDER_POLL_SECONDS: z.coerce.number().int().positive().default(60),
   SPEECH_TTS_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
   SPEECH_TTS_CACHE_TTL_HOURS: z.coerce.number().int().positive().default(24),
-  OUTBOX_WORKER_ENABLED: booleanFromString.default(true),
+  OUTBOX_WORKER_ENABLED: booleanFromString(true),
   OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(8),
 });
