@@ -700,7 +700,7 @@ packages/server/src/modules/ai-gateway/
 - Vận hành: seed dev không sinh vector giả (chưa cấu hình embedding → lexical fallback, trạng thái in rõ khi seed); runbook editor/admin tại `docs/runbook-rag.md`.
 - Import: preview/commit JSON/JSONL/Markdown, `externalId` unique idempotent, tạo DRAFT/REVIEW, lưu ý không auto-approve.
 - Retrieval/observability: `KnowledgeSearchResult.diagnostics` + `fallbackReason`, debug endpoint và `/knowledge/embeddings/status|health`; eval hybrid trong `test:eval`.
-- Vector store: `pgvector` mặc định; `QdrantKnowledgeChunkIndex` là adapter tùy chọn sau `ChunkIndexPort` (`VECTOR_STORE=qdrant`, sync CLI, healthCheck); không đổi domain/use case.
+- Vector store: `pgvector` mặc định; `QdrantKnowledgeChunkIndex` là adapter tùy chọn sau `ChunkIndexPort` (`VECTOR_STORE=qdrant`, sync CLI có resume cursor `--cursor`/`nextCursor`, healthCheck); không đổi domain/use case. `validateEnv` + adapter fail-fast khi `VECTOR_STORE=qdrant` thiếu `QDRANT_URL`; pgvector giữ nguyên khi không chọn Qdrant. Quyết định: giữ `pgvector` làm mặc định MVP cho tới khi benchmark trên Qdrant thật đạt ngưỡng tại `docs/ke-hoach-ky-thuat.md` §13.6; môi trường dev chưa có Qdrant thật nên chưa có số liệu Qdrant (giới hạn + hướng dẫn đo trong §13.6).
 
 ## 13. Bổ sung hợp đồng P0.2 (#85)
 

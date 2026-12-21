@@ -12,6 +12,13 @@ function numericArg(name: string): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+function stringArg(name: string): string | undefined {
+  const index = process.argv.indexOf(name);
+  if (index < 0) return undefined;
+  const value = process.argv[index + 1];
+  return value && !value.startsWith('--') ? value : undefined;
+}
+
 async function main() {
   const prisma = new PrismaService();
   await prisma.$connect();
@@ -21,6 +28,7 @@ async function main() {
     const summary = await adapter.syncFromRelational({
       dryRun: process.argv.includes('--dry-run'),
       limit: numericArg('--limit'),
+      cursor: stringArg('--cursor'),
     });
     console.log(JSON.stringify(summary, null, 2));
   } finally {
