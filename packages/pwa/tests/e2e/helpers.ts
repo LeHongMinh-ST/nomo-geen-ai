@@ -154,3 +154,68 @@ export async function loginAccount(
 	}
 	return (await response.json()) as RegisterResult;
 }
+
+export interface SeedWeatherInput {
+	provinceCode: string;
+	communeCode: string;
+	source: string;
+	current: {
+		temperature_2m: number;
+		relative_humidity_2m: number;
+		precipitation: number;
+		wind_speed_10m: number;
+	};
+	alerts?: Array<{
+		type: string;
+		severity: string;
+		title: string;
+		message: string;
+	}>;
+	validMinutes?: number;
+}
+
+/** Ingest a deterministic weather snapshot + optional alerts through the real API. */
+export async function ingestWeather(
+	request: APIRequestContext,
+	input: SeedWeatherInput,
+): Promise<void> {
+	const editor = await loginAccount(
+		request,
+		process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
+		process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123',
+	);
+	const now = new Date();
+	const validMinutes = input.validMinutes ?? 10;
+	const validFrom = new Date(now.getTime() - 60_000).toISOString();
+	const validUntil = new Date(now.getTime() + validMinutes * 60_000).toISOString();
+	const alertValidTo = new Date(now.getTime() + Math.max(validMinutes, 60) * 60_000).toISOString();
+	const response = await request.post(`${API_BASE_URL}/weather/ingest`, {
+		headers: { authorization: `Bearer ${editor.accessToken}` },
+		data: {
+			provinceCode: input.provinceCode,
+			communeCode: input.communeCode,
+			observedAt: now.toISOString(),
+			validFrom,
+			validUntil,
+			current: input.current,
+			hourly: [],
+			daily: [],
+			source: input.source,
+			alerts: (input.alerts ?? []).map((alert, index) => ({
+				provinceCodes: [input.provinceCode],
+				communeCodes: [input.communeCode],
+				type: alert.type,
+				severity: alert.severity,
+				title: alert.title,
+				message: alert.message,
+				validFrom,
+				validTo: alertValidTo,
+				source: input.source,
+				externalAlertId: `${input.source}-${randomUUID()}-${index}`,
+			})),
+		},
+	});
+	if (![200, 201].includes(response.status())) {
+		throw new Error(`weather ingest failed (${response.status()}): ${await response.text()}`);
+	}
+}

@@ -22,6 +22,7 @@ and media is stored on the host filesystem (`MEDIA_DIR`, relative to
 ```bash
 make env          # copy .env.example to .env
 make db-setup     # build/start Postgres, wait healthy, run Prisma migrate deploy
+make seed         # initial master data: 2-level admin units + coordinates, species, care templates
 make db-seed      # optional: sample knowledge, catalog, user/editor/admin accounts
 
 # Terminal 1
@@ -49,32 +50,34 @@ include the PWA origin (port 5173 for dev, 4173 for preview/E2E).
 
 ## Make targets
 
-| Target                        | Action                                                        |
-| ----------------------------- | ------------------------------------------------------------- |
-| `make env`                    | Create `.env` from `.env.example` when missing                |
-| `make db-up`                  | Start Postgres and wait until healthy                         |
-| `make db-setup`               | `db-up` + `db-deploy`                                         |
-| `make db-build`               | Build the Postgres image                                      |
-| `make db-down`                | Stop Postgres (data volume kept)                              |
-| `make db-down-v`              | Stop Postgres and delete its data volume                      |
-| `make db-restart`             | Restart Postgres                                              |
-| `make db-ps` / `make db-logs` | Container status / follow logs                                |
-| `make db-deploy`              | Run `prisma migrate deploy` from the host                     |
-| `make db-migrate NAME=<name>` | Create and apply a Prisma migration from the host             |
-| `make db-generate`            | Regenerate the Prisma client                                  |
-| `make db-seed`                | Seed sample catalog, knowledge and user/editor/admin accounts |
-| `make db-psql`                | Open `psql` inside the container                              |
-| `make db-studio`              | Open Prisma Studio on the host against 127.0.0.1              |
-| `make db-reset CONFIRM=yes`   | Drop/recreate the database, then migrate (all data is lost)   |
+| Target                        | Action                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `make env`                    | Create `.env` from `.env.example` when missing                           |
+| `make db-up`                  | Start Postgres and wait until healthy                                    |
+| `make db-setup`               | `db-up` + `db-deploy`                                                    |
+| `make db-build`               | Build the Postgres image                                                 |
+| `make db-down`                | Stop Postgres (data volume kept)                                         |
+| `make db-down-v`              | Stop Postgres and delete its data volume                                 |
+| `make db-restart`             | Restart Postgres                                                         |
+| `make db-ps` / `make db-logs` | Container status / follow logs                                           |
+| `make db-deploy`              | Run `prisma migrate deploy` from the host                                |
+| `make db-migrate NAME=<name>` | Create and apply a Prisma migration from the host                        |
+| `make db-generate`            | Regenerate the Prisma client                                             |
+| `make db-seed-master`         | Seed initial master data: admin units/locations, species, care templates |
+| `make db-seed`                | Seed sample catalog, knowledge and user/editor/admin accounts            |
+| `make db-psql`                | Open `psql` inside the container                                         |
+| `make db-studio`              | Open Prisma Studio on the host against 127.0.0.1                         |
+| `make db-reset CONFIRM=yes`   | Drop/recreate the database, then migrate (all data is lost)              |
 
 Short aliases: `make up`, `down`, `down-v`, `restart`, `ps`, `logs`, `setup`,
-`deploy`, `migrate`, `seed`, `psql`, `studio`, `reset`. Run `make` with no
-target for the full grouped list, including quality targets.
+`deploy`, `migrate`, `seed`, `psql`, `studio`, `reset` (`seed` runs
+`db-seed-master`). Run `make` with no target for the full grouped list,
+including quality targets.
 
-`db-deploy`, `db-migrate`, `db-seed` and `db-studio` source the root `.env`
-before calling Prisma from `packages/server`, so the host CLI uses the same
-connection string as the running API. Prisma migrations/seed run on the host
-(not in a container); Postgres must be up (`make db-up`).
+`db-deploy`, `db-migrate`, `db-seed-master`, `db-seed` and `db-studio` source
+the root `.env` before calling Prisma from `packages/server`, so the host CLI
+uses the same connection string as the running API. Prisma migrations/seed run
+on the host (not in a container); Postgres must be up (`make db-up`).
 
 ## Data and reset
 

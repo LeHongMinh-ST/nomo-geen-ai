@@ -743,8 +743,8 @@ stateDiagram-v2
 
 ### 12.2 Danh mục địa danh 2 cấp
 
-- Nguồn: `packages/server/prisma/seed-data/vn-admin-units.json` (export 2 cấp 2025 của vietnamese-provinces-database, mã GSO: **34 tỉnh/thành, 3.321 xã/phường**), tham khảo `../nomo-green/apps/api/src/kernel/core/database/seeds/data/vn-admin-units.json`.
-- Seed idempotent theo `code`; migration remap mã demo cũ (`00001→00004`, `26734→26743`, `20194/31168` → mã 2025 tương ứng). `ReferenceCatalogService.resolveLocationText` trả duy nhất 1 cặp, hoặc `candidates` khi mơ hồ, hoặc `null` khi không khớp — không tự đoán.
+- Nguồn: `packages/server/prisma/seed-data/vn-admin-units.json` (export 2 cấp 2025 của vietnamese-provinces-database, mã GSO: **34 tỉnh/thành, 3.321 xã/phường**), tham khảo `../nomo-green/apps/api/src/kernel/core/database/seeds/data/vn-admin-units.json`; tọa độ tỉnh/thành và xã demo nằm ở `prisma/seed-data/vn-location-coordinates.json` để tra cứu thời tiết (xã thiếu tọa độ sẽ fallback tọa độ tỉnh).
+- Seed idempotent theo `code`; migration remap mã demo cũ (`00001→00004`, `26734→26743`, `20194/31168` → mã 2025 tương ứng). `make seed` (`db-seed-master`) nạp master data ban đầu (địa danh + tọa độ, loài, mẫu chăm sóc); `make db-seed` nạp thêm dữ liệu mẫu/dev và gọi lại master seed. `ReferenceCatalogService.resolveLocationText` trả duy nhất 1 cặp, hoặc `candidates` khi mơ hồ, hoặc `null` khi không khớp — không tự đoán.
 - PWA `locationCatalog` cập nhật 34 tỉnh/thành và các mã xã demo mới; hồ sơ hiển thị dữ liệu thật từ `GET /households/me`.
 
 ### 12.3 RAG & trích dẫn

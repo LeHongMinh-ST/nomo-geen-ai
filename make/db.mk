@@ -2,7 +2,7 @@
 
 DB_COMPOSE = $(COMPOSE) -f infra/compose.yml
 
-.PHONY: db-build db-up db-down db-down-v db-restart db-ps db-logs db-setup db-deploy db-migrate db-generate db-seed db-psql db-studio db-reset
+.PHONY: db-build db-up db-down db-down-v db-restart db-ps db-logs db-setup db-deploy db-migrate db-generate db-seed-master db-seed db-psql db-studio db-reset
 
 db-build: env ## Build the Postgres 16 + pgvector image
 	$(DB_COMPOSE) build postgres
@@ -45,6 +45,9 @@ db-migrate: env ## Create and apply a migration: make db-migrate NAME=<snake_nam
 db-generate: ## Regenerate the Prisma client after a schema change
 	pnpm --dir packages/server run prisma:generate
 
+db-seed-master: env ## Seed initial master data: admin units/locations, species, care templates (idempotent)
+	set -a; source $(CURDIR)/$(ENV_FILE); set +a; cd packages/server && pnpm prisma:seed:master
+
 db-seed: env ## Seed sample catalog, knowledge and editor/admin dev accounts (idempotent)
 	set -a; source $(CURDIR)/$(ENV_FILE); set +a; cd packages/server && pnpm prisma:seed
 
@@ -62,4 +65,4 @@ db-reset: env ## Drop and recreate the dev database, then migrate (CONFIRM=yes; 
 	fi
 	$(DB_COMPOSE) exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS \"$$POSTGRES_DB\" WITH (FORCE)" -c "CREATE DATABASE \"$$POSTGRES_DB\""'
 	@$(MAKE) --no-print-directory db-deploy
-	@echo "[make] Dev database reset and migrated (empty; seed with: make db-seed)"
+	@echo "[make] Dev database reset and migrated (empty; seed master with: make seed, or demo data with: make db-seed)"

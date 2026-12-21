@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { API_BASE_URL, isApiResponse, registerAccount, uniqueEmail } from '../helpers';
+import {
+	API_BASE_URL,
+	ingestWeather,
+	isApiResponse,
+	registerAccount,
+	uniqueEmail,
+} from '../helpers';
 
 async function prepareOfflineReload(page: Page): Promise<void> {
 	await page.evaluate(() => navigator.serviceWorker.ready);
@@ -150,6 +156,19 @@ async function seedCarePlanWithTodayTask(
 }
 
 test.describe('Offline G-13: cache đọc Home/hồ sơ và queue việc chăm sóc', () => {
+	test.beforeEach(async ({ request }) => {
+		await ingestWeather(request, {
+			provinceCode: '01',
+			communeCode: '00004',
+			source: 'e2e-offline-weather',
+			current: {
+				temperature_2m: 24.5,
+				relative_humidity_2m: 78,
+				precipitation: 0.2,
+				wind_speed_10m: 6.1,
+			},
+		});
+	});
 	test('tắt mạng xem cache Home/hồ sơ, queue complete rồi online đồng bộ đúng 1 lần', async ({
 		page,
 		context,

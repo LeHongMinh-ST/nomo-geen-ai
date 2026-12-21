@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { API_BASE_URL, isApiResponse } from '../helpers';
+import { API_BASE_URL, ingestWeather, isApiResponse } from '../helpers';
 
 async function apiPost<T>(
 	request: APIRequestContext,
@@ -76,9 +76,29 @@ async function seedCabbageUnit(request: APIRequestContext, token: string): Promi
 test.describe('Home cảnh báo thời tiết → tác động theo đơn vị', () => {
 	test('hiển thị cảnh báo, impact theo unit và khuyến nghị từ backend thật', async ({
 		page,
+		request,
 		authSession,
 	}) => {
 		const unitId = await seedCabbageUnit(page.request, authSession.accessToken);
+		await ingestWeather(request, {
+			provinceCode: '01',
+			communeCode: '00004',
+			source: 'e2e-weather-impact',
+			current: {
+				temperature_2m: 24.5,
+				relative_humidity_2m: 78,
+				precipitation: 0.2,
+				wind_speed_10m: 6.1,
+			},
+			alerts: [
+				{
+					type: 'HEAVY_RAIN',
+					severity: 'WARNING',
+					title: 'Mưa lớn tại Hà Nội',
+					message: 'Dự báo mưa lớn trong 24 giờ tới.',
+				},
+			],
+		});
 
 		const weatherResponsePromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),

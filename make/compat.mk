@@ -11,7 +11,7 @@ ps: db-ps
 logs: db-logs
 deploy: db-deploy
 migrate: db-deploy
-seed: db-seed
+seed: db-seed-master
 psql: db-psql
 studio: db-studio
 reset: db-reset

@@ -90,7 +90,8 @@ Yêu cầu:
 pnpm install
 make env          # tạo .env ở root từ .env.example
 make db-setup     # build/start Postgres trong Docker rồi chạy Prisma migrate deploy
-make db-seed      # tuỳ chọn: seed tri thức, danh mục, tài khoản user/editor/admin
+make seed         # master data ban đầu: địa danh 2 cấp + tọa độ, loài, mẫu chăm sóc
+make db-seed      # tuỳ chọn: seed tri thức, danh mục mẫu, tài khoản user/editor/admin
 
 # Terminal 1 — API (watch mode)
 pnpm --dir packages/server start:dev
@@ -108,7 +109,7 @@ pnpm --dir packages/pwa dev
 
 `.env` ở root được cả hai app đọc (`packages/server` qua `ConfigModule`, `packages/pwa` qua Vite `envDir`). Sửa `DATABASE_URL` và `POSTGRES_*` cùng nhau; `API_BASE_URL` phải khớp `PORT`; `CORS_ORIGIN` gồm origin PWA.
 
-`make` không tham số liệt kê toàn bộ target: `db-*` (`db-up`, `db-down`, `db-down-v`, `db-restart`, `db-ps`, `db-logs`, `db-deploy`, `db-migrate NAME=...`, `db-generate`, `db-seed`, `db-psql`, `db-studio`, `db-reset CONFIRM=yes`), `test*`, `build`, `verify`. E2E chạy với API host đang bật: `make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"`. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
+`make` không tham số liệt kê toàn bộ target: `db-*` (`db-up`, `db-down`, `db-down-v`, `db-restart`, `db-ps`, `db-logs`, `db-deploy`, `db-migrate NAME=...`, `db-generate`, `db-seed-master`, `db-seed`, `db-psql`, `db-studio`, `db-reset CONFIRM=yes`), `test*`, `build`, `verify`. `make seed` (alias của `db-seed-master`) nạp master data ban đầu; `make db-seed` nạp thêm dữ liệu mẫu/dev. E2E chạy với API host đang bật: `make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"`. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
 
 Production: dùng PostgreSQL 16+ có `vector` và `pg_trgm` (managed hoặc container riêng), đặt API/PWA chạy bằng process manager trên host sau TLS reverse proxy cùng host/site (`COOKIE_SECURE=true`, `CORS_ORIGIN` và `API_BASE_URL` theo origin HTTPS đó) để cookie refresh HttpOnly + CSRF hoạt động.
 
@@ -182,6 +183,7 @@ E2E xác thực gọi backend thật: cần chạy backend (PostgreSQL đã migr
 # từ root repo — dùng chung .env với Docker Postgres và PWA
 make env                     # tạo .env từ .env.example
 make db-setup                # build/start Postgres + chạy Prisma migrate deploy
+make seed                    # master data ban đầu: địa danh 2 cấp + tọa độ, loài, mẫu chăm sóc
 make db-seed                 # danh mục mẫu, tri thức đã duyệt, user/editor/admin dev
 pnpm --dir packages/server prisma:generate
 pnpm --dir packages/server start:dev

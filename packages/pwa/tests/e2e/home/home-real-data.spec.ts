@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { API_BASE_URL, isApiResponse, registerAccount, uniqueEmail } from '../helpers';
+import {
+	API_BASE_URL,
+	ingestWeather,
+	isApiResponse,
+	registerAccount,
+	uniqueEmail,
+} from '../helpers';
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -11,13 +17,32 @@ function apiPath(response: { url(): string }): string {
 }
 
 test.describe('Home đọc dữ liệu thật từ backend', () => {
-	test('hồ sơ hộ, thời tiết và cảnh báo lấy từ API seed', async ({ page, context }) => {
+	test('hồ sơ hộ, thời tiết và cảnh báo lấy từ API backend', async ({ page, context, request }) => {
 		const displayName = `Hộ API ${randomUUID().slice(0, 8)}`;
 		await registerAccount(context.request, {
 			loginIdentifier: uniqueEmail('home-real'),
 			displayName,
 			provinceCode: '01',
 			communeCode: '00004',
+		});
+		await ingestWeather(request, {
+			provinceCode: '01',
+			communeCode: '00004',
+			source: 'e2e-home-real',
+			current: {
+				temperature_2m: 24.5,
+				relative_humidity_2m: 78,
+				precipitation: 0.2,
+				wind_speed_10m: 6.1,
+			},
+			alerts: [
+				{
+					type: 'HEAVY_RAIN',
+					severity: 'WARNING',
+					title: 'Mưa lớn tại Hà Nội',
+					message: 'Dự báo mưa lớn trong 24 giờ tới.',
+				},
+			],
 		});
 
 		const householdResponse = page.waitForResponse((response) =>

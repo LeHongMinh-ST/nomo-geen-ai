@@ -26,6 +26,8 @@ export function weatherQueryOptions(householdId: string | null) {
 		queryFn: createOfflineCachedQueryFn(householdId, 'weather', () => api.currentWeather()),
 		networkMode: 'always',
 		refetchOnReconnect: 'always',
+		// Snapshot backend expires after WEATHER_REFRESH_MINUTES=60; refresh once an hour.
+		refetchInterval: 60 * 60 * 1000,
 	});
 }
 
