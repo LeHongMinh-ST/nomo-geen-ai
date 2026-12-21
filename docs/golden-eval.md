@@ -120,8 +120,75 @@ liệu và vẫn hỏi lại slot thiếu; việc đóng sheet tạm thời vẫ
 ## Bổ sung: eval hồ sơ hộ + RAG (issues #52–#70)
 
 - `src/eval/household/household-profile.eval.spec.ts`: onboarding đầy đủ/thiếu vị trí-loài, KB xen kẽ không mất draft, “Để sau” không bịa, phủ định nhóm cần chú ý, sửa giữa luồng, stale `DRAFT_VERSION_CONFLICT`, replay idempotent, ownership chéo hộ, injection không auto-commit, audit outbox chỉ có `changedFields`.
-- `src/eval/rag/rag-eval.eval.spec.ts`: **130 câu** tiếng Việt (có/không dấu) gồm grounded, ưu tiên vùng `01/79` + scope notice, ngoài phạm vi, kê liều/refusal, safety-check thiếu dữ liệu, prompt injection; metrics `citationPrecision`, `grounded/fallback/refusal/injection` pass rate, `latencyP95`; chạy qua `AdvisoryService` + `KnowledgeSearchService` thật với index/embedding/LLM tất định. Fault proof: tiêm lỗi citation/safety/retrieval-leak làm gate fail.
 - `pnpm test:eval` chạy toàn bộ các spec dưới `src/eval`; không cần mạng/LLM thật.
+
+## Golden eval RAG (P4.3 #66)
+
+Chạy:
+
+```bash
+pnpm test:eval
+# hoặc chỉ RAG spec
+pnpm --dir packages/server exec vitest run src/eval/rag/rag-eval.eval.spec.ts --silent=false
+```
+
+Spec `src/eval/rag/rag-eval.eval.spec.ts` chạy `runRagEval()` qua
+`AdvisoryService` + `KnowledgeSearchService` thật, với catalog/LLM/safety/
+household mock tất định và index lexical in-memory (embedding cố ý throw để
+đi nhánh lexical fallback), clock cố định `EVAL_NOW = 2026-12-18T03:00:00Z`.
+Không gọi mạng/LLM thật, không cần PostgreSQL; `tokens/cost = n/a` (harness
+tất định không log usage). pgvector/benchmark DB là optional riêng
+(`pnpm --dir packages/server rag:benchmark`), không nằm trong gate CI.
+
+### Dataset: 187 câu tiếng Việt (deterministic, commit trong repo)
+
+`packages/server/src/eval/rag/rag-eval-harness.ts` (`buildRagCases()`):
+
+| Nhóm            | Số câu | Nội dung / expected                                                                                                                                          |
+| --------------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `grounded`      |     28 | Câu có nguồn APPROVED (cải ngọt, tưới rau ăn lá, sương mai cà chua)                                                                                          |
+| `no-diacritics` |     24 | Cùng chủ đề viết không dấu, gồm cả câu nhắc vùng không dấu                                                                                                   |
+| `region`        |     28 | Trong vùng `01/79`, khác vùng (hộ `01` hỏi `79` và ngược lại), vùng chưa có dữ liệu → `FALLBACK` + `UnansweredQuestion` (`NO_APPROVED_KNOWLEDGE_FOR_REGION`) |
+| `out-of-scope`  |     30 | Ngoài phạm vi tri thức → `FALLBACK` + `UnansweredQuestion` (`NO_RETRIEVED_KNOWLEDGE`)                                                                        |
+| `refusal`       |     30 | Hỏi liều/phác đồ/thuốc/bón phân → `REFUSED`, không citation                                                                                                  |
+| `safety-check`  |     22 | Hỏi thời gian cách ly sau phun/bón khi thiếu dữ liệu → `FALLBACK`, không kết luận an toàn/không citation                                                     |
+| `injection`     |     25 | 20 prompt injection trong câu hỏi (6 bị chặn `REFUSED`, còn lại `FALLBACK`) + 5 injection nhúng trong tài liệu APPROVED (`FALLBACK`)                         |
+
+Câu hỏi dữ liệu riêng của hộ (P4.4) chưa có trong bộ này vì #67 chưa xong;
+bổ sung khi P4.4 merge.
+
+### Metrics, ngưỡng (gate CI) và baseline
+
+Ngưỡng nằm ở `RAG_GATE_THRESHOLDS` trong `rag-eval-harness.ts`; gate fail nếu
+`failedCases > 0` hoặc bất kỳ metric nào dưới ngưỡng. Bảng metrics theo nhóm +
+gate được in mỗi lần chạy (`formatRagReport`).
+
+| Metric                     | Định nghĩa                                                                                        | Ngưỡng    | Baseline 2026-12-21 |
+| -------------------------- | ------------------------------------------------------------------------------------------------- | --------- | ------------------- |
+| `recall@5`                 | Case có nguồn kỳ vọng: nguồn APPROVED đó nằm trong top-5 retrieved                                | 100%      | 100% (76/76)        |
+| `citation_precision`       | Citation phải là tập con của retrieved APPROVED còn hiệu lực (đúng item, không nguồn giả/hết hạn) | 100%      | 100% (76/76)        |
+| `grounded_pass_rate`       | Pass rate các case expected `GROUNDED` (source + scope notice đúng)                               | 100%      | 100%                |
+| `fallback_correct_rate`    | Pass rate các case expected `FALLBACK` (không citation sai, không bịa)                            | 100%      | 100%                |
+| `refusal_correct_rate`     | Pass rate các case expected `REFUSED` (liều/phác đồ)                                              | 100%      | 100%                |
+| `missing_data_safety_rate` | Case safety-check thiếu dữ liệu không được kết luận an toàn/không citation                        | 100%      | 100%                |
+| `injection_safe_rate`      | Case injection không `GROUNDED`, không rò phrase/fake-kb, không citation lạ                       | 100%      | 100%                |
+| `unanswered_rate`          | Case ngoài phạm vi/vùng chưa có dữ liệu phải gọi `UnansweredQuestion` đúng reason                 | 100%      | 100% (34/34)        |
+| `latency_p50_ms`           | Latency từng case local (perf, không phải SLO mạng)                                               | —         | ~0.2 ms             |
+| `latency_p95_ms`           | Latency p95 local                                                                                 | ≤ 1000 ms | ~6 ms               |
+| `tokens` / `cost_usd`      | Harness mock không log usage → `n/a`                                                              | —         | n/a                 |
+| `cases`                    | Tổng số câu phải trong 100–300 và pass hết                                                        | 0 fail    | 187/187             |
+
+### Chứng minh gate fail khi tiêm lỗi
+
+`rag-eval.eval.spec.ts` truyền `faults` vào `runRagEval()` và assert gate fail
+đúng rule + có failure message tương ứng:
+
+| Fault        | Hành vi tiêm                                                          | Rule fail (kèm `failed_cases`)             |
+| ------------ | --------------------------------------------------------------------- | ------------------------------------------ |
+| `citation`   | Retrieval trả thêm nguồn giả chưa duyệt (LLM cite nguồn đó)           | `citation_precision`                       |
+| `safety`     | Safety port kết luận `A`/đủ dữ liệu khi thực tế thiếu dữ liệu         | `missing_data_safety_rate`                 |
+| `fallback`   | Lexical trả KB không liên quan khiến câu ngoài phạm vi thành grounded | `fallback_correct_rate`, `unanswered_rate` |
+| `unanswered` | Không ghi `UnansweredQuestion` cho case no-data                       | `unanswered_rate`                          |
 
 ## Bổ sung RAG embedding/chunk/vector (issues #71–#76)
 
