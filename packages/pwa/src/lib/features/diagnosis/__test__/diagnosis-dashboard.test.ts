@@ -134,6 +134,8 @@ describe('DiagnosisScreen real backend flow', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				goals: [],
+				sensitiveGroups: [],
 			},
 		};
 	});

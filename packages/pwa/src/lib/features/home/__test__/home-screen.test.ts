@@ -42,6 +42,8 @@ const householdResponse: HouseholdResponse = {
 		notifyWeather: true,
 		notifyDiagnosis: true,
 		notifyCapture: true,
+		goals: [],
+		sensitiveGroups: [],
 		status: 'ACTIVE',
 		createdAt: '2026-12-17T00:00:00.000Z',
 		updatedAt: '2026-12-17T00:00:00.000Z',
@@ -233,6 +235,8 @@ describe('HomeScreen server data', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				goals: [],
+				sensitiveGroups: [],
 			},
 		};
 	});

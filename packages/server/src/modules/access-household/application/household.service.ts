@@ -7,6 +7,7 @@ import {
   type HouseholdPreferences,
   normalizeHouseholdPreferences,
   normalizeHouseholdProfilePatch,
+  normalizeHouseholdSafetyProfile,
 } from '../domain/household.js';
 
 export type HouseholdUpdate =
@@ -137,7 +138,8 @@ export class HouseholdService {
     householdId: string,
     safetyProfile: Record<string, unknown> | null,
   ) {
-    return this.repo.updateHouseholdSafetyProfile(householdId, safetyProfile);
+    const update = normalizeHouseholdSafetyProfile(safetyProfile);
+    return this.repo.updateHouseholdSafetyProfile(householdId, update);
   }
 
   private async grantConsent(

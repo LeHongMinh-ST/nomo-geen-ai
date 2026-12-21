@@ -115,6 +115,32 @@ export function normalizeHouseholdProfilePatch(
   return patch;
 }
 
+export interface HouseholdSafetyProfileUpdate {
+  safetyProfile: Record<string, unknown> | null;
+  sensitiveGroups?: SensitiveGroup[];
+}
+
+/**
+ * Legacy `PATCH /households/me/safety-profile` payload. When `groups` is
+ * present it is validated with the same canonical rules as capture and synced
+ * to the Household.sensitiveGroups source-of-truth column.
+ */
+export function normalizeHouseholdSafetyProfile(
+  input: Record<string, unknown> | null,
+): HouseholdSafetyProfileUpdate {
+  if (input === null) {
+    return { safetyProfile: null, sensitiveGroups: [] };
+  }
+  if (!Object.hasOwn(input, 'groups')) {
+    return { safetyProfile: input };
+  }
+  const sensitiveGroups = normalizeSensitiveGroups(input.groups);
+  return {
+    safetyProfile: { ...input, groups: sensitiveGroups },
+    sensitiveGroups,
+  };
+}
+
 export interface HouseholdPreferences {
   textScale: TextScale;
   voiceEnabled: boolean;
@@ -254,7 +280,7 @@ export interface AccessRepository {
   ): Promise<HouseholdRecord>;
   updateHouseholdSafetyProfile(
     householdId: string,
-    safetyProfile: Record<string, unknown> | null,
+    update: HouseholdSafetyProfileUpdate,
   ): Promise<HouseholdRecord>;
   updateHouseholdDetails(
     householdId: string,

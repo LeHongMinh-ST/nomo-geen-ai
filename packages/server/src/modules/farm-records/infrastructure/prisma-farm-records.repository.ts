@@ -586,7 +586,7 @@ export class PrismaFarmRecordsRepository {
     const [household, sites, care] = await Promise.all([
       this.prisma.household.findUnique({
         where: { id: householdId },
-        select: { safetyProfile: true, sensitiveGroups: true, goals: true },
+        select: { safetyProfile: true, sensitiveGroups: true },
       }),
       farm
         ? this.prisma.site.findMany({
@@ -853,7 +853,6 @@ function safetyProfileView(
     | {
         safetyProfile: unknown;
         sensitiveGroups?: string[] | null;
-        goals?: string[] | null;
       }
     | null
     | undefined,

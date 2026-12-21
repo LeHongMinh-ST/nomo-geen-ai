@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { isSensitiveGroup } from '../../../shared/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import type {
   AccessRepository,
@@ -12,23 +11,9 @@ import type {
   HouseholdPreferences,
   HouseholdProfilePatch,
   HouseholdRecord,
+  HouseholdSafetyProfileUpdate,
 } from '../domain/household.js';
 import { DEFAULT_PREFERENCES } from '../domain/household.js';
-
-/** Legacy safetyProfile.groups -> canonical sensitiveGroups. */
-function sensitiveGroupsFromSafetyProfile(
-  value: Record<string, unknown> | null | undefined,
-): string[] | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return undefined;
-  const groups = value.groups;
-  if (!Array.isArray(groups)) return undefined;
-  const valid = groups
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim().toLowerCase())
-    .filter(isSensitiveGroup);
-  return [...new Set(valid)];
-}
 
 @Injectable()
 export class PrismaAccessRepository implements AccessRepository {
@@ -105,21 +90,18 @@ export class PrismaAccessRepository implements AccessRepository {
 
   updateHouseholdSafetyProfile(
     householdId: string,
-    safetyProfile: Record<string, unknown> | null,
+    update: HouseholdSafetyProfileUpdate,
   ): Promise<HouseholdRecord> {
-    const groups = sensitiveGroupsFromSafetyProfile(safetyProfile);
     return this.prisma.household.update({
       where: { id: householdId },
       data: {
         safetyProfile:
-          safetyProfile === null
+          update.safetyProfile === null
             ? Prisma.DbNull
-            : (safetyProfile as Prisma.InputJsonValue),
-        ...(safetyProfile === null
-          ? { sensitiveGroups: [] }
-          : groups
-            ? { sensitiveGroups: groups }
-            : {}),
+            : (update.safetyProfile as Prisma.InputJsonValue),
+        ...(update.sensitiveGroups !== undefined
+          ? { sensitiveGroups: update.sensitiveGroups }
+          : {}),
       },
     });
   }

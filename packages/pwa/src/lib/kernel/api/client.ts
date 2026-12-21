@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch';
+import { parseHouseholdGoalList, parseSensitiveGroupList } from '../household-profile';
 import { getCsrfToken } from './csrf';
 import { ApiError, apiErrorFromBody, toApiError } from './errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
@@ -159,6 +160,23 @@ async function unwrap<T>(promise: ApiResult<T>): Promise<T> {
 	return result.data as T;
 }
 
+function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown) {
+	const goals = parseHouseholdGoalList(rawGoals);
+	const sensitiveGroups = parseSensitiveGroupList(rawSensitiveGroups);
+	return {
+		goals: goals.ok ? goals.values : [],
+		sensitiveGroups: sensitiveGroups.ok ? sensitiveGroups.values : [],
+	};
+}
+
+/** Normalize goals/sensitiveGroups for API responses and cached sessions. */
+export function normalizeHouseholdProfile(profile: HouseholdProfile): HouseholdProfile {
+	return {
+		...profile,
+		...canonicalHouseholdLists(profile.goals, profile.sensitiveGroups),
+	};
+}
+
 /** Map raw Prisma household to the client-facing profile shape. */
 export function toHouseholdProfile(record: HouseholdRecordLike): HouseholdProfile {
 	return {
@@ -171,8 +189,7 @@ export function toHouseholdProfile(record: HouseholdRecordLike): HouseholdProfil
 		notifyWeather: record.notifyWeather,
 		notifyDiagnosis: record.notifyDiagnosis,
 		notifyCapture: record.notifyCapture,
-		goals: Array.isArray(record.goals) ? record.goals : [],
-		sensitiveGroups: Array.isArray(record.sensitiveGroups) ? record.sensitiveGroups : [],
+		...canonicalHouseholdLists(record.goals, record.sensitiveGroups),
 	};
 }
 
@@ -186,8 +203,8 @@ interface HouseholdRecordLike {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
-	goals?: string[];
-	sensitiveGroups?: string[];
+	goals?: unknown;
+	sensitiveGroups?: unknown;
 }
 
 export function createApiClient({

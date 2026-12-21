@@ -8,13 +8,21 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { ConsentType } from '@prisma/client';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount } from '../../../shared/auth/decorators.js';
 import { HouseholdService } from '../application/household.service.js';
 import {
+  ConsentDto,
   GrantConsentDto,
+  HouseholdDto,
+  HouseholdResponseDto,
   UpdateHouseholdDto,
   UpdateLocationDto,
   UpdatePreferencesDto,
@@ -29,11 +37,13 @@ export class HouseholdController {
   constructor(private readonly households: HouseholdService) {}
 
   @Get()
+  @ApiOkResponse({ type: HouseholdResponseDto })
   get(@CurrentAccount() actor: AuthenticatedActor) {
     return this.households.getHousehold(actor.householdId);
   }
 
   @Patch()
+  @ApiOkResponse({ type: HouseholdDto })
   updateHousehold(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateHouseholdDto,
@@ -45,6 +55,7 @@ export class HouseholdController {
   }
 
   @Patch('profile')
+  @ApiOkResponse({ type: HouseholdDto })
   updateProfile(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateProfileDto,
@@ -56,6 +67,7 @@ export class HouseholdController {
   }
 
   @Patch('location')
+  @ApiOkResponse({ type: HouseholdDto })
   updateLocation(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateLocationDto,
@@ -68,6 +80,7 @@ export class HouseholdController {
   }
 
   @Patch('preferences')
+  @ApiOkResponse({ type: HouseholdDto })
   updatePreferences(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdatePreferencesDto,
@@ -79,6 +92,7 @@ export class HouseholdController {
   }
 
   @Patch('safety-profile')
+  @ApiOkResponse({ type: HouseholdDto })
   updateSafetyProfile(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: UpdateSafetyProfileDto,
@@ -90,11 +104,13 @@ export class HouseholdController {
   }
 
   @Get('consents')
+  @ApiOkResponse({ type: [ConsentDto] })
   consents(@CurrentAccount() actor: AuthenticatedActor) {
     return this.households.listConsents(actor.householdId);
   }
 
   @Post('consents')
+  @ApiCreatedResponse({ type: ConsentDto })
   grantConsent(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: GrantConsentDto,
@@ -107,6 +123,7 @@ export class HouseholdController {
   }
 
   @Delete('consents/:type')
+  @ApiOkResponse({ type: ConsentDto })
   revokeConsent(
     @CurrentAccount() actor: AuthenticatedActor,
     @Param('type', new ParseEnumPipe(ConsentType)) type: ConsentType,
