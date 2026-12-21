@@ -135,7 +135,7 @@
 		{#if step === 'splash'}
 			<div
 				class="ng-frame ng-opening col-start-1 row-start-1"
-				style="background:linear-gradient(180deg, rgb(230,240,226) 0%, rgb(244,248,241) 60%, rgb(244,248,241) 100%);"
+				style="background:linear-gradient(180deg, #EEF7FC 0%, #E4F5E8 60%, #F6F9F7 100%);"
 				out:stepOut|global
 			>
 				<button
@@ -171,13 +171,13 @@
 					<path
 						class="ng-open-hill ng-open-hill-a"
 						d="M0 640 Q100 612 200 634 T390 628 L390 844 L0 844 Z"
-						fill="#CFE5C6"
+						fill="#CFE6D8"
 						opacity="0.8"
 					></path>
 					<path
 						class="ng-open-hill ng-open-hill-b"
 						d="M0 678 Q120 662 230 676 T390 672 L390 844 L0 844 Z"
-						fill="#B5D9A8"
+						fill="#B5D98E"
 					></path>
 				</svg>
 
@@ -210,7 +210,7 @@
 
 					<div
 						class="ng-opening-tag"
-						style="position:absolute;left:24px;right:24px;top:500px;text-align:center;font-size:16px;color:rgb(74,92,71);"
+						style="position:absolute;left:24px;right:24px;top:500px;text-align:center;font-size:16px;color:#3F5560;"
 					>
 						{splashCopy.tagline}
 					</div>
@@ -307,8 +307,7 @@
 							variant="primary"
 							size="l"
 							full
-							class="bg-[#3F7D3A] active:bg-[#356b31]"
-							style="box-shadow: 0 6px 14px rgba(63,125,58,0.3)"
+							style="box-shadow: 0 4px 12px rgba(30,139,60,0.28)"
 							onclick={advance}>{slide.cta}</Button
 						>
 					</div>
@@ -345,7 +344,7 @@
 		width: 9px;
 		height: 9px;
 		border-radius: 50%;
-		background: rgb(63, 125, 58);
+		background: #1E8B3C;
 		animation: ng-open-dot 1.2s ease-in-out infinite;
 	}
 

@@ -47,6 +47,7 @@ function makeHarness(
   options: {
     caseRecord?: DiagnosisCase;
     profileRecord?: PestDiseaseProfile;
+    profiles?: PestDiseaseProfile[];
     safetyResult?: {
       harvestWindowKnown: boolean;
       verdict: 'A' | 'B' | 'C';
@@ -69,7 +70,9 @@ function makeHarness(
     }),
   } as unknown as MediaService;
   const knowledge = {
-    listApprovedProfiles: vi.fn().mockResolvedValue([profileRecord]),
+    listApprovedProfiles: vi
+      .fn()
+      .mockResolvedValue(options.profiles ?? [profileRecord]),
   } as unknown as PestDiseaseService;
   const vision = {
     analyze: vi.fn().mockResolvedValue(visionResult),
@@ -239,6 +242,74 @@ describe('DiagnosisAnalysisHandler', () => {
           expect.objectContaining({
             profileId: chemicalProfile.id,
             chemicalAllowed: false,
+          }),
+        ],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('filters vision catalog by case domain and passes domain/species context', async () => {
+    const cropProfile = {
+      ...profile,
+      id: 'crop-profile',
+      domain: 'CROP',
+      commonName: 'Sâu tơ',
+    } as unknown as PestDiseaseProfile;
+    const livestockProfile = {
+      ...profile,
+      id: 'livestock-profile',
+      domain: 'LIVESTOCK',
+      commonName: 'Bệnh Newcastle',
+      speciesIds: ['LIVESTOCK_CHICKEN'],
+    } as unknown as PestDiseaseProfile;
+    const livestockCase = {
+      ...diagnosisCase,
+      subjectDomain: 'LIVESTOCK',
+      subjectRef: { speciesId: 'LIVESTOCK_CHICKEN' },
+    } as unknown as DiagnosisCase;
+    const { handler, vision, repo } = makeHarness(
+      {
+        candidates: [
+          {
+            profileId: 'livestock-profile',
+            label: 'Bệnh Newcastle',
+            confidence: 0.88,
+            observedSymptoms: ['vẹo cổ'],
+          },
+        ],
+        providerAvailable: true,
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v2',
+      },
+      {
+        caseRecord: livestockCase,
+        profiles: [cropProfile, livestockProfile],
+      },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(vision.analyze).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domain: 'LIVESTOCK',
+        speciesId: 'LIVESTOCK_CHICKEN',
+        catalog: [{ profileId: 'livestock-profile', label: 'Bệnh Newcastle' }],
+      }),
+      { householdId: 'household-1', diagnosisCaseId: 'case-1' },
+    );
+    expect(repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        status: 'COMPLETED',
+        candidates: [
+          expect.objectContaining({
+            profileId: 'livestock-profile',
+            label: 'Bệnh Newcastle',
           }),
         ],
       }),

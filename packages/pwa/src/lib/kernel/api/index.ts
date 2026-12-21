@@ -97,6 +97,7 @@ export type {
 	HouseholdResponse,
 	LoginRequest,
 	MediaAssetResponse,
+	MediaSignedUrlResponse,
 	MeResponse,
 	NewsArticleDetail,
 	NewsArticleSummary,

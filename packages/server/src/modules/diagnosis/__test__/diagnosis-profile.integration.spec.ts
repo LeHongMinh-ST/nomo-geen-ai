@@ -1100,5 +1100,99 @@ describeDb('Diagnosis + health profile integration', () => {
       knowledgeItemId: null,
       knowledgeVersion: null,
     });
+
+    await expect(
+      service.createProfile(accountA, {
+        ...baseProfile,
+        domain: 'LIVESTOCK',
+      }),
+    ).rejects.toMatchObject({ code: 'SPECIES_DOMAIN_MISMATCH' });
+    await expect(
+      service.createProfile(accountA, {
+        ...baseProfile,
+        speciesIds: ['CROP_CABBAGE_SWEET', 'LIVESTOCK_CHICKEN'],
+      }),
+    ).rejects.toMatchObject({ code: 'SPECIES_DOMAIN_MISMATCH' });
+    const livestockProfile = await service.createProfile(accountA, {
+      ...baseProfile,
+      speciesIds: ['LIVESTOCK_CHICKEN'],
+      scope: { speciesIds: ['LIVESTOCK_CHICKEN'] },
+      commonName: 'Bệnh Newcastle',
+    });
+    expect(livestockProfile.domain).toBe('LIVESTOCK');
+  });
+
+  it('derives subjectDomain for LIVESTOCK/AQUA units and rejects cross-domain mismatches', async () => {
+    const farm = await prisma.farm.findFirstOrThrow({
+      where: { householdId: householdA },
+    });
+    const siteId = uuidv7();
+    const chickenUnitId = uuidv7();
+    await prisma.site.create({
+      data: {
+        id: siteId,
+        farmId: farm.id,
+        type: 'CHUONG',
+        name: 'Chuồng gà',
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: chickenUnitId,
+        siteId,
+        domain: 'LIVESTOCK',
+        speciesId: 'LIVESTOCK_CHICKEN',
+        speciesLabel: 'Gà',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+        status: 'ACTIVE',
+      },
+    });
+
+    const fromUnit = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      unitId: chickenUnitId,
+      idempotencyKey: 'domain-livestock-1',
+    });
+    expect(fromUnit.statusCode).toBe(201);
+    expect(fromUnit.json()).toMatchObject({
+      subjectDomain: 'LIVESTOCK',
+      unitId: chickenUnitId,
+      siteId,
+      speciesId: 'LIVESTOCK_CHICKEN',
+    });
+
+    const fromDomain = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      domain: 'AQUA',
+      speciesId: 'AQUA_SHRIMP',
+      idempotencyKey: 'domain-aqua-1',
+    });
+    expect(fromDomain.statusCode).toBe(201);
+    expect(fromDomain.json()).toMatchObject({
+      subjectDomain: 'AQUA',
+      speciesId: 'AQUA_SHRIMP',
+    });
+
+    const unitMismatch = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      unitId: chickenUnitId,
+      domain: 'AQUA',
+    });
+    expect(unitMismatch.statusCode).toBe(400);
+    expect(unitMismatch.json()).toMatchObject({
+      code: 'DIAGNOSIS_DOMAIN_MISMATCH',
+    });
+
+    const speciesMismatch = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      domain: 'CROP',
+      speciesId: 'AQUA_SHRIMP',
+    });
+    expect(speciesMismatch.statusCode).toBe(400);
+    expect(speciesMismatch.json()).toMatchObject({
+      code: 'DIAGNOSIS_DOMAIN_MISMATCH',
+    });
   });
 });

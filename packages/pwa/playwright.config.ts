@@ -16,7 +16,7 @@ export default defineConfig({
 		hasTouch: true,
 		isMobile: true,
 		trace: 'on-first-retry',
-		permissions: ['microphone'],
+		permissions: ['microphone', 'camera'],
 		launchOptions: {
 			args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 		},

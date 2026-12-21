@@ -60,7 +60,7 @@ describe('notifications model', () => {
 		});
 		expect(diagnosisWithCase.caseId).toBe('case-123');
 		expect(notificationDestination(diagnosisWithCase)).toEqual({
-			route: '/diagnosis',
+			route: '/capture',
 			query: 'case=case-123',
 		});
 
@@ -179,7 +179,7 @@ describe('notifications model', () => {
 					payloadRefs: { caseId: 'case-9' },
 				}),
 			),
-		).toEqual({ route: '/diagnosis', query: 'case=case-9' });
+		).toEqual({ route: '/capture', query: 'case=case-9' });
 		expect(
 			notificationDestination(
 				notificationFromApi({

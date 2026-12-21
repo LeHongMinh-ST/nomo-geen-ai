@@ -6,7 +6,6 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
-	import { cn } from '#lib/utils/cn';
 	import { farmCopy } from '../constants';
 	import type { ProductionUnitData, ProductionUnitKind } from '../types';
 	import GrowthStageBar from './GrowthStageBar.svelte';
@@ -41,25 +40,25 @@
 		herd: 'ga',
 		pond: 'ao-nuoc'
 	};
+	const cardStyle =
+		'display: flex; flex-direction: column; gap: 12px; border-radius: 16px; background: #FFFFFF; padding: 12px; color: #10261A;';
 </script>
 
 {#if loading}
 	<div
 		role="status"
-		class={cn(
-			'flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4',
-			className
-		)}
+		class={className}
+		style="{cardStyle} border: 1px solid #EEF3EF"
 	>
-		<div class="flex items-center gap-3">
+		<div style="display: flex; align-items: center; gap: 12px">
 			<Skeleton class="size-12 shrink-0 rounded-icon-tile" />
-			<div class="flex flex-1 flex-col gap-2">
+			<div style="display: flex; flex: 1; flex-direction: column; gap: 8px">
 				<Skeleton class="h-5 w-1/2" />
 				<Skeleton class="h-4 w-1/3" />
 			</div>
 		</div>
 		<Skeleton class="h-2.5 w-full rounded-pill" />
-		<p class="m-0 type-caption text-ink-2">{copy.loading}</p>
+		<p style="margin: 0; font-size: 13px; color: #5F6F66">{copy.loading}</p>
 	</div>
 {:else if error}
 	<InlineBanner
@@ -79,23 +78,18 @@
 		class={className}
 	/>
 {:else}
-	<section
-		class={cn(
-			'flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4 text-ink',
-			className
-		)}
-	>
-		<header class="flex items-start gap-3">
+	<section class={className} style="{cardStyle} border: 1px solid #EEF3EF">
+		<header style="display: flex; align-items: flex-start; gap: 12px">
 			<span
-				class="flex size-12 shrink-0 items-center justify-center rounded-icon-tile border border-divider bg-mint-50 text-green-700"
+				style="width: 40px; height: 40px; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #D6EEDC; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #1B7A34"
 			>
-				<Icon name={kindIcon[unit.kind]} size={24} strokeWidth={1.75} />
+				<Icon name={kindIcon[unit.kind]} size={20} strokeWidth={1.8} />
 			</span>
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="type-caption text-ink-2">{copy.kindLabels[unit.kind]}</span>
-				<h2 class="type-card-title m-0 text-ink">{unit.name}</h2>
+			<div style="display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 1px">
+				<span style="font-size: 13px; line-height: 18px; color: #5F6F66">{copy.kindLabels[unit.kind]}</span>
+				<h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 500">{unit.name}</h2>
 				{#if unit.subtitle}
-					<span class="type-caption text-ink-2">{unit.subtitle}</span>
+					<span style="font-size: 13px; line-height: 18px; color: #5F6F66">{unit.subtitle}</span>
 				{/if}
 			</div>
 			{#if unit.status && unit.statusLabel}
@@ -106,18 +100,20 @@
 		</header>
 
 		{#if unit.ageLabel}
-			<p class="m-0 flex items-center gap-1.5 type-body text-ink-2">
-				<Icon name="clock" size={17} strokeWidth={1.75} class="shrink-0 text-green-700" />
-				<span>{copy.age}: <span class="font-medium text-ink">{unit.ageLabel}</span></span>
+			<p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5F6F66">
+				<Icon name="clock" size={16} strokeWidth={1.75} />
+				<span>{copy.age}: <span style="font-weight: 500; color: #10261A">{unit.ageLabel}</span></span>
 			</p>
 		{/if}
 
 		{#if unit.stats && unit.stats.length > 0}
-			<dl class="m-0 grid grid-cols-2 gap-2 rounded-block border border-line-soft bg-surface-tint p-3">
+			<dl style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
 				{#each unit.stats as stat (stat.label)}
-					<div class="flex flex-col gap-0.5">
-						<dt class="type-caption text-ink-2">{stat.label}</dt>
-						<dd class="m-0 text-16 font-semibold text-ink">{stat.value}</dd>
+					<div
+						style="display: flex; flex-direction: column; gap: 2px; border-radius: 14px; background: #F3FAF4; padding: 10px"
+					>
+						<dt style="font-size: 13px; color: #5F6F66">{stat.label}</dt>
+						<dd style="margin: 0; font-size: 16px; font-weight: 600; color: #10261A">{stat.value}</dd>
 					</div>
 				{/each}
 			</dl>
@@ -126,13 +122,13 @@
 		{#if unit.stages && unit.stages.length > 0}
 			<GrowthStageBar stages={unit.stages} stageIndex={unit.stageIndex} currentLabel={unit.stageLabel} />
 		{:else if unit.stageLabel}
-			<p class="m-0 type-body text-ink-2">
-				{copy.stage}: <span class="font-medium text-ink">{unit.stageLabel}</span>
+			<p style="margin: 0; font-size: 13px; color: #5F6F66">
+				{copy.stage}: <span style="font-weight: 500; color: #10261A">{unit.stageLabel}</span>
 			</p>
 		{/if}
 
 		{#if unit.healthScore !== undefined && unit.healthScore !== null}
-			<div class="flex justify-center rounded-block border border-line-soft bg-surface-tint p-2">
+			<div style="display: flex; justify-content: center; border-radius: 14px; background: #E4F5E8; padding: 8px">
 				<HealthScoreGauge
 					score={unit.healthScore}
 					label={copy.health}
@@ -142,12 +138,14 @@
 			</div>
 		{/if}
 
-		<div class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3">
-			<span class="type-caption font-medium text-ink-2">{copy.nextTask}</span>
+		<div
+			style="display: flex; flex-direction: column; gap: 8px; border-radius: 14px; background: #F3FAF4; padding: 10px"
+		>
+			<span style="font-size: 13px; font-weight: 500; color: #5F6F66">{copy.nextTask}</span>
 			{#if unit.nextTask}
-				<span class="text-15 font-medium text-ink">{unit.nextTask.title}</span>
+				<span style="font-size: 15px; font-weight: 500; color: #10261A">{unit.nextTask.title}</span>
 				{#if unit.nextTask.dueLabel}
-					<span class="type-caption text-ink-2">{unit.nextTask.dueLabel}</span>
+					<span style="font-size: 13px; color: #5F6F66">{unit.nextTask.dueLabel}</span>
 				{/if}
 				{#if onNextTask}
 					<Button variant="primary" size="l" full disabled={disabled} onclick={() => onNextTask(unit)}>
@@ -155,7 +153,7 @@
 					</Button>
 				{/if}
 			{:else}
-				<span class="type-caption text-ink-2">{copy.noNextTask}</span>
+				<span style="font-size: 13px; color: #5F6F66">{copy.noNextTask}</span>
 			{/if}
 		</div>
 

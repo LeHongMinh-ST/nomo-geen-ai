@@ -129,14 +129,8 @@ test.describe('Home cảnh báo thời tiết → tác động theo đơn vị',
 		expect(unitImpact.recommendation).toContain('Che phủ luống');
 		expect(unitImpact.description).toContain('Cây/con non');
 
-		const weatherSection = page.getByRole('region', { name: 'Thời tiết hôm nay' });
-		await expect(weatherSection.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
-		await expect(
-			weatherSection.getByRole('heading', { name: 'Tác động & khuyến nghị' }),
-		).toBeVisible();
-		await expect(weatherSection.getByText('Toàn hộ')).toBeVisible();
-		await expect(weatherSection.getByText('Cải ngọt').first()).toBeVisible();
-		await expect(weatherSection.getByText(unitImpact.description)).toBeVisible();
-		await expect(weatherSection.getByText(/Khuyến nghị: Che phủ luống/)).toBeVisible();
+		await expect(page.getByText('Thời tiết', { exact: true })).toBeVisible();
+		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
+		await expect(page.getByText('Hồ sơ sản xuất', { exact: true })).toHaveCount(0);
 	});
 });

@@ -6,7 +6,7 @@ import type { DiagnosisGuidePartOption } from '#lib/features/camera';
  */
 export const diagnosisRoutes = {
 	home: '/home',
-	diagnosis: '/diagnosis',
+	diagnosis: '/capture',
 	farm: '/farm',
 } as const;
 

@@ -38,7 +38,10 @@
 		<InlineBanner tone="danger" description={error} />
 	{/if}
 
-	<div class="flex flex-col divide-y divide-line-soft rounded-card border-[1.5px] border-card-border bg-white px-4">
+	<div
+		class="flex flex-col divide-y divide-line-soft rounded-[22px] bg-white px-4"
+		style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	>
 		<div class="py-2.5">
 			<Switch
 				checked={value.enabled}

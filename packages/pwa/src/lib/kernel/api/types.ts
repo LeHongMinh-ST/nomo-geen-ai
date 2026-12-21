@@ -533,6 +533,12 @@ export interface MediaAssetResponse {
 	createdAt: string;
 }
 
+export interface MediaSignedUrlResponse {
+	mediaId: string;
+	url: string;
+	expiresAt: string;
+}
+
 export type DiagnosisCaseStatus =
 	'DRAFT' | 'QUALITY_CHECK' | 'ANALYZING' | 'COMPLETED' | 'NEEDS_RETAKE' | 'FAILED' | string;
 

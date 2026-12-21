@@ -7,7 +7,7 @@
 	let { size = 200, class: className = '' }: Props = $props();
 </script>
 
-<!-- Minh họa chậu cây thông minh — mock DS v2 (board 02) -->
+<!-- Minh họa chậu cây thông minh -->
 <svg
 	width={size}
 	height={size === 72 ? 72 : 172}

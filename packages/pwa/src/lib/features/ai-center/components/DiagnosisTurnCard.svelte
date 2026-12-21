@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { createQuery } from '@tanstack/svelte-query';
 	import { Badge, Button, Icon, InlineBanner } from '#lib/components';
+	import { authState } from '#lib/features/auth';
 	import {
 		candidateSourceLabel,
 		confidencePercent,
 		diagnosisCopy,
+		diagnosisMediaSignedUrlQueryOptions,
 	} from '#lib/features/diagnosis';
 	import { aiCenterCopy } from '../ai-center-constants';
 	import type { AssistantTurn } from '../assistant-conversation';
@@ -22,28 +25,57 @@
 	const copy = aiCenterCopy.diagnosis;
 	const state = $derived(turn.diagnosis);
 	const view = $derived(state ? diagnosisViewFromTurn(state) : null);
+	const mediaId = $derived(state?.case?.mediaIds[0] ?? '');
+	const mediaQuery = createQuery(() =>
+		diagnosisMediaSignedUrlQueryOptions(
+			authState.session?.household.householdId ?? null,
+			mediaId,
+		),
+	);
+	const mediaUrl = $derived(mediaQuery.data?.url ?? '');
 </script>
+
+{#snippet uploadedPhoto()}
+	{#if mediaUrl}
+		<img
+			src={mediaUrl}
+			alt="Ảnh đã tải lên để chẩn đoán"
+			class="h-40 w-full rounded-block object-cover"
+		/>
+	{:else if mediaId}
+		<div
+			role="img"
+			aria-label={mediaQuery.isError
+				? 'Không tải được ảnh chẩn đoán'
+				: 'Đang tải ảnh chẩn đoán'}
+			class="h-40 w-full rounded-block bg-surface-tint"
+		></div>
+	{/if}
+{/snippet}
 
 {#if state}
 	{#if state.phase === 'UPLOADING' || state.phase === 'ANALYZING'}
 		<article
-			class="flex items-center gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4"
+			class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4"
 			role="status"
 			aria-live="polite"
 		>
-			<span
-				class="flex size-10 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
-				aria-hidden="true"
-			>
-				<Icon name="sau-benh" size={20} strokeWidth={1.75} />
-			</span>
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="type-caption text-ink-2">{copy.processingTitle}</span>
-				<span class="type-body text-ink">
-					{state.phase === 'UPLOADING'
-						? diagnosisCopy.processing.uploading
-						: diagnosisCopy.processing.analyzing}
+			{@render uploadedPhoto()}
+			<div class="flex items-center gap-3">
+				<span
+					class="flex size-10 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
+					aria-hidden="true"
+				>
+					<Icon name="sau-benh" size={20} strokeWidth={1.75} />
 				</span>
+				<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="type-caption text-ink-2">{copy.processingTitle}</span>
+					<span class="type-body text-ink">
+						{state.phase === 'UPLOADING'
+							? diagnosisCopy.processing.uploading
+							: diagnosisCopy.processing.analyzing}
+					</span>
+				</div>
 			</div>
 		</article>
 	{:else if state.phase === 'QUEUED'}
@@ -71,6 +103,7 @@
 		<article
 			class="flex flex-col gap-3 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4 text-ink"
 		>
+			{@render uploadedPhoto()}
 			<header class="flex items-start gap-3">
 				<span
 					class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-orange-ink shadow-lift-sm"
@@ -135,6 +168,7 @@
 		<article
 			class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4 text-ink"
 		>
+			{@render uploadedPhoto()}
 			<header class="flex items-start gap-3">
 				<span
 					class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
@@ -151,6 +185,13 @@
 					</div>
 				</div>
 			</header>
+
+			{#if view.top.observedSymptoms.length > 0}
+				<p class="m-0 type-caption text-ink-2">
+					<span class="font-semibold text-ink">Dấu hiệu AI ghi nhận:</span>
+					{view.top.observedSymptoms.join(' · ')}
+				</p>
+			{/if}
 
 			{#if view.others.length > 0}
 				<div class="flex flex-col gap-2 rounded-block bg-surface-tint p-3">

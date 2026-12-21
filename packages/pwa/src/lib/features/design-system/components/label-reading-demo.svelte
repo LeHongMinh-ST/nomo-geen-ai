@@ -8,7 +8,7 @@
 		LabelResultCard,
 		PhotoAnalysisProgress,
 	} from '#lib/features/camera';
-	import { mockLabelPreview, sampleLabel } from './camera-samples';
+	import { sampleLabel, sampleLabelPreview } from './camera-samples';
 
 	type Step = 'intro' | 'camera' | 'review' | 'analyzing' | 'result';
 
@@ -62,14 +62,14 @@
 			mode="label"
 			permission="ready"
 			detectedRegions={3}
-			previewUrl={mockLabelPreview}
+			previewUrl={sampleLabelPreview}
 			onCapture={() => (step = 'review')}
 			onGallery={() => (step = 'review')}
 			onClose={reset}
 		/>
 	{:else if step === 'review'}
 		<ImageQualityHint
-			previewUrl={mockLabelPreview}
+			previewUrl={sampleLabelPreview}
 			previewAlt="Ảnh nhãn vật tư vừa chụp"
 			issues={[]}
 			onRetake={() => (step = 'camera')}
@@ -78,7 +78,7 @@
 	{:else if step === 'analyzing'}
 		<PhotoAnalysisProgress
 			activeStep={2}
-			previewUrl={mockLabelPreview}
+			previewUrl={sampleLabelPreview}
 			previewAlt="Nhãn vật tư đang phân tích"
 			onCancel={reset}
 		/>

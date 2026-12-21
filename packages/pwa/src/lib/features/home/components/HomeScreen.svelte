@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { NgIcon, PrimaryBottomNav } from '#lib/components';
+	import { PrimaryBottomNav } from '#lib/components';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
-	import { asset } from '$app/paths';
 	import { page } from '$app/state';
 	import {
+		type CareTaskView,
+		careTodayViewModel,
 		resolveLocationLabel,
 		type WeatherView,
 		weatherViewModel,
@@ -17,6 +18,7 @@
 	let weather = $state<WeatherView | null>(null);
 	let weatherError = $state('');
 	let unreadCount = $state(0);
+	let careTasks = $state<CareTaskView[]>([]);
 
 	const household = $derived(authState.session?.household);
 	const userName = $derived(household?.displayName?.trim() || 'Người dùng NomoGreen');
@@ -59,47 +61,40 @@
 				unreadCount = response.unreadCount;
 			})
 			.catch(() => {});
+		void Promise.resolve()
+			.then(() => api.getCareToday())
+			.then((response) => {
+				const todayGroup = careTodayViewModel(response).groups.find((group) => group.key === 'today');
+				careTasks = todayGroup?.tasks ?? [];
+			})
+			.catch(() => {});
 	});
 
-	interface ScanVariant {
-		image: string;
-		imageAlign: 'xMidYMid' | 'xMidYMin';
-		ariaLabel: string;
-		statusLabel: string;
-		statusColor: string;
-		categoryLabel: string;
-		categoryColor: string;
-	}
-
-	const variants: Record<ScanField, ScanVariant> = {
-		crop: {
-			image: asset('mock/scan-crop.jpg'),
-			imageAlign: 'xMidYMid',
-			ariaLabel: 'Quét lá cây, phát hiện đốm vàng',
-			statusLabel: 'Phát hiện đốm vàng',
-			statusColor: '#8A5A00',
-			categoryLabel: 'Trồng trọt',
-			categoryColor: '#3F7D3A',
+	const slides: Array<{
+		field: ScanField;
+		photo: string;
+		alt: string;
+		hint: string;
+	}> = [
+		{
+			field: 'crop',
+			photo: '/mock-photos/leaf.jpg',
+			alt: 'Lá cải có đốm vàng',
+			hint: 'Phát hiện đốm vàng trên lá',
 		},
-		livestock: {
-			image: asset('mock/scan-livestock.jpg'),
-			imageAlign: 'xMidYMid',
-			ariaLabel: 'Quét đàn gà, đang phân tích',
-			statusLabel: 'Đang phân tích đàn gà',
-			statusColor: '#3F7D3A',
-			categoryLabel: 'Chăn nuôi',
-			categoryColor: '#8A5A00',
+		{
+			field: 'livestock',
+			photo: '/mock-photos/chicken.jpg',
+			alt: 'Đàn gà thả vườn',
+			hint: 'Đang phân tích đàn gà',
 		},
-		aquaculture: {
-			image: asset('mock/scan-fish.jpg'),
-			imageAlign: 'xMidYMin',
-			ariaLabel: 'Quét đàn cá, đang phân tích',
-			statusLabel: 'Đang phân tích đàn cá',
-			statusColor: '#2F5FA8',
-			categoryLabel: 'Thuỷ sản',
-			categoryColor: '#2F5FA8',
+		{
+			field: 'aquaculture',
+			photo: '/mock-photos/fish.jpg',
+			alt: 'Cá trong ao',
+			hint: 'Đang phân tích đàn cá',
 		},
-	};
+	];
 
 	const routeField = $derived.by((): ScanField | undefined => {
 		const segments = page.url.pathname.split('/').filter(Boolean);
@@ -111,7 +106,21 @@
 		);
 	});
 	const field = $derived(routeField ?? getScanField());
-	const scan = $derived(variants[field]);
+	const fieldIndex = $derived(Math.max(0, slides.findIndex((slide) => slide.field === field)));
+
+	function careSubtitle(task: CareTaskView): string {
+		if (task.status === 'done') {
+			return `Đã xong lúc ${task.timeLabel}`;
+		}
+		return [task.timeLabel, task.targetName, task.note].filter(Boolean).join(' · ');
+	}
+
+	function careIconPath(action: CareTaskView['action']): string {
+		if (action === 'spray') {
+			return 'M8 4h5v4H8z M10.5 8v3 M7 11h7l1 10H6z M16 6h3 M17 3l2 1.5 M17 9l2-1.5';
+		}
+		return 'M12 3c3.5 4.5 6 7.6 6 10.5a6 6 0 0 1-12 0C6 10.6 8.5 7.5 12 3z';
+	}
 </script>
 
 <svelte:head>
@@ -119,204 +128,448 @@
 	<meta name="description" content="Trang chủ NomoGreen AI" />
 </svelte:head>
 
-<div class="ng-frame" style="background:rgb(245,248,241);">
-	<svg
-		width="100%"
-		height="210"
-		viewBox="0 0 390 210"
-		preserveAspectRatio="xMidYMid slice"
-		aria-hidden="true"
-		style="position:absolute;left:0;top:0;"
-	>
-		<defs>
-			<linearGradient id="ng-home-hd" x1="0" y1="0" x2="0" y2="1">
-				<stop offset="0" stop-color="#2A5E27" />
-				<stop offset="1" stop-color="#3F7D3A" />
-			</linearGradient>
-		</defs>
-		<rect width="390" height="210" fill="url(#ng-home-hd)" />
-		<circle cx="326" cy="46" r="56" fill="#F5B82E" opacity="0.18" />
-		<circle cx="326" cy="46" r="34" fill="#F5B82E" opacity="0.9" />
-		<path
-			d="M0 0 C10 -12 26 -12 34 0 C26 12 10 12 0 0Z"
-			fill="#FFFFFF"
-			opacity="0.22"
-			transform="translate(40 40) rotate(-20)"
-		/>
-		<path
-			d="M0 0 C10 -12 26 -12 34 0 C26 12 10 12 0 0Z"
-			fill="#FFFFFF"
-			opacity="0.14"
-			transform="translate(96 26) rotate(12)"
-		/>
-		<path d="M0 150 Q100 120 200 145 T390 140 L390 210 L0 210 Z" fill="#4E9446" opacity="0.85" />
-		<path d="M0 176 Q120 150 230 172 T390 166 L390 210 L0 210 Z" fill="#5FA553" />
-		<path d="M0 192 Q90 184 180 190 T390 186 L390 210 L0 210 Z" fill="#74B35F" />
-	</svg>
+<style>
+	@keyframes ng-home-slide {
+		0%,
+		28% {
+			transform: translateX(0);
+		}
+		33%,
+		61% {
+			transform: translateX(-33.3333%);
+		}
+		66%,
+		94% {
+			transform: translateX(-66.6667%);
+		}
+		100% {
+			transform: translateX(0);
+		}
+	}
+	@keyframes ng-home-dot {
+		0%,
+		30% {
+			width: 20px;
+			background: #2e9e47;
+		}
+		34%,
+		100% {
+			width: 8px;
+			background: #cfd9d2;
+		}
+	}
+	.ng-home-track {
+		animation: ng-home-slide 9s ease-in-out infinite;
+	}
+	.ng-home-dot {
+		animation: ng-home-dot 9s ease-in-out infinite;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ng-home-track,
+		.ng-home-dot {
+			animation: none;
+		}
+	}
+</style>
 
-	<button
-		type="button"
-		class="ng-btn"
-		aria-label="Ảnh đại diện"
-		onclick={() => void goto('/profile')}
-		style="position:absolute;left:20px;top:58px;width:44px;height:44px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
+<div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<main
+		style="position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:120px;box-sizing:border-box;background:#F6F9F7;"
 	>
-		<span
-			style="width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgb(238,247,232);color:rgb(63,125,58);font-size:18px;font-weight:600;"
-			aria-hidden="true">{avatarInitial}</span
-		>
-	</button>
-	<div style="position:absolute;left:76px;top:56px;">
-		<div style="font-size:15px;line-height:22px;font-weight:400;color:rgba(255,255,255,0.92);">{greeting}</div>
-		<div style="font-size:24px;line-height:32px;font-weight:600;color:rgb(255,255,255);">{userName}</div>
-		<div
-			style="margin-top:2px;display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;font-weight:400;color:rgba(255,255,255,0.92);"
-		>
-			<NgIcon name="pin" size={14} stroke="#FFFFFF" />
-			{locationLabel}
-		</div>
-	</div>
-	<button
-		type="button"
-		class="ng-btn"
-		aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} tin mới` : 'Thông báo'}
-		onclick={() => void goto('/notifications')}
-		style="position:absolute;right:20px;top:58px;width:44px;height:44px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
-	>
-		<NgIcon name="bell" size={22} stroke="#33432F" />
-		{#if unreadCount > 0}
+		<header style="position:relative;height:240px;">
+			<svg
+				aria-hidden="true"
+				width="390"
+				height="250"
+				viewBox="0 0 390 250"
+				style="position:absolute;left:0;top:0;"
+			>
+				<defs>
+					<linearGradient id="ng-home-sky" x1="0" y1="0" x2="0" y2="1">
+						<stop offset="0" stop-color="#EEF7FC" />
+						<stop offset="1" stop-color="#D3ECF8" />
+					</linearGradient>
+				</defs>
+				<rect width="390" height="250" fill="url(#ng-home-sky)" />
+				<circle cx="262" cy="62" r="34" fill="#FFF8DC" opacity="0.6" />
+				<circle cx="262" cy="62" r="22" fill="#FFEFB8" />
+				<g fill="#FFFFFF">
+					<ellipse cx="62" cy="40" rx="50" ry="13" />
+					<ellipse cx="88" cy="31" rx="26" ry="13" />
+					<ellipse cx="318" cy="30" rx="54" ry="12" />
+					<ellipse cx="342" cy="22" rx="26" ry="12" />
+				</g>
+			</svg>
+			<svg
+				aria-hidden="true"
+				width="390"
+				height="150"
+				viewBox="0 0 390 150"
+				style="position:absolute;left:0;top:100px;"
+			>
+				<path
+					d="M0 52 C50 30 95 26 140 40 C185 20 240 14 290 32 C330 22 365 24 390 30 V150 H0Z"
+					fill="#CFE6D8"
+				/>
+				<path d="M0 74 C70 52 140 56 210 70 C270 58 330 52 390 62 V150 H0Z" fill="#B5D98E" />
+				<g>
+					<rect x="50.5" y="58" width="3" height="12" fill="#8C6A3E" />
+					<circle cx="52" cy="54" r="9" fill="#3F8F3A" />
+					<rect x="68.5" y="58" width="3" height="9" fill="#8C6A3E" />
+					<circle cx="70" cy="55" r="7" fill="#5FAF4E" />
+					<rect x="302.5" y="52" width="3" height="12" fill="#8C6A3E" />
+					<circle cx="304" cy="48" r="9" fill="#3F8F3A" />
+					<rect x="320.5" y="53" width="3" height="9" fill="#8C6A3E" />
+					<circle cx="322" cy="50" r="7" fill="#5FAF4E" />
+				</g>
+				<path d="M0 96 C90 84 200 86 390 92 V150 H0Z" fill="#D3E5A8" />
+				<path
+					d="M0 106 C100 96 220 98 390 103 M0 116 C110 107 230 109 390 114"
+					fill="none"
+					stroke="#BCD48A"
+					stroke-width="2"
+				/>
+				<path
+					d="M0 118 C40 110 80 112 120 117 C170 109 220 110 270 116 C320 110 360 111 390 114 V150 H0Z"
+					fill="#7DBB48"
+				/>
+			</svg>
+
 			<div
-				style="position:absolute;right:-2px;top:-2px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:rgb(229,72,77);color:rgb(255,255,255);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;border:2px solid rgb(245,248,241);"
+				style="position:absolute;left:16px;right:16px;top:52px;display:flex;align-items:center;gap:10px;"
 			>
-				{unreadCount > 99 ? '99+' : unreadCount}
-			</div>
-		{/if}
-	</button>
-
-	<div
-		style="position:absolute;left:16px;right:16px;top:132px;display:flex;flex-direction:column;gap:30px;"
-	>
-	<div
-		style="box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:16px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
-	>
-		<div style="display:flex;justify-content:space-between;align-items:center;">
-			<div style="font-size:20px;line-height:28px;font-weight:600;">Thời tiết</div>
-			<button
-				type="button"
-				class="ng-btn"
-				onclick={() => void goto('/weather')}
-				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Xem 7 ngày ›</button
-			>
-		</div>
-		<div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;">
-			<div style="display:flex;align-items:center;gap:10px;">
-				<svg width="46" height="46" viewBox="0 0 48 48" aria-hidden="true">
-					<circle cx="18" cy="16" r="9" fill="#F5B82E" />
-					<path d="M14 36h22a7 7 0 0 0 0-14 9 9 0 0 0-17-2 6 6 0 0 0-5 16z" fill="#E9EEF2" />
-				</svg>
-				<div>
-					<div style="font-size:36px;font-weight:600;line-height:1;">{weather?.temp ?? '--°C'}</div>
-					<div style="margin-top:2px;font-size:15px;font-weight:400;color:rgb(74,92,71);">
-						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
-					</div>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label="Ảnh đại diện"
+					onclick={() => void goto('/farm')}
+					style="width:48px;height:48px;border-radius:999px;background:#FFFFFF;border:2px solid #FFFFFF;box-shadow:0 2px 8px rgba(16,38,26,0.08);box-sizing:border-box;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;color:#1B7A34;"
+				>
+					<span aria-hidden="true">{avatarInitial}</span>
+				</button>
+				<div style="flex:1;min-width:0;display:flex;flex-direction:column;">
+					<span style="font-size:14px;line-height:20px;color:#3F5560;">{greeting}</span>
+					<span style="font-size:20px;line-height:26px;font-weight:600;">{userName}</span>
+					<span
+						style="display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;color:#3F5560;"
+					>
+						<svg
+							aria-hidden="true"
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.75"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path
+								d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+							/>
+						</svg>
+						{locationLabel}
+					</span>
 				</div>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} tin mới` : 'Thông báo'}
+					onclick={() => void goto('/notifications')}
+					style="position:relative;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#10261A"
+						stroke-width="1.75"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path
+							d="M10.27 21a2 2 0 0 0 3.46 0 M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"
+						/>
+					</svg>
+					{#if unreadCount > 0}
+						<span
+							style="position:absolute;top:2px;right:0;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#E5484D;border:1.5px solid #FFFFFF;color:#FFFFFF;font-size:11px;line-height:15px;font-weight:700;display:flex;align-items:center;justify-content:center;"
+						>
+							{unreadCount > 99 ? '99+' : unreadCount}
+						</span>
+					{/if}
+				</button>
 			</div>
-			<div style="text-align:right;font-size:15px;line-height:1.55;color:rgb(74,92,71);">
-				<div>Độ ẩm <b style="color:rgb(31,42,31);">{weatherHumidity}</b></div>
-				<div>Mưa <b style="color:rgb(31,42,31);">{weatherRain}</b></div>
-			</div>
-		</div>
-		<div
-			style="margin-top:12px;display:flex;gap:10px;align-items:flex-start;background:rgb(255,246,214);border-radius:14px;padding:10px 14px;"
+		</header>
+
+		<section
+			style="position:relative;z-index:2;margin:-76px 20px 0;padding:14px 16px 16px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 		>
-			<span style="flex:0 0 auto;margin-top:1px;display:flex;">
-				<NgIcon name="alert" size={20} stroke="#8A5A00" />
-			</span>
-				<div style="font-size:15px;line-height:1.45;color:rgb(31,42,31);">
+			<div style="display:flex;justify-content:space-between;align-items:center;">
+				<h2 style="margin:0;font-size:19px;line-height:normal;font-weight:600;">Thời tiết</h2>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/weather')}
+					style="min-height:40px;display:flex;align-items:center;gap:2px;font-size:14px;color:#5F6F66;"
+				>
+					Xem 7 ngày
+					<svg
+						aria-hidden="true"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#5F6F66"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 18l6-6-6-6" />
+					</svg>
+				</button>
+			</div>
+			<div style="display:flex;align-items:center;gap:10px;">
+				<svg aria-hidden="true" width="52" height="52" viewBox="0 0 40 40">
+					<circle cx="15" cy="14" r="7" fill="#F5A623" />
+					<path
+						d="M13 31a7 7 0 0 1 1-13.9A9 9 0 0 1 31 20a5.5 5.5 0 0 1 0 11z"
+						fill="#D8EBF7"
+					/>
+				</svg>
+				<span style="flex:1;display:flex;flex-direction:column;min-width:0;">
+					<b style="font-size:34px;line-height:40px;font-weight:500;">{weather?.temp ?? '--°C'}</b>
+					<span style="font-size:14px;line-height:normal;color:#3F5560;">
+						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
+					</span>
+				</span>
+				<span
+					style="display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:normal;color:#3F5560;text-align:right;"
+				>
+					<span>Độ ẩm <b style="font-weight:600;color:#10261A;">{weatherHumidity}</b></span>
+					<span>Mưa <b style="font-weight:600;color:#10261A;">{weatherRain}</b></span>
+				</span>
+			</div>
+			<div
+				style="margin-top:12px;padding:10px 12px;border-radius:14px;background:#FFF6DF;display:flex;gap:10px;align-items:center;"
+			>
+				<svg
+					aria-hidden="true"
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#9A5B00"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					style="flex-shrink:0;"
+				>
+					<path
+						d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01"
+					/>
+				</svg>
+				<span style="flex:1;font-size:15px;line-height:21px;">
 					{#if warning}
-						<b>{warning.title}:</b> {warning.description}
+						<b style="font-weight:600;">{warning.title}:</b> {warning.description}
 					{:else if weather?.available}
 						Hiện không có cảnh báo thời tiết.
 					{:else}
 						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
 					{/if}
-				</div>
-		</div>
-	</div>
+				</span>
+			</div>
+		</section>
 
-	<div
-		style="box-sizing:border-box;background:rgb(255,255,255);border-radius:20px;padding:18px 20px 20px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;text-align:center;"
-	>
-		<div style="display:flex;justify-content:space-between;align-items:center;">
-			<div style="font-size:20px;line-height:28px;font-weight:600;">Quét sâu bệnh</div>
-			<button
-				type="button"
-				class="ng-btn"
-				onclick={() => void goto('/diagnosis?view=history')}
-				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Lịch sử ›</button
-			>
-		</div>
-		<div
-			style="margin-top:6px;position:relative;height:220px;border-radius:18px;overflow:hidden;background:rgb(238,247,232);"
+		<section
+			style="margin:16px 20px 0;padding:16px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 		>
-			<svg
-				width="100%"
-				height="100%"
-				viewBox="0 -35 318 220"
-				preserveAspectRatio="xMidYMid slice"
-				aria-label={scan.ariaLabel}
-				role="img"
+			<div style="display:flex;justify-content:space-between;align-items:center;">
+				<h2 style="margin:0;font-size:19px;line-height:normal;font-weight:600;">Quét sâu bệnh</h2>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/history')}
+					style="min-height:40px;display:flex;align-items:center;gap:4px;font-size:14px;color:#5F6F66;"
+				>
+					<svg
+						aria-hidden="true"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#5F6F66"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2" />
+					</svg>
+					Lịch sử
+				</button>
+			</div>
+			<section
+				aria-label="Lĩnh vực quét: Trồng trọt, Chăn nuôi, Thuỷ sản"
+				style="margin-top:8px;border-radius:18px;overflow:hidden;"
 			>
-				<image
-					href={scan.image}
-					x="0"
-					y="-35"
-					width="318"
-					height="220"
-					preserveAspectRatio="{scan.imageAlign} slice"
-				/>
-				<rect x="0" y="-35" width="318" height="220" fill="rgba(10,30,10,0.12)" />
-				<path
-					d="M36 36 V16 H56 M262 16 H282 V36 M282 114 V134 H262 M56 134 H36 V114"
-					fill="none"
-					stroke="#A8E68A"
-					stroke-width="4"
-					stroke-linecap="round"
-				></path>
-				<rect class="ng-sweep" x="44" y="48" width="230" height="2" fill="#A8E68A"></rect>
-				<rect x="66" y="20" width="186" height="24" rx="12" fill="#FFFFFF"></rect>
-				<text
-					x="159"
-					y="36"
-					text-anchor="middle"
-					font-size="12"
-					font-weight="600"
-					fill={scan.statusColor}
-					font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif">{scan.statusLabel}</text
+				<div
+					class="ng-home-track"
+					style="width:300%;display:flex;animation-delay:-{fieldIndex * 3}s;"
 				>
-				<rect x="109" y="150" width="100" height="22" rx="11" fill="#FFFFFF"></rect>
-				<text
-					x="159"
-					y="165"
-					text-anchor="middle"
-					font-size="12"
-					font-weight="600"
-					fill={scan.categoryColor}
-					font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif">{scan.categoryLabel}</text
+					{#each slides as slide, index (slide.field)}
+						<div style="flex:0 0 33.3333%;display:flex;flex-direction:column;">
+							<div
+								style="position:relative;height:180px;border-radius:18px;overflow:hidden;background:#DDEBD3;"
+							>
+								<img
+									src={slide.photo}
+									alt={slide.alt}
+									style="width:100%;height:100%;object-fit:cover;display:block;"
+								/>
+								<div
+									style="position:absolute;inset:22px 28px;border-radius:12px;box-shadow:0 0 0 999px rgba(16,38,26,0.18);"
+								></div>
+								<svg
+									aria-hidden="true"
+									width="100%"
+									height="100%"
+									viewBox="0 0 280 180"
+									preserveAspectRatio="none"
+									style="position:absolute;inset:0;"
+								>
+									<g
+										vector-effect="non-scaling-stroke"
+										fill="none"
+										stroke="#FFFFFF"
+										stroke-width="3"
+										stroke-linecap="round"
+									>
+										<path d="M28 44 V32 a10 10 0 0 1 10 -10 H54" />
+										<path d="M226 22 H242 a10 10 0 0 1 10 10 V44" />
+										<path d="M28 136 V148 a10 10 0 0 0 10 10 H54" />
+										<path d="M226 158 H242 a10 10 0 0 0 10 -10 V136" />
+									</g>
+								</svg>
+								<span
+									style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);height:28px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,0.94);color:#10261A;font-size:13px;line-height:normal;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap;"
+								>
+									<span
+										style="width:8px;height:8px;border-radius:999px;background:#2E9E47;flex-shrink:0;"
+									></span>
+									{slide.hint}
+								</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</section>
+			<div
+				aria-hidden="true"
+				style="margin-top:10px;display:flex;justify-content:center;gap:6px;"
+			>
+				{#each slides as slide, index (slide.field)}
+					<span
+						class="ng-home-dot"
+						style="width:8px;height:8px;border-radius:999px;background:#CFD9D2;animation-delay:{((index - fieldIndex + slides.length) % slides.length) * 3}s;"
+					></span>
+				{/each}
+			</div>
+			<div style="margin-top:12px;display:flex;justify-content:center;">
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto(`/capture?field=${field}`)}
+					style="height:54px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-weight:500;box-shadow:0 4px 12px rgba(30,139,60,0.28);font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;padding:0 34px;"
 				>
-			</svg>
-		</div>
-		<button
-			type="button"
-			class="ng-btn"
-			onclick={() => void goto(`/diagnosis?field=${field}`)}
-			style="margin:24px auto 0;width:200px;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
+					<svg
+						aria-hidden="true"
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#FFFFFF"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path
+							d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+						/>
+					</svg>
+					Chụp ảnh
+				</button>
+			</div>
+		</section>
+
+		<section
+			style="margin:16px 20px 0;padding:16px 16px 6px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 		>
-			<NgIcon name="camera" size={22} stroke="#FFFFFF" />
-			Chụp ảnh
-		</button>
-	</div>
-	</div>
+			<div style="display:flex;justify-content:space-between;align-items:center;">
+				<h2 style="margin:0;font-size:19px;line-height:normal;font-weight:600;">Lịch chăm sóc hôm nay</h2>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/farm')}
+					style="min-height:40px;display:flex;align-items:center;gap:2px;font-size:14px;color:#5F6F66;"
+				>
+					Tất cả
+					<svg
+						aria-hidden="true"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#5F6F66"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 18l6-6-6-6" />
+					</svg>
+				</button>
+			</div>
+			{#each careTasks as task, index (task.id)}
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label="{task.title} - {careSubtitle(task)}"
+					onclick={() => void goto(`/farm?taskId=${encodeURIComponent(task.id)}`)}
+					style="width:100%;display:flex;align-items:center;gap:12px;min-height:62px;border-bottom:{index ===
+					careTasks.length - 1
+						? '0'
+						: '1px solid #EEF3EF'};text-align:left;box-sizing:border-box;"
+				>
+					<span
+						style="width:40px;height:40px;border-radius:12px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #D6EEDC;display:flex;align-items:center;justify-content:center;flex-shrink:0;"
+					>
+						<svg
+							aria-hidden="true"
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="#1B7A34"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path d={careIconPath(task.action)} />
+						</svg>
+					</span>
+					<span style="flex:1;min-width:0;display:flex;flex-direction:column;">
+						<b style="font-size:16px;line-height:22px;font-weight:500;">{task.title}</b>
+						<span style="font-size:13px;line-height:normal;color:#5F6F66;">{careSubtitle(task)}</span>
+					</span>
+				</button>
+			{:else}
+				<p style="margin:4px 0 10px;font-size:13px;line-height:normal;color:#5F6F66;">
+					Không có việc chăm sóc hôm nay.
+				</p>
+			{/each}
+		</section>
+	</main>
 
 	<PrimaryBottomNav active="home" />
 </div>

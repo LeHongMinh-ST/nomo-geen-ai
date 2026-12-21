@@ -171,6 +171,30 @@ describe('API client diagnosis endpoints', () => {
 		expect(firstRequest?.credentials).toBe('include');
 	});
 
+	it('resolves a signed URL for the exact uploaded diagnosis media', async () => {
+		setAccessToken('access-1');
+		const fetchImpl = vi.fn(async (_request: Request) =>
+			jsonResponse({
+				mediaId: 'media-1',
+				url: '/api/v1/media-assets/media-1/content?expires=9999999999999&token=signed',
+				expiresAt: '2030-01-01T00:00:00.000Z',
+			}),
+		);
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		const signed = await client.getMediaSignedUrl('media-1');
+
+		expect(signed).toEqual({
+			mediaId: 'media-1',
+			url: `${new URL(BASE_URL).origin}/api/v1/media-assets/media-1/content?expires=9999999999999&token=signed`,
+			expiresAt: '2030-01-01T00:00:00.000Z',
+		});
+		const request = fetchImpl.mock.calls[0]?.[0];
+		expect(new URL(request?.url ?? '').pathname).toBe('/api/v1/media-assets/media-1/signed-url');
+		expect(request?.headers.get('authorization')).toBe('Bearer access-1');
+		expect(request?.credentials).toBe('include');
+	});
+
 	it('maps diagnosis backend errors to UI messages', async () => {
 		const fetchImpl = vi.fn(async () =>
 			jsonResponse(

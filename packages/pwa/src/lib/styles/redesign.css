@@ -1,4 +1,4 @@
-/* Redesign mock screens — exact layout/typography rules from the latest mock.
+/* Redesign screens — layout/typography rules for the legacy app shell.
    Thang chữ dùng chung với onboarding: tiêu đề màn 24/600 · mục 20/600 · tiêu đề thẻ 17/600 ·
    nút 17/500 · thân 15/400 · nút nhỏ 15/500 · nhãn nhỏ 13/600 · chú thích 13/400 · badge 12/600.
    Không dùng weight 700/800 cho nội dung. */
@@ -11,8 +11,8 @@
 	min-height: 100dvh;
 	margin-inline: auto;
 	overflow: hidden;
-	background: #f4f8f1;
-	color: #1f2a1f;
+	background: #f6f9f7;
+	color: #10261a;
 	font-family: var(--font-sans);
 	font-size: 15px;
 	font-weight: 400;
@@ -57,11 +57,13 @@
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 430px;
-	height: calc(84px + env(safe-area-inset-bottom, 0px));
-	padding: 12px 40px env(safe-area-inset-bottom, 0px);
+	height: calc(92px + env(safe-area-inset-bottom, 0px));
+	padding: 6px 0 env(safe-area-inset-bottom, 0px);
 	transform: translateX(-50%);
-	background: rgb(255, 255, 255);
-	box-shadow: rgba(30, 60, 30, 0.06) 0 -4px 16px;
+	background: #ffffff;
+	box-shadow:
+		0 -1px 0 #eef3ef,
+		0 -8px 24px rgba(16, 38, 26, 0.06);
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-around;
@@ -100,7 +102,7 @@
 	border: 0;
 	padding: 0;
 	background: transparent;
-	color: #1f2a1f;
+	color: #10261a;
 	font: inherit;
 	outline: none;
 	appearance: none;
@@ -108,48 +110,48 @@
 }
 
 .ng-input::placeholder {
-	color: #8a9a86;
+	color: #8a988f;
 	opacity: 1;
 }
 
 .ng-field:focus-within {
-	border-color: #3f7d3a !important;
+	border-color: #1e8b3c !important;
 }
 
-/* Register mock input classes */
+/* Register input classes */
 .ng-fl {
-	margin-bottom: 6px;
+	margin-bottom: 0;
 	font-size: 15px;
-	font-weight: 600;
-	color: #4a5c47;
+	font-weight: 500;
+	color: #10261a;
 }
 .ng-in {
 	display: flex;
 	align-items: center;
-	height: 48px;
+	height: 56px;
 	box-sizing: border-box;
-	border: 1.5px solid #cfe0c8;
-	border-radius: 14px;
+	border: 1.5px solid #dce6df;
+	border-radius: 18px;
 	padding: 0 14px;
 	background: #fff;
 	font-size: 17px;
-	color: #8a9a86;
+	color: #8a988f;
 }
 .ng-in:focus-within {
-	border-color: #3f7d3a;
+	border-color: #1e8b3c;
 }
 .ng-soc {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 10px;
-	height: 48px;
+	gap: 8px;
+	height: 50px;
 	box-sizing: border-box;
-	border: 1.5px solid #cfe0c8;
-	border-radius: 24px;
-	font-size: 15px;
-	font-weight: 500;
-	color: #1f2a1f;
+	border: 1px solid #dce6df;
+	border-radius: 999px;
+	font-size: 17px;
+	font-weight: 400;
+	color: #10261a;
 }
 
 /* Home scan sweep */
@@ -171,7 +173,7 @@
 	align-items: center;
 	gap: 10px;
 	padding: 12px 0;
-	border-top: 1px solid #eef2ea;
+	border-top: 1px solid #eef3ef;
 }
 .ng-w-row:first-child {
 	border-top: 0;
@@ -186,13 +188,13 @@
 	display: block;
 	font-size: 13px;
 	font-weight: 400;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-w-rain {
 	width: 44px;
 	font-size: 13px;
 	font-weight: 600;
-	color: #2f5fa8;
+	color: #0a6fc2;
 	text-align: center;
 }
 .ng-w-temp {
@@ -203,7 +205,7 @@
 	white-space: nowrap;
 }
 .ng-w-temp span {
-	color: #8a9a86;
+	color: #8a988f;
 	font-size: 13px;
 	font-weight: 400;
 }
@@ -211,7 +213,7 @@
 	flex: 1;
 	font-size: 13px;
 	line-height: 1.35;
-	color: #4a5c47;
+	color: #5f6f66;
 	text-align: right;
 }
 
@@ -232,7 +234,7 @@
 	margin: 16px 0 8px;
 	font-size: 13px;
 	font-weight: 600;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-grp:first-child {
 	margin-top: 0;
@@ -254,7 +256,7 @@
 	height: 64px;
 	border-radius: 14px;
 	overflow: hidden;
-	background: #eef7e8;
+	background: #e4f5e8;
 }
 .ng-hcard-title {
 	font-size: 17px;
@@ -265,7 +267,7 @@
 	margin-top: 3px;
 	font-size: 13px;
 	line-height: 1.4;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-h-tag {
 	flex: 0 0 auto;
@@ -423,7 +425,7 @@
 	height: 20px;
 	margin-left: 3px;
 	vertical-align: -3px;
-	background: #3f7d3a;
+	background: #1e8b3c;
 	animation: ng-blink 1s steps(1) infinite;
 }
 
@@ -446,7 +448,7 @@
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 1;
-	color: #3f7d3a;
+	color: #1e8b3c;
 }
 .ng-pttl {
 	margin-top: 5px;
@@ -463,8 +465,8 @@
 	box-sizing: border-box;
 	border-radius: 17px;
 	padding: 0 12px;
-	background: #eef7e8;
-	color: #3f7d3a;
+	background: #e4f5e8;
+	color: #1e8b3c;
 	font-size: 13px;
 	font-weight: 500;
 	white-space: nowrap;
@@ -475,12 +477,12 @@
 	justify-content: space-between;
 	gap: 12px;
 	padding: 10px 0;
-	border-top: 1px solid #eef2ea;
+	border-top: 1px solid #eef3ef;
 }
 .ng-pk {
 	flex: 0 0 auto;
 	font-size: 15px;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-pv {
 	font-size: 15px;
@@ -493,7 +495,7 @@
 	align-items: flex-start;
 	gap: 12px;
 	padding: 10px 0;
-	border-top: 1px solid #eef2ea;
+	border-top: 1px solid #eef3ef;
 }
 .ng-pic {
 	display: flex;
@@ -503,7 +505,7 @@
 	width: 30px;
 	height: 30px;
 	border-radius: 50%;
-	background: #eef7e8;
+	background: #e4f5e8;
 }
 .ng-pt {
 	font-size: 15px;
@@ -514,7 +516,7 @@
 	margin-top: 2px;
 	font-size: 13px;
 	line-height: 1.4;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-pscope {
 	display: flex;
@@ -523,7 +525,7 @@
 	gap: 6px;
 	margin-top: 10px;
 	font-size: 13px;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-ptag {
 	flex: 0 0 auto;
@@ -542,7 +544,7 @@
 	display: flex;
 	flex-direction: column;
 	height: 100dvh;
-	background: #f5f8f1;
+	background: #f6f9f7;
 }
 .ng-notif-head {
 	display: flex;
@@ -560,7 +562,7 @@
 	height: 36px;
 	border-radius: 50%;
 	background: #fff;
-	color: #1f2a1f;
+	color: #10261a;
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 .ng-notif-title {
@@ -568,7 +570,7 @@
 	font-size: 24px;
 	font-weight: 600;
 	line-height: 32px;
-	color: #1f2a1f;
+	color: #10261a;
 }
 .ng-notif-scroll {
 	flex: 1;
@@ -591,7 +593,7 @@
 	bottom: 4px;
 	left: 4px;
 	border-radius: 18px;
-	background: #3f7d3a;
+	background: #1e8b3c;
 	box-shadow: 0 3px 8px rgba(63, 125, 58, 0.25);
 	transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 	pointer-events: none;
@@ -608,7 +610,7 @@
 	border-radius: 18px;
 	font-size: 15px;
 	font-weight: 500;
-	color: #4a5c47;
+	color: #5f6f66;
 	transition: color 0.18s ease;
 }
 .ng-notif-tab[aria-selected="true"] {
@@ -651,11 +653,11 @@
 	cursor: default;
 }
 .ng-notif-action--read {
-	background: #eef7e8;
-	color: #3f7d3a;
+	background: #e4f5e8;
+	color: #1e8b3c;
 }
 .ng-notif-action--danger {
-	background: #fdeeee;
+	background: #fef2f2;
 	color: #b83a3f;
 }
 .ng-notif-error {
@@ -665,7 +667,7 @@
 	margin-top: 12px;
 	padding: 12px 14px;
 	border-radius: 16px;
-	background: #fdeeee;
+	background: #fef2f2;
 	color: #8a2c2c;
 	font-size: 13px;
 	line-height: 1.45;
@@ -696,7 +698,7 @@
 	margin: 0;
 	font-size: 15px;
 	line-height: 22px;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-notif-skel {
 	height: 96px;
@@ -732,7 +734,7 @@
 		background-color 0.18s ease;
 }
 .ng-notif-card.is-unread {
-	border-color: #d5e7cc;
+	border-color: #d6eedc;
 	background: #f3faf0;
 }
 .ng-notif-card:active {
@@ -746,12 +748,12 @@
 	width: 46px;
 	height: 46px;
 	border-radius: 14px;
-	background: #eef7e8;
-	color: #3f7d3a;
+	background: #e4f5e8;
+	color: #1e8b3c;
 }
 .ng-notif-card.is-unread .ng-notif-icon {
 	box-sizing: border-box;
-	border: 1px solid #d5e7cc;
+	border: 1px solid #d6eedc;
 	background: #fff;
 }
 .ng-notif-content {
@@ -766,14 +768,14 @@
 	font-size: 17px;
 	font-weight: 600;
 	line-height: 24px;
-	color: #1f2a1f;
+	color: #10261a;
 }
 .ng-notif-item-body {
 	display: block;
 	margin-top: 3px;
 	font-size: 15px;
 	line-height: 22px;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-notif-meta {
 	display: flex;
@@ -806,7 +808,7 @@
 	width: 9px;
 	height: 9px;
 	border-radius: 50%;
-	background: #3f7d3a;
+	background: #1e8b3c;
 }
 .ng-notif-state {
 	display: flex;
@@ -826,21 +828,21 @@
 	width: 56px;
 	height: 56px;
 	border-radius: 50%;
-	background: #eef7e8;
-	color: #3f7d3a;
+	background: #e4f5e8;
+	color: #1e8b3c;
 }
 .ng-notif-state h2 {
 	margin: 2px 0 0;
 	font-size: 17px;
 	font-weight: 600;
 	line-height: 24px;
-	color: #1f2a1f;
+	color: #10261a;
 }
 .ng-notif-state p {
 	margin: 0;
 	font-size: 15px;
 	line-height: 22px;
-	color: #4a5c47;
+	color: #5f6f66;
 }
 .ng-notif-primary {
 	margin-top: 8px;
@@ -848,7 +850,7 @@
 	box-sizing: border-box;
 	padding: 0 20px;
 	border-radius: 20px;
-	background: #3f7d3a;
+	background: #1e8b3c;
 	color: #fff;
 	font-size: 15px;
 	font-weight: 500;

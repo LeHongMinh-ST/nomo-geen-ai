@@ -34,7 +34,12 @@
 	const copy = profileComponentsCopy.header;
 </script>
 
-<Card class={cn('flex flex-col gap-3 rounded-card p-4', className)}>
+<Card
+	class={cn(
+		'flex flex-col gap-3 rounded-[22px] border-0 p-4 shadow-[0_1px_2px_rgba(16,38,26,0.05),0_6px_18px_rgba(16,38,26,0.07)]',
+		className
+	)}
+>
 	{#if loading}
 		<div class="flex items-center gap-3" role="status" aria-label={copy.loadingLabel}>
 			<Skeleton class="size-14 shrink-0 rounded-pill" />

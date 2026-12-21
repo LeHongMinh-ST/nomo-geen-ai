@@ -54,8 +54,8 @@
 			variant="primary"
 			size="l"
 			full
-			class="bg-[#3F7D3A] active:bg-[#356b31]"
-			style="box-shadow: 0 6px 14px rgba(63,125,58,0.3)"
+			class="bg-[#1E8B3C] active:bg-[#166E2F]"
+			style="box-shadow: 0 4px 12px rgba(30,139,60,0.28)"
 			onclick={next}>{isLast ? finishLabel : 'Tiếp tục'}</Button
 		>
 	</div>

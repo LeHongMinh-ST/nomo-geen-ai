@@ -390,10 +390,8 @@ describeDb('Capture farm profile + memory integration', () => {
       available: true,
       profile: null,
       items: [],
-    });
-    expect(profile.safety.status).toMatchObject({
       windows: [],
-      warnings: expect.any(Array),
+      latestCheck: null,
     });
   });
 
@@ -880,5 +878,101 @@ describeDb('Capture farm profile + memory integration', () => {
       eventType: 'WATERING',
       unitId: verifiedUnit.id,
     });
+  });
+
+  it('creates LIVESTOCK and AQUA units through Capture with domain, species, stockCount and domain-appropriate start event', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const cases = [
+      {
+        speciesLabel: 'Gà',
+        speciesId: 'LIVESTOCK_CHICKEN',
+        domain: 'LIVESTOCK',
+        stockCount: 12,
+        siteType: 'CHUONG',
+        text: 'Nuôi 12 con gà trong chuồng',
+      },
+      {
+        speciesLabel: 'Tôm sú',
+        speciesId: 'AQUA_SHRIMP',
+        domain: 'AQUA',
+        stockCount: 300,
+        siteType: 'AO',
+        text: 'Nuôi 300 con tôm sú trong ao',
+      },
+    ] as const;
+
+    for (const item of cases) {
+      extractMock.mockResolvedValueOnce({
+        items: [
+          {
+            intent: 'create_crop_planting',
+            slots: {
+              speciesLabel: item.speciesLabel,
+              stockCount: item.stockCount,
+            },
+            confidence: 0.9,
+          },
+        ],
+        ...modelMeta,
+      });
+      const session = await capture.createSession(actor, { screen: 'voice' });
+      const turn = await capture.submitTurn(actor, session.sessionId, {
+        modality: 'TEXT',
+        text: item.text,
+      });
+      expect(turn.state).toBe('CONFIRMING');
+      expect(
+        turn.drafts.find((draft) => draft.entityType === 'SITE')?.payload,
+      ).toMatchObject({ siteType: item.siteType });
+      expect(
+        turn.drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT')
+          ?.payload,
+      ).toMatchObject({
+        domain: item.domain,
+        speciesId: item.speciesId,
+        speciesLabel: item.speciesLabel,
+        catalogStatus: 'VERIFIED',
+        stockCount: item.stockCount,
+      });
+      expect(
+        turn.drafts.find((draft) => draft.entityType === 'EVENT_LOG')?.payload,
+      ).toMatchObject({
+        domain: item.domain,
+        eventType: 'observation',
+      });
+
+      const commit = await capture.confirm(actor, session.sessionId, {
+        draftVersion: turn.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      });
+      expect(commit.status).toBe('COMMITTED');
+      const unitRef = commit.createdRefs.find(
+        (ref) => ref.entityType === 'PRODUCTION_UNIT',
+      );
+      const siteRef = commit.createdRefs.find(
+        (ref) => ref.entityType === 'SITE',
+      );
+      const eventRef = commit.createdRefs.find(
+        (ref) => ref.entityType === 'EVENT_LOG',
+      );
+      if (!unitRef || !siteRef || !eventRef) {
+        throw new Error('Missing created refs');
+      }
+      const [unit, site, event] = await Promise.all([
+        prisma.productionUnit.findUniqueOrThrow({ where: { id: unitRef.id } }),
+        prisma.site.findUniqueOrThrow({ where: { id: siteRef.id } }),
+        prisma.eventLog.findUniqueOrThrow({ where: { id: eventRef.id } }),
+      ]);
+      expect(unit).toMatchObject({
+        domain: item.domain,
+        speciesId: item.speciesId,
+        speciesLabel: item.speciesLabel,
+        catalogStatus: 'VERIFIED',
+        stockCount: item.stockCount,
+      });
+      expect(site.type).toBe(item.siteType);
+      expect(event.eventType).toBe('OBSERVATION');
+    }
   });
 });

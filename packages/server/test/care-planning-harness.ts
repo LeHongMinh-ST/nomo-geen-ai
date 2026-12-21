@@ -4,7 +4,7 @@ import {
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { expect, vi } from 'vitest';
 import { HouseholdService } from '../src/modules/access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../src/modules/access-household/domain/household.js';
@@ -18,6 +18,7 @@ import { PrismaCaptureRepository } from '../src/modules/capture/infrastructure/p
 import { CareController } from '../src/modules/care-planning/api/care.controller.js';
 import { CarePlanningService } from '../src/modules/care-planning/application/care-planning.service.js';
 import { CareReminderScheduler } from '../src/modules/care-planning/application/care-reminder.scheduler.js';
+import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
 import { DIAGNOSIS_HEALTH_READ_PORT } from '../src/modules/diagnosis/domain/diagnosis-health.port.js';
 import { PrismaDiagnosisHealthReader } from '../src/modules/diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../src/modules/farm-records/application/farm-records.service.js';
@@ -171,17 +172,26 @@ export async function createUnit(
   startDate: string,
 ) {
   const id = uuidv7();
+  const domain = speciesId.startsWith('LIVESTOCK_')
+    ? 'LIVESTOCK'
+    : speciesId.startsWith('AQUA_')
+      ? 'AQUA'
+      : 'CROP';
   await prisma.productionUnit.create({
     data: {
       id,
       siteId,
-      domain: 'CROP',
+      domain,
       speciesId,
       speciesLabel,
-      catalogStatus: speciesId.startsWith('CROP_') ? 'VERIFIED' : 'UNVERIFIED',
+      catalogStatus: speciesId.startsWith('CROP_')
+        ? 'VERIFIED'
+        : speciesId.startsWith('LIVESTOCK_') || speciesId.startsWith('AQUA_')
+          ? 'VERIFIED'
+          : 'UNVERIFIED',
       startDate,
       areaM2: 10,
-      plantCount: 20,
+      ...(domain === 'CROP' ? { plantCount: 20 } : { stockCount: 25 }),
       status: 'ACTIVE',
     },
   });
@@ -389,6 +399,30 @@ export async function setupCareIntegration() {
   new NotificationsConsumer(handlers, notifications, households).onModuleInit();
   dispatcher = new OutboxDispatcher(prisma, handlers, config);
   await app.get(ReferenceCatalogService).onModuleInit();
+  for (const template of SEED_CARE_TEMPLATES) {
+    await prisma.careTemplate.upsert({
+      where: { id: template.id },
+      create: {
+        id: template.id,
+        code: template.code,
+        name: template.name,
+        status: template.status,
+        version: template.version,
+        domain: template.domain,
+        scope: template.scope as Prisma.InputJsonValue,
+        stages: template.stages as Prisma.InputJsonValue,
+        approvedAt: new Date(),
+      },
+      update: {
+        name: template.name,
+        status: template.status,
+        version: template.version,
+        domain: template.domain,
+        scope: template.scope as Prisma.InputJsonValue,
+        stages: template.stages as Prisma.InputJsonValue,
+      },
+    });
+  }
 }
 
 export async function teardownCareIntegration() {

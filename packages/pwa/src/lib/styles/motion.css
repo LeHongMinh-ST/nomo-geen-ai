@@ -1,4 +1,4 @@
-/* Motion tokens & keyframes theo DESIGN.md / mock DS v2 */
+/* Motion tokens & keyframes theo DESIGN.md */
 @keyframes ng-push-in {
 	from {
 		transform: translateX(100%);
@@ -474,7 +474,7 @@
 	}
 }
 
-/* Tôn trọng người dùng giảm chuyển động (mock đã có rule này) */
+/* Tôn trọng người dùng giảm chuyển động */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

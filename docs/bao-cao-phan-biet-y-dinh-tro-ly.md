@@ -2,7 +2,7 @@
 
 > Ngày: 2026-12-21 · Phạm vi: `packages/server` (assistant, ai-gateway, capture, advisory, safety-decision, care-planning) và `packages/pwa` (ai-center).
 >
-> Tài liệu liên quan: [Kiến trúc AI Core](ai-core-kien-truc.md), [Kế hoạch kỹ thuật](ke-hoach-ky-thuat.md) §2.1–§2.2, [Kế hoạch task](tasks-phan-biet-y-dinh-tro-ly.md).
+> Tài liệu liên quan: [Kiến trúc AI Core](ai-core-kien-truc.md), [Kế hoạch kỹ thuật](ke-hoach-ky-thuat.md) §2.1–§2.2.
 
 ---
 

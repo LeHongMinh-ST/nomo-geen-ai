@@ -1173,4 +1173,88 @@ describeDb('FarmRecords profile API integration', () => {
       sensitiveGroups: [],
     });
   });
+
+  it('PATCH units persists domain/species/stockCount for 3 domains and rejects cross-domain species', async () => {
+    const toLivestock = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: {
+        domain: 'LIVESTOCK',
+        speciesLabel: 'Gà',
+        speciesId: 'LIVESTOCK_CHICKEN',
+        stockCount: 12,
+      },
+    });
+    expect(toLivestock.statusCode).toBe(200);
+    expect(toLivestock.json()).toMatchObject({
+      domain: 'LIVESTOCK',
+      speciesLabel: 'Gà',
+      speciesId: 'LIVESTOCK_CHICKEN',
+      stockCount: 12,
+    });
+
+    const profile = await app.inject({
+      method: 'GET',
+      url: '/api/v1/farm-records/profile',
+      headers: headers(householdA, accountA),
+    });
+    const unitView = profile
+      .json()
+      .sites.flatMap(
+        (site: { units?: Array<{ id: string }> }) => site.units ?? [],
+      )
+      .find((unit: { id: string }) => unit.id === unitA);
+    expect(unitView).toMatchObject({
+      domain: 'LIVESTOCK',
+      speciesId: 'LIVESTOCK_CHICKEN',
+      speciesLabel: 'Gà',
+      stockCount: 12,
+    });
+
+    const domainOnlyMismatch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: { domain: 'AQUA' },
+    });
+    expect(domainOnlyMismatch.statusCode).toBe(400);
+    expect(domainOnlyMismatch.json()).toMatchObject({
+      code: 'SPECIES_DOMAIN_MISMATCH',
+    });
+
+    const explicitMismatch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: {
+        domain: 'CROP',
+        speciesLabel: 'Tôm sú',
+        speciesId: 'AQUA_SHRIMP',
+      },
+    });
+    expect(explicitMismatch.statusCode).toBe(400);
+    expect(explicitMismatch.json()).toMatchObject({
+      code: 'SPECIES_DOMAIN_MISMATCH',
+    });
+
+    const toAqua = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/units/${unitA}`,
+      headers: headers(householdA, accountA),
+      payload: {
+        domain: 'AQUA',
+        speciesLabel: 'Tôm sú',
+        speciesId: 'AQUA_SHRIMP',
+        stockCount: 500,
+      },
+    });
+    expect(toAqua.statusCode).toBe(200);
+    expect(toAqua.json()).toMatchObject({
+      domain: 'AQUA',
+      speciesLabel: 'Tôm sú',
+      speciesId: 'AQUA_SHRIMP',
+      stockCount: 500,
+    });
+  });
 });

@@ -132,19 +132,20 @@ test.describe('PWA native behaviors', () => {
 });
 
 test.describe('Phạm vi UI MVP AI-first', () => {
-	test('/setup redirect sang /voice và không còn lối chính tới expert/community/news', async ({
+	test('/setup đã bị xoá (404) và không còn lối chính tới expert/community/news', async ({
 		page,
 	}) => {
 		await page.goto('/setup');
-		await expect(page).toHaveURL(/\/voice$/);
-		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' }),
+		).toBeVisible();
 
 		const deadLinks = 'a[href="/expert"], a[href="/community"], a[href^="/setup"]';
 		await page.goto('/home');
 		await expect(page.getByRole('button', { name: 'Hỏi AI', exact: true }).first()).toBeVisible();
 		await expect(page.locator('a[href="/voice"]')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Trang chủ' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ vườn' })).toBeVisible();
 		await expect(page.locator(deadLinks)).toHaveCount(0);
 		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 

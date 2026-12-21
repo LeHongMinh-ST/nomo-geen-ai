@@ -1,10 +1,17 @@
 <script lang="ts">
-	import { NgIcon } from '#lib/components';
+	import { onDestroy, onMount } from 'svelte';
+	import {
+		captureFrameFromStream,
+		diagnosisCopy,
+		imageValidationMessage,
+		pickImageFile,
+		validateDiagnosisImage,
+	} from '#lib/features/diagnosis';
 	import { getScanField, parseScanField, type ScanField, setScanField } from '#lib/features/home';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
-	import { asset } from '$app/paths';
 	import { page } from '$app/state';
+	import { stageCapturedPhoto } from '../photo-handoff';
 
 	const tabs: Array<{ id: ScanField; label: string }> = [
 		{ id: 'crop', label: 'Trồng trọt' },
@@ -12,23 +19,20 @@
 		{ id: 'aquaculture', label: 'Thuỷ sản' },
 	];
 
-	const previews: Record<
-		ScanField,
-		{ image: string; hint: string; ariaLabel: string }
-	> = {
+	const previews: Record<ScanField, { image: string; hint: string; ariaLabel: string }> = {
 		crop: {
-			image: asset('mock/scan-crop.jpg'),
-			hint: 'Chụp cả mặt trên và mặt dưới lá, tránh ngược sáng.',
+			image: '/mock-photos/leaf.jpg',
+			hint: 'Chụp cả mặt trên và mặt dưới lá, tránh ngược sáng',
 			ariaLabel: 'Khung camera đang nhìn vào lá cây',
 		},
 		livestock: {
-			image: asset('mock/scan-livestock.jpg'),
-			hint: 'Chụp toàn thân con vật, tránh ngược sáng.',
+			image: '/mock-photos/chicken.jpg',
+			hint: 'Chụp toàn thân con vật, tránh ngược sáng',
 			ariaLabel: 'Khung camera đang nhìn vào đàn gà',
 		},
 		aquaculture: {
-			image: asset('mock/scan-fish.jpg'),
-			hint: 'Chụp rõ con cá, tránh loá mặt nước.',
+			image: '/mock-photos/fish.jpg',
+			hint: 'Chụp rõ con cá, tránh loá mặt nước',
 			ariaLabel: 'Khung camera đang nhìn xuống Ao cá',
 		},
 	};
@@ -40,6 +44,13 @@
 		(segments[0] === 'capture' && segments[1] ? parseScanField(segments[1]) : undefined);
 	let active = $state<ScanField>(requested ?? getScanField());
 	let flashKey = $state(0);
+	let videoElement = $state<HTMLVideoElement | null>(null);
+	let stream = $state<MediaStream | null>(null);
+	let cameraMessage = $state('Đang mở camera…');
+	let cameraOpening = $state(false);
+	let capturing = $state(false);
+	let disposed = false;
+	let cameraRequest = 0;
 	const preview = $derived(previews[active]);
 
 	function selectField(field: ScanField): void {
@@ -50,67 +61,203 @@
 	function triggerFlash(): void {
 		flashKey += 1;
 	}
+
+	function stopCamera(): void {
+		for (const track of stream?.getTracks() ?? []) track.stop();
+		stream = null;
+	}
+
+	async function openCamera(): Promise<void> {
+		if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+			cameraMessage = diagnosisCopy.camera.unavailable;
+			return;
+		}
+		const requestId = ++cameraRequest;
+		cameraOpening = true;
+		cameraMessage = 'Đang mở camera…';
+		try {
+			const media = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: { ideal: 'environment' } },
+				audio: false,
+			});
+			if (disposed || requestId !== cameraRequest) {
+				for (const track of media.getTracks()) track.stop();
+				return;
+			}
+			stopCamera();
+			stream = media;
+			cameraMessage = '';
+		} catch (error) {
+			if (disposed || requestId !== cameraRequest) return;
+			const name = error instanceof Error ? error.name : '';
+			cameraMessage =
+				name === 'NotAllowedError' || name === 'SecurityError'
+					? diagnosisCopy.camera.denied
+					: diagnosisCopy.camera.unavailable;
+		} finally {
+			if (!disposed && requestId === cameraRequest) cameraOpening = false;
+		}
+	}
+
+	function photoDestination(): string {
+		return `/voice?capture=1&field=${active}`;
+	}
+
+	function fallbackToAssistant(): void {
+		stopCamera();
+		void goto(photoDestination());
+	}
+
+	async function choosePhotoFromLibrary(): Promise<void> {
+		if (capturing) return;
+		capturing = true;
+		try {
+			const file = await pickImageFile();
+			if (!file) return;
+			const validation = await validateDiagnosisImage(file);
+			if (validation) {
+				cameraMessage = imageValidationMessage(validation);
+				return;
+			}
+			const filename = file.name || diagnosisCopy.camera.photoFilename;
+			stageCapturedPhoto({ file, filename });
+			stopCamera();
+			await goto(photoDestination());
+		} catch {
+			cameraMessage = diagnosisCopy.camera.captureFailed;
+		} finally {
+			capturing = false;
+		}
+	}
+
+	async function captureAndAnalyze(): Promise<void> {
+		if (capturing) return;
+		const media = stream;
+		if (!media) {
+			fallbackToAssistant();
+			return;
+		}
+		capturing = true;
+		try {
+			const blob = await captureFrameFromStream(media);
+			if (!blob || blob.size === 0 || (await validateDiagnosisImage(blob))) {
+				cameraMessage = diagnosisCopy.camera.captureFailed;
+				return;
+			}
+			const filename = diagnosisCopy.camera.photoFilename;
+			const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+			stageCapturedPhoto({ file, filename });
+			stopCamera();
+			await goto(photoDestination());
+		} catch {
+			cameraMessage = diagnosisCopy.camera.captureFailed;
+		} finally {
+			capturing = false;
+		}
+	}
+
+	$effect(() => {
+		const element = videoElement;
+		const media = stream;
+		if (!element) return;
+		element.srcObject = media;
+		if (media) void element.play().catch(() => undefined);
+		return () => {
+			element.srcObject = null;
+		};
+	});
+
+	onMount(() => {
+		void openCamera();
+	});
+
+	onDestroy(() => {
+		disposed = true;
+		cameraRequest += 1;
+		stopCamera();
+	});
 </script>
 
 <svelte:head>
 	<title>NomoGreen AI - Chụp ảnh quét</title>
 </svelte:head>
 
-<div class="ng-frame capture-frame" style="background:rgb(0,0,0);color:rgb(255,255,255);">
-	<svg
-		width="100%"
-		height="100%"
-		viewBox="0 0 390 844"
-		preserveAspectRatio="xMidYMid slice"
-		aria-label={preview.ariaLabel}
-		role="img"
-		style="position:absolute;inset:0;width:100%;height:100%;"
-	>
-		<image
-			href={preview.image}
-			x="0"
-			y="0"
-			width="390"
-			height="844"
-			preserveAspectRatio="xMidYMid slice"
+<div class="ng-frame capture-frame" style="background:#1C2A20;color:#10261A;">
+	{#if stream}
+		<video
+			bind:this={videoElement}
+			autoplay
+			muted
+			playsinline
+			aria-label={preview.ariaLabel}
+			style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"
+		></video>
+	{:else}
+		<img
+			src={preview.image}
+			alt={preview.ariaLabel}
+			style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"
 		/>
-	</svg>
+	{/if}
 
 	<div
-		style="position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient(rgba(0,0,0,0.55),rgba(0,0,0,0));"
-	>
-	</div>
-	<div
-		style="position:absolute;left:0;right:0;bottom:0;height:264px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,0.7));"
-	>
-	</div>
+		style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.6) 100%);"
+	></div>
 
-	<button
-		type="button"
-		class="ng-btn"
-		aria-label="Quay lại"
-		onclick={() => goBack('/home')}
-		style="position:absolute;left:16px;top:52px;z-index:1;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;"
+	<header
+		style="position:absolute;left:0;right:0;top:0;padding:48px 12px 0;display:flex;justify-content:space-between;align-items:center;z-index:2;"
 	>
-		<NgIcon name="chevron-left" size={22} stroke="#FFFFFF" strokeWidth={2.2} />
-	</button>
-	<h1
-		style="position:absolute;left:0;right:0;top:60px;z-index:1;margin:0;text-align:center;font-size:20px;line-height:28px;font-weight:600;color:#fff;pointer-events:none;"
-	>
-		Quét sâu bệnh
-	</h1>
-	<button
-		type="button"
-		class="ng-btn"
-		aria-label="Bật đèn flash"
-		onclick={triggerFlash}
-		style="position:absolute;right:16px;top:52px;z-index:1;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;"
-	>
-		<NgIcon name="flash" size={22} stroke="#FFFFFF" />
-	</button>
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Quay lại"
+			onclick={() => goBack('/home')}
+			style="width:44px;height:44px;border-radius:999px;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"
+		>
+			<svg
+				aria-hidden="true"
+				width="22"
+				height="22"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="#FFFFFF"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M18 6 6 18 M6 6l12 12"></path>
+			</svg>
+		</button>
+		<h1
+			style="margin:0;color:#FFFFFF;font-size:18px;line-height:26px;font-weight:600;pointer-events:none;"
+		>
+			Quét sâu bệnh
+		</h1>
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Bật đèn flash"
+			onclick={triggerFlash}
+			style="width:44px;height:44px;border-radius:999px;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"
+		>
+			<svg
+				aria-hidden="true"
+				width="20"
+				height="20"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="#FFFFFF"
+				stroke-width="1.9"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 2 4 14h7l-1 8 9-12h-7z"></path>
+			</svg>
+		</button>
+	</header>
 
 	<div
-		style="position:absolute;left:0;right:0;top:112px;z-index:1;display:flex;justify-content:center;gap:8px;"
+		style="position:absolute;left:16px;right:16px;top:108px;padding:4px;border-radius:999px;background:rgba(0,0,0,0.35);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;z-index:2;box-sizing:border-box;"
 	>
 		{#each tabs as tab (tab.id)}
 			{@const selected = active === tab.id}
@@ -120,108 +267,112 @@
 				aria-selected={selected}
 				class="ng-btn"
 				onclick={() => selectField(tab.id)}
-				style="height:40px;box-sizing:border-box;padding:0 16px;border-radius:20px;display:flex;align-items:center;font-size:15px;{selected
-					? 'background:rgb(63,125,58);font-weight:600;box-shadow:rgba(0,0,0,0.2) 0 4px 12px;'
-					: 'background:rgba(255,255,255,0.22);font-weight:500;'}"
+				style="height:38px;border-radius:999px;font-size:15px;display:flex;align-items:center;justify-content:center;text-align:center;{selected
+					? 'background:#FFFFFF;color:#1B7A34;font-weight:600;'
+					: 'color:#FFFFFF;font-weight:400;'}"
 			>
 				{tab.label}
 			</button>
 		{/each}
 	</div>
 
-	<div
-		style="position:absolute;left:50%;top:180px;width:310px;height:360px;border-radius:24px;transform:translateX(-50%);box-shadow:rgba(0,0,0,0.45) 0 0 0 1000px;"
-	>
-		<div style="position:absolute;inset:0;border-radius:24px;overflow:hidden;">
-			<div
-				class="ng-scanline"
-				style="position:absolute;left:12px;right:12px;top:12px;height:3px;border-radius:2px;background:linear-gradient(90deg,rgba(168,230,138,0),rgb(168,230,138),rgba(168,230,138,0));box-shadow:rgb(168,230,138) 0 0 14px;"
-			></div>
-		</div>
-		<svg
-			width="310"
-			height="360"
-			viewBox="0 0 310 360"
-			fill="none"
-			stroke="#A8E68A"
-			stroke-width="5"
-			stroke-linecap="round"
-			aria-hidden="true"
-			style="position:absolute;left:0;top:0;"
+	{#if cameraMessage}
+		<p
+			role="status"
+			aria-live="polite"
+			style="position:absolute;left:24px;right:24px;top:164px;z-index:2;margin:0;text-align:center;font-size:12px;line-height:16px;color:rgb(255,226,168);text-shadow:rgba(0,0,0,0.85) 0 1px 4px;"
 		>
-			<path d="M3 34 V3 H34 M276 3 H307 V34 M307 326 V357 H276 M34 357 H3 V326"></path>
-		</svg>
-	</div>
+			{cameraMessage}
+		</p>
+	{/if}
 
-	<div
-		style="position:absolute;left:20px;right:20px;top:606px;text-align:center;font-size:15px;line-height:1.45;color:rgba(255,255,255,0.92);"
+	{#if !stream && !cameraOpening && cameraMessage !== diagnosisCopy.camera.unavailable}
+		<button
+			type="button"
+			class="ng-btn"
+			onclick={() => void openCamera()}
+			style="position:absolute;left:50%;top:340px;transform:translateX(-50%);z-index:2;height:36px;padding:0 16px;border-radius:18px;background:rgba(0,0,0,0.4);color:#FFFFFF;font-size:13px;font-weight:600;white-space:nowrap;"
+		>
+			Bật camera
+		</button>
+	{/if}
+
+	<svg
+		aria-hidden="true"
+		width="300"
+		height="320"
+		viewBox="0 0 300 320"
+		style="position:absolute;left:45px;top:196px;pointer-events:none;"
+	>
+		<g fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round">
+			<path d="M3 44 V20 a17 17 0 0 1 17 -17 H44"></path>
+			<path d="M256 3 H280 a17 17 0 0 1 17 17 V44"></path>
+			<path d="M3 276 V300 a17 17 0 0 0 17 17 H44"></path>
+			<path d="M256 317 H280 a17 17 0 0 0 17 -17 V276"></path>
+		</g>
+	</svg>
+
+	<p
+		style="position:absolute;left:36px;right:36px;top:540px;margin:0;padding:10px 14px;border-radius:16px;background:rgba(0,0,0,0.4);color:#FFFFFF;font-size:15px;line-height:21px;text-align:center;"
 	>
 		{preview.hint}
-	</div>
+	</p>
 
 	<div
-		style="position:absolute;left:0;right:0;bottom:calc(54px + env(safe-area-inset-bottom, 0px));z-index:1;display:flex;flex-direction:column;gap:14px;"
+		style="position:absolute;left:0;right:0;bottom:40px;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;justify-items:center;z-index:2;"
 	>
-		<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;justify-items:center;padding:0 24px;box-sizing:border-box;">
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label="Ảnh gần đây"
-				onclick={() => void goto('/history')}
-				style="width:56px;height:56px;box-sizing:border-box;border-radius:14px;border:2px solid rgb(255,255,255);overflow:hidden;background:rgb(238,247,232);display:flex;align-items:center;justify-content:center;"
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Tải ảnh từ thư viện máy lên"
+			onclick={() => void choosePhotoFromLibrary()}
+			style="display:flex;flex-direction:column;align-items:center;gap:6px;color:#FFFFFF;font-size:13px;line-height:19px;"
+		>
+			<img
+				src="/mock-photos/chicken.jpg"
+				alt=""
+				style="width:50px;height:50px;border-radius:14px;object-fit:cover;border:2px solid #FFFFFF;display:block;"
+			/>
+			Ảnh có sẵn
+		</button>
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Chụp ảnh"
+			aria-busy={capturing}
+			onclick={() => void captureAndAnalyze()}
+			style="width:80px;height:80px;border-radius:999px;background:#FFFFFF;box-shadow:0 0 0 6px rgba(255,255,255,0.35);display:flex;align-items:center;justify-content:center;"
+		>
+			<span
+				style="width:64px;height:64px;border-radius:999px;background:#1E8B3C;display:block;"
+			></span>
+		</button>
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Lịch sử"
+			onclick={() => void goto('/history')}
+			style="display:flex;flex-direction:column;align-items:center;gap:6px;color:#FFFFFF;font-size:13px;line-height:19px;"
+		>
+			<span
+				style="width:50px;height:50px;border-radius:999px;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;"
 			>
-				<svg width="52" height="52" viewBox="0 0 52 52" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ảnh gần đây">
-					<image
-						href={asset('mock/scan-livestock.jpg')}
-						x="0"
-						y="0"
-						width="52"
-						height="52"
-						preserveAspectRatio="xMidYMid slice"
-					/>
+				<svg
+					aria-hidden="true"
+					width="22"
+					height="22"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#FFFFFF"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2"></path>
 				</svg>
-			</button>
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label="Chụp ảnh"
-				onclick={() => void goto('/voice?capture=1')}
-				style="width:84px;height:84px;box-sizing:border-box;border-radius:50%;border:5px solid rgb(255,255,255);display:flex;align-items:center;justify-content:center;"
-			>
-				<span
-					style="width:68px;height:68px;border-radius:50%;background:rgb(63,125,58);box-shadow:rgba(0,0,0,0.3) 0 4px 14px;display:block;"
-				></span>
-			</button>
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label="Lịch sử"
-				onclick={() => void goto('/history')}
-				style="width:56px;height:56px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;"
-			>
-				<NgIcon name="clock" size={24} stroke="#FFFFFF" />
-			</button>
-		</div>
-		<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;padding:0 24px;box-sizing:border-box;font-size:14px;font-weight:600;color:rgba(255,255,255,0.92);">
-			<button
-				type="button"
-				class="ng-btn"
-				style="width:100px;text-align:center;font-weight:600;color:inherit;"
-				onclick={() => void goto('/history')}>Ảnh gần đây</button
-			>
-			<button
-				type="button"
-				class="ng-btn"
-				style="width:100px;text-align:center;font-weight:600;color:inherit;"
-				onclick={() => void goto('/voice?capture=1')}>Chụp</button
-			>
-			<button
-				type="button"
-				class="ng-btn"
-				style="width:100px;text-align:center;font-weight:600;color:inherit;"
-				onclick={() => void goto('/history')}>Lịch sử</button
-			>
-		</div>
+			</span>
+			Lịch sử
+		</button>
 	</div>
 
 	{#if flashKey > 0}

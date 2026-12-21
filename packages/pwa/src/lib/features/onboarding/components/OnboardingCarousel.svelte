@@ -125,8 +125,7 @@
 			variant="primary"
 			size="l"
 			full
-			class="bg-[#3F7D3A] active:bg-[#356b31]"
-			style="box-shadow: 0 6px 14px rgba(63,125,58,0.3)"
+			style="box-shadow: 0 4px 12px rgba(30,139,60,0.28)"
 			disabled={disabled || slides.length === 0 || (isLast && !onfinish)}
 			onclick={next}
 		>

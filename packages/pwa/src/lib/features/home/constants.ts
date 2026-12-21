@@ -5,9 +5,9 @@
  */
 export const homeRoutes = {
 	voice: '/voice',
-	profile: '/profile',
+	profile: '/farm',
 	notifications: '/notifications',
-	diagnosis: '/diagnosis',
+	diagnosis: '/capture',
 	designSystem: '/design-system',
 	ai: '/ai',
 } as const;

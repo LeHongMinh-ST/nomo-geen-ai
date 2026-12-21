@@ -15,9 +15,20 @@ colors:
   green-dark: "#2A9441"
   mint-50: "#F3FAF4"
   mint-100: "#E4F5E8"
-  mint-200: "#CDEAD3"
+  mint-200: "#D6EEDC"
   mint-300: "#A9D9B4"
-  header-bg: "#E8F1EB"
+  header-bg: "#EEF7FC"
+  input-border: "#DCE6DF"
+  cloud: "#D8EBF7"
+  warning-soft: "#FFF6DF"
+  warning-pill: "#FFF4DC"
+  info-soft: "#EAF4FB"
+  info-ink: "#0A5A9C"
+  star: "#F2A516"
+  danger-ink-strong: "#D92D2D"
+  neutral-soft: "#F1F5F2"
+  sky-soft: "#F3F8FC"
+  scan-bg: "#1C2A20"
   blue-600: "#0A6FC2"
   blue-500: "#1E88D9"
   blue-50: "#EAF3FC"
@@ -34,7 +45,7 @@ colors:
   orange-500: "#E08A1A"
   orange-600: "#E0951A"
   orange-50: "#FFFBF0"
-  orange-ink: "#9A6400"
+  orange-ink: "#9A5B00"
   orange-ink-2: "#B54708"
   orange-ink-3: "#7A3A06"
   orange-border: "#F6DFA8"
@@ -49,7 +60,7 @@ colors:
   ink-2: "#5F6F66"
   ink-3: "#3F5560"
   ink-4: "#4C5E54"
-  ink-placeholder: "#6B7A71"
+  ink-placeholder: "#8A988F"
   ink-disabled: "#8A988F"
   ink-warm: "#5F5236"
   ink-red: "#5A2420"
@@ -58,7 +69,7 @@ colors:
   line: "#E4ECE6"
   line-soft: "#EEF3EF"
   divider: "#DDEBE2"
-  card-border: "#D6ECDC"
+  card-border: "#D6EEDC"
   card-border-soft: "#E1EEE5"
   image-tint: "#DDEBD3"
   icon-ring: "#DCEBE0"
@@ -335,7 +346,7 @@ components:
 
 # Design System: NomoGreen AI v2
 
-> **Nguồn chuẩn:** `docs/mock/NomoGreen – Design System & Trang chủ (1).html` (mock DS v2, 97 entry = 4 board design system + 93 màn), đối chiếu nghiệp vụ tại `docs/phan-tich-nghiep-vu.md` §11–§12. Sản phẩm đích: PWA mobile-first 390×844, tiếng Việt, chỉ light theme (mock không có dark mode). Frontmatter là lớp token chuẩn; prose mô tả cách áp dụng và các giá trị chỉ tồn tại dạng component (gradient, bóng, motion).
+> **Nguồn chuẩn:** token và component hiện hành trong mã nguồn PWA, đối chiếu nghiệp vụ tại `docs/phan-tich-nghiep-vu.md` §11–§12. Sản phẩm đích: PWA mobile-first 390×844, tiếng Việt, chỉ light theme. Frontmatter là lớp token chuẩn; prose mô tả cách áp dụng và các giá trị chỉ tồn tại dạng component (gradient, bóng, motion).
 
 ## Overview
 
@@ -404,16 +415,16 @@ Bảng màu gồm 5 nhóm: xanh lá chính, mint nền/viền, xanh dương ph�
 
 ### Gradients (giá trị component, không phải token màu độc lập)
 
-| Vai trò                              | Giá trị                                                          |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| Nền khối nổi bật (banner, block AI)  | `linear-gradient(180deg, #D8F1FA 0%, #E4F5E8 100%)`              |
-| Bầu trời header (board)              | `linear-gradient(180deg, #F7FBFC 0%, #DDF1F8 100%)`              |
-| Header Trang chủ (màn)               | `linear-gradient(180deg, #D8F1FA 0%, #E8F1EB 100%)`              |
-| Avatar/chip AI gradient              | `linear-gradient(135deg, #8CC441 0%, #36AD4A 100%)`              |
-| CTA chính nổi bật (màn kết quả/nhãn) | `linear-gradient(135deg, #6FB43A 0%, #2A9441 100%)`              |
-| Splash                               | `linear-gradient(180deg, #D8F0FA 0%, #F4FAFC 55%, #E4F5E8 100%)` |
-| Vòng quét ảnh (scanline)             | `#5FDB6E`, bóng `0 0 14px 4px rgba(95,219,110,0.7)`              |
-| Nền camera                           | `linear-gradient(160deg, #3E5A33 0%, #6E8F4E 45%, #2F4429 100%)` |
+| Vai trò                              | Giá trị                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Nền khối nổi bật (banner, block AI)  | `linear-gradient(180deg, #E6F4FB 0%, #DDF0E4 100%)`                                                        |
+| Bầu trời header (board)              | `linear-gradient(180deg, #EEF7FC 0%, #D3ECF8 100%)`                                                        |
+| Header Trang chủ (màn)               | `linear-gradient(180deg, #EEF7FC 0%, #E4F5E8 60%, #F6F9F7 100%)`                                           |
+| Avatar/chip AI gradient              | `linear-gradient(135deg, #8CC441 0%, #36AD4A 100%)`                                                        |
+| CTA chính nổi bật (màn kết quả/nhãn) | `linear-gradient(135deg, #6FB43A 0%, #2A9441 100%)`                                                        |
+| Splash                               | `linear-gradient(180deg, #EEF7FC 0%, #E4F5E8 60%, #F6F9F7 100%)`                                           |
+| Vòng quét ảnh (scanline)             | `#5FDB6E`, bóng `0 0 14px 4px rgba(95,219,110,0.7)`                                                        |
+| Nền camera                           | `linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.6) 100%)` |
 
 ### Named Rules
 

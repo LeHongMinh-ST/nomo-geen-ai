@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { API_BASE_URL, isApiResponse } from '../helpers';
+import { API_BASE_URL } from '../helpers';
 
 async function apiPost<T>(
 	request: APIRequestContext,
@@ -114,86 +114,60 @@ async function seedCarePlanWithTodayTask(
 	return { planId, unitId, taskId: task.id, taskTitle: task.title };
 }
 
-test.describe('Home nhắc chăm sóc thật qua API /care/today', () => {
-	test('chưa có kế hoạch chăm sóc thì Home hiển thị rỗng có cấu trúc', async ({ page }) => {
-		const careTodayPromise = page.waitForResponse((response) =>
-			isApiResponse(response, '/care/today', 'GET'),
-		);
-		await page.goto('/home');
-		const careTodayResponse = await careTodayPromise;
-		expect(careTodayResponse.status()).toBe(200);
-		const body = await careTodayResponse.json();
-		expect(body).toMatchObject({
+test.describe('Care backend qua E2E và Home cũ', () => {
+	test('Home cũ giữ giao diện Thời tiết/Quét sâu bệnh, không dựng khối nhắc chăm sóc mới; /care/today trả rỗng có cấu trúc', async ({
+		page,
+		authSession,
+	}) => {
+		const today = await apiGet<{
+			timezone: string;
+			today: unknown[];
+			tomorrow: unknown[];
+			overdue: unknown[];
+		}>(page.request, authSession.accessToken, '/care/today');
+		expect(today).toMatchObject({
 			timezone: 'Asia/Ho_Chi_Minh',
 			today: [],
 			tomorrow: [],
 			overdue: [],
 		});
 
-		const careSection = page.getByRole('region', { name: 'Nhắc chăm sóc' });
-		await expect(careSection.getByRole('heading', { name: 'Nhắc chăm sóc' })).toBeVisible();
-		await expect(careSection.getByText('Chưa có việc chăm sóc')).toBeVisible();
-		await expect(
-			careSection.getByText('Việc chăm sóc theo kế hoạch sẽ hiện tại đây khi đến ngày.'),
-		).toBeVisible();
+		await page.goto('/home');
+		await expect(page.getByText('Thời tiết', { exact: true })).toBeVisible();
+		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toBeVisible();
+		await expect(page.getByText('Nhắc chăm sóc', { exact: true })).toHaveCount(0);
 	});
 
-	test('CarePlan ACTIVE hiện task đúng ngày VN, complete qua API ghi EventLog/DONE và cập nhật UI', async ({
+	test('CarePlan ACTIVE tạo task đúng ngày VN; complete qua API ghi DONE, EventLog và không còn trong /care/today', async ({
 		page,
 		authSession,
 	}) => {
 		const seeded = await seedCarePlanWithTodayTask(page.request, authSession.accessToken);
+		const before = await apiGet<{
+			today: Array<{ id: string; title: string; taskType: string; status: string }>;
+		}>(page.request, authSession.accessToken, '/care/today');
+		expect(before.today.some((task) => task.id === seeded.taskId)).toBe(true);
 
-		const careTodayPromise = page.waitForResponse((response) =>
-			isApiResponse(response, '/care/today', 'GET'),
+		const complete = await apiPost<{
+			task: { status: string; completedEventId: string | null };
+			event: { id: string; eventType: string } | null;
+		}>(page.request, authSession.accessToken, `/care/tasks/${seeded.taskId}/complete`, {
+			idempotencyKey: `care-e2e-complete-${randomUUID()}`,
+		});
+		expect(complete.status).toBe(200);
+		expect(complete.body.task.status).toBe('DONE');
+		expect(complete.body.event?.eventType).toBe('WATERING');
+
+		const after = await apiGet<{ today: Array<{ id: string }> }>(
+			page.request,
+			authSession.accessToken,
+			'/care/today',
 		);
-		await page.goto('/home');
-		const careTodayResponse = await careTodayPromise;
-		expect(careTodayResponse.status()).toBe(200);
-		const initialToday = await careTodayResponse.json();
-		expect(
-			initialToday.today.some((task: { id: string; title: string }) => task.id === seeded.taskId),
-		).toBe(true);
-
-		const careSection = page.getByRole('region', { name: 'Nhắc chăm sóc' });
-		await expect(careSection.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
-		const taskArticle = careSection.locator('article', { hasText: seeded.taskTitle });
-		await expect(taskArticle).toBeVisible();
-		await taskArticle.getByRole('button', { name: 'Xem chi tiết' }).click();
-
-		const dialog = page.getByRole('dialog');
-		await expect(dialog.getByRole('heading', { name: seeded.taskTitle })).toBeVisible();
-		await expect(dialog.getByText('Cải ngọt · Luống Cải ngọt')).toBeVisible();
-
-		const completePromise = page.waitForResponse(
-			(response) =>
-				/\/api\/v1\/care\/tasks\/[^/]+\/complete$/.test(new URL(response.url()).pathname) &&
-				response.request().method() === 'POST',
-		);
-		const refreshPromise = page.waitForResponse((response) =>
-			isApiResponse(response, '/care/today', 'GET'),
-		);
-		await dialog.getByRole('button', { name: 'Hoàn thành việc' }).click();
-		const completeResponse = await completePromise;
-		expect(completeResponse.status()).toBe(200);
-		const completeBody = await completeResponse.json();
-		expect(completeBody.task.status).toBe('DONE');
-		expect(completeBody.event?.eventType).toBe('WATERING');
-
-		const refreshed = await refreshPromise;
-		expect(refreshed.status()).toBe(200);
-		expect((await refreshed.json()).today.map((task: { id: string }) => task.id)).not.toContain(
-			seeded.taskId,
-		);
-
-		await expect(dialog).toBeHidden();
-		await expect(careSection.getByText(seeded.taskTitle)).toHaveCount(0);
-		await expect(page.getByText(`Đã hoàn thành: ${seeded.taskTitle}`)).toBeVisible();
+		expect(after.today.some((task) => task.id === seeded.taskId)).toBe(false);
 
 		const plan = await apiGet<{
 			tasks: Array<{
 				id: string;
-				title: string;
 				status: string;
 				completedEventId: string | null;
 			}>;
@@ -211,7 +185,7 @@ test.describe('Home nhắc chăm sóc thật qua API /care/today', () => {
 		expect(event?.payload).toMatchObject({ careTaskId: seeded.taskId });
 	});
 
-	test('task đến hạn tạo notification CARE_REMINDER hiển thị trên Home/Thông báo', async ({
+	test('task đến hạn tạo notification CARE_REMINDER hiển thị trong Thông báo', async ({
 		page,
 		authSession,
 	}) => {

@@ -232,6 +232,13 @@ export class IngestKnowledgeChunksDto {
   chunks!: unknown[];
 }
 
+export class ListSpeciesQueryDto {
+  @ApiPropertyOptional({ enum: ProductionDomain })
+  @IsOptional()
+  @IsEnum(ProductionDomain)
+  domain?: ProductionDomain;
+}
+
 export class CreatePestDiseaseProfileDto {
   @ApiPropertyOptional({
     description:

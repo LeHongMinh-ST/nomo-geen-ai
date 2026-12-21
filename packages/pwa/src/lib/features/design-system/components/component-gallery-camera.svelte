@@ -13,11 +13,11 @@
 	} from '#lib/features/camera';
 	import CameraDiagnosisDemo from './camera-diagnosis-demo.svelte';
 	import {
-		mockLabelPreview,
-		mockLeafPreview,
 		sampleDiagnosis,
 		sampleLabel,
+		sampleLabelPreview,
 		sampleLabelRestricted,
+		sampleLeafPreview,
 		sampleLowConfidenceDiagnosis,
 		samplePlant,
 	} from './camera-samples';
@@ -54,7 +54,7 @@
 		<CameraCaptureOverlay
 			mode="diagnosis"
 			permission="ready"
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			onCapture={noop}
 			onGallery={noop}
 			onToggleFlash={noop}
@@ -62,7 +62,7 @@
 		<CameraCaptureOverlay
 			mode="label"
 			permission="ready"
-			previewUrl={mockLabelPreview}
+			previewUrl={sampleLabelPreview}
 			detectedRegions={3}
 			onCapture={noop}
 			onGallery={noop}
@@ -75,13 +75,13 @@
 			onGallery={noop}
 		/>
 		<CameraCaptureOverlay permission="idle" onRequestPermission={noop} onGallery={noop} />
-		<CameraCaptureOverlay permission="ready" disabled previewUrl={mockLeafPreview} />
+		<CameraCaptureOverlay permission="ready" disabled previewUrl={sampleLeafPreview} />
 	</div>
 
 	<div class="flex flex-col gap-4 rounded-card border-[1.5px] border-card-border bg-white p-4">
 		<h3 class="type-card-title m-0 text-ink">ImageQualityHint &amp; PhotoAnalysisProgress</h3>
 		<ImageQualityHint
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			previewAlt="Ảnh lá cải bị mờ"
 			issues={['blurry', 'dark', 'far']}
 			onRetake={noop}
@@ -90,10 +90,10 @@
 		/>
 		<ImageQualityHint checking />
 		<ImageQualityHint error="Không đọc được tệp ảnh." onRetake={noop} />
-		<PhotoAnalysisProgress activeStep={1} previewUrl={mockLeafPreview} onCancel={noop} />
+		<PhotoAnalysisProgress activeStep={1} previewUrl={sampleLeafPreview} onCancel={noop} />
 		<PhotoAnalysisProgress
 			offline
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			onQueueOffline={noop}
 			onRetry={noop}
 			onCancel={noop}
@@ -164,7 +164,7 @@
 		<DiagnosisResultCard error="Mạng yếu, chưa tải được kết quả chẩn đoán." onRetry={noop} />
 		<PlantIdentificationCard error="Không gửi được ảnh lên máy chủ." onRetry={noop} onRetake={noop} />
 		<LabelResultCard error="Ảnh nhãn quá mờ." onRetry={noop} onRetake={noop} disabled />
-		<ImageQualityHint disabled previewUrl={mockLeafPreview} issues={['blurry']} onRetake={noop} />
+		<ImageQualityHint disabled previewUrl={sampleLeafPreview} issues={['blurry']} onRetake={noop} />
 	</div>
 </section>
 

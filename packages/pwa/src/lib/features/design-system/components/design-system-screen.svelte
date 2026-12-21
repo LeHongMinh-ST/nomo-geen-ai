@@ -139,7 +139,7 @@
 		</div>
 		<h1 class="type-display m-0 text-ink">Design System v2</h1>
 		<p class="type-body m-0 text-ink-2">
-			Nền tảng giao diện PWA theo <code class="font-mono text-13">packages/pwa/DESIGN.md</code> và mock DS v2: sáng &amp; thoáng, viền trước bóng sau, bo tròn mềm, gần gũi đồng ruộng.
+			Nền tảng giao diện PWA theo <code class="font-mono text-13">packages/pwa/DESIGN.md</code>: sáng &amp; thoáng, viền trước bóng sau, bo tròn mềm, gần gũi đồng ruộng.
 		</p>
 	</header>
 

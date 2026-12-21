@@ -708,3 +708,10 @@ packages/server/src/modules/ai-gateway/
 - Vòng đời task `safetyRequired` khép kín: `PRE_ACTION` gắn `careTaskId` trong draft capture và cập nhật `CareTask` trong cùng transaction với `SafetyCheck`/`SafetyWindow`/`EventLog`; `PRE_HARVEST` gọi `evaluatePreHarvest` server-side trong transaction của `completeTask`, fail-closed khi thiếu dữ liệu/verdict C.
 - Notification dùng `payloadRefs` chuẩn (`careTaskId`, `windowId`, `checkId`, `caseId`, `planId`, `unitId`) để PWA route đúng màn; `SAFETY_ALERT` giữ ưu tiên và không bị quiet hours chặn.
 - Preferences nhắc việc/giờ yên lặng được đồng bộ qua `PATCH /households/me/preferences` và session PWA; `/profile/settings` là màn thật dùng `NotificationSettings` + `QuietHoursSetting`.
+
+## 14. Bổ sung 3 lĩnh vực cho Vision & catalog (#87)
+
+- `VisionAnalysisInput` có `domain: CROP|LIVESTOCK|AQUA` và `catalog` chỉ gồm `PestDiseaseProfile` APPROVED cùng domain (và species nếu có); `DiagnosisService` suy ra `subjectDomain` từ request/unit/species và reject mismatch.
+- Prompt OpenAI-compatible/DeepSeek nêu rõ lĩnh vực (`trồng trọt`, `chăn nuôi`, `thủy sản`) và cấm chọn profile ngoài catalog; `local` provider vẫn trả `providerAvailable=false` (fail-closed, không bịa candidate).
+- `ReferenceCatalogService.listSpecies(false, domain)`/API `/knowledge/reference/species` trả loài theo domain kèm metadata; `PestDiseaseProfile.domain` seed cho Newcastle (LIVESTOCK) và đốm trắng (AQUA); test `diagnosis-analysis.handler.spec`, `openai-compatible.provider.spec`, `diagnosis-profile.integration` xác nhận catalog/domain/candidate đúng lĩnh vực.
+- Farm/Care/Safety dùng cùng domain contract: `ProductionUnit.domain + stockCount`, template 3 domain, `ProductTargetUse` `MEAT/EGG/MILK/AQUA`, checklist tiêu chuẩn theo domain.

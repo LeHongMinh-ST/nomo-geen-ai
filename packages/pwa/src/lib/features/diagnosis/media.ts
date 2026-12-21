@@ -1,3 +1,5 @@
+import { diagnosisCopy } from './constants';
+
 /**
  * Browser media helpers for the diagnosis flow: open the native file picker for
  * the gallery button without rendering a raw file control in feature markup, and grab
@@ -69,6 +71,15 @@ export async function validateDiagnosisImage(
 	}
 	return null;
 }
+export function imageValidationMessage(error: DiagnosisImageValidationError): string {
+	const copy = diagnosisCopy.uploadError;
+	if (error === 'too-large') return copy.tooLarge;
+	if (error === 'empty') return copy.empty;
+	if (error === 'mime-mismatch') return copy.mimeMismatch;
+	if (error === 'unreadable') return copy.unreadable;
+	return copy.invalidType;
+}
+
 export function pickImageFile(): Promise<File | null> {
 	if (typeof document === 'undefined') return Promise.resolve(null);
 	return new Promise((resolve) => {

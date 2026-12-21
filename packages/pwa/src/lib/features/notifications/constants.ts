@@ -7,7 +7,8 @@ import type { NotificationTab } from './model';
 export const notificationRoutes = {
 	home: '/home',
 	notifications: '/notifications',
-	diagnosis: '/diagnosis',
+	settings: '/profile/settings',
+	diagnosis: '/capture',
 } as const;
 
 export const notificationsCopy = {
@@ -17,10 +18,13 @@ export const notificationsCopy = {
 	headerTitle: 'Thông báo',
 	backLabel: 'Quay lại',
 	tabsLabel: 'Lọc thông báo',
-	markAllRead: 'Đánh dấu tất cả đã đọc',
-	clearAll: 'Đánh dấu tất cả đã đọc',
-	emptyTitle: 'Chưa có thông báo',
-	emptyDescription: 'Cảnh báo thời tiết, trả lời chuyên gia và tin mới sẽ xuất hiện tại đây.',
+	markAllRead: 'Đánh dấu đã đọc',
+	clearAll: 'Xoá tất cả',
+	openNotification: 'Xem thông báo',
+	settingsLabel: 'Cài đặt thông báo',
+	emptyTitle: 'Chưa có thông báo mới',
+	emptyDescription:
+		'NomoGreen sẽ báo khi đến giờ chăm sóc, thời tiết xấu hay có kết quả quét cần lưu.',
 	loading: 'Đang tải thông báo…',
 	errorTitle: 'Không tải được thông báo',
 	retry: 'Thử lại',
@@ -28,11 +32,9 @@ export const notificationsCopy = {
 } as const;
 
 export const notificationTabs: { value: NotificationTab; label: string }[] = [
-	{ value: 'all', label: 'Tất cả' },
-	{ value: 'weather', label: 'Thời tiết' },
-	{ value: 'qa', label: 'Hỏi đáp' },
+	{ value: 'all', label: 'Mới nhất' },
 	{ value: 'reminder', label: 'Nhắc việc' },
-	{ value: 'safety', label: 'An toàn' },
+	{ value: 'weather', label: 'Thời tiết' },
 ];
 
 export const notificationComponentsCopy = {

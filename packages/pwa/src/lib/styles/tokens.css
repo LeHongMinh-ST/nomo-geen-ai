@@ -15,9 +15,20 @@
 	--color-green-dark: #2a9441;
 	--color-mint-50: #f3faf4;
 	--color-mint-100: #e4f5e8;
-	--color-mint-200: #cdead3;
+	--color-mint-200: #d6eedc;
 	--color-mint-300: #a9d9b4;
-	--color-header-bg: #e8f1eb;
+	--color-header-bg: #eef7fc;
+	--color-input-border: #dce6df;
+	--color-cloud: #d8ebf7;
+	--color-warning-soft: #fff6df;
+	--color-warning-pill: #fff4dc;
+	--color-info-soft: #eaf4fb;
+	--color-info-ink: #0a5a9c;
+	--color-star: #f2a516;
+	--color-danger-ink-strong: #d92d2d;
+	--color-neutral-soft: #f1f5f2;
+	--color-sky-soft: #f3f8fc;
+	--color-scan-bg: #1c2a20;
 	--color-blue-600: #0a6fc2;
 	--color-blue-500: #1e88d9;
 	--color-blue-50: #eaf3fc;
@@ -34,7 +45,7 @@
 	--color-orange-500: #e08a1a;
 	--color-orange-600: #e0951a;
 	--color-orange-50: #fffbf0;
-	--color-orange-ink: #9a6400;
+	--color-orange-ink: #9a5b00;
 	--color-orange-ink-2: #b54708;
 	--color-orange-ink-3: #7a3a06;
 	--color-orange-border: #f6dfa8;
@@ -49,7 +60,7 @@
 	--color-ink-2: #5f6f66;
 	--color-ink-3: #3f5560;
 	--color-ink-4: #4c5e54;
-	--color-ink-placeholder: #6b7a71;
+	--color-ink-placeholder: #8a988f;
 	--color-ink-disabled: #8a988f;
 	--color-ink-warm: #5f5236;
 	--color-ink-red: #5a2420;
@@ -58,7 +69,7 @@
 	--color-line: #e4ece6;
 	--color-line-soft: #eef3ef;
 	--color-divider: #ddebe2;
-	--color-card-border: #d6ecdc;
+	--color-card-border: #d6eedc;
 	--color-card-border-soft: #e1eee5;
 	--color-image-tint: #ddebd3;
 	--color-icon-ring: #dcebe0;
@@ -198,13 +209,19 @@
 /* Tokens riêng cho gradient và chuyển động (không thuộc namespace @theme của Tailwind) */
 :root {
 	color-scheme: light;
-	--gradient-panel: linear-gradient(180deg, #d8f1fa 0%, #e4f5e8 100%);
-	--gradient-sky: linear-gradient(180deg, #f7fbfc 0%, #ddf1f8 100%);
-	--gradient-home: linear-gradient(180deg, #d8f1fa 0%, #e8f1eb 100%);
+	--gradient-panel: linear-gradient(180deg, #e6f4fb 0%, #ddf0e4 100%);
+	--gradient-sky: linear-gradient(180deg, #eef7fc 0%, #d3ecf8 100%);
+	--gradient-home: linear-gradient(180deg, #eef7fc 0%, #e4f5e8 60%, #f6f9f7 100%);
 	--gradient-avatar: linear-gradient(135deg, #8cc441 0%, #36ad4a 100%);
 	--gradient-cta-featured: linear-gradient(135deg, #6fb43a 0%, #2a9441 100%);
-	--gradient-splash: linear-gradient(180deg, #d8f0fa 0%, #f4fafc 55%, #e4f5e8 100%);
-	--gradient-camera: linear-gradient(160deg, #3e5a33 0%, #6e8f4e 45%, #2f4429 100%);
+	--gradient-splash: linear-gradient(180deg, #eef7fc 0%, #e4f5e8 60%, #f6f9f7 100%);
+	--gradient-camera: linear-gradient(
+		180deg,
+		rgba(0, 0, 0, 0.45) 0%,
+		rgba(0, 0, 0, 0) 26%,
+		rgba(0, 0, 0, 0) 62%,
+		rgba(0, 0, 0, 0.6) 100%
+	);
 	--color-scan: #5fdb6e;
 	--shadow-scan: 0 0 14px 4px rgba(95, 219, 110, 0.7);
 

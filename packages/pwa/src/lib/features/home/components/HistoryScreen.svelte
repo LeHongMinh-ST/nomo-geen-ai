@@ -5,7 +5,6 @@
 	import { api, apiErrorMessage, type DiagnosisCaseResponse } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
-	import { asset } from '$app/paths';
 
 	type HistoryCategory = 'all' | 'crop' | 'livestock' | 'aquaculture';
 	type DomainCategory = Exclude<HistoryCategory, 'all'>;
@@ -15,8 +14,6 @@
 		title: string;
 		desc: string;
 		category: DomainCategory;
-		image: string;
-		imageAlign?: 'xMidYMid' | 'xMidYMin';
 		status: string;
 		statusBg: string;
 		statusColor: string;
@@ -27,51 +24,17 @@
 		items: HistoryItem[];
 	}
 
-	const categories: Array<{
-		id: HistoryCategory;
-		label: string;
-		style: string;
-	}> = [
-		{ id: 'all', label: 'Tất cả', style: 'background:rgb(63,125,58);color:rgb(255,255,255);' },
-		{
-			id: 'crop',
-			label: 'Trồng trọt',
-			style:
-				'background:rgb(255,255,255);color:rgb(63,125,58);border:1.5px solid rgb(207,224,200);',
-		},
-		{
-			id: 'livestock',
-			label: 'Chăn nuôi',
-			style:
-				'background:rgb(255,255,255);color:rgb(138,90,0);border:1.5px solid rgb(232,217,176);',
-		},
-		{
-			id: 'aquaculture',
-			label: 'Thuỷ sản',
-			style:
-				'background:rgb(255,255,255);color:rgb(47,95,168);border:1.5px solid rgb(201,216,238);',
-		},
+	const categories: Array<{ id: HistoryCategory; label: string }> = [
+		{ id: 'all', label: 'Tất cả' },
+		{ id: 'crop', label: 'Trồng trọt' },
+		{ id: 'livestock', label: 'Chăn nuôi' },
+		{ id: 'aquaculture', label: 'Thuỷ sản' },
 	];
 
-	const categoryMeta: Record<
-		DomainCategory,
-		{ label: string; image: string; imageAlign: 'xMidYMid' | 'xMidYMin' }
-	> = {
-		crop: {
-			label: 'Trồng trọt',
-			image: asset('mock/scan-crop.jpg'),
-			imageAlign: 'xMidYMid',
-		},
-		livestock: {
-			label: 'Chăn nuôi',
-			image: asset('mock/scan-livestock.jpg'),
-			imageAlign: 'xMidYMid',
-		},
-		aquaculture: {
-			label: 'Thuỷ sản',
-			image: asset('mock/scan-fish.jpg'),
-			imageAlign: 'xMidYMin',
-		},
+	const categoryMeta: Record<DomainCategory, { label: string }> = {
+		crop: { label: 'Trồng trọt' },
+		livestock: { label: 'Chăn nuôi' },
+		aquaculture: { label: 'Thuỷ sản' },
 	};
 
 	function categoryForDomain(domain: string): DomainCategory {
@@ -82,11 +45,11 @@
 	}
 
 	function statusStyle(tone: string): { bg: string; color: string } {
-		if (tone === 'danger') return { bg: 'rgb(255,235,235)', color: 'rgb(180,40,40)' };
+		if (tone === 'danger') return { bg: '#FFEBEB', color: '#B42828' };
 		if (tone === 'warn' || tone === 'info') {
-			return { bg: 'rgb(255,246,214)', color: 'rgb(138,90,0)' };
+			return { bg: '#FFF4DC', color: '#7A5200' };
 		}
-		return { bg: 'rgb(238,247,232)', color: 'rgb(63,125,58)' };
+		return { bg: '#E4F5E8', color: '#1B7A34' };
 	}
 
 	function dayLabel(createdAt: string): string {
@@ -102,25 +65,52 @@
 	}
 
 	let cases = $state<DiagnosisCaseResponse[]>([]);
+	let mediaUrls = $state<Record<string, string>>({});
 	let loading = $state(true);
 	let error = $state('');
 	let filter = $state<HistoryCategory>('all');
+	let loadSeq = 0;
+	let disposed = false;
+
+	async function loadMediaUrls(list: DiagnosisCaseResponse[], seq: number): Promise<void> {
+		const entries = await Promise.all(
+			list.map(async (diagnosisCase) => {
+				const mediaId = diagnosisCase.mediaIds[0];
+				if (!mediaId) return [diagnosisCase.caseId, ''] as const;
+				try {
+					const signed = await api.getMediaSignedUrl(mediaId);
+					return [diagnosisCase.caseId, signed.url] as const;
+				} catch {
+					return [diagnosisCase.caseId, ''] as const;
+				}
+			}),
+		);
+		if (disposed || seq !== loadSeq) return;
+		mediaUrls = Object.fromEntries(entries.filter(([, url]) => url));
+	}
+
+	async function loadHistory(): Promise<void> {
+		const seq = ++loadSeq;
+		loading = true;
+		error = '';
+		try {
+			const response = await api.listDiagnosisCases();
+			if (disposed || seq !== loadSeq) return;
+			cases = response;
+			void loadMediaUrls(response, seq);
+		} catch (cause) {
+			if (!disposed && seq === loadSeq) error = apiErrorMessage(cause);
+		} finally {
+			if (!disposed && seq === loadSeq) loading = false;
+		}
+	}
 
 	onMount(() => {
-		let cancelled = false;
-		void api
-			.listDiagnosisCases()
-			.then((response) => {
-				if (!cancelled) cases = response;
-			})
-			.catch((cause) => {
-				if (!cancelled) error = apiErrorMessage(cause);
-			})
-			.finally(() => {
-				if (!cancelled) loading = false;
-			});
+		disposed = false;
+		void loadHistory();
 		return () => {
-			cancelled = true;
+			disposed = true;
+			loadSeq += 1;
 		};
 	});
 
@@ -135,8 +125,6 @@
 				title: view.title,
 				desc: `${meta.label} · ${view.timeLabel} · ${view.subtitle}`,
 				category,
-				image: meta.image,
-				imageAlign: meta.imageAlign,
 				status: view.statusLabel,
 				statusBg: style.bg,
 				statusColor: style.color,
@@ -166,110 +154,130 @@
 	<title>NomoGreen AI - Lịch sử quét</title>
 </svelte:head>
 
-<div class="ng-frame">
-	<div
-		style="position:absolute;left:0;right:0;top:52px;height:44px;display:flex;align-items:center;padding:0 16px;gap:12px;"
+<div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<header
+		style="position:absolute;left:0;right:0;top:0;z-index:5;padding:48px 12px 10px;background:#F6F9F7;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 	>
 		<button
 			type="button"
 			class="ng-btn"
 			aria-label="Quay lại"
 			onclick={() => goBack('/home')}
-			style="width:36px;height:36px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
+			style="width:44px;height:44px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;"
 		>
-			<NgIcon name="chevron-left" size={18} stroke="#1F2A1F" strokeWidth={2.2} />
-		</button>
-		<h1 style="margin:0;font-size:20px;line-height:28px;font-weight:600;color:#1f2a1f;">
-			Lịch sử quét
-		</h1>
-	</div>
-
-	<div
-		style="position:absolute;left:16px;right:16px;top:112px;display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;"
-	>
-		{#each categories as category (category.id)}
-			{@const selected = filter === category.id}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={selected}
-				class="ng-btn ng-chip"
-				onclick={() => (filter = category.id)}
-				style={selected
-					? 'background:rgb(63,125,58);color:rgb(255,255,255);font-weight:600;'
-					: category.style}
+			<svg
+				aria-hidden="true"
+				width="22"
+				height="22"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="#10261A"
+				stroke-width="1.85"
+				stroke-linecap="round"
+				stroke-linejoin="round"
 			>
-				{category.label}
-			</button>
-		{/each}
-	</div>
+				<path d="M15 18l-6-6 6-6" />
+			</svg>
+		</button>
+		<h1 style="flex:1;margin:0;font-size:21px;line-height:28px;font-weight:600;">Lịch sử quét</h1>
+	</header>
 
-	<div style="position:absolute;inset:166px 0 0;overflow-y:auto;overflow-x:hidden;padding:0 16px 24px;">
+	<main
+		style="position:absolute;left:0;right:0;top:102px;bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:4px 16px 30px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;"
+	>
+		<div
+			style="display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px;"
+		>
+			{#each categories as category (category.id)}
+				{@const selected = filter === category.id}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={selected}
+					class="ng-btn"
+					onclick={() => (filter = category.id)}
+					style={selected
+						? 'height:38px;padding:0 16px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-weight:500;font-size:15px;line-height:normal;display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;flex-shrink:0;'
+						: 'height:38px;padding:0 16px;border-radius:999px;background:#FFFFFF;color:#10261A;border:1px solid #DCE6DF;font-size:15px;line-height:normal;display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;flex-shrink:0;'}
+				>
+					{category.label}
+				</button>
+			{/each}
+		</div>
+
 		{#if loading}
-			<div class="ng-grp">Lịch sử quét</div>
-			<p style="margin:0;font-size:15px;line-height:1.45;color:rgb(74,92,71);">
+			<p style="margin:12px 4px 0;font-size:14px;line-height:normal;font-weight:600;color:#5F6F66;">
+				Lịch sử quét
+			</p>
+			<p style="margin:0;font-size:15px;line-height:1.45;color:#3F5560;">
 				Đang tải lịch sử chẩn đoán…
 			</p>
 		{:else if error}
-			<div class="ng-grp">Lịch sử quét</div>
-			<p role="alert" style="margin:0;font-size:15px;line-height:1.45;color:rgb(180,40,40);">
+			<p style="margin:12px 4px 0;font-size:14px;line-height:normal;font-weight:600;color:#5F6F66;">
+				Lịch sử quét
+			</p>
+			<p role="alert" style="margin:0;font-size:15px;line-height:1.45;color:#B42828;">
 				Không tải được lịch sử chẩn đoán: {error}
 			</p>
 			<button
 				type="button"
-				class="ng-btn ng-chip"
-				onclick={() => {
-					loading = true;
-					error = '';
-					void api
-						.listDiagnosisCases()
-						.then((response) => (cases = response))
-						.catch((cause) => (error = apiErrorMessage(cause)))
-						.finally(() => (loading = false));
-				}}
-				style="margin-top:12px;background:rgb(63,125,58);color:rgb(255,255,255);"
+				class="ng-btn"
+				onclick={() => void loadHistory()}
+				style="height:38px;padding:0 16px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-size:15px;font-weight:500;display:flex;align-items:center;align-self:flex-start;"
 			>
 				Thử lại
 			</button>
 		{:else if visibleGroups.length === 0}
-			<div class="ng-grp">Chưa có lượt quét</div>
-			<p style="margin:0;font-size:15px;line-height:1.45;color:rgb(74,92,71);">
+			<p style="margin:12px 4px 0;font-size:14px;line-height:normal;font-weight:600;color:#5F6F66;">
+				Chưa có lượt quét
+			</p>
+			<p style="margin:0;font-size:15px;line-height:1.45;color:#3F5560;">
 				Ảnh cô chụp và kết quả chẩn đoán sẽ được lưu tại đây.
 			</p>
 		{:else}
 			{#each visibleGroups as group (group.label)}
-				<div class="ng-grp">{group.label}</div>
+				<p style="margin:12px 4px 0;font-size:14px;line-height:normal;font-weight:600;color:#5F6F66;">
+					{group.label}
+				</p>
 				{#each group.items as item (item.id)}
 					<button
 						type="button"
-						class="ng-btn ng-hcard"
-						style="width:100%;text-align:left;"
+						class="ng-btn"
+						style="display:flex;align-items:center;gap:12px;padding:12px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);color:#10261A;text-align:left;width:100%;box-sizing:border-box;"
 						aria-label="{item.title} - {item.desc} - {item.status}"
-						onclick={() => void goto(`/diagnosis?case=${encodeURIComponent(item.id)}`)}
+						onclick={() => void goto(`/capture?case=${encodeURIComponent(item.id)}`)}
 					>
-						<span class="ng-th">
-							<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
-								<image
-									href={item.image}
-									x="0"
-									y="0"
-									width="64"
-									height="64"
-									preserveAspectRatio="{item.imageAlign ?? 'xMidYMid'} slice"
+						<span
+							style="width:64px;height:64px;border-radius:14px;overflow:hidden;background:#EEF7E8;flex-shrink:0;"
+						>
+							{#if mediaUrls[item.id]}
+								<img
+									src={mediaUrls[item.id]}
+									alt="Ảnh chẩn đoán đã tải lên"
+									style="display:block;width:100%;height:100%;object-fit:cover;"
 								/>
-							</svg>
+							{:else}
+								<span
+									role="img"
+									aria-label="Chưa có ảnh chẩn đoán"
+									style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;"
+								>
+									<NgIcon name="camera" size={24} stroke="#3F7D3A" strokeWidth={1.8} />
+								</span>
+							{/if}
 						</span>
-						<span style="flex:1;min-width:0;display:block;">
-							<span class="ng-hcard-title" style="display:block;">{item.title}</span>
-							<span class="ng-hcard-desc" style="display:block;">{item.desc}</span>
+						<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+							<b style="font-size:16px;line-height:22px;font-weight:600;">{item.title}</b>
+							<span style="font-size:13px;line-height:18px;color:#5F6F66;">{item.desc}</span>
 						</span>
 						<span
-							class="ng-h-tag"
-							style="background:{item.statusBg};color:{item.statusColor};">{item.status}</span
+							style="height:26px;padding:0 10px;border-radius:999px;background:{item.statusBg};color:{item.statusColor};font-size:12px;line-height:normal;font-weight:600;display:flex;align-items:center;white-space:nowrap;flex-shrink:0;"
 						>
+							{item.status}
+						</span>
 					</button>
 				{/each}
 			{/each}
 		{/if}
-	</div>
+	</main>
 </div>

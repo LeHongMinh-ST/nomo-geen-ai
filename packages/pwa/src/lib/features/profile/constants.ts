@@ -4,7 +4,7 @@
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
 export const profileRoutes = {
-	profile: '/profile',
+	profile: '/farm',
 	farm: '/farm',
 	info: '/profile/info',
 	settings: '/profile/settings',

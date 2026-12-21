@@ -1915,4 +1915,85 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(cross.statusCode).toBe(404);
   });
+
+  it('evaluates AQUA output withhold and uses the domain-specific standards checklist', async () => {
+    const household = await registerHousehold('domains');
+    const aquaUnit = await createUnit(household, {
+      speciesId: 'AQUA_TILAPIA',
+      speciesLabel: 'Cá rô phi',
+      domain: 'AQUA',
+    });
+    const aquaProduct = await prisma.product.create({
+      data: {
+        id: uuidv7(),
+        productKey: `TEST_AQUA_${runId}`,
+        version: 1,
+        name: 'FixtureAqua',
+        activeIngredient: 'Test aquatic',
+        sources: [{ title: 'Fixture aquatic' }],
+        status: 'APPROVED',
+        targetUses: {
+          create: [
+            {
+              id: uuidv7(),
+              speciesId: 'AQUA_TILAPIA',
+              targetLabel: 'Cá rô phi',
+              outputType: 'AQUA',
+              withholdDays: 21,
+              contraindicated: false,
+            },
+          ],
+        },
+      },
+    });
+    createdProductIds.push(aquaProduct.id);
+
+    const aquaCheck = await postCheck(household, {
+      checkType: 'PRE_ACTION',
+      unitId: aquaUnit.unitId,
+      productKey: aquaProduct.productKey,
+      productVersion: 1,
+      outputType: 'AQUA',
+      appliedAt: '2026-12-15',
+    });
+    expect(aquaCheck.statusCode).toBe(201);
+    expect(aquaCheck.json()).toMatchObject({
+      verdict: 'A',
+      withholdDays: 21,
+      dataCompleteness: 100,
+      outputType: 'AQUA',
+    });
+
+    const criteria = await prisma.standardsCriteria.create({
+      data: {
+        id: uuidv7(),
+        key: 'VIETGAP_AQUA_INTERNAL',
+        version: 1,
+        title: `Checklist thủy sản test ${runId}`,
+        description: 'Tiêu chí kiểm thử theo lĩnh vực thủy sản.',
+        requires: [
+          {
+            key: 'PRODUCTION_SITE',
+            title: 'Có hồ sơ khu vực sản xuất',
+            description: 'Đơn vị sản xuất gắn với khu vực.',
+            ruleType: 'SITE_RECORD',
+          },
+        ],
+        sources: [{ title: 'Fixture criteria' }],
+        status: 'APPROVED',
+      },
+    });
+    createdCriteriaIds.push(criteria.id);
+
+    const standards = await postCheck(household, {
+      checkType: 'STANDARDS',
+      unitId: aquaUnit.unitId,
+    });
+    expect(standards.statusCode).toBe(201);
+    expect(standards.json().criteriaKey).toBe('VIETGAP_AQUA_INTERNAL');
+    expect(standards.json().checklist[0]).toMatchObject({
+      key: 'PRODUCTION_SITE',
+      status: 'Đạt',
+    });
+  });
 });

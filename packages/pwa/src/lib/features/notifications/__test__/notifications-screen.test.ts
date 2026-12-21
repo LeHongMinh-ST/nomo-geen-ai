@@ -106,15 +106,13 @@ describe('NotificationsScreen server data', () => {
 		expect(await findByRole('button', { name: 'Thử lại' })).toBeTruthy();
 	});
 
-	it('renders empty state for a fresh household and disables actions', async () => {
+	it('renders empty state for a fresh household without action row', async () => {
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
-		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+		const { findByText, queryByRole } = render(NotificationsScreenHarness, {
 			props: { client: createTestClient() },
 		});
-		expect(await findByText('Chưa có thông báo')).toBeTruthy();
-		expect(
-			(getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }) as HTMLButtonElement).disabled,
-		).toBe(true);
+		expect(await findByText('Chưa có thông báo mới')).toBeTruthy();
+		expect(queryByRole('button', { name: 'Đánh dấu đã đọc' })).toBeNull();
 	});
 
 	it('calls PATCH on single read and updates cached unread count', async () => {
@@ -199,15 +197,15 @@ describe('NotificationsScreen server data', () => {
 		});
 
 		await findByText('Cảnh báo mưa lớn');
-		await fireEvent.click(getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }));
+		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
 		await waitFor(() => expect(apiMock.markAllNotificationsRead).toHaveBeenCalledOnce());
 		await waitFor(() =>
 			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(0),
 		);
 		await waitFor(() =>
-			expect(
-				(getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }) as HTMLButtonElement).disabled,
-			).toBe(true),
+			expect((getByRole('button', { name: 'Đánh dấu đã đọc' }) as HTMLButtonElement).disabled).toBe(
+				true,
+			),
 		);
 		expect(await findByText('Cảnh báo mưa lớn')).toBeTruthy();
 		expect(await findByText('Có kết quả chẩn đoán')).toBeTruthy();
@@ -224,7 +222,7 @@ describe('NotificationsScreen server data', () => {
 		});
 
 		await findByText('Cảnh báo mưa lớn');
-		await fireEvent.click(getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }));
+		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
 		await waitFor(() =>
 			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(0),
 		);
@@ -234,9 +232,9 @@ describe('NotificationsScreen server data', () => {
 		);
 		expect(await findByText('Chưa cập nhật được thông báo')).toBeTruthy();
 		await waitFor(() =>
-			expect(
-				(getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }) as HTMLButtonElement).disabled,
-			).toBe(false),
+			expect((getByRole('button', { name: 'Đánh dấu đã đọc' }) as HTMLButtonElement).disabled).toBe(
+				false,
+			),
 		);
 	});
 

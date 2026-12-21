@@ -42,22 +42,26 @@
 	const hasAction = $derived(Boolean(actionIcon || actionLabel));
 </script>
 
-<header class={cn('safe-top-header sticky top-0 z-30 bg-header-bg px-3.5 pb-3 shadow-lift-1', className)}>
-	<div class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
+<header
+	class={cn('sticky top-0 z-30', className)}
+	style="padding:max(48px, env(safe-area-inset-top, 0px)) 12px 10px;background:linear-gradient(180deg, #EEF7FC 0%, #F6F9F7 100%);display:flex;flex-direction:column;gap:8px;"
+>
+	<div style="display:flex;align-items:center;gap:8px;">
 		{#if back}
 			<button
 				type="button"
 				aria-label={backLabel}
-				class="flex size-11 items-center justify-center rounded-pill bg-white text-ink"
+				class="ng-btn"
 				onclick={goBack}
+				style="width:44px;height:44px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;"
 			>
-				<Icon name="arrow-left" size={22} strokeWidth={1.75} />
+				<Icon name="arrow-left" size={22} strokeWidth={1.85} />
 			</button>
 		{:else}
-			<span class="size-11" aria-hidden="true"></span>
+			<span style="width:44px;height:44px;" aria-hidden="true"></span>
 		{/if}
 
-		<h1 class="m-0 truncate text-center text-18 leading-[2.75rem] font-semibold text-ink">
+		<h1 style="flex:1;min-width:0;margin:0;font-size:21px;line-height:28px;font-weight:600;color:#10261A;">
 			{title ?? ''}
 		</h1>
 
@@ -66,7 +70,7 @@
 				<a
 					href={actionHref}
 					aria-label={actionLabel ?? ''}
-					class="flex size-11 items-center justify-center rounded-pill bg-white text-green-700"
+					style="width:44px;height:44px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;color:#1B7A34;flex-shrink:0;"
 				>
 					<Icon name={actionIcon ?? 'plus'} size={22} strokeWidth={1.75} />
 				</a>
@@ -74,17 +78,18 @@
 				<button
 					type="button"
 					aria-label={actionLabel ?? ''}
-					class="flex size-11 items-center justify-center rounded-pill bg-white text-green-700"
+					class="ng-btn"
 					onclick={onAction}
+					style="width:44px;height:44px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;color:#1B7A34;flex-shrink:0;"
 				>
 					<Icon name={actionIcon ?? 'plus'} size={22} strokeWidth={1.75} />
 				</button>
 			{/if}
 		{:else}
-			<span class="size-11" aria-hidden="true"></span>
+			<span style="width:44px;height:44px;" aria-hidden="true"></span>
 		{/if}
 	</div>
 	{#if children}
-		<div class="mt-2">{@render children()}</div>
+		<div>{@render children()}</div>
 	{/if}
 </header>

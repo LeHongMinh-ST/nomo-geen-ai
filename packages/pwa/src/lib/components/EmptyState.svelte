@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { cn } from '#lib/utils/cn';
 	import Button from './Button.svelte';
-	import PotPlant from './PotPlant.svelte';
 
 	interface Props {
 		title: string;
@@ -15,19 +14,16 @@
 </script>
 
 <div
-	class={cn(
-		'flex items-center gap-3.5 rounded-card border-[1.5px] border-card-border bg-white p-[18px]',
-		className
-	)}
+	class={cn('flex flex-col items-start gap-2', className)}
+	style="padding: 12px; border-radius: 14px; background: #F6F9F7;"
 >
-	<PotPlant size={72} class="size-[72px] shrink-0" />
-	<div class="flex min-w-0 flex-1 flex-col items-start gap-2">
-		<p class="m-0 text-16 font-medium text-ink">{title}</p>
-		{#if description}
-			<p class="m-0 type-caption text-ink-2">{description}</p>
-		{/if}
-		{#if actionLabel}
-			<Button variant="primary" size="m" onclick={onAction}>{actionLabel}</Button>
-		{/if}
-	</div>
+	<p style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 500; color: #10261A">
+		{title}
+	</p>
+	{#if description}
+		<p style="margin: 0; font-size: 13px; line-height: 18px; color: #5F6F66">{description}</p>
+	{/if}
+	{#if actionLabel}
+		<Button variant="primary" size="m" onclick={onAction}>{actionLabel}</Button>
+	{/if}
 </div>

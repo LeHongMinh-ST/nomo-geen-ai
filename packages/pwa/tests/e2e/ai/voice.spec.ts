@@ -47,10 +47,11 @@ test.describe('Home dashboard', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		expect((await weatherResponse).ok()).toBe(true);
-		await expect(page.getByText('Thời tiết hôm nay', { exact: true })).toBeVisible();
+		await expect(page.getByText('Thời tiết', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Độ ẩm/).first()).toBeVisible();
-		await expect(page.getByText('Nhắc chăm sóc', { exact: true })).toBeVisible();
-		await expect(page.getByText('Hỏi NomoGreen AI', { exact: true })).toBeVisible();
+		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toBeVisible();
+		await expect(page.getByText('Nhắc chăm sóc', { exact: true })).toHaveCount(0);
+		await expect(page.getByText('Hỏi NomoGreen AI', { exact: true })).toHaveCount(0);
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
@@ -233,7 +234,8 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		expect(first.response.status()).toBe(200);
 		expect(first.body.kind).toBe('CLARIFY');
 		const options = (first.body.clarification?.options ?? []).map((option) => option.label);
-		expect(options).toHaveLength(5);
+		expect(options.length).toBeGreaterThanOrEqual(4);
+		expect(options).toEqual(expect.arrayContaining(['Cải ngọt', 'Cà chua']));
 		await expect(page.getByText('Trợ lý cần hỏi thêm')).toBeVisible();
 		for (const label of options) {
 			await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();

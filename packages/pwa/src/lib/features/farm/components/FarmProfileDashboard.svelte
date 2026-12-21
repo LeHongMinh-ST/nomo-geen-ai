@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
-	import { authState } from '#lib/features/auth';
+	import {
+		Badge,
+		ConfirmDialog,
+		ErrorState,
+		Logo,
+		PrimaryBottomNav,
+		Skeleton,
+		Toast,
+	} from '#lib/components';
+	import { authState, logout } from '#lib/features/auth';
+	import { formatCareDate, resolveLocationLabel } from '#lib/features/home';
 	import type { VietGapUnit } from '#lib/features/safety';
 	import {
 		api,
@@ -20,8 +29,10 @@
 		offlineCacheStatus,
 	} from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { farmRoutes, productionProfileCopy } from '../constants';
+	import { productionProfileCopy } from '../constants';
+	import { formatFarmNumber, provenanceBadge } from '../profile-model';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
 	import HealthProfileSection from './HealthProfileSection.svelte';
@@ -30,8 +41,10 @@
 	import SafetyProfileSection from './SafetyProfileSection.svelte';
 	import SiteEditSheet from './SiteEditSheet.svelte';
 	import UnitEditSheet from './UnitEditSheet.svelte';
+	import YieldForecastSection from './YieldForecastSection.svelte';
 
 	const copy = productionProfileCopy;
+	const overview = copy.overview;
 	const requestedUnitId = $derived(page.url.searchParams.get('unitId')?.trim() ?? '');
 	const requestedAnchorId = $derived(page.url.hash.replace(/^#/, '').trim());
 	let lastScrolledKey = '';
@@ -42,6 +55,69 @@
 	let profileLoading = $state(true);
 	let profileError = $state<string | null>(null);
 	const linkedTaskId = $derived(page.url.searchParams.get('taskId')?.trim() || null);
+
+	const household = $derived(authState.session?.household ?? null);
+	const userName = $derived(household?.displayName?.trim() || overview.unknownUser);
+	const avatarInitial = $derived(userName.charAt(0).toUpperCase() || 'N');
+	const roleLabel = $derived(
+		authState.session?.account.role === 'ADMIN'
+			? 'Quản trị viên'
+			: authState.session?.account.role === 'EDITOR'
+				? 'Biên tập viên'
+				: 'Chủ hộ',
+	);
+	const todayLabel = $derived(formatCareDate(new Date().toISOString().slice(0, 10)));
+	const locationLabel = $derived.by(() => {
+		if (profile?.farm?.location) {
+			return resolveLocationLabel(
+				profile.farm.location.provinceCode,
+				profile.farm.location.communeCode,
+			);
+		}
+		if (household) return resolveLocationLabel(household.provinceCode, household.communeCode);
+		return overview.unknownLocation;
+	});
+	const siteCount = $derived(profile?.sites.length ?? 0);
+	const totalAreaLabel = $derived.by(() => {
+		const farmArea = profile?.farm?.areaM2;
+		if (farmArea !== null && farmArea !== undefined) return `${formatFarmNumber(farmArea)} m²`;
+		const siteAreas = (profile?.sites ?? [])
+			.map((site) => site.areaM2)
+			.filter((value): value is number => value !== null && value !== undefined);
+		if (siteAreas.length > 0) {
+			return `${formatFarmNumber(siteAreas.reduce((sum, value) => sum + value, 0))} m²`;
+		}
+		return overview.onHold;
+	});
+	const scanCount = $derived(profile?.health?.summary.totalCases ?? 0);
+	const areaProvenance = $derived(
+		profile?.farm
+			? provenanceBadge(
+					profile.farm.profileProvenance?.find((entry) => entry.path === 'areaM2'),
+				)
+			: null,
+	);
+	const populated = $derived(
+		Boolean(
+			profile &&
+				(profile.farm ||
+					profile.sites.length > 0 ||
+					profile.care.length > 0 ||
+					profile.plan.activePlan),
+		),
+	);
+	const contextLabel = $derived.by(() => {
+		if (!profile) return '';
+		const allUnits = profile.sites.flatMap((site) => site.units ?? []);
+		const activeUnitId = profile.plan.activePlan?.unitId;
+		const unit =
+			(activeUnitId ? allUnits.find((item) => item.id === activeUnitId) : undefined) ??
+			allUnits[0];
+		const site =
+			profile.sites.find((item) => (item.units ?? []).some((u) => u.id === unit?.id)) ??
+			profile.sites[0];
+		return [site?.name, unit?.speciesLabel].filter(Boolean).join(' · ');
+	});
 
 	const unitNames = $derived.by(() => {
 		const names = new Map<string, string>();
@@ -70,6 +146,12 @@
 	let sheetError = $state<string | null>(null);
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
+	let confirmLogout = $state(false);
+
+	const cardShadow =
+		'0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
+	const heroButtonStyle =
+		'width: 44px; height: 44px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(16,38,26,0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0;';
 
 	async function loadProfile(showLoading = true): Promise<void> {
 		if (showLoading) profileLoading = true;
@@ -111,6 +193,17 @@
 	function notify(message: string): void {
 		toastMessage = message;
 		toastOpen = true;
+	}
+
+	async function handleLogout(): Promise<void> {
+		try {
+			await logout();
+			confirmLogout = false;
+			await goto('/login', { replaceState: true });
+		} catch {
+			confirmLogout = false;
+			notify(copy.errorTitle);
+		}
 	}
 
 	function openProfile(): void {
@@ -204,44 +297,354 @@
 	<meta name="description" content={copy.metaDescription} />
 </svelte:head>
 
-<div class="app-frame flex min-h-dvh flex-col bg-surface-board">
-	<PageHeader title={copy.title} backHref={farmRoutes.profile} />
-	<main class="flex flex-1 flex-col gap-4 px-4 pt-4 pb-10" aria-label={copy.title}>
-		{#if profileCache?.fromCache && profile}
-			<OfflineDataBanner
-				label={productionProfileCopy.offlineCacheLabel}
-				updatedAt={profileCache.updatedAt}
-			/>
-		{/if}
-		{#if profileLoading && !profile}
-			<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4" role="status">
-				<Skeleton class="h-6 w-1/2" />
-				<Skeleton class="h-4 w-3/4" />
-				<Skeleton class="h-20 w-full rounded-block" />
-				<p class="m-0 type-caption text-ink-2">{copy.loading}</p>
+<div
+	class="ng-frame"
+	style="height: auto; min-height: 100dvh; overflow: visible; background: #F6F9F7;"
+>
+	<main
+		style="position: relative; padding-bottom: 120px; box-sizing: border-box; background: #F6F9F7;"
+		aria-label={copy.title}
+	>
+		<h1
+			style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0"
+		>
+			{copy.title}
+		</h1>
+
+		<header style="position: relative; height: 230px">
+			<svg
+				aria-hidden="true"
+				width="390"
+				height="250"
+				viewBox="0 0 390 250"
+				style="position: absolute; left: 0; top: -16px"
+			>
+				<defs>
+					<linearGradient id="ng-farm-sky" x1="0" y1="0" x2="0" y2="1">
+						<stop offset="0" stop-color="#EEF7FC" />
+						<stop offset="1" stop-color="#D3ECF8" />
+					</linearGradient>
+				</defs>
+				<rect width="390" height="250" fill="url(#ng-farm-sky)" />
+				<circle cx="262" cy="62" r="34" fill="#FFF8DC" opacity="0.6" />
+				<circle cx="262" cy="62" r="22" fill="#FFEFB8" />
+				<g fill="#FFFFFF">
+					<ellipse cx="62" cy="40" rx="50" ry="13" />
+					<ellipse cx="88" cy="31" rx="26" ry="13" />
+					<ellipse cx="318" cy="30" rx="54" ry="12" />
+					<ellipse cx="342" cy="22" rx="26" ry="12" />
+				</g>
+			</svg>
+			<svg
+				aria-hidden="true"
+				width="390"
+				height="150"
+				viewBox="0 0 390 150"
+				style="position: absolute; left: 0; top: 84px"
+			>
+				<path
+					d="M0 52 C50 30 95 26 140 40 C185 20 240 14 290 32 C330 22 365 24 390 30 V150 H0Z"
+					fill="#CFE6D8"
+				/>
+				<path
+					d="M0 74 C70 52 140 56 210 70 C270 58 330 52 390 62 V150 H0Z"
+					fill="#B5D98E"
+				/>
+				<g>
+					<rect x="50.5" y="58" width="3" height="12" fill="#8C6A3E" />
+					<circle cx="52" cy="54" r="9" fill="#3F8F3A" />
+					<rect x="68.5" y="58" width="3" height="9" fill="#8C6A3E" />
+					<circle cx="70" cy="55" r="7" fill="#5FAF4E" />
+					<rect x="302.5" y="52" width="3" height="12" fill="#8C6A3E" />
+					<circle cx="304" cy="48" r="9" fill="#3F8F3A" />
+					<rect x="320.5" y="53" width="3" height="9" fill="#8C6A3E" />
+					<circle cx="322" cy="50" r="7" fill="#5FAF4E" />
+				</g>
+				<path d="M0 96 C90 84 200 86 390 92 V150 H0Z" fill="#D3E5A8" />
+				<path
+					d="M0 106 C100 96 220 98 390 103 M0 116 C110 107 230 109 390 114"
+					fill="none"
+					stroke="#BCD48A"
+					stroke-width="2"
+				/>
+				<path
+					d="M0 118 C40 110 80 112 120 117 C170 109 220 110 270 116 C320 110 360 111 390 114 V150 H0Z"
+					fill="#7DBB48"
+				/>
+			</svg>
+			<div
+				style="position: absolute; left: 16px; right: 16px; top: 44px; display: flex; align-items: center; justify-content: space-between; z-index: 2; min-height: 44px"
+			>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label="Quay lại"
+					onclick={() => void goto('/home')}
+					style="width: 44px; height: 44px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(16,38,26,0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#10261A"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M15 18l-6-6 6-6" />
+					</svg>
+				</button>
+				<div
+					style="position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none"
+				>
+					<Logo width={126} />
+				</div>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label={overview.editLabel}
+					onclick={() => {
+						if (profile?.farm) openProfile();
+						else void goto('/voice');
+					}}
+					style={heroButtonStyle}
+				>
+					<svg
+						aria-hidden="true"
+						width="20"
+						height="20"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#1B7A34"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+					</svg>
+				</button>
 			</div>
-		{:else if profileError && !profile}
-			<ErrorState
-				title={copy.errorTitle}
-				description={profileError || copy.errorDetail}
-				actionLabel={'Thử lại'}
-				onAction={() => void loadProfile()}
+		</header>
+
+		{#if profile}
+			<section
+				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 0 16px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}; text-align: center; display: flex; flex-direction: column; align-items: center"
+				aria-label={userName}
+			>
+				<div
+					style="width: 84px; height: 84px; margin: -42px auto 0; border-radius: 999px; background: #E4F5E8; border: 4px solid #FFFFFF; box-shadow: 0 4px 14px rgba(16,38,26,0.12); display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: #1B7A34; box-sizing: border-box"
+					aria-hidden="true"
+				>
+					{avatarInitial}
+				</div>
+				<div style="margin: 8px 0 0; font-size: 22px; line-height: 30px; font-weight: 600">
+					{userName}
+				</div>
+				<p style="margin: 2px 0 0; font-size: 15px; color: #5F6F66">
+					{roleLabel} · {locationLabel}
+				</p>
+				<p style="margin: 2px 0 0; font-size: 13px; color: #3F5560">Hôm nay {todayLabel}</p>
+				<div
+					style="width: 100%; margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #EEF3EF; padding-top: 12px"
+				>
+					<span style="display: flex; flex-direction: column">
+						<b style="font-size: 18px; font-weight: 700">{siteCount}</b>
+						<span style="font-size: 13px; color: #5F6F66">{overview.stats.sites}</span>
+					</span>
+					<span style="display: flex; flex-direction: column; align-items: center">
+						<b style="font-size: 18px; font-weight: 700">{totalAreaLabel}</b>
+						<span style="font-size: 13px; color: #5F6F66">{overview.stats.area}</span>
+						{#if areaProvenance}
+							<Badge tone={areaProvenance.tone} compact showIcon={false}>{areaProvenance.label}</Badge>
+						{/if}
+					</span>
+					<span style="display: flex; flex-direction: column">
+						<b style="font-size: 18px; font-weight: 700">{scanCount}</b>
+						<span style="font-size: 13px; color: #5F6F66">{overview.stats.scans}</span>
+					</span>
+				</div>
+			</section>
+
+			{#if profileCache?.fromCache}
+				<div style="margin: 14px 16px 0">
+					<OfflineDataBanner
+						label={productionProfileCopy.offlineCacheLabel}
+						updatedAt={profileCache.updatedAt}
+					/>
+				</div>
+			{/if}
+
+			<GardenProfileSection
+				farm={profile.farm}
+				sites={profile.sites}
+				number={1}
+				onEdit={openProfile}
+				onEditSite={openSite}
+				onEditUnit={openUnit}
 			/>
-		{:else if profile}
-			<GardenProfileSection farm={profile.farm} onEdit={openProfile} />
 			<CareProfileSection
 				sites={profile.sites}
 				events={profile.care}
-				onEditSite={openSite}
-				onEditUnit={openUnit}
+				number={2}
+				{contextLabel}
 			/>
 			<PlanProfileSection
 				profilePlan={profile.plan}
 				{unitNames}
 				highlightTaskId={linkedTaskId}
+				number={3}
+				{contextLabel}
 			/>
-			<HealthProfileSection health={profile.health} focusUnitId={requestedUnitId} />
-			<SafetyProfileSection safety={profile.safety} {unitNames} units={vietGapUnits} />
+			<HealthProfileSection
+				health={profile.health}
+				focusUnitId={requestedUnitId}
+				number={5}
+				{contextLabel}
+			/>
+			<YieldForecastSection number={6} {populated} {contextLabel} />
+			<SafetyProfileSection
+				safety={profile.safety}
+				{unitNames}
+				units={vietGapUnits}
+				number={7}
+				{contextLabel}
+				{populated}
+			/>
+
+			<section
+				aria-label="Tiện ích tài khoản"
+				style="margin: 14px 16px 0; padding: 4px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+			>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/profile/info')}
+					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#1B7A34"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+					</svg>
+					<span style="flex: 1; font-size: 16px">Thông tin cá nhân</span>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#8A988F"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 18l6-6-6-6" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/profile/settings')}
+					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#1B7A34"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path
+							d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+						/>
+					</svg>
+					<span style="flex: 1; font-size: 16px">Cài đặt</span>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#8A988F"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 18l6-6-6-6" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/profile/support')}
+					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#1B7A34"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path
+							d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01"
+						/>
+					</svg>
+					<span style="flex: 1; font-size: 16px">Hỗ trợ</span>
+					<svg
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#8A988F"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 18l6-6-6-6" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => (confirmLogout = true)}
+					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; color: #B42318; text-align: left"
+				>
+					<svg
+						aria-hidden="true"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#B42318"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9" />
+					</svg>
+					<span style="flex: 1; font-size: 16px; font-weight: 500">Đăng xuất</span>
+				</button>
+			</section>
 
 			{#if profile.farm}
 				<ProfileEditSheet
@@ -272,7 +675,40 @@
 					onsubmit={saveSite}
 				/>
 			{/if}
+		{:else if profileLoading}
+			<div
+				role="status"
+				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
+			>
+				<Skeleton class="h-8 w-1/2" />
+				<Skeleton class="h-24 w-full rounded-block" />
+				<Skeleton class="h-24 w-full rounded-block" />
+				<p style="margin: 0; font-size: 13px; color: #5F6F66">{copy.loading}</p>
+			</div>
+		{:else if profileError}
+			<div
+				role="alert"
+				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
+			>
+				<ErrorState
+					title={copy.errorTitle}
+					description={profileError || copy.errorDetail}
+					actionLabel={'Thử lại'}
+					onAction={() => void loadProfile()}
+				/>
+			</div>
 		{/if}
 	</main>
+
 	<Toast bind:open={toastOpen} message={toastMessage} />
+	<PrimaryBottomNav active="profile" />
+	<ConfirmDialog
+		bind:open={confirmLogout}
+		title="Đăng xuất?"
+		description="Bạn sẽ cần đăng nhập lại để tiếp tục dùng NomoGreen."
+		confirmLabel="Đăng xuất"
+		cancelLabel="Ở lại"
+		icon="dang-xuat"
+		onConfirm={() => void handleLogout()}
+	/>
 </div>

@@ -14,10 +14,12 @@ const HOUSEHOLD_IDS = {
 } as const;
 const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
 const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
+const KNOWLEDGE_LEAF_SPOT_ID = '01900000-0000-7000-8000-000000000203';
 const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
 const PROFILE_MILDEW_ID = '01900000-0000-7000-8000-000000000302';
 const PROFILE_NEWCASTLE_ID = '01900000-0000-7000-8000-000000000303';
 const PROFILE_WHITE_SPOT_ID = '01900000-0000-7000-8000-000000000304';
+const PROFILE_LEAF_SPOT_ID = '01900000-0000-7000-8000-000000000305';
 const NEWS_ARTICLE_ID = '01900000-0000-7000-8000-000000000401';
 const PRODUCT_ABAGREEN_ID = '01900000-0000-7000-8000-000000000601';
 const PRODUCT_TOLTRAVET_ID = '01900000-0000-7000-8000-000000000602';
@@ -148,6 +150,52 @@ async function main() {
       sources: [
         {
           title: 'Kỹ thuật tưới rau an toàn',
+          publisher: 'Tài liệu nội bộ mẫu MVP',
+        },
+      ],
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.knowledgeItem.upsert({
+    where: { id: KNOWLEDGE_LEAF_SPOT_ID },
+    create: {
+      id: KNOWLEDGE_LEAF_SPOT_ID,
+      kind: 'PEST_DISEASE',
+      title: 'Phòng trừ bệnh đốm lá trên rau',
+      summary:
+        'Bệnh đốm lá gây đốm tròn vàng nâu trên lá, làm giảm quang hợp. Tỉa bỏ lá bệnh, giữ ruộng thông thoáng và hạn chế tưới lên mặt lá.',
+      content: [
+        {
+          type: 'paragraph',
+          text: 'Ngắt bỏ lá bị đốm nặng mang ra khỏi khu trồng để giảm nguồn bệnh.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Tỉa lá già, trồng đúng mật độ và tưới gốc để hạn chế ẩm trên mặt lá.',
+        },
+        {
+          type: 'paragraph',
+          text: 'Theo dõi diện tích đốm lan rộng và tham khảo cán bộ kỹ thuật trước khi dùng thuốc.',
+        },
+      ],
+      scope: {
+        speciesIds: [
+          'CROP_CABBAGE_SWEET',
+          'CROP_TOMATO',
+          'CROP_CUCUMBER',
+          'CROP_CHILI',
+          'CROP_WATER_SPINACH',
+        ],
+      },
+      sources: [
+        {
+          title: 'Hướng dẫn phòng trừ bệnh đốm lá rau',
           publisher: 'Tài liệu nội bộ mẫu MVP',
         },
       ],
@@ -303,6 +351,65 @@ async function main() {
       approvedAt: new Date(),
     },
     update: {},
+  });
+
+  const leafSpotSpecies = [
+    'CROP_CABBAGE_SWEET',
+    'CROP_TOMATO',
+    'CROP_CUCUMBER',
+    'CROP_CHILI',
+    'CROP_WATER_SPINACH',
+  ];
+  await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_LEAF_SPOT_ID },
+    create: {
+      id: PROFILE_LEAF_SPOT_ID,
+      knowledgeItemId: KNOWLEDGE_LEAF_SPOT_ID,
+      knowledgeVersion: 1,
+      domain: 'CROP',
+      speciesIds: leafSpotSpecies,
+      commonName: 'Bệnh đốm lá',
+      scientificName: 'Fungal leaf spot complex',
+      symptomTags: [
+        'đốm vàng',
+        'đốm nâu',
+        'đốm tròn',
+        'viền vàng',
+        'đốm trên lá',
+      ],
+      severity: 'MEDIUM',
+      spreadRisk: 'MEDIUM',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'CULTURAL',
+          instruction: 'Tỉa lá bệnh, vệ sinh đồng ruộng để giảm nguồn bệnh.',
+        },
+        {
+          order: 2,
+          kind: 'MANUAL',
+          instruction: 'Ngắt bỏ lá bị đốm nặng, hạn chế tưới lên mặt lá.',
+        },
+        {
+          order: 3,
+          kind: 'BIOLOGICAL',
+          instruction:
+            'Dùng biện pháp sinh học theo hướng dẫn và tham khảo cán bộ kỹ thuật.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ bệnh đốm lá mẫu MVP' }],
+      scope: { speciesIds: leafSpotSpecies },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {
+      knowledgeItemId: KNOWLEDGE_LEAF_SPOT_ID,
+      knowledgeVersion: 1,
+      domain: 'CROP',
+    },
   });
 
   // Fake weather snapshots shadow real provider data for their whole TTL.

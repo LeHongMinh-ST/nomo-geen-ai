@@ -1,21 +1,37 @@
 <script lang="ts">
-	import Badge from '#lib/components/Badge.svelte';
-	import Button from '#lib/components/Button.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
-	import type { FarmProfileFarm } from '#lib/kernel/api';
+	import { resolveLocationLabel } from '#lib/features/home';
+	import type { FarmProfileFarm, FarmProfileSite, FarmProfileUnit } from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
 	import { formatDateLabel, formatFarmNumber, provenanceBadge } from '../profile-model';
 	import ProfileFieldRow from './ProfileFieldRow.svelte';
+	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		farm?: FarmProfileFarm | null;
+		sites?: FarmProfileSite[];
+		number?: number;
 		onEdit?: () => void;
+		onEditSite?: (site: FarmProfileSite) => void;
+		onEditUnit?: (site: FarmProfileSite, unit: FarmProfileUnit) => void;
 	}
 
-	let { farm, onEdit }: Props = $props();
+	let { farm, sites = [], number = 1, onEdit, onEditSite, onEditUnit }: Props = $props();
 
 	const copy = productionProfileCopy.garden;
+	const overview = productionProfileCopy.overview;
+	let selectedSiteId = $state<string | null>(null);
+
+	const activeSite = $derived(
+		sites.find((site) => site.id === selectedSiteId) ?? sites[0] ?? null,
+	);
+
+	const plantedLabel = $derived.by(() => {
+		const source = activeSite ? [activeSite] : sites;
+		const labels = source.flatMap((site) => site.units ?? []).map((unit) => unit.speciesLabel);
+		const unique = [...new Set(labels.filter(Boolean))];
+		return unique.length > 0 ? unique.join(', ') : copy.notUpdated;
+	});
 
 	function provenanceFor(path: string) {
 		if (!farm) return null;
@@ -24,91 +40,173 @@
 
 	function locationLabel(): string {
 		if (!farm?.location) return copy.notUpdated;
-		return `${farm.location.provinceCode} · ${farm.location.communeCode}`;
+		return resolveLocationLabel(farm.location.provinceCode, farm.location.communeCode);
+	}
+
+	function farmStatusLabel(): string {
+		if (!farm) return copy.notUpdated;
+		return (
+			copy.statusLabels[farm.status as keyof typeof copy.statusLabels] ?? farm.status
+		);
 	}
 </script>
 
-<section class="flex flex-col gap-3" aria-labelledby="farm-garden-heading">
-	<div class="flex items-center gap-2.5">
-		<span
-			class="flex size-10 shrink-0 items-center justify-center rounded-icon-tile border border-divider bg-mint-50 text-green-700"
-		>
-			<Icon name="nha-vuon" size={21} strokeWidth={1.75} />
-		</span>
-		<h2 id="farm-garden-heading" class="type-section m-0 text-ink">
-			{productionProfileCopy.sections.garden}
-		</h2>
-	</div>
+<section
+	aria-labelledby="farm-garden-heading"
+	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+>
+	<ProfileSectionHeader id="farm-garden-heading" {number} title={productionProfileCopy.sections.garden}>
+		{#if onEdit}
+			<button
+				type="button"
+				class="ng-btn"
+				aria-label={copy.edit}
+				onclick={onEdit}
+				style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
+			>
+				<svg
+					aria-hidden="true"
+					width="15"
+					height="15"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#1B7A34"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3" />
+				</svg>{overview.editAction}
+			</button>
+		{/if}
+	</ProfileSectionHeader>
 
 	{#if !farm}
-		<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
+		<div style="margin-top: 8px">
+			<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
+			<p style="margin: 10px 2px 0; font-size: 13px; color: #5F6F66">
+				{productionProfileCopy.care.emptySitesTitle}
+			</p>
+		</div>
 	{:else}
-		<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4">
-			<header class="flex items-start gap-2">
-				<div class="flex min-w-0 flex-1 flex-col gap-1">
-					<div class="flex flex-wrap items-center gap-2">
-						<h3 class="type-card-title m-0 text-ink">{farm.displayName}</h3>
-						{#if provenanceFor('displayName')}
-							{@const badge = provenanceFor('displayName')}
-							{#if badge}
-								<Badge tone={badge.tone} compact showIcon={false}>{badge.label}</Badge>
-							{/if}
-						{/if}
-					</div>
-					<span class="flex items-center gap-1 type-caption text-ink-2">
-						<Icon name="vi-tri" size={14} strokeWidth={1.75} />
-						{copy.locationLabel}: {locationLabel()}
-					</span>
-				</div>
-				<Badge tone={farm.status === 'ACTIVE' ? 'safe' : 'neutral'} compact>
-					{copy.statusLabels[farm.status as keyof typeof copy.statusLabels] ?? farm.status}
-				</Badge>
-			</header>
+		<div style="margin-top: 8px">
+			{#if sites.length > 0}
+				<fieldset
+					style="display: flex; gap: 8px; margin: 0 0 4px; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none"
+					aria-label={productionProfileCopy.care.sitesTitle}
+				>
+					{#each sites as site (site.id)}
+						{@const active = activeSite?.id === site.id}
+						<button
+							type="button"
+							class="ng-btn"
+							aria-pressed={active}
+							onclick={() => (selectedSiteId = site.id)}
+							style="height: 36px; padding: 0 14px; border-radius: 999px; {active
+								? 'background: #1E8B3C; color: #FFFFFF;'
+								: 'border: 1px solid #DCE6DF; box-sizing: border-box; background: #FFFFFF; color: #10261A;'} font-size: 14px; font-weight: {active
+								? 500
+								: 400}; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;"
+						>
+							<span>{site.name}</span>{#if site.areaM2 !== null && site.areaM2 !== undefined}
+								<span>· {formatFarmNumber(site.areaM2)} m²</span>{/if}
+						</button>
+					{/each}
+				</fieldset>
+			{/if}
 
-			<dl class="m-0 grid grid-cols-1 gap-2 sm:grid-cols-2">
+			<dl style="margin: 0">
 				<ProfileFieldRow
-					label={copy.fields.areaM2}
-					value={farm.areaM2 !== null && farm.areaM2 !== undefined ? `${formatFarmNumber(farm.areaM2)} m²` : copy.notUpdated}
-					provenance={provenanceFor('areaM2')}
+					label={copy.fields.displayName}
+					value={farm.displayName}
+					provenance={provenanceFor('displayName')}
 				/>
-				<ProfileFieldRow
-					label={copy.fields.purpose}
-					value={farm.purpose ?? copy.notUpdated}
-					provenance={provenanceFor('purpose')}
-				/>
+				<ProfileFieldRow label={copy.locationLabel} value={locationLabel()} />
 				<ProfileFieldRow
 					label={copy.fields.soilType}
 					value={farm.soilType ?? copy.notUpdated}
 					provenance={provenanceFor('soilType')}
 				/>
-				<ProfileFieldRow
-					label={copy.fields.waterSource}
-					value={farm.waterSource ?? copy.notUpdated}
-					provenance={provenanceFor('waterSource')}
-				/>
-				<ProfileFieldRow
-					label={copy.fields.expectedStartAt}
-					value={formatDateLabel(farm.expectedStartAt)}
-					provenance={provenanceFor('expectedStartAt')}
-				/>
-				<ProfileFieldRow
-					label={copy.fields.soilNotes}
-					value={farm.soilNotes ?? copy.notUpdated}
-					provenance={provenanceFor('soilNotes')}
-				/>
-				<ProfileFieldRow
-					label={copy.fields.baselineInputNote}
-					value={farm.baselineInputNote ?? copy.notUpdated}
-					provenance={provenanceFor('baselineInputNote')}
-				/>
+				<div
+					style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 11px 0; font-size: 15px"
+				>
+					<dt style="color: #5F6F66">Đang trồng</dt>
+					<dd style="margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+						<b style="font-weight: 600; text-align: right; color: #10261A">{plantedLabel}</b>
+						{#if farm.purpose}
+							<span style="font-size: 13px; color: #5F6F66">{farm.purpose}</span>
+						{/if}
+					</dd>
+				</div>
 			</dl>
-
-			<div class="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3">
-				<span class="type-caption text-ink-2">Phiên bản hồ sơ: v{farm.profileVersion}</span>
-				{#if onEdit}
-					<Button variant="tonal-green" size="m" onclick={onEdit}>{copy.edit}</Button>
-				{/if}
-			</div>
+			<details style="margin-top: 4px">
+				<summary
+					style="cursor: pointer; font-size: 14px; font-weight: 500; color: #1B7A34; min-height: 32px; display: flex; align-items: center"
+				>
+					Thông tin chi tiết
+				</summary>
+				<dl style="margin: 0">
+					<ProfileFieldRow
+						label={copy.fields.waterSource}
+						value={farm.waterSource ?? copy.notUpdated}
+						provenance={provenanceFor('waterSource')}
+					/>
+					<ProfileFieldRow
+						label={copy.fields.expectedStartAt}
+						value={formatDateLabel(farm.expectedStartAt)}
+						provenance={provenanceFor('expectedStartAt')}
+					/>
+					<ProfileFieldRow
+						label={copy.fields.soilNotes}
+						value={farm.soilNotes ?? copy.notUpdated}
+						provenance={provenanceFor('soilNotes')}
+					/>
+					<ProfileFieldRow
+						label={copy.fields.baselineInputNote}
+						value={farm.baselineInputNote ?? copy.notUpdated}
+						provenance={provenanceFor('baselineInputNote')}
+					/>
+					<ProfileFieldRow
+						label="Trạng thái"
+						value={farmStatusLabel()}
+						divider={false}
+					/>
+				</dl>
+			</details>
+			{#if sites.length === 0}
+				<p style="margin: 10px 0 0; font-size: 13px; color: #5F6F66">
+					{productionProfileCopy.care.emptySitesTitle}
+				</p>
+			{:else if onEditSite || onEditUnit}
+				<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px">
+					{#each sites as site (site.id)}
+						{#if onEditSite}
+							<button
+								type="button"
+								class="ng-btn"
+								aria-label={productionProfileCopy.care.editSite(site.name)}
+								onclick={() => onEditSite?.(site)}
+								style="height: 30px; padding: 0 10px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 12px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
+							>
+								Sửa {site.name}
+							</button>
+						{/if}
+						{#if onEditUnit}
+							{#each site.units ?? [] as unit (unit.id)}
+								<button
+									type="button"
+									class="ng-btn"
+									aria-label={productionProfileCopy.care.editUnit(unit.speciesLabel)}
+									onclick={() => onEditUnit?.(site, unit)}
+									style="height: 30px; padding: 0 10px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 12px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
+								>
+									Sửa {unit.speciesLabel}
+								</button>
+							{/each}
+						{/if}
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 </section>

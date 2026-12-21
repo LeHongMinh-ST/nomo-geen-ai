@@ -30,7 +30,8 @@ import { WeatherRefreshScheduler } from '../weather-refresh.scheduler.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
-const WEATHER_NOW = new Date('2025-01-01T00:00:00.000Z');
+// Consumer delivery checks alert validFrom/validTo against the wall clock.
+const WEATHER_NOW = new Date();
 const TEST_CLOCK = { now: () => WEATHER_NOW };
 
 describeDb('Weather scheduler/alerts integration', () => {

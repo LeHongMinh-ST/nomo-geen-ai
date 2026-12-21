@@ -275,7 +275,15 @@ describe('Hồ sơ sản xuất /farm', () => {
 		const { getByRole, getByText, getAllByText, findByText } = render(FarmProfileHarness);
 
 		expect(await findByText('Vườn E2E')).toBeTruthy();
-		for (const heading of ['Vườn', 'Chăm sóc', 'Kế hoạch', 'Sức khỏe', 'An toàn']) {
+		for (const heading of [
+			'Khu vườn của bạn',
+			'Nhật ký chăm sóc',
+			'Kế hoạch sản xuất',
+			'Lịch nhắc chăm sóc',
+			'Báo cáo sức khỏe',
+			'Dự đoán sản lượng',
+			'Đánh giá sản phẩm',
+		]) {
 			expect(getByRole('heading', { level: 2, name: heading })).toBeTruthy();
 		}
 
@@ -324,7 +332,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		try {
 			const { findByRole, findByText } = render(FarmProfileScreen);
 			expect(await findByText('Vườn E2E')).toBeTruthy();
-			const healthHeading = await findByRole('heading', { level: 2, name: 'Sức khỏe' });
+			const healthHeading = await findByRole('heading', { level: 2, name: 'Báo cáo sức khỏe' });
 			expect(healthHeading.id).toBe('farm-health-heading');
 			await waitFor(() => expect(scrolledElementId).toBe('farm-health-heading'));
 			const focusedCase = await findByRole('article', { name: 'Ca gần nhất' });
@@ -503,5 +511,38 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(result.payload).toBeNull();
 		expect(result.errors.startDate).toBe('Ngày không hợp lệ.');
 		expect(healthStatusMeta('FAILED')).toEqual({ label: 'Phân tích lỗi', tone: 'danger' });
+	});
+
+	it('builds domain, speciesId and stockCount patches for livestock/aquaculture units', () => {
+		const unit = makeProfile().sites[0].units[0];
+		const livestock = buildUnitPatch(unit, {
+			...unitToForm(unit),
+			domain: 'LIVESTOCK',
+			speciesLabel: 'Gà',
+			speciesId: 'LIVESTOCK_CHICKEN',
+			stockCount: '12',
+		});
+		expect(livestock.errors).toEqual({});
+		expect(livestock.payload).toMatchObject({
+			domain: 'LIVESTOCK',
+			speciesLabel: 'Gà',
+			speciesId: 'LIVESTOCK_CHICKEN',
+			stockCount: 12,
+		});
+
+		const aqua = buildUnitPatch(unit, {
+			...unitToForm(unit),
+			domain: 'AQUA',
+			speciesLabel: 'Tôm sú',
+			speciesId: 'AQUA_SHRIMP',
+			stockCount: '300',
+		});
+		expect(aqua.errors).toEqual({});
+		expect(aqua.payload).toMatchObject({
+			domain: 'AQUA',
+			speciesLabel: 'Tôm sú',
+			speciesId: 'AQUA_SHRIMP',
+			stockCount: 300,
+		});
 	});
 });

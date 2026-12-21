@@ -1,22 +1,28 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import type { FarmProfilePlanBlock } from '#lib/kernel/api';
+	import { goto } from '$app/navigation';
 	import { productionProfileCopy } from '../constants';
 	import { formatDateLabel, profilePlanTaskToTodayTask } from '../profile-model';
+	import ProfileContextNote from './ProfileContextNote.svelte';
+	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 	import TodayTaskList from './TodayTaskList.svelte';
 
 	interface Props {
 		profilePlan: FarmProfilePlanBlock;
 		unitNames?: Map<string, string>;
 		highlightTaskId?: string | null;
+		number?: number;
+		contextLabel?: string;
 	}
 
 	let {
 		profilePlan,
 		unitNames = new Map<string, string>(),
 		highlightTaskId = null,
+		number = 3,
+		contextLabel
 	}: Props = $props();
 
 	const copy = productionProfileCopy.plan;
@@ -28,48 +34,106 @@
 				)
 			: [],
 	);
+	const planStatusLabel = $derived(
+		activePlan
+			? (copy.statusLabels[activePlan.status as keyof typeof copy.statusLabels] ??
+				activePlan.status)
+			: '',
+	);
+	const planStatusActive = $derived(activePlan?.status === 'ACTIVE');
+	const cardStyle =
+		'margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
 </script>
 
-<section class="flex flex-col gap-3" aria-labelledby="farm-plan-heading">
-	<div class="flex items-center gap-2.5">
-		<span
-			class="flex size-10 shrink-0 items-center justify-center rounded-icon-tile border border-divider bg-mint-50 text-green-700"
-		>
-			<Icon name="lich" size={21} strokeWidth={1.75} />
-		</span>
-		<h2 id="farm-plan-heading" class="type-section m-0 text-ink">
-			{productionProfileCopy.sections.plan}
-		</h2>
-	</div>
+<section
+	aria-labelledby="farm-plan-heading"
+	style={cardStyle}
+>
+	<ProfileSectionHeader
+		id="farm-plan-heading"
+		{number}
+		title={productionProfileCopy.sections.plan}
+	/>
 
-	<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4">
-		<p class="m-0 type-caption text-ink-2">{copy.sourceNote}</p>
+	<div style="margin-top: 8px">
 		{#if !profilePlan.available}
 			<InlineBanner tone="warn" description={copy.unavailable} />
+		{:else if !activePlan}
+			<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
 		{:else}
-			<h3 class="type-card-title m-0 text-ink">{copy.activeTitle}</h3>
-			{#if !activePlan}
-				<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
-			{:else}
-				<article class="flex flex-col gap-1 rounded-block border border-line-soft bg-surface-tint p-3">
-					<h4 class="m-0 text-15 font-semibold text-ink">
+			<div
+				style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #5F6F66"
+			>
+				<span>{copy.activeTitle}</span>
+				<span>{copy.taskCount(profilePlan.tasks.length)}</span>
+			</div>
+			<div
+				style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #EEF3EF; font-size: 15px"
+			>
+				<span style="display: flex; flex-direction: column; gap: 2px">
+					<b style="font-weight: 500; color: #10261A">
 						{unitNames.get(activePlan.unitId) ?? activePlan.unitId}
-					</h4>
-					<span class="type-caption text-ink-2">
-						{copy.startLabel}: {formatDateLabel(activePlan.startDate)} · {copy.taskCount(
-							profilePlan.tasks.length,
-						)}
+					</b>
+					<span style="font-size: 13px; color: #5F6F66">
+						{copy.startLabel}: {formatDateLabel(activePlan.startDate)}
 					</span>
-				</article>
-			{/if}
+				</span>
+				<span
+					style="height: 26px; padding: 0 10px; border-radius: 999px; background: {planStatusActive
+						? '#E4F5E8'
+						: '#F1F5F2'}; color: {planStatusActive
+						? '#1B7A34'
+						: '#5F6F66'}; font-size: 13px; font-weight: 600; display: flex; align-items: center; flex-shrink: 0"
+				>
+					{planStatusLabel}
+				</span>
+			</div>
 		{/if}
+		<ProfileContextNote label={contextLabel} />
+	</div>
+</section>
 
+<section
+	aria-labelledby="farm-reminders-heading"
+	style={cardStyle}
+>
+	<ProfileSectionHeader
+		id="farm-reminders-heading"
+		number={number + 1}
+		title={productionProfileCopy.sections.reminders}
+	>
+		<button
+			type="button"
+			class="ng-btn"
+			aria-label="Sửa lịch nhắc chăm sóc"
+			onclick={() => void goto('/voice')}
+			style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
+		>
+			<svg
+				aria-hidden="true"
+				width="15"
+				height="15"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="#1B7A34"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3" />
+			</svg>Sửa
+		</button>
+	</ProfileSectionHeader>
+
+	<div style="margin-top: 8px">
 		<TodayTaskList
 			{tasks}
-			title={copy.tasksTitle}
+			title=""
+			subtitle=""
 			{highlightTaskId}
 			emptyTitle={copy.noTasksTitle}
 			emptyDescription={copy.noTasksDescription}
 		/>
+		<ProfileContextNote label={contextLabel} />
 	</div>
 </section>

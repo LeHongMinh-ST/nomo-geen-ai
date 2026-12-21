@@ -157,7 +157,7 @@ describe('AI Center in-conversation diagnosis model', () => {
 		const view = diagnosisViewFromTurn(state);
 		expect(view?.topLabel).toBe('Sâu tơ');
 		expect(view?.topConfidenceLabel).toBe('Tin cậy 86%');
-		expect(view?.topSource).toContain('hồ sơ profile-1');
+		expect(view?.topSource).toBe('Nguồn: hồ sơ đã duyệt · phiên bản 2');
 		expect(view?.others.map((item) => item.label)).toEqual(['Đốm vòng']);
 		expect(view?.disclaimer).toContain('Kết quả từ AI mang tính tham khảo');
 	});
@@ -284,7 +284,12 @@ describe('AI Center controller photo diagnosis', () => {
 		});
 		const controller = createAiCenterController(client, { pollIntervalMs: 1 });
 
-		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png', unitId: 'unit-1' });
+		await controller.scanPhoto({
+			file: photoFile,
+			filename: 'leaf.png',
+			unitId: 'unit-1',
+			domain: 'LIVESTOCK',
+		});
 
 		await vi.waitFor(() =>
 			expect(controller.turns.find((turn) => turn.diagnosis)?.diagnosis?.phase).toBe('COMPLETED'),
@@ -294,6 +299,7 @@ describe('AI Center controller photo diagnosis', () => {
 		expect(createDiagnosisCase).toHaveBeenCalledWith({
 			mediaIds: ['media-1'],
 			unitId: 'unit-1',
+			domain: 'LIVESTOCK',
 			originConversationId: 'conv-1',
 			idempotencyKey: expect.stringMatching(/^key-photo-/),
 		});

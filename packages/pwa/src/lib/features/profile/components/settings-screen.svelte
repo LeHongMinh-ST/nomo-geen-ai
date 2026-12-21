@@ -241,7 +241,7 @@
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
-	<PageHeader title={settingsCopy.headerTitle} backHref={profileRoutes.profile} class="bg-surface-board" />
+	<PageHeader title={settingsCopy.headerTitle} backHref={profileRoutes.profile} />
 
 	<main class="safe-pb-page flex flex-col gap-4 px-5 pt-5">
 		{#if errorMessage}
@@ -252,7 +252,10 @@
 		{:else if savedMessage}
 			<p class="m-0 type-caption text-green-700" role="status">{savedMessage}</p>
 		{/if}
-		<Card class="divide-y divide-line-soft rounded-[22px] p-0 shadow-lift-1">
+		<Card
+			class="divide-y divide-line-soft rounded-[22px] border-0 p-0"
+			style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+		>
 			<div class="px-4 py-2.5">
 				<Switch
 					checked={settings.largeText}

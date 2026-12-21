@@ -22,6 +22,11 @@ export { default as VoiceCaptureSheet } from './components/VoiceCaptureSheet.sve
 export { default as VoiceMicFab } from './components/VoiceMicFab.svelte';
 export { captureCopy } from './constants';
 export { formatDraftRows, formatSlotLabel } from './draft-display';
+export {
+	type CapturedPhoto,
+	stageCapturedPhoto,
+	takeCapturedPhoto,
+} from './photo-handoff';
 export type {
 	CaptureChoice,
 	CaptureFallbackAction,

@@ -3,7 +3,7 @@
 	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
 	import { AiAnswerCard, type AiAnswerData, answerSpeechText, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
-	import { OptionChipGroup } from '#lib/features/capture';
+	import { OptionChipGroup, takeCapturedPhoto } from '#lib/features/capture';
 	import {
 		diagnosisCopy,
 		diagnosisDomainCopy,
@@ -99,6 +99,22 @@
 	const recording = $derived(
 		voiceInput.status === 'recording' || voiceInput.status === 'requesting',
 	);
+	let elapsedSeconds = $state(0);
+	const listenTimeLabel = $derived(
+		`${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`,
+	);
+	const greetingSpeaking = $derived(readAloud.speaking(greetingId));
+
+	$effect(() => {
+		if (!recording) {
+			elapsedSeconds = 0;
+			return;
+		}
+		const timer = setInterval(() => {
+			elapsedSeconds += 1;
+		}, 1000);
+		return () => clearInterval(timer);
+	});
 
 	$effect(() => {
 		const micError = voiceInput.error;
@@ -129,8 +145,17 @@
 	$effect(() => {
 		void controller.turns.length;
 		void controller.sending;
-		void answerReveal?.visible;
-		if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+		if (!scrollEl) return;
+		const container = scrollEl;
+		requestAnimationFrame(() => {
+			const userTurns = container.querySelectorAll<HTMLElement>('[data-user-turn]');
+			const anchor = userTurns[userTurns.length - 1];
+			if (anchor) {
+				container.scrollTop = Math.max(0, anchor.offsetTop - 12);
+				return;
+			}
+			container.scrollTop = container.scrollHeight;
+		});
 	});
 
 	$effect(() => {
@@ -427,6 +452,12 @@
 
 	function openPhotoSheet(): void {
 		resetPhotoDraft();
+		const captured = takeCapturedPhoto();
+		if (captured) {
+			photoFile = captured.file;
+			photoFilename = captured.filename;
+			photoPreviewUrl = previewUrlForBlob(captured.file);
+		}
 		photoOpen = true;
 		void loadPhotoUnits();
 	}
@@ -499,245 +530,274 @@
 
 <div
 	class="ng-frame ng-frame--flow ng-frame--fixed"
-	style="background:linear-gradient(rgb(244,248,241) 0%,rgb(230,240,226) 100%);"
+	style={stage === 'listening'
+		? 'background:linear-gradient(rgb(238,247,252) 0%,rgb(228,245,232) 60%,rgb(246,249,247) 100%);'
+		: 'background:#F6F9F7;'}
 >
 	{#if stage === 'listening'}
-		<div class="relative flex min-h-0 flex-1 flex-col px-4 pt-12 pb-6">
+		<div style="position:absolute;inset:0;">
 			<button
 				type="button"
 				class="ng-btn"
 				aria-label="Quay lại"
 				onclick={() => goBack(resolve(aiCenterRoutes.home))}
-				style="position:absolute;left:16px;top:52px;width:44px;height:44px;border-radius:50%;background:rgb(255,255,255);box-shadow:rgba(30,60,30,0.08) 0 2px 8px;display:flex;align-items:center;justify-content:center;"
+				style="position:absolute;left:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 			>
-				<NgIcon name="chevron-left" size={22} stroke="#33432F" strokeWidth={2.2} />
+				<NgIcon name="chevron-left" size={22} stroke="#10261A" strokeWidth={1.85} />
 			</button>
 
-			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
-			<div class="flex justify-center">
-				<Logo width={150} />
+			<button
+				type="button"
+				class="ng-btn"
+				aria-label={greetingSpeaking ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+				aria-pressed={greetingSpeaking}
+				title={greetingSpeaking ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+				onclick={readGreeting}
+				style="position:absolute;right:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;box-shadow:0 1px 3px rgba(16,38,26,0.06);"
+			>
+				<Icon name="loa" size={18} strokeWidth={1.85} />
+			</button>
+
+			<div style="position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center;">
+				<Logo width={168} />
 			</div>
 
 			<div
-				class="mt-5 w-full rounded-[20px] border border-[rgb(227,236,223)] bg-white px-4 py-3 text-[rgb(31,42,31)] shadow-[rgba(30,60,30,0.06)_0_6px_20px]"
+				style="position:absolute;left:50%;top:150px;width:260px;height:260px;margin-left:-130px;border-radius:999px;background:rgba(46,158,71,0.07);display:flex;align-items:center;justify-content:center;"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<div class="text-13 font-semibold text-[rgb(74,92,71)]">
-						{aiCenterCopy.greetingTitle}
-					</div>
+				<div
+					style="width:190px;height:190px;border-radius:999px;background:rgba(46,158,71,0.12);display:flex;align-items:center;justify-content:center;"
+				>
 					<button
 						type="button"
-						class="flex size-9 shrink-0 items-center justify-center rounded-pill border border-mint-200 bg-mint-50 text-green-700 active:bg-mint-100"
-						aria-label={readAloud.speaking(greetingId) ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
-						aria-pressed={readAloud.speaking(greetingId)}
-						title={readAloud.speaking(greetingId) ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
-						onclick={readGreeting}
+						class="ng-btn"
+						aria-label={typing
+							? 'Gửi câu hỏi'
+							: recording
+								? 'Dừng và gửi'
+								: voiceInput.status === 'transcribing'
+									? 'Đang chuyển lời'
+									: 'Bắt đầu nói'}
+						disabled={voiceInput.status === 'transcribing'}
+						onclick={primaryAction}
+						style="width:128px;height:128px;border-radius:999px;background:#1E8B3C;box-shadow:0 12px 30px rgba(30,139,60,0.35);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
-						<Icon name="loa" size={16} strokeWidth={1.85} />
+						{#if typing}
+							<svg
+								aria-hidden="true"
+								width="44"
+								height="44"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="#FFFFFF"
+								stroke-width="2.2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M5 12h14 M13 6l6 6-6 6" />
+							</svg>
+						{:else}
+							<NgIcon name="mic" size={52} stroke="#FFFFFF" strokeWidth={1.9} />
+						{/if}
 					</button>
 				</div>
-				<p class="m-0 mt-0.5 text-15 leading-[1.45]">{aiCenterCopy.greeting}</p>
-				{#if readAloud.error}
-					<p class="m-0 mt-2 text-13 text-red-ink">{readAloud.error}</p>
-				{/if}
 			</div>
 
 			<div
-				class="relative mx-auto mt-5 flex size-[240px] shrink-0 items-center justify-center"
-				aria-live="polite"
+				style="position:absolute;left:0;right:0;top:428px;display:flex;justify-content:center;align-items:center;gap:5px;height:48px;"
+				aria-hidden="true"
 			>
-				<div
-					class="ng-ring absolute inset-0 rounded-full border-2 border-[rgba(125,178,116,0.4)]"
-				></div>
-				<div
-					class="ng-ring absolute inset-0 rounded-full border-2 border-[rgba(125,178,116,0.4)]"
-				></div>
-				<div
-					class="ng-ring absolute inset-0 rounded-full border-2 border-[rgba(125,178,116,0.4)]"
-				></div>
-				<button
-					type="button"
-					class="ng-btn relative z-10 flex size-[128px] items-center justify-center rounded-full"
-					aria-label={typing
-						? 'Gửi câu hỏi'
-						: recording
-							? 'Dừng và gửi'
-							: voiceInput.status === 'transcribing'
-								? 'Đang chuyển lời'
-								: 'Bắt đầu nói'}
-					disabled={voiceInput.status === 'transcribing'}
-					onclick={primaryAction}
-					style="background:radial-gradient(circle at 35% 30%,rgb(211,235,203),rgb(141,190,132));box-shadow:rgba(90,140,85,0.25) 0 16px 40px;"
-				>
-					{#if typing}
-						<NgIcon name="chevron-right" size={42} stroke="#FFFFFF" strokeWidth={2.6} />
-					{:else if recording}
-						<span class="size-[26px] rounded-[8px] bg-[rgb(63,125,58)]"></span>
-					{:else}
-						<NgIcon name="mic" size={46} stroke="#FFFFFF" />
-					{/if}
-				</button>
+				{#each [[10, 0.7], [22, 0.7], [34, 0.7], [18, 0.55], [40, 0.7], [26, 0.85], [14, 0.85], [30, 0.55], [44, 0.85], [20, 0.85], [32, 0.85], [12, 0.55], [24, 0.55], [16, 0.7]] as [height, opacity], index (index)}
+					<span
+						class="animate-voice-wave"
+						style={`display:block;width:5px;height:${height}px;border-radius:3px;background:#2E9E47;opacity:${opacity};animation-delay:${index * 70}ms;`}
+					></span>
+				{/each}
 			</div>
 
-			<div class="mt-6 flex h-10 items-center justify-center">
-				<VoiceWaveform animated={recording || voiceInput.status === 'transcribing'} compact />
-			</div>
-
-			<div
-				class="mt-4 box-border rounded-[22px] border border-[rgb(227,236,223)] bg-white p-[18px] shadow-[rgba(30,60,30,0.06)_0_6px_20px]"
+			<section
+				style="position:absolute;left:20px;right:20px;top:494px;padding:16px 18px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);box-sizing:border-box;"
 			>
-				<div class="text-13 font-semibold text-[rgb(74,92,71)]">
-					{typing ? 'Gõ câu hỏi' : 'Bạn đang nói'}
-				</div>
+				<span style="font-size:14px;color:#5F6F66;">
+					{typing ? 'Gõ câu hỏi' : `Đang nghe · ${listenTimeLabel}`}
+				</span>
 				{#if typing}
-					<div class="mt-2">
+					<div style="margin-top:6px;">
 						<BasicInput
 							bind:value={draft}
 							aria-label="Câu hỏi cho trợ lý AI"
 							placeholder="Nhập câu hỏi hoặc điều cần khai báo…"
-							style="font-size:17px;line-height:1.4;"
+							style="font-size:20px;line-height:28px;font-weight:600;"
 						/>
 					</div>
-				{:else if question}
-					<div class="mt-2 text-17 leading-[1.4]">{question}</div>
 				{:else}
-					<div class="mt-2 text-17 leading-[1.4] text-[rgb(74,92,71)]">
-						{voiceInput.status === 'recording'
-							? 'Đang nghe bạn nói…'
-							: voiceInput.status === 'requesting'
-								? 'Đang mở mic…'
-								: voiceInput.status === 'transcribing'
-									? 'Đang chuyển lời…'
-									: 'Nói hoặc gõ câu hỏi để bắt đầu'}
+					<p
+						style="margin:4px 0 0;font-size:20px;line-height:28px;font-weight:600;color:#10261A;"
+					>
+						{#if question}
+							{question}<span style="color:#2E9E47">|</span>
+						{:else if voiceInput.status === 'recording'}
+							<span style="color:#5F6F66">{aiCenterCopy.mic.recording}</span>
+						{:else if voiceInput.status === 'requesting'}
+							<span style="color:#5F6F66">{aiCenterCopy.mic.requesting}</span>
+						{:else if voiceInput.status === 'transcribing'}
+							<span style="color:#5F6F66">{aiCenterCopy.mic.transcribing}</span>
+						{:else}
+							<span style="color:#5F6F66">Nói hoặc gõ câu hỏi để bắt đầu</span>
+						{/if}
+					</p>
+				{/if}
+				{#if readAloud.error}
+					<p style="margin:8px 0 0;font-size:13px;color:#B42318;">{readAloud.error}</p>
+				{/if}
+				{#if !online}
+					<div style="margin-top:10px;">
+						<InlineBanner
+							tone="warn"
+							title={aiCenterCopy.offline.title}
+							description={aiCenterCopy.offline.description}
+						/>
 					</div>
 				{/if}
-			</div>
+			</section>
 
-			<div class="mt-3 text-center text-15 text-[rgb(74,92,71)]">
+			<p
+				style="position:absolute;left:0;right:0;top:626px;margin:0;text-align:center;font-size:15px;color:#3F5560;"
+			>
 				{#if typing}
 					Bấm nút giữa để gửi câu hỏi
 				{:else if recording}
 					Ngừng nói và bấm nút để gửi
 				{:else}
-					Ngừng nói 2 giây để AI trả lời
+					Ngừng nói 2 giây là AI trả lời
 				{/if}
-			</div>
+			</p>
 
-			{#if !online}
-				<div class="mt-3">
-					<InlineBanner
-						tone="warn"
-						title={aiCenterCopy.offline.title}
-						description={aiCenterCopy.offline.description}
-					/>
+			{#if !recording && !typing && !question}
+				<div
+					style="position:absolute;left:0;right:0;top:654px;display:flex;gap:8px;overflow-x:auto;padding:0 16px 4px;box-sizing:border-box;"
+				>
+					{#each suggestions as suggestion (suggestion.value)}
+						<button
+							type="button"
+							class="ng-btn"
+							onclick={() => void sendText(suggestion.value, 'CHIP')}
+							style="flex-shrink:0;border-radius:999px;border:1px solid #DCE8D4;background:#FFFFFF;padding:8px 14px;font-size:13px;font-weight:500;color:#3F7D3A;white-space:nowrap;"
+						>
+							{suggestion.label}
+						</button>
+					{/each}
 				</div>
 			{/if}
-			</div>
 
-			<div class="shrink-0 pt-3">
-			<div class="mb-3 flex gap-2 overflow-x-auto pb-1">
-				{#each suggestions as suggestion (suggestion.value)}
-					<button
-						type="button"
-						class="ng-btn shrink-0 rounded-full border border-[rgb(220,232,212)] bg-white px-4 py-2 text-13 font-medium text-[rgb(63,125,58)]"
-						onclick={() => void sendText(suggestion.value, 'CHIP')}
-					>
-						{suggestion.label}
-					</button>
-				{/each}
-			</div>
-
-			<div class="pt-2">
-				<div
-					style="display:flex;align-items:center;justify-content:space-around;padding:0 52px;box-sizing:border-box;"
+			<div
+				style="position:absolute;left:0;right:0;bottom:44px;display:grid;grid-template-columns:1fr 1fr 1fr;justify-items:center;align-items:start;"
+			>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label="Huỷ"
+					onclick={() => goBackTo(resolve(aiCenterRoutes.home))}
+					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
 				>
-					<button
-						type="button"
-						class="ng-btn"
-						aria-label="Huỷ"
-						onclick={() => goBackTo(resolve(aiCenterRoutes.home))}
-						style="width:56px;height:56px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 8px rgba(30,60,30,0.08);display:flex;align-items:center;justify-content:center;"
+					<span
+						style="width:60px;height:60px;border-radius:999px;background:#FFFFFF;box-shadow:0 2px 8px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;"
 					>
-						<NgIcon name="x" size={22} stroke="#33432F" strokeWidth={2.2} />
-					</button>
-					<button
-						type="button"
-						class="ng-btn"
-						aria-label={typing ? 'Gửi câu hỏi' : recording ? 'Dừng và gửi' : 'Bắt đầu nói'}
-						onclick={primaryAction}
-						style="width:80px;height:80px;box-sizing:border-box;border-radius:50%;border:4px solid #A9D3A0;background:#FFFFFF;display:flex;align-items:center;justify-content:center;"
-					>
-						{#if typing}
-							<NgIcon name="chevron-right" size={30} stroke="#3F7D3A" strokeWidth={2.4} />
-						{:else if recording}
-							<span style="width:26px;height:26px;border-radius:8px;background:#3F7D3A;"></span>
-						{:else}
-							<NgIcon name="mic" size={32} stroke="#3F7D3A" strokeWidth={2.2} />
-						{/if}
-					</button>
-					<button
-						type="button"
-						class="ng-btn"
-						aria-label="Gõ câu hỏi"
-						aria-pressed={typing}
-						onclick={typing ? () => (typing = false) : startTyping}
-						style="width:56px;height:56px;border-radius:50%;background:#FFFFFF;box-shadow:0 2px 8px rgba(30,60,30,0.08);display:flex;align-items:center;justify-content:center;"
-					>
-						<NgIcon name="keyboard" size={24} stroke="#33432F" />
-					</button>
-				</div>
-				<div
-					style="margin-top:10px;display:flex;align-items:flex-start;justify-content:space-around;padding:0 36px;box-sizing:border-box;font-size:15px;font-weight:600;color:#4A5C47;"
+						<NgIcon name="x" size={24} stroke="#10261A" strokeWidth={2} />
+					</span>
+					Huỷ
+				</button>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label={typing ? 'Gửi câu hỏi' : recording ? 'Dừng và gửi' : 'Bắt đầu nói'}
+					onclick={primaryAction}
+					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#1B7A34;background:transparent;border:0;padding:0;"
 				>
-					<div style="width:90px;text-align:center;">Huỷ</div>
-					<div style="width:90px;text-align:center;">{typing || recording ? 'Gửi' : 'Nói'}</div>
-					<div style="width:90px;text-align:center;">Gõ</div>
-				</div>
-			</div>
+					<span
+						style="width:76px;height:76px;margin-top:-8px;border-radius:999px;background:#1E8B3C;box-shadow:0 6px 16px rgba(30,139,60,0.35);display:flex;align-items:center;justify-content:center;"
+					>
+						<svg
+							aria-hidden="true"
+							width="30"
+							height="30"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="#FFFFFF"
+							stroke-width="2.2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path d="M5 12h14 M13 6l6 6-6 6" />
+						</svg>
+					</span>
+					Gửi
+				</button>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label="Gõ câu hỏi"
+					aria-pressed={typing}
+					onclick={typing ? () => (typing = false) : startTyping}
+					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
+				>
+					<span
+						style="width:60px;height:60px;border-radius:999px;background:#FFFFFF;box-shadow:0 2px 8px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;"
+					>
+						<NgIcon name="keyboard" size={24} stroke="#10261A" strokeWidth={1.8} />
+					</span>
+					Gõ chữ
+				</button>
 			</div>
 		</div>
 	{:else}
-		<div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-			<div class="flex shrink-0 items-center justify-between gap-2 px-4 pt-12">
+		<div style="position:absolute;inset:0;">
+			<div
+				style="position:absolute;left:14px;right:14px;top:48px;display:flex;justify-content:space-between;align-items:center;gap:6px;z-index:6;"
+			>
 				<button
 					type="button"
-					class="ng-btn flex h-11 items-center gap-1.5 rounded-[22px] bg-white px-4 text-15 font-medium text-[rgb(31,42,31)] shadow-[rgba(0,0,0,0.08)_0_4px_12px]"
+					class="ng-btn"
 					onclick={() => void goto(resolve(aiCenterRoutes.home))}
+					style="height:42px;padding:0 14px 0 10px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);color:#10261A;font-size:15px;font-weight:500;display:flex;align-items:center;gap:6px;border:0;"
 				>
-					<NgIcon name="home" size={20} stroke="#3F7D3A" strokeWidth={2.2} />
+					<NgIcon name="home" size={18} stroke="#1B7A34" strokeWidth={1.9} />
 					Trang chủ
 				</button>
-				<div class="flex items-center gap-2">
+				<div style="display:flex;align-items:center;gap:6px;">
 					<button
 						type="button"
-						class="ng-btn flex size-11 items-center justify-center rounded-full bg-white shadow-[rgba(0,0,0,0.08)_0_4px_12px]"
+						class="ng-btn"
 						aria-label="Lịch sử hội thoại"
 						onclick={openHistory}
+						style="width:38px;height:38px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
-						<NgIcon name="clock" size={20} stroke="#33432F" />
+						<NgIcon name="clock" size={18} stroke="#33432F" strokeWidth={2} />
 					</button>
 					<button
 						type="button"
-						class="ng-btn flex size-11 items-center justify-center rounded-full bg-white shadow-[rgba(0,0,0,0.08)_0_4px_12px]"
+						class="ng-btn"
 						aria-label="Hội thoại mới"
 						onclick={startNewConversation}
+						style="width:38px;height:38px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
-						<NgIcon name="edit" size={20} stroke="#33432F" />
-					</button>
-					<button
-						type="button"
-						class="ng-btn flex h-11 items-center gap-1 rounded-[22px] bg-white px-3 text-15 font-medium text-[rgb(31,42,31)] shadow-[rgba(0,0,0,0.08)_0_4px_12px]"
-						onclick={() => void goto('/profile')}
-					>
-						Hồ sơ
-						<NgIcon name="chevron-right" size={18} stroke="#3F7D3A" strokeWidth={2.2} />
+						<NgIcon name="edit" size={18} stroke="#33432F" strokeWidth={2} />
 					</button>
 				</div>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void goto('/farm')}
+					style="height:42px;padding:0 10px 0 14px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);color:#10261A;font-size:15px;font-weight:500;display:flex;align-items:center;gap:4px;border:0;"
+				>
+					Hồ sơ vườn
+					<NgIcon name="chevron-right" size={16} stroke="#1B7A34" strokeWidth={2} />
+				</button>
 			</div>
 
 			<main
 				bind:this={scrollEl}
-				class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-4 pb-3"
+				style="position:absolute;left:0;right:0;top:100px;bottom:104px;overflow-y:auto;scrollbar-width:none;padding:12px 16px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;"
 			>
 				{#if !online}
 					<InlineBanner
@@ -748,7 +808,7 @@
 				{/if}
 				{#if controller.turns.length === 0 && !controller.sending && !controller.error}
 					<div
-						class="rounded-[20px] border border-[rgb(227,236,223)] bg-white p-4 text-15 text-[rgb(74,92,71)]"
+						style="padding:16px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);font-size:15px;color:#5F6F66;"
 					>
 						{aiCenterCopy.emptyDescription}
 					</div>
@@ -756,11 +816,17 @@
 				{#each controller.turns as turn (turn.id)}
 					{#if turn.role === 'user'}
 						<div
-							class="ml-auto max-w-[290px] rounded-[20px_20px_6px_20px] bg-[rgb(63,125,58)] px-4 py-3 text-15 text-white"
+							data-user-turn
+							style="align-self:flex-end;max-width:300px;padding:10px 15px 12px;border-radius:20px 20px 6px 20px;background:#1E8B3C;color:#FFFFFF;font-size:16px;line-height:24px;box-sizing:border-box;"
 						>
-							<div class="mb-0.5 text-13 text-white/85">
+							<span
+								style="display:flex;align-items:center;gap:4px;font-size:12px;opacity:0.85;"
+							>
+								{#if turn.modality === 'VOICE'}
+									<NgIcon name="mic" size={13} stroke="#FFFFFF" strokeWidth={2} />
+								{/if}
 								{turn.modality === 'VOICE' ? 'Bạn vừa nói' : 'Bạn hỏi'}
-							</div>
+							</span>
 							{turn.text}
 						</div>
 					{:else if turn.diagnosis}
@@ -772,35 +838,93 @@
 							onDiscard={(turnId) => void controller.discardQueuedDiagnosis(turnId)}
 						/>
 					{:else if turn.kind === 'ANSWER' && turn.answer}
+						{#if readAloud.speaking(turn.id)}
+							<div style="align-self:center;">
+								<span
+									style="height:40px;padding:0 6px 0 14px;border-radius:999px;background:#FFFFFF;box-shadow:0 4px 14px rgba(16,38,26,0.12);display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:500;color:#10261A;"
+								>
+									<span
+										style="display:flex;align-items:center;gap:2px;"
+										aria-hidden="true"
+									>
+										{#each [[6, 0], [12, 80], [16, 160], [9, 240], [14, 320], [7, 400]] as [height, delay], index (index)}
+											<span
+												class="animate-voice-wave"
+												style={`display:block;width:3px;height:${height}px;border-radius:2px;background:#2E9E47;animation-delay:${delay}ms;`}
+											></span>
+										{/each}
+									</span>
+									AI đang đọc
+									<button
+										type="button"
+										class="ng-btn"
+										aria-label="Tạm dừng"
+										onclick={() => toggleAnswerRead(turn)}
+										style="width:30px;height:30px;border-radius:999px;background:#E4F5E8;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
+									>
+										<NgIcon name="pause" size={14} stroke="#1B7A34" strokeWidth={2.6} />
+									</button>
+								</span>
+							</div>
+						{/if}
 						<AiAnswerCard
 							data={answerCardData(turn)}
 							speaking={readAloud.speaking(turn.id)}
+							variant="voice"
 							onReadAloud={() => toggleAnswerRead(turn)}
 							onFeedback={turn.answerId
 								? (value) => submitFeedback(turn, value)
 								: undefined}
 						/>
+						<div style="display:flex;gap:10px;">
+							<button
+								type="button"
+								class="ng-btn"
+								aria-label={readAloud.speaking(turn.id)
+									? 'Dừng đọc câu trả lời'
+									: 'Nghe lại câu trả lời'}
+								aria-pressed={readAloud.speaking(turn.id)}
+								onclick={() => toggleAnswerRead(turn)}
+								style="flex:1;height:48px;border-radius:999px;background:#FFFFFF;color:#10261A;border:1px solid #DCE6DF;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;"
+							>
+								<NgIcon name="play" size={20} stroke="#1B7A34" strokeWidth={2} />
+								Nghe lại
+							</button>
+							<button
+								type="button"
+								class="ng-btn"
+								onclick={() => void goto(resolve('/farm'))}
+								style="flex:1;height:48px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-weight:500;box-shadow:0 4px 12px rgba(30,139,60,0.28);font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;box-sizing:border-box;"
+							>
+								<NgIcon name="save" size={20} stroke="#FFFFFF" strokeWidth={2} />
+								Lưu vào hồ sơ
+							</button>
+						</div>
 					{:else if turn.kind === 'CLARIFY'}
 						<article
-							class="flex flex-col gap-3 rounded-[20px] border border-[rgb(227,236,223)] bg-white p-4"
+							style="display:flex;flex-direction:column;gap:12px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 						>
-							<div class="flex items-start gap-2.5">
+							<div style="display:flex;align-items:flex-start;gap:10px;">
 								<span
-									class="flex size-8 shrink-0 items-center justify-center rounded-full bg-[rgb(238,247,232)] text-[rgb(63,125,58)]"
+									style="display:flex;width:32px;height:32px;flex-shrink:0;align-items:center;justify-content:center;border-radius:10px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #D6EEDC;color:#1B7A34;"
 								>
-									<NgIcon name="sparkle" size={17} stroke="#3F7D3A" strokeWidth={2.2} />
+									<NgIcon name="sparkle" size={17} stroke="#1B7A34" strokeWidth={1.8} />
 								</span>
-								<div class="flex min-w-0 flex-1 flex-col gap-1">
-									<span class="text-13 font-semibold text-[rgb(74,92,71)]">
+								<div style="display:flex;min-width:0;flex:1;flex-direction:column;gap:4px;">
+									<span style="font-size:13px;font-weight:600;color:#4A5C47;">
 										{aiCenterCopy.clarify.title}
 									</span>
-									<p class="m-0 text-17 leading-6 font-semibold">
+									<p
+										style="margin:0;font-size:17px;line-height:24px;font-weight:600;color:#10261A;"
+									>
 										{turn.clarification?.question ?? turn.text}
 									</p>
 								</div>
 							</div>
 							{#if turn.clarification?.options.length}
-								<span class="text-13 text-[rgb(74,92,71)]">{aiCenterCopy.clarify.hint}</span>
+								<span style="font-size:13px;color:#4A5C47;">
+									{aiCenterCopy.clarify.hint}
+								</span>
 								<OptionChipGroup
 									options={clarifyChoices(turn)}
 									disabled={controller.sending}
@@ -811,7 +935,9 @@
 						</article>
 					{:else if turn.kind === 'PROPOSAL'}
 						{#if turn.answer?.conclusion}
-							<p class="m-0 px-1 text-15">{turn.answer.conclusion}</p>
+							<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">
+								{turn.answer.conclusion}
+							</p>
 						{/if}
 						{#if turn.captureSessionId}
 							<ProposalCard
@@ -831,41 +957,44 @@
 							/>
 						{/if}
 					{:else if turn.kind === 'BLOCKED'}
-						<article class="flex flex-col gap-2 rounded-[20px] bg-white p-4">
+						<article
+							style="display:flex;flex-direction:column;gap:8px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
+						>
 							<InlineBanner
 								tone="danger"
 								title={aiCenterCopy.blocked.title}
 								description={blockedDescription(turn)}
 							/>
 							{#if turn.blockedReason}
-								<p class="m-0 text-13 text-[rgb(74,92,71)]">
+								<p style="margin:0;font-size:13px;color:#5F6F66;">
 									{blockedReasonLabel(turn.blockedReason) ??
 										aiCenterCopy.blocked.reasonCode(turn.blockedReason)}
 								</p>
 							{/if}
 						</article>
 					{:else}
-						<p class="m-0 px-1 text-15">{turn.text}</p>
+						<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">{turn.text}</p>
 					{/if}
 				{/each}
 
 				{#if controller.sending}
 					<div
-						class="flex items-center gap-3 rounded-[20px] border border-[rgb(227,236,223)] bg-white p-4"
+						style="display:flex;align-items:center;gap:12px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 						role="status"
 						aria-live="polite"
 					>
 						<VoiceWaveform animated compact />
-						<span class="text-15 text-[rgb(74,92,71)]">{aiCenterCopy.processing}</span>
+						<span style="font-size:15px;color:#5F6F66;">{aiCenterCopy.processing}</span>
 					</div>
 				{/if}
-
 			</main>
 
-			<footer class="shrink-0 px-4 pb-6">
+			<footer
+				style="position:absolute;left:0;right:0;bottom:0;z-index:5;padding:10px 14px 28px;background:#FFFFFF;box-shadow:0 -1px 0 #EEF3EF;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
+			>
 				{#if voiceInput.status === 'recording'}
 					<div
-						class="mb-2 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-13 text-[rgb(74,92,71)]"
+						style="position:absolute;left:14px;right:14px;bottom:100%;margin-bottom:8px;display:flex;align-items:center;gap:8px;border-radius:999px;background:#FFFFFF;padding:8px 16px;font-size:13px;color:#5F6F66;box-shadow:0 2px 8px rgba(16,38,26,0.08);"
 						role="status"
 						aria-live="polite"
 					>
@@ -874,7 +1003,7 @@
 					</div>
 				{:else if voiceInput.status === 'transcribing' || voiceInput.status === 'requesting'}
 					<div
-						class="mb-2 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-13 text-[rgb(74,92,71)]"
+						style="position:absolute;left:14px;right:14px;bottom:100%;margin-bottom:8px;display:flex;align-items:center;gap:8px;border-radius:999px;background:#FFFFFF;padding:8px 16px;font-size:13px;color:#5F6F66;box-shadow:0 2px 8px rgba(16,38,26,0.08);"
 						role="status"
 						aria-live="polite"
 					>
@@ -884,35 +1013,37 @@
 							: aiCenterCopy.mic.requesting}
 					</div>
 				{/if}
-				<form onsubmit={submitFollowUp} class="m-0 flex items-center gap-2">
+				<form onsubmit={submitFollowUp} style="margin:0;display:flex;flex:1;align-items:center;gap:8px;">
 					<button
 						type="button"
-						class="ng-btn box-border flex size-[52px] shrink-0 items-center justify-center rounded-full border border-[rgb(220,232,212)] bg-white"
+						class="ng-btn"
 						aria-label="Chụp ảnh chẩn đoán"
 						disabled={controller.scanningPhoto}
 						onclick={openPhotoSheet}
+						style="width:48px;height:48px;flex-shrink:0;border-radius:999px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #DCEBE0;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
-						<NgIcon name="scan-corners" size={22} stroke="#3F7D3A" />
+						<NgIcon name="scan-corners" size={22} stroke="#1B7A34" strokeWidth={1.8} />
 					</button>
 					<div
-						class="ng-field box-border flex h-[52px] min-w-0 flex-1 items-center rounded-[26px] border border-[rgb(220,232,212)] bg-white px-[18px]"
+						style="flex:1;min-width:0;height:48px;border-radius:999px;background:#F6F9F7;display:flex;align-items:center;padding:0 16px;box-sizing:border-box;"
 					>
 						<BasicInput
 							bind:value={followUp}
 							aria-label="Hỏi thêm"
 							placeholder="Hỏi thêm…"
-							style="font-size:17px;"
+							style="font-size:15px;"
 						/>
 					</div>
 					<button
 						type="submit"
-						class="ng-btn flex size-[52px] shrink-0 items-center justify-center rounded-full bg-[rgb(63,125,58)] shadow-[rgba(63,125,58,0.3)_0_6px_14px]"
+						class="ng-btn"
 						aria-label={followUp.trim() ? 'Gửi câu hỏi' : 'Nói bằng giọng nói'}
+						style="width:54px;height:54px;flex-shrink:0;border-radius:999px;background:#1E8B3C;box-shadow:0 4px 12px rgba(30,139,60,0.3);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
 						{#if followUp.trim()}
 							<NgIcon name="chevron-right" size={24} stroke="#FFFFFF" strokeWidth={2.2} />
 						{:else}
-							<NgIcon name="mic" size={22} stroke="#FFFFFF" />
+							<NgIcon name="mic" size={24} stroke="#FFFFFF" strokeWidth={2} />
 						{/if}
 					</button>
 				</form>

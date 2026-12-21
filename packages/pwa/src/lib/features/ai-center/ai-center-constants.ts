@@ -5,7 +5,7 @@
  */
 export const aiCenterRoutes = {
 	home: '/home',
-	diagnosis: '/diagnosis',
+	diagnosis: '/capture',
 	screen: 'ai',
 } as const;
 

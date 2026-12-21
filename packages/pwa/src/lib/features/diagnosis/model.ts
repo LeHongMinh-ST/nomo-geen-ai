@@ -88,17 +88,13 @@ export function mapDiagnosisSeverity(value: string | null | undefined): Diagnosi
 	}
 }
 
-/** Real source refs returned per candidate (profile + knowledge version + advice refs). */
+/** Human-readable origin for a candidate; internal profile/advice IDs stay out of UI copy. */
 export function candidateSourceLabel(candidate: DiagnosisCandidateApi): string {
-	const parts: string[] = [];
-	if (candidate.profileId) parts.push(`hồ sơ ${candidate.profileId}`);
+	const parts = ['hồ sơ đã duyệt'];
 	if (candidate.knowledgeVersion !== null) {
 		parts.push(`phiên bản ${candidate.knowledgeVersion}`);
 	}
-	if (candidate.adviceRefs.length > 0) {
-		parts.push(`nguồn ${candidate.adviceRefs.join(', ')}`);
-	}
-	return `${diagnosisCopy.result.candidateSource}: ${parts.length > 0 ? parts.join(' · ') : 'hồ sơ đã duyệt'}`;
+	return `${diagnosisCopy.result.candidateSource}: ${parts.join(' · ')}`;
 }
 
 /** Version metadata of the backend analysis run; never fabricated client-side. */

@@ -9,15 +9,17 @@
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
-	<PageHeader title={supportCopy.headerTitle} backHref={profileRoutes.profile} class="bg-surface-board" />
+	<PageHeader title={supportCopy.headerTitle} backHref={profileRoutes.profile} />
 
-	<main class="safe-pb-page flex flex-1 flex-col px-5 pt-5">
+	<main class="safe-pb-page flex flex-1 flex-col px-4 pt-4">
 		<a
 			href={supportCopy.hotlineHref}
-			class="flex min-h-[72px] items-center gap-3 rounded-[22px] border border-card-border-soft bg-white px-4 py-3.5 shadow-lift-1 transition-transform active:scale-[0.99]"
+			class="flex min-h-[72px] items-center gap-3 rounded-[22px] bg-white px-4 py-3.5 transition-transform active:scale-[0.99]"
+			style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
 		>
 			<span
-				class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-mint-50 text-green-700"
+				class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-green-700"
+				style="box-shadow: inset 0 0 0 1.5px #D6EEDC"
 			>
 				<Icon name="chuyen-gia" size={22} strokeWidth={1.8} />
 			</span>

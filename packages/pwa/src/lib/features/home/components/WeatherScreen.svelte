@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { NgIcon } from '#lib/components';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { type WeatherView, weatherViewModel, weatherWarning } from '../model';
@@ -34,135 +33,206 @@
 	<meta name="description" content="Dự báo thời tiết 7 ngày cho khu vườn của bạn." />
 </svelte:head>
 
-<div class="ng-frame">
-	<div
-		style="position:absolute;left:0;right:0;top:52px;height:44px;display:flex;align-items:center;padding:0 16px;gap:12px;"
+<div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<header
+		style="position:absolute;left:0;right:0;top:0;z-index:5;padding:48px 12px 10px;background:#F6F9F7;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 	>
 		<button
 			type="button"
 			class="ng-btn"
 			aria-label="Quay lại"
 			onclick={() => goBack('/home')}
-			style="width:36px;height:36px;border-radius:50%;background:rgb(255,255,255);display:flex;align-items:center;justify-content:center;box-shadow:rgba(0,0,0,0.08) 0 2px 8px;"
+			style="width:44px;height:44px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;"
 		>
-			<NgIcon name="chevron-left" size={18} stroke="#1F2A1F" strokeWidth={2.2} />
+			<svg
+				aria-hidden="true"
+				width="22"
+				height="22"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="#10261A"
+				stroke-width="1.85"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M15 18l-6-6 6-6" />
+			</svg>
 		</button>
-		<h1 style="margin:0;font-size:20px;font-weight:600;color:#1f2a1f;">Thời tiết 7 ngày</h1>
-	</div>
+		<h1 style="flex:1;margin:0;font-size:21px;line-height:28px;font-weight:600;">Thời tiết 7 ngày</h1>
+	</header>
 
-	<div
-		style="position:absolute;inset:112px 0 0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 24px;"
+	<main
+		style="position:absolute;left:0;right:0;top:102px;bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:6px 16px 30px;box-sizing:border-box;"
 	>
 		{#if loading}
 			<div
 				role="status"
-				style="box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:20px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;color:rgb(74,92,71);"
+				style="padding:16px;border-radius:22px;background:linear-gradient(160deg, #E6F4FB 0%, #DDF0E4 100%);font-size:15px;line-height:normal;color:#3F5560;"
 			>
 				Đang tải thời tiết…
 			</div>
 		{:else if weatherError || !weather || !weather.available}
 			<div
-				style="box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:20px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
+				style="padding:16px;border-radius:22px;background:linear-gradient(160deg, #E6F4FB 0%, #DDF0E4 100%);"
 			>
-				<div style="font-size:17px;font-weight:600;color:#1f2a1f;">Không tải được thời tiết</div>
-				<div style="margin-top:6px;font-size:15px;line-height:1.5;color:rgb(74,92,71);">
+				<div style="font-size:17px;line-height:normal;font-weight:600;color:#10261A;">
+					Không tải được thời tiết
+				</div>
+				<div style="margin-top:6px;font-size:15px;line-height:1.5;color:#3F5560;">
 					{weatherError || weather?.summary || 'Chưa cập nhật được thời tiết cho địa bàn này.'}
 				</div>
 				<button
 					type="button"
 					class="ng-btn"
 					onclick={() => void loadWeather()}
-					style="margin-top:14px;height:40px;padding:0 18px;border-radius:20px;background:rgb(63,125,58);color:rgb(255,255,255);font-size:15px;font-weight:500;"
+					style="margin-top:14px;height:40px;padding:0 18px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-size:15px;font-weight:500;"
 				>
 					Thử lại
 				</button>
 			</div>
 		{:else}
-			<div
-				style="box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:16px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
+			<section
+				style="padding:16px;border-radius:22px;background:linear-gradient(160deg, #E6F4FB 0%, #DDF0E4 100%);box-sizing:border-box;"
 			>
-				<div
-					style="display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:rgb(74,92,71);"
+				<span
+					style="display:flex;align-items:center;gap:6px;font-size:14px;line-height:normal;color:#3F5560;"
 				>
-					<NgIcon name="pin" size={14} stroke="#4A5C47" />
+					<svg
+						aria-hidden="true"
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#3F5560"
+						stroke-width="1.85"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						style="flex-shrink:0;"
+					>
+						<path
+							d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+						/>
+					</svg>
 					{weather.locationLabel}{#if today?.weekday} · {today.weekday} {today.date}{/if}
+				</span>
+				<div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
+					<svg aria-hidden="true" width="64" height="64" viewBox="0 0 40 40" style="flex-shrink:0;">
+						<circle cx="15" cy="14" r="7" fill="#F5A623" />
+						<path
+							d="M13 31a7 7 0 0 1 1-13.9A9 9 0 0 1 31 20a5.5 5.5 0 0 1 0 11z"
+							fill="#D8EBF7"
+						/>
+					</svg>
+					<span style="display:flex;flex-direction:column;min-width:0;">
+						<b style="font-size:44px;line-height:50px;font-weight:500;">{weather.temp}</b>
+						<span style="font-size:15px;line-height:normal;color:#3F5560;">
+							{weather.summary}{#if today} · cao {today.high} · thấp {today.low}{/if}
+						</span>
+					</span>
 				</div>
-				<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
-					<div style="display:flex;align-items:center;gap:10px;">
-						<svg width="52" height="52" viewBox="0 0 48 48" aria-hidden="true">
-							<circle cx="18" cy="16" r="9" fill="#F5B82E" />
-							<path d="M14 36h22a7 7 0 0 0 0-14 9 9 0 0 0-17-2 6 6 0 0 0-5 16z" fill="#E9EEF2" />
-						</svg>
-						<div>
-							<div style="font-size:42px;font-weight:600;line-height:1;">{weather.temp}</div>
-							<div style="margin-top:2px;font-size:15px;color:rgb(74,92,71);">
-								{#if today}
-									Cao {today.high} · Thấp {today.low}
-								{:else}
-									{weather.summary}
-								{/if}
-							</div>
-						</div>
-					</div>
-				</div>
-				<div style="margin-top:12px;display:flex;gap:8px;">
+				<div
+					style="margin-top:12px;display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;"
+				>
 					{#each weather.metrics as metric (metric.label)}
-						<div
-							style="flex:1;background:rgb(238,247,232);border-radius:12px;padding:8px 10px;font-size:13px;color:rgb(74,92,71);"
+						<span
+							style="padding:9px 10px;border-radius:14px;background:rgba(255,255,255,0.75);display:flex;flex-direction:column;"
 						>
-							{metric.label} <b style="color:rgb(31,42,31);">{metric.value}</b>
-						</div>
+							<span style="font-size:12px;line-height:normal;color:#5F6F66;">{metric.label}</span>
+							<b style="font-size:16px;line-height:normal;font-weight:600;">{metric.value}</b>
+						</span>
 					{/each}
 				</div>
-			</div>
+			</section>
 
 			<div
-				style="margin-top:12px;display:flex;gap:10px;align-items:flex-start;background:rgb(255,246,214);border-radius:16px;padding:12px 14px;"
+				style="margin-top:12px;padding:12px 14px;border-radius:16px;background:#FFF6DF;display:flex;gap:10px;align-items:flex-start;"
 			>
-				<span style="flex:0 0 auto;margin-top:1px;display:flex;">
-					<NgIcon name="alert" size={20} stroke="#8A5A00" />
-				</span>
-				<div style="font-size:14px;line-height:1.45;color:rgb(31,42,31);">
+				<svg
+					aria-hidden="true"
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#9A5B00"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					style="flex-shrink:0;"
+				>
+					<path
+						d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01"
+					/>
+				</svg>
+				<span style="flex:1;font-size:15px;line-height:21px;">
 					{#if banner}
-						<b>{banner.title}:</b> {banner.description}
+						<b style="font-weight:600;">{banner.title}:</b> {banner.description}
 						{#if banner.recommendation}
 							{banner.recommendation}
 						{/if}
 					{:else}
 						Hiện không có cảnh báo thời tiết.
 					{/if}
-				</div>
+				</span>
 			</div>
 
-			<div
-				style="margin-top:12px;box-sizing:border-box;background:rgb(255,255,255);border-radius:22px;padding:6px 18px;box-shadow:rgba(30,60,30,0.06) 0 4px 16px;"
+			<section
+				style="margin-top:12px;padding:4px 16px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);box-sizing:border-box;"
 			>
 				{#if weather.daily.length > 0}
-					{#each weather.daily as day (day.date || day.day)}
-						<div class="ng-w-row">
-							<div class="ng-w-day">{day.day}<small>{day.date}</small></div>
-							<div class="ng-w-rain">{day.rainProbability}</div>
-							<div class="ng-w-temp">{day.high} <span>{day.low}</span></div>
-							<div class="ng-w-tip">{day.condition}</div>
+					{#each weather.daily as day, index (day.date || day.day)}
+						<div
+							style="display:grid;grid-template-columns:78px 46px 70px 1fr;align-items:center;gap:6px;min-height:60px;border-bottom:{index ===
+							weather.daily.length - 1
+								? '0'
+								: '1px solid #EEF3EF'};"
+						>
+							<span style="display:flex;flex-direction:column;">
+								<b style="font-size:15px;line-height:normal;font-weight:600;">{day.day}</b>
+								<span style="font-size:13px;line-height:normal;color:#5F6F66;">{day.date}</span>
+							</span>
+							<span style="font-size:14px;line-height:normal;font-weight:600;color:#0A6FC2;">
+								{day.rainProbability}
+							</span>
+							<span style="font-size:16px;line-height:normal;white-space:nowrap;">
+								<b style="font-weight:600;">{day.high}</b>
+								<span style="color:#8A988F;"> {day.low}</span>
+							</span>
+							<span
+								style="font-size:14px;line-height:19px;color:#3F5560;text-align:right;"
+							>
+								{day.condition}
+							</span>
 						</div>
 					{/each}
 				{:else}
-					<div style="padding:16px 0;font-size:14px;color:rgb(74,92,71);">
+					<div style="padding:16px 0;font-size:14px;line-height:normal;color:#5F6F66;">
 						Chưa có dự báo 7 ngày.
 					</div>
 				{/if}
-			</div>
+			</section>
 
-			<div
-				style="margin-top:12px;font-size:13px;line-height:1.5;color:rgb(122,138,118);text-align:center;"
+			<p
+				style="margin:12px 4px 0;display:flex;gap:6px;align-items:center;font-size:13px;line-height:normal;color:#5F6F66;"
 			>
-				{#if weather.updatedAtLabel}
-					Dự báo cập nhật lúc {weather.updatedAtLabel}{#if weather.sourceLabel} · Nguồn
-						{weather.sourceLabel}{/if}.
-				{:else}
-					Dự báo thời tiết theo dữ liệu máy chủ.
-				{/if}
-			</div>
+				<svg
+					aria-hidden="true"
+					width="14"
+					height="14"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#5F6F66"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					style="flex-shrink:0;"
+				>
+					<path
+						d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"
+					/>
+				</svg>
+				AI gợi ý việc vườn theo dự báo{#if weather.updatedAtLabel} · cập nhật {weather.updatedAtLabel}{/if}{#if weather.sourceLabel}
+					· {weather.sourceLabel}{/if}
+			</p>
 		{/if}
-	</div>
+	</main>
 </div>

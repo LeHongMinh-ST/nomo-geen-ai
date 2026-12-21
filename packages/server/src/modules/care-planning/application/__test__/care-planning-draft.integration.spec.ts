@@ -380,6 +380,68 @@ describeDb('CarePlanning draft/confirm integration', () => {
     );
   });
 
+  it('builds domain-specific livestock and aquaculture plans with appropriate task types', async () => {
+    const chickenUnit = await createUnit(
+      siteA,
+      'LIVESTOCK_CHICKEN',
+      'Gà',
+      '2026-12-10T00:00:00.000Z',
+    );
+    const chicken = await startCaptureTurn(
+      chickenUnit,
+      'Lập kế hoạch chăm sóc cho gà',
+    );
+    expect(chicken.body.state).toBe('CONFIRMING');
+    expect(chicken.body.drafts[0].payload).toMatchObject({
+      intent: 'request_care_plan',
+      unitId: chickenUnit,
+      templateId: SEED_CARE_TEMPLATE_IDS.gaThit,
+    });
+    const chickenTasks = chicken.body.drafts[0].payload.tasks as Array<{
+      taskType: string;
+      safetyRequired: boolean;
+    }>;
+    expect(chickenTasks.map((task) => task.taskType)).toEqual(
+      expect.arrayContaining(['feeding', 'vaccination', 'weighing', 'harvest']),
+    );
+    expect(chickenTasks.some((task) => task.taskType === 'planting')).toBe(
+      false,
+    );
+    expect(
+      chickenTasks
+        .filter((task) => task.safetyRequired)
+        .map((task) => task.taskType)
+        .sort(),
+    ).toEqual(['harvest', 'vaccination']);
+
+    const shrimpUnit = await createUnit(
+      siteA,
+      'AQUA_SHRIMP',
+      'Tôm sú',
+      '2026-12-10T00:00:00.000Z',
+    );
+    const shrimp = await startCaptureTurn(
+      shrimpUnit,
+      'Lập kế hoạch chăm sóc cho tôm sú',
+    );
+    expect(shrimp.body.state).toBe('CONFIRMING');
+    expect(shrimp.body.drafts[0].payload).toMatchObject({
+      intent: 'request_care_plan',
+      unitId: shrimpUnit,
+      templateId: SEED_CARE_TEMPLATE_IDS.caNuocNgot,
+    });
+    const shrimpTasks = shrimp.body.drafts[0].payload.tasks as Array<{
+      taskType: string;
+      safetyRequired: boolean;
+    }>;
+    expect(shrimpTasks.map((task) => task.taskType)).toEqual(
+      expect.arrayContaining(['feeding', 'water_quality_check', 'harvest']),
+    );
+    expect(shrimpTasks.some((task) => task.taskType === 'planting')).toBe(
+      false,
+    );
+  });
+
   it('clarifies care template by full option label or chip value with duplicate species', async () => {
     const farmA = await prisma.farm.findFirstOrThrow({
       where: { householdId: householdA },

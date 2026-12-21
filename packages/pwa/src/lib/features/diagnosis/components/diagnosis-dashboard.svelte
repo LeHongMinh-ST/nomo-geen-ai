@@ -46,7 +46,7 @@
 	} from '../constants';
 	import {
 		captureFrameFromStream,
-		type DiagnosisImageValidationError,
+		imageValidationMessage,
 		pickImageFile,
 		previewUrlForBlob,
 		revokePreviewUrl,
@@ -480,15 +480,6 @@
 				? globalThis.crypto.randomUUID()
 				: `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 		return `photo-${random}`;
-	}
-
-	function imageValidationMessage(error: DiagnosisImageValidationError): string {
-		const copy = diagnosisCopy.uploadError;
-		if (error === 'too-large') return copy.tooLarge;
-		if (error === 'empty') return copy.empty;
-		if (error === 'mime-mismatch') return copy.mimeMismatch;
-		if (error === 'unreadable') return copy.unreadable;
-		return copy.invalidType;
 	}
 
 	async function requestCamera(): Promise<void> {

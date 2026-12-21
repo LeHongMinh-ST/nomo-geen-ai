@@ -17,6 +17,7 @@ export {
 export {
 	captureFrameFromStream,
 	type DiagnosisImageValidationError,
+	imageValidationMessage,
 	MAX_DIAGNOSIS_IMAGE_BYTES,
 	pickCapturedImageFile,
 	pickImageFile,
@@ -45,5 +46,6 @@ export {
 export {
 	diagnosisCaseQueryOptions,
 	diagnosisHistoryQueryOptions,
+	diagnosisMediaSignedUrlQueryOptions,
 	diagnosisQueryKeys,
 } from './queries';

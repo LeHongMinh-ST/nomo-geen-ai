@@ -11,6 +11,7 @@ import {
 } from '#lib/kernel/api';
 import { appOutbox } from '#lib/offline';
 import { page } from '$app/state';
+import type * as MediaModule from '../media';
 import DiagnosisScreenHarness from './DiagnosisScreenHarness.svelte';
 
 const mediaMock = vi.hoisted(() => ({
@@ -21,7 +22,10 @@ const mediaMock = vi.hoisted(() => ({
 	validateDiagnosisImage: vi.fn(),
 }));
 
-vi.mock('../media', () => mediaMock);
+vi.mock('../media', async (importOriginal) => {
+	const actual = await importOriginal<typeof MediaModule>();
+	return { ...actual, ...mediaMock };
+});
 
 const apiMock = vi.hoisted(() => ({
 	uploadMediaAsset: vi.fn(),
@@ -267,9 +271,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect(await view.findByText('Tin cậy 86%')).toBeTruthy();
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 		expect(await view.findByText('Đốm vòng')).toBeTruthy();
-		expect(
-			await view.findByText('Nguồn: hồ sơ profile-1 · phiên bản 2 · nguồn profile-1'),
-		).toBeTruthy();
+		expect(await view.findByText('Nguồn: hồ sơ đã duyệt · phiên bản 2')).toBeTruthy();
 		expect(
 			await view.findByText(
 				'Mô hình vision-e2e · Tri thức profile-1@2 · Chính sách confidence.mvp1.1',

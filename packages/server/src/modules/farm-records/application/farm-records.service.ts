@@ -37,10 +37,12 @@ export class FarmRecordsService {
         (site.units ?? []).map((unit) => unit.id),
     );
     const [planContext, safetyState] = await Promise.all([
-      this.carePlanning
+      this.carePlanning &&
+      typeof this.carePlanning.getActivePlanContext === 'function'
         ? this.carePlanning.getActivePlanContext(householdId, unitIds)
         : Promise.resolve(null),
-      this.safetyDecision
+      this.safetyDecision &&
+      typeof this.safetyDecision.getLatestSafetyState === 'function'
         ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
         : Promise.resolve(null),
     ]);

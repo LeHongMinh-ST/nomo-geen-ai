@@ -313,7 +313,7 @@ describe('OpenAiCompatibleProvider', () => {
     expect(userPrompt).toContain('context.v1');
   });
 
-  it('passes approved label catalog to vision prompt and parses retake result', async () => {
+  it('passes domain context and approved label catalog to vision prompt and parses retake result', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       fakeResponse({
         model: 'deepseek-flash',
@@ -335,6 +335,7 @@ describe('OpenAiCompatibleProvider', () => {
 
     const provider = makeProvider();
     const result = await provider.analyze({
+      domain: 'LIVESTOCK',
       images: [
         {
           mediaId: 'media-1',
@@ -342,7 +343,7 @@ describe('OpenAiCompatibleProvider', () => {
           data: Buffer.from([1, 2, 3]),
         },
       ],
-      catalog: [{ profileId: 'profile-1', label: 'Sâu tơ' }],
+      catalog: [{ profileId: 'profile-1', label: 'Bệnh Newcastle' }],
     });
 
     expect(result.providerAvailable).toBe(true);
@@ -352,7 +353,8 @@ describe('OpenAiCompatibleProvider', () => {
       messages: Array<{ content: unknown }>;
     };
     expect(JSON.stringify(request.messages)).toContain('profile-1');
-    expect(JSON.stringify(request.messages)).toContain('Sâu tơ');
+    expect(JSON.stringify(request.messages)).toContain('Bệnh Newcastle');
+    expect(JSON.stringify(request.messages)).toContain('chăn nuôi');
   });
 
   it('keeps retrieved content and questions as untrusted data in delimiters', async () => {

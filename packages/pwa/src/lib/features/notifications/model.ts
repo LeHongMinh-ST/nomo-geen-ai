@@ -25,7 +25,7 @@ export interface NotificationEntry {
 }
 
 export interface NotificationDestination {
-	route: '/home' | '/farm' | '/diagnosis';
+	route: '/home' | '/farm' | '/capture';
 	query: string;
 }
 
@@ -106,7 +106,7 @@ export function notificationDestination(item: NotificationEntry): NotificationDe
 	const kind = item.kind;
 	if (kind === 'DIAGNOSIS_RESULT' || (!kind && item.category === 'qa')) {
 		return item.caseId
-			? { route: '/diagnosis', query: `case=${encodeURIComponent(item.caseId)}` }
+			? { route: '/capture', query: `case=${encodeURIComponent(item.caseId)}` }
 			: null;
 	}
 	if (kind === 'CARE_REMINDER' || (!kind && item.category === 'reminder')) {

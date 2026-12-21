@@ -388,7 +388,7 @@ export function withCatalogResetForSpeciesChange(
   if (patch.speciesLabel === current.speciesLabel) return patch;
   return {
     ...patch,
-    speciesId: null,
+    speciesId: Object.hasOwn(patch, 'speciesId') ? patch.speciesId : null,
     catalogStatus: 'UNVERIFIED',
   };
 }

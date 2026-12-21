@@ -17,9 +17,12 @@
 	<meta name="description" content={title} />
 </svelte:head>
 
-<div class="app-frame flex min-h-dvh flex-col items-center justify-center px-4">
+<div class="app-frame flex min-h-dvh flex-col items-center justify-center bg-surface-board px-4">
 	<main class="w-full max-w-[390px]">
-		<Card class="flex flex-col items-center gap-4 text-center">
+		<Card
+			class="flex flex-col items-center gap-4 rounded-[22px] border-0 text-center"
+			style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+		>
 			<span
 				class="flex size-16 items-center justify-center rounded-pill bg-white shadow-inset-ring"
 			>

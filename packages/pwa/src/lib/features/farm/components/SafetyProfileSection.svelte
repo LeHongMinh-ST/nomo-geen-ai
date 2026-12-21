@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import {
 		DisclaimerNote,
@@ -17,16 +16,29 @@
 		safetyVerdictLabel,
 		safetyWindowToData,
 	} from '../profile-model';
+	import ProfileContextNote from './ProfileContextNote.svelte';
+	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		safety?: FarmProfileSafetyBlock;
 		unitNames?: Map<string, string>;
 		units?: VietGapUnit[];
+		number?: number;
+		contextLabel?: string;
+		populated?: boolean;
 	}
 
-	let { safety, unitNames = new Map<string, string>(), units = [] }: Props = $props();
+	let {
+		safety,
+		unitNames = new Map<string, string>(),
+		units = [],
+		number = 7,
+		contextLabel,
+		populated = false
+	}: Props = $props();
 
 	const copy = productionProfileCopy.safety;
+	const productCopy = productionProfileCopy.productEvaluation;
 	const available = $derived(safety?.available === true);
 	const groups = $derived(safetyProfileGroups(safety?.profile ?? null));
 	const windows = $derived(
@@ -37,60 +49,102 @@
 			: [],
 	);
 	const latestCheck = $derived(available ? (safety?.latestCheck ?? null) : null);
+	const embeddedShell = 'rounded-none border-0 bg-transparent p-0 shadow-none';
 </script>
 
-<section class="flex flex-col gap-3" aria-labelledby="farm-safety-heading">
-	<div class="flex items-center gap-2.5">
-		<span
-			class="flex size-10 shrink-0 items-center justify-center rounded-icon-tile border border-divider bg-mint-50 text-green-700"
-		>
-			<Icon name="an-toan" size={21} strokeWidth={1.75} />
-		</span>
-		<h2 id="farm-safety-heading" class="type-section m-0 text-ink">
-			{productionProfileCopy.sections.safety}
-		</h2>
-	</div>
+<section
+	aria-labelledby="farm-safety-heading"
+	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+>
+	<ProfileSectionHeader
+		id="farm-safety-heading"
+		{number}
+		title={productionProfileCopy.sections.product}
+	/>
 
-	<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4">
-		<h3 class="type-card-title m-0 text-ink">{copy.profileTitle}</h3>
-		{#if groups.length === 0}
-			<p class="m-0 type-caption text-ink-2">{copy.noProfile}</p>
-		{:else}
-			<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-				{#each groups as group (group)}
-					<li>
-						<Badge tone="info" compact showIcon={false}>{safetyGroupLabel(group)}</Badge>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-
-		<h3 class="type-card-title m-0 text-ink">{copy.windowsTitle}</h3>
-		{#if !available}
-			<InlineBanner tone="warn" description={copy.unavailable} />
-		{:else}
-			{#if latestCheck}
-				<div class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3">
-					<span class="type-caption text-ink-2">{copy.verdictLabel}</span>
-					<span class="text-15 font-semibold text-ink">{safetyVerdictLabel(latestCheck)}</span>
-					<span class="type-caption text-ink-2">
-						{copy.completeness}: {Number(latestCheck.dataCompleteness)}%
+	<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px">
+		{#if populated}
+			<div style="display: flex; align-items: center; gap: 12px">
+				<b style="font-size: 34px; font-weight: 700">{productCopy.ratingScore}</b>
+				<span style="display: flex; flex-direction: column; gap: 2px">
+					<span style="display: flex; gap: 2px">
+						{#each Array(5) as _}
+							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+								<path
+									d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"
+									fill="#F2A516"
+								/>
+							</svg>
+						{/each}
 					</span>
-				</div>
-			{/if}
-			{#if windows.length === 0}
-				<EmptyState title={copy.emptyWindowsTitle} description={copy.emptyWindowsDescription} />
-			{:else}
-				<div class="flex flex-col gap-3">
-					{#each windows as window, index (window.id ?? `window-${index}`)}
-						<SafetyWindowCard data={window} />
-					{/each}
-				</div>
-			{/if}
-			<DisclaimerNote text={safety?.disclaimer} />
+					<span style="font-size: 14px; color: #5F6F66">{productCopy.ratingReviews}</span>
+				</span>
+			</div>
 		{/if}
-		<p class="m-0 type-caption text-ink-2">{copy.backendNote}</p>
-	</div>
 
-	<VietGapAssessment {units} />
+		<div style="margin-top: 12px; border-top: 1px solid #EEF3EF; padding-top: 10px">
+			<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+				<b style="font-size: 15px; font-weight: 600">{productCopy.vietGapTitle}</b>
+				{#if latestCheck}
+					<span style="font-size: 14px; font-weight: 600; color: #1B7A34">
+						{Number(latestCheck.dataCompleteness)}%
+					</span>
+				{/if}
+			</div>
+			<details style="margin-top: 4px">
+				<summary
+					style="cursor: pointer; font-size: 14px; font-weight: 500; color: #1B7A34; min-height: 32px; display: flex; align-items: center"
+				>
+					Chi tiết VietGAP & an toàn
+				</summary>
+				<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px">
+					<VietGapAssessment {units} class={embeddedShell} />
+					<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #EEF3EF; padding-top: 10px">
+						<h3 style="margin: 0; font-size: 15px; font-weight: 600; color: #10261A">{copy.profileTitle}</h3>
+						{#if groups.length === 0}
+							<p style="margin: 0; font-size: 13px; color: #5F6F66">{copy.noProfile}</p>
+						{:else}
+							<ul style="margin: 0; display: flex; list-style: none; flex-wrap: wrap; gap: 8px; padding: 0">
+								{#each groups as group (group)}
+									<li>
+										<Badge tone="info" compact showIcon={false}>{safetyGroupLabel(group)}</Badge>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						<h3 style="margin: 4px 0 0; font-size: 15px; font-weight: 600; color: #10261A">{copy.windowsTitle}</h3>
+						{#if !available}
+							<InlineBanner tone="warn" description={copy.unavailable} />
+						{:else}
+							{#if latestCheck}
+								<div
+									style="display: flex; flex-direction: column; gap: 4px; border-radius: 14px; background: #F3FAF4; padding: 10px"
+								>
+									<span style="font-size: 13px; color: #5F6F66">{copy.verdictLabel}</span>
+									<span style="font-size: 15px; font-weight: 600; color: #10261A">
+										{safetyVerdictLabel(latestCheck)}
+									</span>
+									<span style="font-size: 13px; color: #5F6F66">
+										{copy.completeness}: {Number(latestCheck.dataCompleteness)}%
+									</span>
+								</div>
+							{/if}
+							{#if windows.length === 0}
+								<EmptyState title={copy.emptyWindowsTitle} description={copy.emptyWindowsDescription} />
+							{:else}
+								<div style="display: flex; flex-direction: column; gap: 10px">
+									{#each windows as window, index (window.id ?? `window-${index}`)}
+										<SafetyWindowCard data={window} class={embeddedShell} />
+									{/each}
+								</div>
+							{/if}
+							<DisclaimerNote text={safety?.disclaimer} />
+						{/if}
+					</div>
+				</div>
+			</details>
+		</div>
+
+		<ProfileContextNote label={contextLabel} />
+	</div>
 </section>

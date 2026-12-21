@@ -59,7 +59,7 @@
 		<InlineBanner tone="safe" description={message} />
 	{/if}
 
-	<Card class="flex flex-col gap-2 rounded-block p-3">
+	<Card class="flex flex-col gap-2 rounded-[16px] border-0 bg-mint-50 p-3">
 		{#each copy.points as point (point)}
 			<p class="m-0 flex items-start gap-2 type-caption text-ink-2">
 				<Icon name="check" size={16} strokeWidth={2} class="mt-0.5 shrink-0 text-green-700" />
@@ -68,7 +68,10 @@
 		{/each}
 	</Card>
 
-	<Card class="flex flex-col gap-3 rounded-card p-4">
+	<Card
+		class="flex flex-col gap-3 rounded-[22px] border-0 p-4"
+		style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	>
 		<div class="flex flex-col gap-0.5">
 			<h3 class="type-card-title m-0 text-ink">{copy.exportTitle}</h3>
 			<p class="m-0 type-caption text-ink-2">{copy.exportDescription}</p>
@@ -86,7 +89,10 @@
 		</Button>
 	</Card>
 
-	<Card class="flex flex-col gap-3 rounded-card border-red-border p-4">
+	<Card
+		class="flex flex-col gap-3 rounded-[22px] border-0 p-4"
+		style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	>
 		<div class="flex flex-col gap-0.5">
 			<h3 class="type-card-title m-0 text-red-ink">{copy.deleteTitle}</h3>
 			<p class="m-0 type-caption text-ink-2">{copy.deleteDescription}</p>

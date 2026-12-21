@@ -5,18 +5,13 @@ import { API_BASE_URL, CSRF_COOKIE_NAME, isApiResponse, REFRESH_COOKIE_NAME } fr
 const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
-	test('bottom nav Hồ sơ sản xuất mở /farm, quay lại vào hub tài khoản', async ({ page }) => {
+	test('bottom nav Hồ sơ vườn mở /farm làm trang hồ sơ', async ({ page }) => {
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Hồ sơ sản xuất' }).click();
+		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
 		await expect(page).toHaveURL(/\/farm$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-
-		await page.getByRole('button', { name: 'Quay lại' }).click();
-		await expect(page).toHaveURL(/\/profile$/);
-		await expect(page.getByText('Nguyễn Thị Lan').first()).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Tài khoản của tôi' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Sửa thông tin cá nhân' })).toBeVisible();
-		for (const label of ['Hồ sơ sản xuất', 'Thông tin cá nhân', 'Cài đặt', 'Hỗ trợ', 'Đăng xuất']) {
+		await expect(page.getByRole('button', { name: 'Sửa hồ sơ' })).toBeVisible();
+		for (const label of ['Thông tin cá nhân', 'Cài đặt', 'Hỗ trợ', 'Đăng xuất']) {
 			await expect(page.getByRole('button', { name: new RegExp(`^${label}`) })).toBeVisible();
 		}
 
@@ -29,7 +24,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		page,
 	}) => {
 		await page.goto('/profile');
-		await page.getByRole('button', { name: 'Sửa thông tin cá nhân' }).click();
+		await page.getByRole('button', { name: 'Thông tin cá nhân' }).click();
 		await expect(page).toHaveURL(/\/profile\/info$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông tin cá nhân' })).toBeVisible();
 
@@ -46,17 +41,17 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 	});
 
-	test('Cài đặt lưu chữ to và thông báo qua reload, không còn điều khiển đọc to', async ({
-		page,
-	}) => {
+	test('Cài đặt lưu chữ to, đọc to câu trả lời và thông báo qua reload', async ({ page }) => {
 		await page.goto('/profile/settings');
 		await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
 
 		const largeText = page.getByRole('switch', { name: /Chữ to/ });
 		const notifications = page.getByRole('switch', { name: /Thông báo/ });
+		const readAnswers = page.getByRole('switch', { name: /Đọc to câu trả lời/ });
 		await expect(largeText).toHaveAttribute('aria-checked', 'false');
 		await expect(notifications).toHaveAttribute('aria-checked', 'true');
-		await expect(page.getByRole('switch', { name: /Đọc to câu trả lời/ })).toHaveCount(0);
+		await expect(readAnswers).toBeVisible();
+		await expect(readAnswers).toHaveAttribute('aria-checked', 'true');
 		await expect(page.getByRole('button', { name: /Giọng đọc Việt Nam/ })).toHaveCount(0);
 
 		const largeTextPatch = page.waitForResponse((response) =>

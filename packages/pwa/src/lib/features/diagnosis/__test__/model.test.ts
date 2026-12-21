@@ -81,7 +81,7 @@ describe('diagnosis model', () => {
 				id: 'cand-2',
 				name: 'Đốm vòng',
 				confidence: 41,
-				note: 'Nguồn: hồ sơ profile-2 · phiên bản 1 · nguồn profile-2',
+				note: 'Nguồn: hồ sơ đã duyệt · phiên bản 1',
 			},
 		]);
 		expect(result?.disclaimer).toBe(

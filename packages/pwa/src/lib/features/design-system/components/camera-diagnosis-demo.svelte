@@ -6,7 +6,7 @@
 		ImageQualityHint,
 		PhotoAnalysisProgress,
 	} from '#lib/features/camera';
-	import { mockLeafPreview, sampleDiagnosis } from './camera-samples';
+	import { sampleDiagnosis, sampleLeafPreview } from './camera-samples';
 
 	type Step = 'intro' | 'camera' | 'review' | 'analyzing' | 'result';
 
@@ -16,7 +16,7 @@
 
 	const result = $derived({
 		...sampleDiagnosis,
-		imageUrl: mockLeafPreview
+		imageUrl: sampleLeafPreview
 	});
 
 	function start() {
@@ -51,14 +51,14 @@
 		<CameraCaptureOverlay
 			mode="diagnosis"
 			permission="ready"
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			onCapture={() => (step = 'review')}
 			onGallery={() => (step = 'review')}
 			onClose={reset}
 		/>
 	{:else if step === 'review'}
 		<ImageQualityHint
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			previewAlt="Ảnh lá cải vừa chụp"
 			issues={[]}
 			onRetake={() => (step = 'camera')}
@@ -67,7 +67,7 @@
 	{:else if step === 'analyzing'}
 		<PhotoAnalysisProgress
 			activeStep={1}
-			previewUrl={mockLeafPreview}
+			previewUrl={sampleLeafPreview}
 			previewAlt="Lá cải đang phân tích"
 			onCancel={reset}
 		/>

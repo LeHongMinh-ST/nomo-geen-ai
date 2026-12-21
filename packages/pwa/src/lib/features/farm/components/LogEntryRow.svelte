@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
-	import { cn } from '#lib/utils/cn';
 	import { farmCopy } from '../constants';
 	import type { LogEntry } from '../types';
 
@@ -10,80 +9,82 @@
 		onselect?: (entry: LogEntry) => void;
 		onAdjust?: (entry: LogEntry) => void;
 		disabled?: boolean;
+		last?: boolean;
 		class?: string;
 	}
 
-	let { entry, onselect, onAdjust, disabled = false, class: className = '' }: Props = $props();
+	let {
+		entry,
+		onselect,
+		onAdjust,
+		disabled = false,
+		last = false,
+		class: className = ''
+	}: Props = $props();
 
 	const copy = farmCopy.journal;
 	const sourceLabel = $derived(copy.sources[entry.source]);
 	const sourceIcon = $derived(copy.sourceIcons[entry.source]);
 	const eventIcon = $derived(copy.kindIcons[entry.kind]);
+	const metaPill =
+		'inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 1px 8px; font-size: 12px; line-height: 18px;';
 </script>
 
 {#snippet body()}
 	<span
-		class="flex size-11 shrink-0 items-center justify-center rounded-icon-tile-sm border border-divider bg-mint-50 text-green-700"
+		style="width: 40px; height: 40px; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #D6EEDC; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #1B7A34"
 	>
-		<Icon name={eventIcon} size={21} strokeWidth={1.75} />
+		<Icon name={eventIcon} size={20} strokeWidth={1.8} />
 	</span>
-	<span class="flex min-w-0 flex-1 flex-col gap-1">
-		<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-			<span class="text-15 font-medium text-ink">{entry.title}</span>
+	<span style="display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px">
+		<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+			<span style="font-size: 16px; line-height: 22px; font-weight: 500; color: #10261A">{entry.title}</span>
 			{#if entry.targetName}
-				<span class="type-caption text-ink-2">{entry.targetName}</span>
+				<span style="font-size: 13px; color: #5F6F66">{entry.targetName}</span>
 			{/if}
 		</span>
 
 		{#if entry.detail}
-			<span class="type-body text-ink-2">{entry.detail}</span>
+			<span style="font-size: 13px; line-height: 18px; color: #5F6F66">{entry.detail}</span>
 		{/if}
 
-		<span class="flex flex-wrap items-center gap-1.5">
-			<span
-				class="inline-flex items-center gap-1 rounded-pill bg-surface-fill px-2 py-0.5 text-12 text-ink-2"
-			>
+		<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+			<span style="{metaPill} background: #F1F5F2; color: #5F6F66">
 				<Icon name={sourceIcon} size={13} strokeWidth={1.75} />
 				{copy.sourceLabel}: {sourceLabel}
 			</span>
 			{#if entry.aiChecked}
-				<span
-					class="inline-flex items-center gap-1 rounded-pill bg-mint-100 px-2 py-0.5 text-12 font-medium text-green-700"
-				>
+				<span style="{metaPill} background: #E4F5E8; color: #1B7A34; font-weight: 600">
 					<Icon name="an-toan" size={13} strokeWidth={1.75} />
 					{copy.aiChecked(entry.aiVerdict)}
 				</span>
 			{/if}
 			{#if entry.overrodeWarning}
-				<span
-					class="inline-flex items-center gap-1 rounded-pill bg-yellow-50 px-2 py-0.5 text-12 font-medium text-yellow-ink"
-				>
+				<span style="{metaPill} background: #FFF6E0; color: #7A5200; font-weight: 600">
 					<Icon name="alert-dot" size={13} strokeWidth={2} />
 					{copy.overrodeWarning}
 				</span>
 			{/if}
 			{#if entry.adjustsEntryId}
-				<span
-					class="inline-flex items-center gap-1 rounded-pill bg-blue-50 px-2 py-0.5 text-12 font-medium text-blue-600"
-				>
+				<span style="{metaPill} background: #EAF3FC; color: #0A6FC2; font-weight: 600">
 					<Icon name="history" size={13} strokeWidth={1.75} />
 					{copy.adjustmentBadge}
 				</span>
 			{/if}
 			{#if entry.syncState === 'pending'}
-				<span class="inline-flex items-center gap-1 type-caption text-blue-600">
+				<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #0A6FC2">
 					<Icon name="wifi-off" size={13} strokeWidth={1.75} />
 					{farmCopy.common.syncPending}
 				</span>
 			{:else if entry.syncState === 'failed'}
-				<span class="inline-flex items-center gap-1 type-caption text-red-ink">
+				<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #B42318">
 					<Icon name="alert-circle" size={13} strokeWidth={2} />
 					{farmCopy.common.syncFailed}
 				</span>
 			{/if}
 		</span>
 
-		<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-caption text-ink-2">
+		<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 18px; color: #5F6F66">
 			<span>{entry.occurredAtLabel}</span>
 			{#if entry.authorName}
 				<span>· {entry.authorName}</span>
@@ -94,37 +95,40 @@
 		</span>
 
 		{#if entry.adjustmentReason}
-			<span class="type-caption text-ink-2">
+			<span style="font-size: 13px; color: #5F6F66">
 				{copy.adjustmentReason}: {entry.adjustmentReason}
 			</span>
 		{/if}
 		{#if entry.note}
-			<span class="type-caption text-ink-2">{entry.note}</span>
+			<span style="font-size: 13px; color: #5F6F66">{entry.note}</span>
 		{/if}
 
 		{#if entry.photoUrl}
 			<img
 				src={entry.photoUrl}
 				alt={entry.photoAlt ?? entry.title}
-				class="mt-1 h-20 w-28 rounded-thumb border border-divider object-cover"
+				style="margin-top: 4px; height: 80px; width: 112px; border-radius: 12px; border: 1px solid #D6EEDC; object-fit: cover"
 			/>
 		{/if}
 	</span>
 {/snippet}
 
 <article
-	class={cn(
-		'flex flex-col gap-2 rounded-block border-[1.5px] border-card-border bg-white p-3 text-left',
-		className
-	)}
+	class={className}
 	data-source={entry.source}
 	data-sync-state={entry.syncState ?? 'synced'}
+	style="display: flex; flex-direction: column; gap: 8px; padding: 11px 0; {last
+		? ''
+		: 'border-bottom: 1px solid #EEF3EF;'} text-align: left"
 >
 	{#if onselect}
 		<button
 			type="button"
 			{disabled}
-			class="flex w-full items-start gap-3 bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-60"
+			class="ng-btn"
+			style="display: flex; width: 100%; align-items: flex-start; gap: 12px; text-align: left; opacity: {disabled
+				? 0.6
+				: 1}"
 			onclick={() => {
 				if (disabled) return;
 				onselect(entry);
@@ -133,13 +137,13 @@
 			{@render body()}
 		</button>
 	{:else}
-		<div class="flex items-start gap-3">
+		<div style="display: flex; align-items: flex-start; gap: 12px">
 			{@render body()}
 		</div>
 	{/if}
 
 	{#if onAdjust}
-		<div class="flex justify-end">
+		<div style="display: flex; justify-content: flex-end">
 			<Button variant="tonal-green" size="m" {disabled} onclick={() => onAdjust(entry)}>
 				<Icon name="history" size={17} strokeWidth={1.75} />
 				{copy.adjustAction}

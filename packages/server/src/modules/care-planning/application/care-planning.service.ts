@@ -144,6 +144,7 @@ export class CarePlanningService {
       careTemplateMatchesUnit(candidate, {
         speciesId: unit.speciesId,
         speciesLabel: unit.speciesLabel,
+        domain: unit.domain,
       }),
     );
     const contextSnapshot = this.buildContextSnapshot({
@@ -363,6 +364,7 @@ export class CarePlanningService {
       !careTemplateMatchesUnit(template, {
         speciesId: unit.speciesId,
         speciesLabel: unit.speciesLabel,
+        domain: unit.domain,
       }) ||
       !careTemplateMatchesLocation(template, {
         provinceCode: household.provinceCode,

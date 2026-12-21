@@ -4,11 +4,11 @@ function svgDataUri(svg: string): string {
 	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-export const mockLeafPreview = svgDataUri(
+export const sampleLeafPreview = svgDataUri(
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#4f7d43"/><ellipse cx="160" cy="104" rx="96" ry="56" fill="#7cc35a"/><path d="M72 108 C118 62 202 62 250 102" stroke="#3f8f3a" stroke-width="6" fill="none"/><circle cx="138" cy="100" r="9" fill="#5a3e2b"/><circle cx="188" cy="114" r="7" fill="#5a3e2b"/><circle cx="204" cy="88" r="5" fill="#5a3e2b"/></svg>',
 );
 
-export const mockLabelPreview = svgDataUri(
+export const sampleLabelPreview = svgDataUri(
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#3f5c36"/><rect x="54" y="24" width="212" height="152" rx="14" fill="#ffffff"/><rect x="74" y="42" width="120" height="14" rx="4" fill="#1e8b3c"/><rect x="74" y="72" width="170" height="10" rx="4" fill="#10261a"/><rect x="74" y="92" width="146" height="10" rx="4" fill="#10261a"/><rect x="74" y="112" width="160" height="10" rx="4" fill="#10261a"/><rect x="74" y="140" width="94" height="18" rx="6" fill="#f5a623"/></svg>',
 );
 
@@ -47,7 +47,7 @@ export const sampleDiagnosis: DiagnosisResult = {
 			detail: 'Chọn sản phẩm có nhãn đăng ký cho rau cải và hỏi cán bộ khuyến nông trước khi dùng.',
 		},
 	],
-	imageUrl: mockLeafPreview,
+	imageUrl: sampleLeafPreview,
 	imageAlt: 'Lá cải bị ăn thủng thành lỗ nhỏ',
 };
 
@@ -69,7 +69,7 @@ export const samplePlant: PlantIdentification = {
 		fertilizer: 'Bón hữu cơ vi sinh sau 10 ngày',
 	},
 	regionWarning: 'Vụ Đông ở Đông Anh dễ mốc sương, nên che chắn khi đêm lạnh.',
-	imageUrl: mockLeafPreview,
+	imageUrl: sampleLeafPreview,
 	imageAlt: 'Cây cải ngọt non',
 };
 

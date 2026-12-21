@@ -495,10 +495,15 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
     }
   }
   if (draft.entityType === 'EVENT_LOG') {
-    if (String(payload.eventType ?? '').toLowerCase() !== 'planting') {
+    const eventType = String(payload.eventType ?? '').toLowerCase();
+    const expectedEventType =
+      payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA'
+        ? 'observation'
+        : 'planting';
+    if (eventType !== expectedEventType) {
       throw badRequest(
         'INVALID_PLANTING_EVENT',
-        'Sự kiện trồng cây không hợp lệ.',
+        'Sự kiện bắt đầu sản xuất không hợp lệ.',
       );
     }
   }

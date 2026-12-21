@@ -30,9 +30,7 @@ test.describe('Thông báo và header sticky', () => {
 
 		await page.getByRole('button', { name: 'Quay lại' }).click();
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(
-			page.getByRole('heading', { level: 1, name: /Chào buổi (sáng|chiều|tối)/ }),
-		).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 	});
 
 	test('chuyển tab thông báo có hiệu ứng lướt', async ({ page }) => {
@@ -69,6 +67,6 @@ test.describe('Thông báo và header sticky', () => {
 		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 		await expect(page.getByRole('button', { name: 'Quay lại' })).toBeInViewport();
 		await page.getByRole('button', { name: 'Quay lại' }).click();
-		await expect(page).toHaveURL(/\/profile$/);
+		await expect(page).toHaveURL(/\/farm$/);
 	});
 });

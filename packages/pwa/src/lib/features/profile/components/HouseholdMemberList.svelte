@@ -104,7 +104,10 @@
 		<ul class="m-0 flex list-none flex-col gap-2 p-0">
 			{#each members as member (member.id)}
 				{@const sensitive = sensitiveText(member)}
-				<li class="flex items-start gap-3 rounded-card border-[1.5px] border-card-border-soft bg-white p-3">
+				<li
+					class="flex items-start gap-3 rounded-[22px] bg-white p-3"
+					style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+				>
 					<Avatar name={member.name} src={member.avatarSrc} size="md" />
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
 						<div class="flex flex-wrap items-center gap-1.5">
@@ -129,7 +132,8 @@
 								type="button"
 								aria-label={copy.editLabel(member.name)}
 								disabled={disabled}
-								class="flex size-11 items-center justify-center rounded-pill border border-line bg-white text-blue-600 disabled:opacity-50"
+								class="flex size-11 items-center justify-center rounded-pill bg-white text-green-700 disabled:opacity-50"
+								style="box-shadow: inset 0 0 0 1.5px #D6EEDC"
 								onclick={() => !disabled && onEdit?.(member)}
 							>
 								<Icon name="gop-y" size={19} strokeWidth={1.75} />
@@ -140,7 +144,7 @@
 								type="button"
 								aria-label={copy.removeLabel(member.name)}
 								disabled={disabled}
-								class="flex size-11 items-center justify-center rounded-pill border border-red-border bg-red-50 text-red-ink disabled:opacity-50"
+								class="flex size-11 items-center justify-center rounded-pill border border-red-border bg-white text-red-ink disabled:opacity-50"
 								onclick={() => requestRemove(member)}
 							>
 								<Icon name="trash" size={19} strokeWidth={1.75} />

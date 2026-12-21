@@ -64,12 +64,8 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			'Mưa lớn tại Hà Nội',
 		);
 
-		await expect(
-			page.getByRole('heading', {
-				level: 1,
-				name: new RegExp(`Chào buổi (?:sáng|chiều|tối).*${escapeRegExp(displayName)}`),
-			}),
-		).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
+		await expect(page.getByText(displayName, { exact: true })).toBeVisible();
 		await expect(page.getByText('Ba Đình, Hà Nội').first()).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Mưa lớn tại Hà Nội/).first()).toBeVisible();
@@ -360,9 +356,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			.toBe(1);
 
 		await page.goto('/home');
-		await expect(
-			page.getByRole('heading', { level: 1, name: new RegExp(escapeRegExp(aName)) }),
-		).toBeVisible();
+		await expect(page.getByText(aName, { exact: true })).toBeVisible();
 		await expect(page.getByText('Ninh Kiều, Cần Thơ').first()).toBeVisible();
 		await expect(page.getByText('29.9°C', { exact: true })).toBeVisible();
 		await expect(page.getByText(new RegExp(escapeRegExp(alertTitle))).first()).toBeVisible();
@@ -390,9 +384,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		expect((await bWeather).status()).toBe(200);
 		expect((await bNotifications).status()).toBe(200);
 
-		await expect(
-			page.getByRole('heading', { level: 1, name: new RegExp(escapeRegExp(bName)) }),
-		).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByText(bName, { exact: true })).toBeVisible({ timeout: 30_000 });
 		await expect(page.getByText('Hải Châu, Đà Nẵng').first()).toBeVisible();
 		await expect(page.getByText('26.8°C', { exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible();

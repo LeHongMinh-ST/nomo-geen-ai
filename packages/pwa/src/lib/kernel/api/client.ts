@@ -34,6 +34,7 @@ import type {
 	HouseholdResponse,
 	LoginRequest,
 	MediaAssetResponse,
+	MediaSignedUrlResponse,
 	MeResponse,
 	NewsArticleDetail,
 	NewsArticleSummary,
@@ -136,6 +137,7 @@ export interface ApiClient {
 		filename?: string,
 		purpose?: 'DIAGNOSIS_PHOTO',
 	): Promise<MediaAssetResponse>;
+	getMediaSignedUrl(mediaId: string): Promise<MediaSignedUrlResponse>;
 	createDiagnosisCase(body: CreateDiagnosisCaseRequest): Promise<DiagnosisCaseResponse>;
 	listDiagnosisCases(): Promise<DiagnosisCaseResponse[]>;
 	getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse>;
@@ -559,6 +561,19 @@ export function createApiClient({
 					params: { path: { id } },
 				}),
 			);
+		},
+		async getMediaSignedUrl(mediaId: string): Promise<MediaSignedUrlResponse> {
+			const request = new Request(
+				`${baseUrl}/media-assets/${encodeURIComponent(mediaId)}/signed-url`,
+				{ credentials: 'include' },
+			);
+			const response = await apiFetch(request);
+			const signed = await readResponse<MediaSignedUrlResponse>(response);
+			const origin = new URL(
+				baseUrl,
+				typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+			).origin;
+			return { ...signed, url: new URL(signed.url, origin).toString() };
 		},
 		async uploadMediaAsset(
 			file: Blob,

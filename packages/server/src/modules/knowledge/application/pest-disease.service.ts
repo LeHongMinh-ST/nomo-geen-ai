@@ -45,6 +45,7 @@ export class PestDiseaseService {
         'Hồ sơ dịch hại cần tên bệnh và ít nhất một loài.',
       );
     }
+    const profileDomain = resolveProfileDomain(input.domain, input.speciesIds);
     const knowledgeItemId = input.knowledgeItemId?.trim() || null;
     let knowledgeVersion = input.knowledgeVersion;
     if (!knowledgeItemId && knowledgeVersion !== undefined) {
@@ -78,7 +79,7 @@ export class PestDiseaseService {
     }
     return this.repo.createProfile({
       ...input,
-      domain: input.domain ?? 'CROP',
+      domain: profileDomain,
       knowledgeItemId,
       knowledgeVersion: knowledgeVersion ?? null,
       commonName: input.commonName.trim(),
@@ -129,4 +130,37 @@ export class PestDiseaseService {
     }
     return profile;
   }
+}
+
+function inferSpeciesDomain(speciesId: string): ProductionDomain | null {
+  if (speciesId.startsWith('CROP_')) return 'CROP';
+  if (speciesId.startsWith('LIVESTOCK_')) return 'LIVESTOCK';
+  if (speciesId.startsWith('AQUA_')) return 'AQUA';
+  return null;
+}
+
+function resolveProfileDomain(
+  requested: ProductionDomain | undefined,
+  speciesIds: string[],
+): ProductionDomain {
+  const domains = new Set(
+    speciesIds
+      .map(inferSpeciesDomain)
+      .filter((domain): domain is ProductionDomain => domain !== null),
+  );
+  if (domains.size > 1) {
+    throw badRequest(
+      'SPECIES_DOMAIN_MISMATCH',
+      'Các loài trong hồ sơ dịch hại phải thuộc cùng một lĩnh vực sản xuất.',
+    );
+  }
+  const inferred = [...domains][0];
+  if (requested && inferred && requested !== inferred) {
+    throw badRequest(
+      'SPECIES_DOMAIN_MISMATCH',
+      'Lĩnh vực hồ sơ dịch hại không khớp lĩnh vực của loài.',
+      { domain: requested, inferredDomain: inferred, speciesIds },
+    );
+  }
+  return requested ?? inferred ?? 'CROP';
 }

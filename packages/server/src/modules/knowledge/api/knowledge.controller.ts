@@ -36,6 +36,7 @@ import {
   KnowledgeSearchDebugDto,
   ListEmbeddingItemsQueryDto,
   ListKnowledgeQueryDto,
+  ListSpeciesQueryDto,
   ListUnansweredQueryDto,
   ReindexKnowledgeEmbeddingsDto,
   TriageUnansweredDto,
@@ -245,6 +246,13 @@ export class KnowledgeController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.profiles.approveProfile(actor.accountId, id);
+  }
+
+  @Get('reference/species')
+  async listSpecies(@Query() query: ListSpeciesQueryDto) {
+    const nonGeneric = await this.catalog.listSpecies(false, query.domain);
+    const generic = await this.catalog.listSpecies(true, query.domain);
+    return [...nonGeneric, ...generic];
   }
 
   @Get('reference/species/resolve')

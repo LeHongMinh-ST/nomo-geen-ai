@@ -3,18 +3,19 @@
 	import { Skeleton } from '#lib/components';
 	import QueryProvider from '#lib/query/query-provider.svelte';
 
-	let Dashboard = $state<Component | null>(null);
+	let { pollIntervalMs }: { pollIntervalMs?: number } = $props();
+	let ResultScreen = $state<Component<{ pollIntervalMs?: number }> | null>(null);
 
 	onMount(() => {
-		void import('./diagnosis-dashboard.svelte').then((module) => {
-			Dashboard = module.default;
+		void import('./diagnosis-result-screen.svelte').then((module) => {
+			ResultScreen = module.default;
 		});
 	});
 </script>
 
 <QueryProvider>
-	{#if Dashboard}
-		<Dashboard />
+	{#if ResultScreen}
+		<ResultScreen {pollIntervalMs} />
 	{:else}
 		<div
 			class="app-frame flex min-h-dvh flex-col gap-3 bg-surface-board px-4 pt-6"

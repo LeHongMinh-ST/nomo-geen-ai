@@ -178,7 +178,15 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		expect((await profileResponse).status()).toBe(200);
 
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-		for (const section of ['Vườn', 'Chăm sóc', 'Kế hoạch', 'Sức khỏe', 'An toàn']) {
+		for (const section of [
+			'Khu vườn của bạn',
+			'Nhật ký chăm sóc',
+			'Kế hoạch sản xuất',
+			'Lịch nhắc chăm sóc',
+			'Báo cáo sức khỏe',
+			'Dự đoán sản lượng',
+			'Đánh giá sản phẩm',
+		]) {
 			await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
 		}
 		await expect(page.getByText('Vườn E2E Hồ sơ')).toBeVisible();
@@ -192,11 +200,9 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		await expect(page.getByText(/\d+ việc/)).toBeVisible();
 		await expect(page.getByText('Tưới nước lần đầu').first()).toBeVisible();
 		await expect(page.getByText('Chưa có ca chẩn đoán nào').first()).toBeVisible();
-		await expect(page.getByText(/Mức [ABC] —/)).toBeVisible();
+		await expect(page.getByText('Chưa có rủi ro')).toBeVisible();
 		await expect(
-			page.getByText(
-				'Đánh giá sơ bộ dựa trên thông tin bạn đã ghi, không thay thế xét nghiệm dư lượng.',
-			),
+			page.getByText('Ca chẩn đoán ảnh gần nhất và phản hồi sẽ hiện ở đây.'),
 		).toBeVisible();
 
 		await page.getByRole('button', { name: 'Sửa hồ sơ vườn' }).click();

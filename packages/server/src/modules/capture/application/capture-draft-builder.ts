@@ -276,7 +276,7 @@ export class CaptureDraftBuilder {
     }
     if (ctx.intent === 'create_crop_planting') {
       const candidates = await this.catalog.resolveSpeciesText(ctx.text);
-      const catalogSpecies =
+      let catalogSpecies =
         candidates.length === 1 && !candidates[0].isGeneric
           ? candidates[0]
           : null;
@@ -284,10 +284,34 @@ export class CaptureDraftBuilder {
         typeof slots.speciesLabel === 'string' ? slots.speciesLabel.trim() : '';
       const rawId =
         typeof slots.speciesId === 'string' ? slots.speciesId.trim() : '';
+      if (!catalogSpecies && rawLabel) {
+        const labelMatches = await this.catalog.resolveSpeciesText(rawLabel);
+        catalogSpecies =
+          labelMatches.length === 1 && !labelMatches[0].isGeneric
+            ? labelMatches[0]
+            : null;
+      }
       const speciesLabel = catalogSpecies?.name ?? rawLabel;
-      const speciesId = catalogSpecies?.speciesId ?? (rawLabel ? '' : rawId);
+      const speciesId = catalogSpecies?.speciesId ?? rawId;
       const catalogStatus = speciesCatalogStatus(Boolean(catalogSpecies));
-      const domain = catalogSpecies?.domain ?? 'CROP';
+      const rawDomain =
+        typeof slots.domain === 'string'
+          ? slots.domain.trim().toUpperCase()
+          : '';
+      const domainHint =
+        rawDomain === 'CROP' ||
+        rawDomain === 'LIVESTOCK' ||
+        rawDomain === 'AQUA'
+          ? rawDomain
+          : undefined;
+      const idDomain = speciesId.startsWith('LIVESTOCK_')
+        ? 'LIVESTOCK'
+        : speciesId.startsWith('AQUA_')
+          ? 'AQUA'
+          : speciesId.startsWith('CROP_')
+            ? 'CROP'
+            : undefined;
+      const domain = catalogSpecies?.domain ?? domainHint ?? idDomain ?? 'CROP';
       const areaRaw = slots.areaM2;
       const areaM2 = typeof areaRaw === 'number' ? areaRaw : undefined;
       const stockCountRaw = slots.stockCount ?? slots.headCount;
@@ -423,7 +447,8 @@ export class CaptureDraftBuilder {
           entityType: 'EVENT_LOG',
           payload: {
             intent: 'create_crop_planting',
-            eventType: 'planting',
+            domain,
+            eventType: domain === 'CROP' ? 'planting' : 'observation',
             siteRef: 'site',
             unitRef: 'unit',
             occurredAt: now,

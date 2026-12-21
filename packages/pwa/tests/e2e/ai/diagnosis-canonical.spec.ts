@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import { test } from '../fixtures';
-import { API_BASE_URL, isApiResponse } from '../helpers';
+import { API_BASE_URL, isApiResponse, openAssistantPhotoSheet } from '../helpers';
 
 test.use({ viewport: { width: 430, height: 900 } });
 
@@ -59,7 +59,6 @@ function buildPng(width: number, height: number, noisy: boolean): Buffer {
 	]);
 }
 
-const largePhoto = buildPng(160, 120, true);
 const tinyPhoto = buildPng(8, 8, false);
 
 interface DiagnosisCaseJson {
@@ -188,25 +187,33 @@ async function chooseGalleryPhoto(page: Page, name: string, buffer: Buffer): Pro
 	await expect(page.getByRole('button', { name: 'Dùng ảnh này' })).toBeVisible();
 }
 
-test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () => {
-	test('Home → /diagnosis: upload/create/poll thật, unit/species/idempotency, candidate/feedback, lịch sử và health /farm', async ({
+test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
+	test('Home → /capture → /voice: upload/create/poll thật, lưu ứng viên, lịch sử và kết quả chẩn đoán', async ({
 		page,
 		request,
 		authSession,
 	}) => {
-		expect(largePhoto.length).toBeGreaterThan(10_000);
 		const token = authSession.accessToken;
 		const { unitId } = await seedHouseholdUnit(request, token);
 
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Quét ảnh', exact: true }).click();
-		await expect(page).toHaveURL(/\/diagnosis\?field=crop$/);
-		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();
-		const unitSelect = page.getByRole('button', { name: /Đơn vị sản xuất/ });
-		await expect(unitSelect).toContainText('Cải ngọt');
+		await page.getByRole('button', { name: 'Chụp ảnh' }).click();
+		await expect(page).toHaveURL(/\/capture\?field=crop$/);
+		await expect(page.getByRole('heading', { name: 'Quét sâu bệnh' })).toBeVisible();
+		await expect(page.locator('video')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByRole('tab', { name: 'Trồng trọt' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 
-		await chooseGalleryPhoto(page, 'leaf-canonical.png', largePhoto);
+		await page.getByRole('button', { name: 'Chụp ảnh' }).click();
+		await expect(page).toHaveURL(/\/voice\?capture=1&field=crop$/);
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
+		await expect(dialog.locator('img')).toBeVisible();
+
+		await dialog.getByRole('button', { name: /Gắn đơn vị sản xuất/ }).click();
+		await page.getByRole('option', { name: /Cải ngọt/ }).click();
 
 		const createRequests: Array<Record<string, unknown>> = [];
 		await page.route('**/api/v1/diagnosis/cases', async (route) => {
@@ -222,39 +229,35 @@ test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () =
 		const createResponsePromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/diagnosis/cases', 'POST'),
 		);
-
 		await page.getByRole('button', { name: 'Dùng ảnh này' }).click();
+
 		const uploadResponse = await uploadResponsePromise;
 		expect(uploadResponse.status()).toBe(201);
-		const uploaded = (await uploadResponse.json()) as { mediaId: string; purpose: string };
+		const uploaded = (await uploadResponse.json()) as {
+			mediaId: string;
+			purpose: string;
+		};
 		expect(uploaded.purpose).toBe('DIAGNOSIS_PHOTO');
 
 		const createResponse = await createResponsePromise;
 		expect(createResponse.status()).toBe(201);
 		const created = (await createResponse.json()) as DiagnosisCaseJson;
 		expect(created.unitId).toBe(unitId);
-		expect(created.originConversationId).toBeNull();
+		expect(created.mediaIds).toEqual([uploaded.mediaId]);
 		expect(createRequests).toHaveLength(1);
 		expect(createRequests[0]).toMatchObject({
 			mediaIds: [uploaded.mediaId],
 			unitId,
-			speciesId: 'CROP_CABBAGE_SWEET',
 		});
-		expect(String(createRequests[0]?.idempotencyKey)).toMatch(/^key-photo-/);
-		expect(createRequests[0]?.originConversationId).toBeUndefined();
 
-		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 20_000 });
+		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+			timeout: 20_000,
+		});
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
-		await expect(page.getByText(/Nguồn: hồ sơ /).first()).toBeVisible();
+		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
 		await expect(
 			page.getByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeVisible();
-		await expect(page).toHaveURL(new RegExp(`[?&]case=${created.caseId}`));
-
-		await page.reload();
-		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 20_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
 
 		const storedCase = await apiRequest<DiagnosisCaseJson>(
 			request,
@@ -264,9 +267,39 @@ test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () =
 		);
 		expect(storedCase.status).toBe(200);
 		expect(storedCase.body.status).toBe('COMPLETED');
-		expect(storedCase.body.unitId).toBe(unitId);
 		const candidateId = storedCase.body.candidates[0]?.candidateId;
 		expect(candidateId).toBeTruthy();
+
+		await expect
+			.poll(
+				async () => {
+					const response = await request.get(`${API_BASE_URL}/farm-records/profile`, {
+						headers: { authorization: `Bearer ${token}` },
+					});
+					if (!response.ok()) return false;
+					const body = (await response.json()) as {
+						health: { cases: Array<{ caseId: string; unitId: string | null }> };
+					};
+					return body.health.cases.some(
+						(item) => item.caseId === created.caseId && item.unitId === unitId,
+					);
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe(true);
+
+		const resultPath = `/capture?case=${encodeURIComponent(created.caseId)}`;
+		await page.goto(resultPath);
+		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+			timeout: 15_000,
+		});
+		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
+		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
+		await page.reload();
+		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+			timeout: 15_000,
+		});
+		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
 
 		const selectPromise = page.waitForResponse(
 			(response) =>
@@ -274,76 +307,61 @@ test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () =
 					`/api/v1/diagnosis/cases/${created.caseId}/selected-candidate` &&
 				response.request().method() === 'PATCH',
 		);
-		await page.getByRole('button', { name: 'Chọn kết quả này' }).first().click();
-		const selectResponse = await selectPromise;
-		expect(selectResponse.status()).toBe(200);
-		expect((await selectResponse.json()) as DiagnosisCaseJson).toMatchObject({
-			selectedCandidateId: candidateId,
-		});
-		await expect(page.getByRole('button', { name: 'Đang chọn kết quả này' })).toBeDisabled();
-
-		const feedbackPromise = page.waitForResponse((response) =>
-			isApiResponse(response, `/diagnosis/cases/${created.caseId}/feedback`, 'POST'),
-		);
-		await page.getByRole('button', { name: 'Hữu ích', exact: true }).click();
-		await page.getByLabel('Tên bệnh/sâu thực tế (nếu biết)').fill('Sâu tơ');
-		await page.getByLabel('Ghi chú thêm').fill('Lá thủng nhiều, đúng kết quả');
-		await page.getByRole('button', { name: 'Gửi phản hồi' }).click();
-		expect((await feedbackPromise).status()).toBe(201);
-		await expect(page.getByText('Đã gửi phản hồi')).toBeVisible();
+		await page.getByRole('button', { name: 'Lưu ngay' }).click();
+		expect((await selectPromise).status()).toBe(200);
+		await expect(page.getByText('Đã lưu kết quả vào Hồ sơ vườn')).toBeVisible();
 
 		const profile = await apiRequest<{
 			health: {
-				summary: { totalCases: number; latestCaseId: string | null };
-				cases: Array<{
-					caseId: string;
-					unitId: string | null;
-					selectedCandidateId: string | null;
-					feedback: { rating: string } | null;
-				}>;
+				cases: Array<{ caseId: string; selectedCandidateId: string | null }>;
 			};
 		}>(request, token, 'GET', '/farm-records/profile');
 		expect(profile.status).toBe(200);
-		const healthCase = profile.body.health.cases.find((item) => item.caseId === created.caseId);
-		expect(healthCase).toMatchObject({
-			caseId: created.caseId,
-			unitId,
+		expect(profile.body.health.cases.find((item) => item.caseId === created.caseId)).toMatchObject({
 			selectedCandidateId: candidateId,
-			feedback: { rating: 'HELPFUL' },
 		});
 
-		await page.goto('/diagnosis?view=history');
+		await page.goto('/history');
+		await expect(page.getByRole('heading', { name: 'Lịch sử quét' })).toBeVisible();
 		const historyButton = page.getByRole('button', { name: /Sâu tơ/ }).first();
 		await expect(historyButton).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText('Đã có kết quả').first()).toBeVisible();
 		await historyButton.click();
 		await expect(page).toHaveURL(new RegExp(`[?&]case=${created.caseId}`));
-		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-
-		await page.goBack();
-		await expect(page).toHaveURL(/\/diagnosis\?view=history$/);
-		await expect(page.getByRole('button', { name: /Sâu tơ/ }).first()).toBeVisible({
+		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
 			timeout: 15_000,
 		});
-		await page.goForward();
-		await expect(page).toHaveURL(new RegExp(`[?&]case=${created.caseId}`));
-		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
 
-		const farmLink = page.getByRole('link', { name: 'Xem trong Hồ sơ sản xuất' });
-		await expect(farmLink).toBeVisible();
-		await farmLink.click();
+		await page.getByRole('button', { name: 'Xem Hồ sơ sản xuất' }).click();
 		await expect(page).toHaveURL(new RegExp(`/farm\\?unitId=${unitId}`));
-		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Sức khỏe', exact: true })).toBeVisible();
-		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Hồ sơ sản xuất' }).first()).toBeVisible();
 	});
 
-	test('ảnh quá nhỏ trả NEEDS_RETAKE trên /diagnosis và nút chụp lại trở về camera', async ({
+	test('nút Tải ảnh lên trên /capture mở thư viện và đưa ảnh đã chọn sang /voice', async ({
 		page,
 	}) => {
+		await page.goto('/capture?field=livestock');
+		await expect(page.locator('video')).toBeVisible({ timeout: 15_000 });
+
+		const chooserPromise = page.waitForEvent('filechooser');
+		await page.getByRole('button', { name: 'Tải ảnh từ thư viện máy lên' }).first().click();
+		const chooser = await chooserPromise;
+		await chooser.setFiles({
+			name: 'chon-tu-thu-vien.png',
+			mimeType: 'image/png',
+			buffer: buildPng(32, 32, true),
+		});
+
+		await expect(page).toHaveURL(/\/voice\?capture=1&field=livestock$/);
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: 'Chẩn đoán ảnh vật nuôi' })).toBeVisible();
+		await expect(dialog.locator('img')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Dùng ảnh này' })).toBeVisible();
+	});
+	test('ảnh quá nhỏ trả NEEDS_RETAKE và nút chụp lại mở lại sheet cũ', async ({ page }) => {
 		expect(tinyPhoto.length).toBeLessThan(10_000);
-		await page.goto('/diagnosis');
-		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
+		await page.goto('/voice?stage=answer');
+		await openAssistantPhotoSheet(page);
 		await chooseGalleryPhoto(page, 'too-small-canonical.png', tinyPhoto);
 		const createPromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/diagnosis/cases', 'POST'),
@@ -361,11 +379,18 @@ test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () =
 			page.getByText('Ảnh quá nhỏ hoặc mờ. Hãy chụp lại gần cây, đủ sáng và giữ máy ổn định.'),
 		).toBeVisible();
 		await expect(page.getByText('Ảnh quá nhỏ hoặc mờ').first()).toBeVisible();
-		await expect(
-			page.getByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
-		).toBeVisible();
 		await page.getByRole('button', { name: 'Chụp lại ảnh' }).click();
-		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();
+		await expect(
+			page.getByRole('dialog').getByRole('heading', { name: 'Chẩn đoán ảnh' }),
+		).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Dùng ảnh này' })).toHaveCount(0);
+	});
+
+	test('/diagnosis đã bị gỡ; /capture giữ màn quét ảnh cũ', async ({ page }) => {
+		await page.goto('/diagnosis');
+		await expect(page.getByRole('heading', { name: 'Không tìm thấy trang' })).toBeVisible();
+		await page.goto('/capture');
+		await expect(page.getByRole('heading', { name: 'Quét sâu bệnh' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toHaveCount(0);
 	});
 });

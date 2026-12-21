@@ -17,7 +17,7 @@
 		StructuredSymptomQuestionnaire,
 		type SymptomAnswers
 	} from '#lib/features/safety';
-	import { mockLeafPreview, sampleLabel } from './camera-samples';
+	import { sampleLabel, sampleLeafPreview } from './camera-samples';
 	import {
 		alternativePlansSample,
 		doseRecommendations,
@@ -69,7 +69,7 @@
 		return target.subtitle ? `${target.name} · ${target.subtitle}` : target.name;
 	}
 
-	function mockRuleEngine(): ActionCheckVerdict {
+	function localRuleEngine(): ActionCheckVerdict {
 		const product = safetyProducts.find((item) => item.id === productValue) ?? safetyProducts[0];
 		const rec = doseRecommendations[product.id] ?? doseRecommendations.abagreen;
 		const dose = doseValue ?? 0;
@@ -228,7 +228,7 @@
 		if (submitTimer) clearTimeout(submitTimer);
 		submitTimer = setTimeout(() => {
 			verdictLoading = false;
-			verdict = mockRuleEngine();
+			verdict = localRuleEngine();
 			step = 4;
 			confirmed = false;
 			reminded = false;
@@ -452,7 +452,7 @@
 			allowContinuous
 			initial={{ harvestedAt: '2026-12-15T07:30' }}
 			photoUrl={harvestPhoto}
-			onPickPhoto={() => (harvestPhoto = mockLeafPreview)}
+			onPickPhoto={() => (harvestPhoto = sampleLeafPreview)}
 			onRemovePhoto={() => (harvestPhoto = '')}
 			onsubmit={handleHarvestSubmit}
 		/>

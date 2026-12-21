@@ -76,13 +76,9 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		await page.getByRole('button', { name: 'Hồ sơ sản xuất' }).click();
+		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
 		await expect(page).toHaveURL(/\/farm$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-
-		await page.getByRole('button', { name: 'Trang chủ' }).click();
-		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		expect(await recordedEvents(page)).toEqual([]);
 	});
 

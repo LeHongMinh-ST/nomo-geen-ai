@@ -1,5 +1,5 @@
 /**
- * Icon paths lấy đúng từ mock DS v2 / packages/pwa/DESIGN.md (Phụ lục A).
+ * Icon paths lấy đúng từ packages/pwa/DESIGN.md (Phụ lục A).
  * Quy ước: viewBox 0 0 24 24, fill none, stroke currentColor, linecap/linejoin round.
  */
 export const iconPaths = {

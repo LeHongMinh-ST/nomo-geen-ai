@@ -23,7 +23,10 @@
 </script>
 
 <section class={cn('flex flex-col gap-2', className)} aria-label={copy.title}>
-	<div class="rounded-card border-[1.5px] border-card-border bg-white px-4 py-2.5">
+	<div
+		class="rounded-[22px] bg-white px-4 py-2.5"
+		style="box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	>
 		<Switch
 			checked={largeText}
 			label={copy.label}

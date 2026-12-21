@@ -7,7 +7,7 @@
 > 2. `phan-tich-nghiep-vu-nong-ho-viet-nam.md` — định hướng nông hộ Việt Nam
 > 3. `phan-tich-nghiep-vu-chan-nuoi-thuy-san.md` — chăn nuôi, thủy sản, VAC
 >
-> Nguồn đối chiếu giao diện: `docs/mock/NomoGreen – Design System & Trang chủ.html` (Design System v2, 97 màn/board, gọi tắt là **mock DS v2**).
+> Nguồn đối chiếu giao diện: bản mock DS v2 (đã gỡ khỏi repo); giao diện hiện hành giữ theo bản cũ trong `packages/pwa`.
 >
 > **Phạm vi tài liệu (v0.4):** nguồn chuẩn về **nghiệp vụ, quy tắc, toán nghiệp vụ, phạm vi sản phẩm và đối chiếu thiết kế**. Các nội dung **kỹ thuật** — mô hình dữ liệu kỹ thuật, thuật toán/ngưỡng hội thoại, kiến trúc, API, state machine, NLP/LLM, lưu trữ/offline, stack, lộ trình & kiểm thử kỹ thuật — đã tách sang **`docs/ke-hoach-ky-thuat.md`**.
 >
