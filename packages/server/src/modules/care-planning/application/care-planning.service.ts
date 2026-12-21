@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   CarePlan,
   CareTask,
@@ -95,7 +95,7 @@ export class CarePlanningService {
     private readonly outbox: OutboxService,
     private readonly households: HouseholdService,
     @Inject(CLOCK) private readonly clock: Clock,
-    private readonly safetyDecision?: SafetyDecisionService,
+    @Optional() private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
   /**
