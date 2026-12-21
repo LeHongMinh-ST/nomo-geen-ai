@@ -401,4 +401,39 @@ describe('KnowledgeSearchService', () => {
     expect(result.chunks[0]?.status).toBe('APPROVED');
     expect(itemIds.has(result.chunks[0]?.knowledgeItemId ?? '')).toBe(true);
   });
+
+  it('ranks a species-limited item before an unrestricted item in fallback search', async () => {
+    const speciesOnly = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000311',
+      scope: { speciesIds: ['CROP_CABBAGE_SWEET'] },
+    } as unknown as KnowledgeItem;
+    const general = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000312',
+      scope: { all: true },
+    } as unknown as KnowledgeItem;
+    const service = makeSearch({
+      items: [general, speciesOnly],
+      embedding: {
+        embed: vi.fn().mockRejectedValue(new Error('embedding offline')),
+      },
+      index: {
+        vectorSearch: vi.fn().mockRejectedValue(new Error('vector offline')),
+        lexicalSearch: vi.fn().mockRejectedValue(new Error('index offline')),
+      },
+    });
+
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+      regionCode: '01',
+      speciesId: 'CROP_CABBAGE_SWEET',
+    });
+
+    expect(result.retrievalMode).toBe('fallback');
+    expect(result.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      speciesOnly.id,
+      general.id,
+    ]);
+  });
 });

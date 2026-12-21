@@ -152,12 +152,13 @@ export function scopeMatches(
 
 /**
  * Smaller number = narrower scope. Region hierarchy is commune < province <
- * national; species scope only breaks ties inside the same region level.
+ * national; a species restriction narrows a scope inside the same region
+ * level, so it subtracts from the rank (species-only < all).
  */
 export function scopeSpecificity(scope: KnowledgeScope): number {
   const level = scopeLevel(scope);
   const regionRank = level === 'COMMUNE' ? 0 : level === 'PROVINCE' ? 20 : 40;
-  return regionRank + (scope.speciesIds?.length ? 5 : 0);
+  return regionRank - (scope.speciesIds?.length ? 5 : 0);
 }
 
 /** Generic Vietnamese question glue; ignored so unrelated questions do not match by accident. */

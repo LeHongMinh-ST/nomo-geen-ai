@@ -39,7 +39,10 @@ async function makeCatalog() {
       code: province.code,
       name: province.name,
       normalizedName: normalizeText(province.name),
-      aliases: [province.name.replace(/^(Thành phố|Tỉnh)\s+/i, '')],
+      aliases:
+        province.code === '79'
+          ? ['Hồ Chí Minh', 'TP.HCM', 'TPHCM']
+          : [province.name.replace(/^(Thành phố|Tỉnh)\s+/i, '')],
       isGeneric: false,
     });
     for (const ward of province.wards) {
@@ -86,12 +89,22 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
       provinceCode: '01',
       communeCode: '00004',
     });
-    expect(
-      (await catalog.resolveLocationText('Bến Thành, TP.HCM')).match,
-    ).toMatchObject({
-      provinceCode: '79',
-      communeCode: '26743',
-    });
+    for (const query of [
+      'Bến Thành, TP.HCM',
+      'Bến Thành, TP HCM',
+      'Bến Thành, TPHCM',
+      'Bến Thành, tp. hcm',
+    ]) {
+      expect((await catalog.resolveLocationText(query)).match).toMatchObject({
+        provinceCode: '79',
+        communeCode: '26743',
+      });
+    }
+    for (const query of ['TP.HCM', 'TP HCM', 'TPHCM', 'tp. hcm']) {
+      expect(await catalog.resolveProvinceMentions(`Mưa lớn ${query}`)).toEqual(
+        [{ provinceCode: '79', provinceName: 'Thành phố Hồ Chí Minh' }],
+      );
+    }
     expect((await catalog.resolveLocationText('01|00004')).match).toMatchObject(
       {
         provinceCode: '01',

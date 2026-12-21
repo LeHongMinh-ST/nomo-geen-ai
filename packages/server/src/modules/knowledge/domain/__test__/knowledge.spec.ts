@@ -52,6 +52,24 @@ describe('Knowledge domain policies', () => {
         speciesIds: ['CROP_CABBAGE_SWEET'],
       }),
     );
+    expect(
+      scopeSpecificity({ speciesIds: ['CROP_CABBAGE_SWEET'] }),
+    ).toBeLessThan(scopeSpecificity({ all: true }));
+    expect(
+      scopeSpecificity({
+        regionCodes: ['01'],
+        speciesIds: ['CROP_CABBAGE_SWEET'],
+      }),
+    ).toBeLessThan(scopeSpecificity({ regionCodes: ['01'] }));
+    expect(
+      scopeSpecificity({
+        communeCodes: ['00004'],
+        regionCodes: ['01'],
+        speciesIds: ['CROP_CABBAGE_SWEET'],
+      }),
+    ).toBeLessThan(
+      scopeSpecificity({ communeCodes: ['00004'], regionCodes: ['01'] }),
+    );
   });
 
   it('forbids author self-approval and missing sources', () => {

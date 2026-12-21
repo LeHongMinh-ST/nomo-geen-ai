@@ -227,10 +227,15 @@ export class AdvisoryService {
           speciesId: input.speciesId,
           provinceCode: household.provinceCode,
           reason: 'AMBIGUOUS_REGION',
+          ...(location.candidates?.length
+            ? { candidates: location.candidates }
+            : {}),
         },
       });
       return {
-        text: FALLBACK_ANSWER,
+        text: location.candidates?.length
+          ? `${FALLBACK_ANSWER} Tên khu vực bạn nêu trùng ở nhiều tỉnh/thành (${location.candidates.slice(0, 3).join('; ')}); bạn vui lòng ghi rõ tỉnh/thành phố.`
+          : FALLBACK_ANSWER,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: 'none',
@@ -331,6 +336,7 @@ export class AdvisoryService {
     const scopeLine = knowledgeScopeNotice(
       validated.citations,
       location.provinceCode,
+      household.provinceCode,
     );
     const answerText = [
       validated.conclusion,
@@ -410,12 +416,28 @@ export class AdvisoryService {
     communeCode?: string;
     crossRegion: boolean;
     ambiguous: boolean;
+    candidates?: string[];
   }> {
     let mentionedProvince: string | undefined;
     let mentionedCommune: string | undefined;
     if (typeof this.catalog.resolveLocationText === 'function') {
       try {
         const resolved = await this.catalog.resolveLocationText(input.question);
+        if (resolved.ambiguous) {
+          return {
+            provinceCode: input.householdProvinceCode,
+            communeCode: input.householdCommuneCode,
+            crossRegion: false,
+            ambiguous: true,
+            ...(resolved.candidates.length > 0
+              ? {
+                  candidates: resolved.candidates.map(
+                    (candidate) => candidate.label,
+                  ),
+                }
+              : {}),
+          };
+        }
         if (resolved.match) {
           mentionedProvince = resolved.match.provinceCode;
           mentionedCommune = resolved.match.communeCode;
@@ -445,6 +467,9 @@ export class AdvisoryService {
             communeCode: input.householdCommuneCode,
             crossRegion: true,
             ambiguous: true,
+            candidates: mentions.map(
+              (mention) => `${mention.provinceName} (${mention.provinceCode})`,
+            ),
           };
         }
       } catch {
@@ -482,6 +507,7 @@ export class AdvisoryService {
 function knowledgeScopeNotice(
   citations: Array<{ scope?: Record<string, unknown> }>,
   requestedProvinceCode?: string,
+  householdProvinceCode?: string,
 ): string | null {
   if (citations.length === 0) return null;
   const labels = new Set<string>();
@@ -496,9 +522,11 @@ function knowledgeScopeNotice(
   if (!hasScope || labels.size === 0) return null;
   const parts = [...labels];
   if (nationalOnly && requestedProvinceCode) {
-    parts.push(
-      `Đây là hướng dẫn chung, chưa có hướng dẫn riêng cho vùng mình (mã tỉnh ${requestedProvinceCode}).`,
-    );
+    const area =
+      householdProvinceCode && requestedProvinceCode !== householdProvinceCode
+        ? `khu vực bạn hỏi (mã tỉnh ${requestedProvinceCode})`
+        : `vùng mình (mã tỉnh ${requestedProvinceCode})`;
+    parts.push(`Đây là hướng dẫn chung, chưa có hướng dẫn riêng cho ${area}.`);
   }
   return parts.join('; ');
 }

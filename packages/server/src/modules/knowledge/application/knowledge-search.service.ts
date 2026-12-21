@@ -404,7 +404,8 @@ function regionPriorityBoost(
   specificity: number,
   lexicalScore: number,
 ): number {
-  const tier = specificity < 20 ? 2 : specificity < 40 ? 1 : 0;
+  // Specificity bands: commune -5..0, province 15..20, national 35..40.
+  const tier = specificity < 10 ? 2 : specificity < 30 ? 1 : 0;
   return tier * 0.0004 * lexicalScore;
 }
 

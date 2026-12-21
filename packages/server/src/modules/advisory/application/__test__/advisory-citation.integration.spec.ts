@@ -123,6 +123,7 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     households: [] as string[],
     knowledgeItems: [] as string[],
     questions: [] as string[],
+    referenceEntries: [] as string[],
   };
 
   beforeAll(async () => {
@@ -215,6 +216,11 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
         where: { id: { in: created.knowledgeItems } },
       });
     }
+    if (created.referenceEntries.length > 0) {
+      await prisma.referenceEntry.deleteMany({
+        where: { code: { in: created.referenceEntries } },
+      });
+    }
     if (created.questions.length > 0) {
       await prisma.unansweredQuestion.deleteMany({
         where: { question: { in: created.questions } },
@@ -234,6 +240,7 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     created.questions = [];
     created.accounts = [];
     created.households = [];
+    created.referenceEntries = [];
   });
 
   async function seedHousehold(provinceCode = '01', communeCode = '00004') {
@@ -484,6 +491,84 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
       provinceCode: '48',
       householdProvinceCode: '01',
       reason: 'NO_APPROVED_KNOWLEDGE_FOR_REGION',
+    });
+  });
+
+  it('uses cross-region wording when only national content matches another province', async () => {
+    const householdId = await seedHousehold('01', '00004');
+    await seedKnowledge({
+      id: uuidv7(),
+      title: 'Tưới nước cho rau ăn lá toàn quốc',
+      summary: 'Tưới sáng sớm để lá khô trước tối.',
+      content: 'Tưới gốc vào sáng sớm.',
+      scope: { all: true },
+      status: 'APPROVED',
+    });
+
+    const question = 'Tưới nước cho rau ăn lá tại Hồ Chí Minh thế nào?';
+    created.questions.push(question);
+    const answer = await advisory.generateAnswer({ householdId }, { question });
+
+    expect(answer.answerKind).toBe('GROUNDED');
+    expect(answer.text).toContain('khu vực bạn hỏi (mã tỉnh 79)');
+    expect(answer.text).not.toContain('vùng mình');
+  });
+
+  it('falls back and records AMBIGUOUS_REGION when a ward name matches multiple provinces', async () => {
+    const householdId = await seedHousehold('01', '00004');
+    for (const [code, parentCode] of [
+      ['90001', '01'],
+      ['90002', '79'],
+    ] as const) {
+      await prisma.referenceEntry.create({
+        data: {
+          id: uuidv7(),
+          kind: 'COMMUNE',
+          code,
+          name: 'Xã An Bình',
+          normalizedName: normalizeText('Xã An Bình'),
+          parentCode,
+          aliases: ['An Bình'],
+          isGeneric: false,
+        },
+      });
+      created.referenceEntries.push(code);
+    }
+    await seedKnowledge({
+      id: uuidv7(),
+      title: 'Phòng trừ sâu tơ trên cải ngọt tại xã An Bình',
+      summary: 'Sâu tơ trên cải ngọt tại xã An Bình: bắt sâu thủ công.',
+      content: 'Kiểm tra mặt dưới lá vào sáng sớm.',
+      scope: {
+        communeCodes: ['00004'],
+        regionCodes: ['01'],
+        speciesIds: ['CROP_CABBAGE_SWEET'],
+      },
+      status: 'APPROVED',
+    });
+
+    const question = 'Sâu tơ trên cải ngọt tại xã An Bình xử lý thế nào?';
+    created.questions.push(question);
+    const answer = await advisory.generateAnswer(
+      { householdId },
+      { question, speciesId: 'CROP_CABBAGE_SWEET' },
+    );
+
+    expect(answer.answerKind).toBe('FALLBACK');
+    expect(answer.citations).toEqual([]);
+    expect(answer.text).toContain('chưa có dữ liệu đã được duyệt');
+    expect(answer.text).toContain('trùng ở nhiều tỉnh/thành');
+    expect(answer.text).not.toMatch(/an toàn/i);
+    expect(llmInputs).toHaveLength(0);
+    const unanswered = await prisma.unansweredQuestion.findFirst({
+      where: { question },
+    });
+    expect(unanswered?.context).toMatchObject({
+      reason: 'AMBIGUOUS_REGION',
+      candidates: expect.arrayContaining([
+        'Xã An Bình, Thành phố Hà Nội',
+        'Xã An Bình, Thành phố Hồ Chí Minh',
+      ]),
     });
   });
 
