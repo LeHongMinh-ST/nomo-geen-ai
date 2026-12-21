@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cn } from '#lib/utils/cn';
+	import { captureCopy } from '../constants';
 	import type { ProvenanceSource, ProvenanceStatus } from '../types';
 
 	interface Props {
@@ -10,25 +11,8 @@
 
 	let { source, status, class: className = '' }: Props = $props();
 
-	const sourceLabels: Record<ProvenanceSource, string> = {
-		user_voice: 'Giọng nói',
-		user_chip: 'Đã chọn',
-		user_text: 'Gõ tay',
-		photo_ocr: 'Ảnh / nhãn',
-		context: 'Ngữ cảnh',
-		default: 'Mặc định',
-		user_skip: 'Để sau',
-		gps: 'Vị trí'
-	};
-
-	const statusLabels: Partial<Record<ProvenanceStatus, string>> = {
-		approx: '~ Ước tính',
-		deferred: 'Để sau',
-		missing: '? Còn thiếu',
-		unverified: 'Chưa xác minh',
-		rejected: 'Đã bỏ',
-		unknown: 'Chưa rõ'
-	};
+	const sourceLabels = captureCopy.provenance.sources as Record<ProvenanceSource, string>;
+	const statusLabels = captureCopy.provenance.statuses as Partial<Record<ProvenanceStatus, string>>;
 
 	const statusTone = $derived(
 		status === 'missing' || status === 'unverified'

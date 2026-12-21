@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { cn } from '#lib/utils/cn';
+	import { captureCopy } from '../constants';
 	import type { DraftDisplayRow } from '../types';
 	import FieldProvenanceBadge from './FieldProvenanceBadge.svelte';
 
@@ -59,7 +60,7 @@
 			errors.length && 'border-red-border',
 			className
 		)}
-		aria-label={`Sửa ${row.entityLabel}`}
+		aria-label={captureCopy.draft.rowEditAria(row.entityLabel)}
 		onclick={() => onedit(row.bundleIndex)}
 	>
 		{@render rowContent()}

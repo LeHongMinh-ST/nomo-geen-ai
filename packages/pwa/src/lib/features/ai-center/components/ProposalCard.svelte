@@ -21,7 +21,7 @@
 	import { appOutbox } from '#lib/offline';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { aiCenterCopy } from '../ai-center-constants';
+	import { aiCenterCopy, aiCenterRoutes } from '../ai-center-constants';
 	import { buildDraftEditTargets, coerceDraftEditValue, type DraftEditTarget } from '../draft-edit';
 
 	interface Props {
@@ -196,7 +196,7 @@
 			const result = await client.transcribeAudio(blob);
 			const transcript = result.transcript.trim();
 			if (!transcript) {
-				voiceEditError = 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ tay giúp em.';
+				voiceEditError = aiCenterCopy.proposal.voiceEditUnclear;
 				return;
 			}
 			await store.correctField({
@@ -247,10 +247,10 @@
 			</div>
 		{/if}
 		<div class="grid grid-cols-2 gap-2.5">
-			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve('/home'))}>
+			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve(aiCenterRoutes.home))}>
 				{aiCenterCopy.proposal.savedHome}
 			</Button>
-			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve('/voice'))}>
+			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve(aiCenterRoutes.voice))}>
 				{aiCenterCopy.proposal.savedAi}
 			</Button>
 		</div>
@@ -300,8 +300,8 @@
 
 <BottomSheet
 	bind:open={fieldPickerOpen}
-	title="Chọn thông tin cần sửa"
-	description="Chọn trường bạn muốn sửa trong bản nháp."
+	title={aiCenterCopy.proposal.fieldPickerTitle}
+	description={aiCenterCopy.proposal.fieldPickerDescription}
 >
 	<div class="mt-2 flex flex-col gap-2">
 		{#each fieldTargets as target (target.path)}
@@ -315,14 +315,14 @@
 			</button>
 		{/each}
 		<Button variant="tonal-green" size="dialog" full onclick={() => (fieldPickerOpen = false)}>
-			Hủy
+			{aiCenterCopy.proposal.cancel}
 		</Button>
 	</div>
 </BottomSheet>
 
 <DraftEditSheet
 	bind:open={editOpen}
-	title="Sửa thông tin"
+	title={aiCenterCopy.proposal.editTitle}
 	fieldLabel={editTarget?.fieldLabel ?? ''}
 	options={editTarget?.options ?? []}
 	value={editTarget?.value ?? ''}

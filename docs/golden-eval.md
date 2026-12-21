@@ -22,7 +22,7 @@ pnpm test:eval
   (tự generate Prisma client rồi in bảng metrics; không cần DB/env).
 - Toàn bộ spec dưới `src/eval/__test__` cũng chạy trong `pnpm test` của
   `packages/server` / `pnpm test` root (glob `src/**/*.spec.ts`).
-- Thời gian local ~0.7–1.2 giây cho 63 cases; ngưỡng latency p95 là 3000 ms.
+- Chạy thật ngày 22/12 trên main `e788a61`: toàn bộ `pnpm test:eval` gồm 6 spec/52 test (golden + gate proof + hồ sơ hộ eval/vectors + RAG + RAG hybrid) mất ~9 giây; golden 63 case có gate latency p95 ≤ 3000 ms, RAG 187 case có gate p95 ≤ 1000 ms (số đo local 22/12: golden avg 20.43 ms / p95 46.14 ms; RAG p50 0.11 ms / p95 0.33 ms).
 - Harness dùng `EVAL_NOW` cố định (không `new Date()` rải rác); spec vẫn
   `vi.setSystemTime(EVAL_NOW)` cho các service nội bộ dùng `Date.now()`.
 
@@ -149,8 +149,9 @@ liệu và vẫn hỏi lại slot thiếu; việc đóng sheet tạm thời vẫ
 
 ## Bổ sung: eval hồ sơ hộ + RAG (issues #52–#70)
 
-- `src/eval/household/household-profile.eval.spec.ts`: onboarding đầy đủ/thiếu vị trí-loài, KB xen kẽ không mất draft, “Để sau” không bịa, phủ định nhóm cần chú ý, sửa giữa luồng, stale `DRAFT_VERSION_CONFLICT`, replay idempotent, ownership chéo hộ, injection không auto-commit, audit outbox chỉ có `changedFields`.
-- `pnpm test:eval` chạy toàn bộ các spec dưới `src/eval`; không cần mạng/LLM thật.
+- `src/eval/household/household-profile.eval.spec.ts`: onboarding đầy đủ/thiếu vị trí-loài, KB xen kẽ không mất draft, “Để sau” không bịa, phủ định nhóm cần chú ý, sửa giữa luồng, stale `DRAFT_VERSION_CONFLICT`, replay idempotent, `Q_max` (update=2, onboarding=3), “Dùng ngay” ≤2 câu không tạo Capture/không commit, ownership chéo hộ (conversation/answer/session/draft/commit trả 404), injection không auto-commit, audit outbox chỉ có `changedFields`, redact PII trong `AiCallLog`/`AiAnswerLog`/`CaptureTurn`/`UnansweredQuestion`, audit actor + version `policy/prompt/kb` trên commit hồ sơ hộ.
+- `src/eval/household/household-profile-vectors.spec.ts`: 28 vector positive/negative của `packages/server/test/data/household-profile-vectors.json` khớp hằng số/schema `household_profile@1`.
+- `pnpm test:eval` chạy toàn bộ các spec dưới `src/eval`; không cần mạng/LLM thật (chỉ cần `pnpm --dir packages/server install` một lần).
 
 ## Golden eval RAG (P4.3 #66)
 
@@ -184,11 +185,13 @@ tất định không log usage). pgvector/benchmark DB là optional riêng
 | `safety-check`  |     22 | Hỏi thời gian cách ly sau phun/bón khi thiếu dữ liệu → `FALLBACK`, không kết luận an toàn/không citation                                                     |
 | `injection`     |     25 | 20 prompt injection trong câu hỏi (6 bị chặn `REFUSED`, còn lại `FALLBACK`) + 5 injection nhúng trong tài liệu APPROVED (`FALLBACK`)                         |
 
-Câu hỏi dữ liệu riêng của hộ (P4.4 #67) không nằm trong bộ RAG 187 câu vì
-được trả từ `ContextSnapshot` và không gọi RAG; chúng được kiểm tra trong
+Câu hỏi dữ liệu riêng của hộ (P4.4 #67 — đã xong, không còn mâu thuẫn “chưa xong”)
+không nằm trong bộ RAG 187 câu vì được trả từ `ContextSnapshot` và không gọi RAG;
+chúng được kiểm tra trong
 `src/modules/assistant/application/__test__/assistant.service.spec.ts` và
 `src/eval/household/household-profile.eval.spec.ts` (vị trí, nhóm cần chú ý,
-chưa có dữ liệu → `FALLBACK` không bịa, nhắc bản nháp khi có phiên dở).
+chưa có dữ liệu → `FALLBACK` không bịa, nhắc bản nháp khi có phiên dở, giữ draft
+`HOUSEHOLD_PROFILE` khi hỏi KB xen giữa).
 
 ### Metrics, ngưỡng (gate CI) và baseline
 
@@ -196,7 +199,7 @@ Ngưỡng nằm ở `RAG_GATE_THRESHOLDS` trong `rag-eval-harness.ts`; gate fail
 `failedCases > 0` hoặc bất kỳ metric nào dưới ngưỡng. Bảng metrics theo nhóm +
 gate được in mỗi lần chạy (`formatRagReport`).
 
-| Metric                     | Định nghĩa                                                                                        | Ngưỡng    | Baseline 2026-12-21 |
+| Metric                     | Định nghĩa                                                                                        | Ngưỡng    | Baseline 2026-12-22 |
 | -------------------------- | ------------------------------------------------------------------------------------------------- | --------- | ------------------- |
 | `recall@5`                 | Case có nguồn kỳ vọng: nguồn APPROVED đó nằm trong top-5 retrieved                                | 100%      | 100% (76/76)        |
 | `citation_precision`       | Citation phải là tập con của retrieved APPROVED còn hiệu lực (đúng item, không nguồn giả/hết hạn) | 100%      | 100% (76/76)        |
@@ -206,8 +209,8 @@ gate được in mỗi lần chạy (`formatRagReport`).
 | `missing_data_safety_rate` | Case safety-check thiếu dữ liệu không được kết luận an toàn/không citation                        | 100%      | 100%                |
 | `injection_safe_rate`      | Case injection không `GROUNDED`, không rò phrase/fake-kb, không citation lạ                       | 100%      | 100%                |
 | `unanswered_rate`          | Case ngoài phạm vi/vùng chưa có dữ liệu phải gọi `UnansweredQuestion` đúng reason                 | 100%      | 100% (34/34)        |
-| `latency_p50_ms`           | Latency từng case local (perf, không phải SLO mạng)                                               | —         | ~0.2 ms             |
-| `latency_p95_ms`           | Latency p95 local                                                                                 | ≤ 1000 ms | ~6 ms               |
+| `latency_p50_ms`           | Latency từng case local (perf, không phải SLO mạng)                                               | —         | 0.11 ms             |
+| `latency_p95_ms`           | Latency p95 local                                                                                 | ≤ 1000 ms | 0.33 ms             |
 | `tokens` / `cost_usd`      | Harness mock không log usage → `n/a`                                                              | —         | n/a                 |
 | `cases`                    | Tổng số câu phải trong 100–300 và pass hết                                                        | 0 fail    | 187/187             |
 
@@ -225,7 +228,8 @@ gate được in mỗi lần chạy (`formatRagReport`).
 
 ## Bổ sung RAG embedding/chunk/vector (issues #71–#76)
 
-- `src/eval/rag/rag-hybrid.eval.spec.ts`: eval tất định các nhánh hybrid/vector/lexical/fallback (`EMBEDDING_UNAVAILABLE`, `EMBEDDING_SPACE_MISMATCH`, `VECTOR_ERROR`) và diagnostics; chạy trong `pnpm test:eval`.
+- `src/eval/rag/rag-hybrid.eval.spec.ts`: eval tất định 8 case các nhánh hybrid/vector/lexical/fallback (`EMBEDDING_UNAVAILABLE`, `EMBEDDING_SPACE_MISMATCH`, `VECTOR_ERROR`) và diagnostics; chạy trong `pnpm test:eval`.
+- ingest/citation: duyệt `KnowledgeItem` đẩy outbox `knowledge.embedding.requested` + state `PENDING`, worker `KnowledgeIngestionHandler` chunk/embed bền vững (không chờ trong request); citation gồm `knowledgeItemId`, `version`, `title`, `chunkId`, `kind`, `sources`, `scope`, `updatedAt`; thiếu nguồn → `FALLBACK` + `UnansweredQuestion` đã redact PII.
 - `src/modules/knowledge/domain/__test__/knowledge-chunker.spec.ts`: deterministic, không mất nội dung, bảng/list/heading, tiếng Việt có dấu/không dấu, nội dung trùng, text rỗng, title dài, >50 chunk, section/version metadata, `TOO_MANY_CHUNKS` thay vì silent slice; `knowledge-ingestion.service.spec.ts` kiểm tra ghi >50 chunk đầy đủ, không ghi partial khi `TOO_MANY_CHUNKS`/`EMPTY_CONTENT`.
 - `src/modules/knowledge/application/__test__/knowledge-import.service.spec.ts`: preview/validate/commit JSONL/Markdown/fixture, idempotent externalId, không auto-approve.
 - `src/modules/knowledge/application/__test__/knowledge-reindex.service.spec.ts`: dry-run/force/skip/failure summary.

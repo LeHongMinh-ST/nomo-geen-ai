@@ -31,7 +31,7 @@
 
 	let {
 		open = $bindable(false),
-		title = 'Sửa thông tin',
+		title = captureCopy.draft.editTitle,
 		fieldLabel,
 		question,
 		options = [],
@@ -40,8 +40,8 @@
 		allowText = true,
 		hasDependents = false,
 		dependentNote,
-		skipLabel = 'Để sau',
-		submitLabel = 'Xong',
+		skipLabel = captureCopy.question.skipLabel,
+		submitLabel = captureCopy.draft.doneLabel,
 		voiceLabel = captureCopy.draft.voiceEdit,
 		onVoice,
 		onchoose,
@@ -85,7 +85,7 @@
 <BottomSheet
 	bind:open
 	{title}
-	description={`Đang sửa: ${fieldLabel}${question ? ` — ${question}` : ''}`}
+	description={captureCopy.draft.editDescription(fieldLabel, question)}
 >
 	<div class="mt-2 flex flex-col gap-3">
 		{#if hasDependents && changed}
@@ -99,10 +99,10 @@
 		{/if}
 		{#if allowText}
 			<TextField
-				label="Hoặc nhập khác"
-				placeholder="Nhập nội dung cần sửa"
+				label={captureCopy.draft.editOtherLabel}
+				placeholder={captureCopy.draft.editOtherPlaceholder}
 				bind:value={manual}
-				hint="Chỉ dùng khi không có lựa chọn phù hợp"
+				hint={captureCopy.draft.editOtherHint}
 			/>
 		{/if}
 		{#if onVoice}
@@ -126,7 +126,7 @@
 				oncancel?.();
 			}}
 		>
-			Hủy
+			{captureCopy.actions.cancel}
 		</Button>
 	</div>
 </BottomSheet>

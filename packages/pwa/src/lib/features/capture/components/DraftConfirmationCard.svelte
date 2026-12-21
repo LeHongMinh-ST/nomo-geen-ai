@@ -36,7 +36,7 @@
 	let {
 		draft,
 		contextLabel,
-		title = 'Em sẽ lưu',
+		title = captureCopy.draft.title,
 		loading = false,
 		disabled = false,
 		stale = false,
@@ -45,9 +45,9 @@
 		slotErrors,
 		readAloudSpeaking = false,
 		readAloudDisabled = false,
-		confirmLabel = 'Đúng, lưu',
-		editLabel = 'Sửa',
-		cancelLabel = 'Hủy',
+		confirmLabel = captureCopy.draft.confirmLabel,
+		editLabel = captureCopy.draft.editLabel,
+		cancelLabel = captureCopy.draft.cancelLabel,
 		reloadLabel = captureCopy.draft.reload,
 		onConfirm,
 		onEdit,
@@ -114,7 +114,7 @@
 			<h2 class="type-card-title m-0 text-ink">{title}</h2>
 			<p class="m-0 type-caption text-ink-2">{contextLabel}</p>
 			{#if draft.draft_version !== undefined}
-				<span class="type-caption text-ink-2">Bản nháp v{draft.draft_version}</span>
+				<span class="type-caption text-ink-2">{captureCopy.draft.draftVersion(draft.draft_version)}</span>
 			{/if}
 		</div>
 		{#if onReadAloud}
@@ -136,7 +136,7 @@
 
 	<div class="flex flex-col gap-3 p-4">
 		{#if loading}
-			<p class="m-0 type-caption text-ink-2" role="status">Đang lưu bản nháp…</p>
+			<p class="m-0 type-caption text-ink-2" role="status">{captureCopy.draft.savingDraft}</p>
 		{/if}
 		{#if stale}
 			<InlineBanner
@@ -159,7 +159,7 @@
 				{/each}
 			</div>
 		{:else}
-			<p class="m-0 type-body text-ink-2">Chưa có nội dung để lưu.</p>
+			<p class="m-0 type-body text-ink-2">{captureCopy.draft.emptyContent}</p>
 		{/if}
 		{#if unassignedErrors.length}
 			<div class="flex flex-col gap-1 rounded-block border border-red-border bg-red-50 p-3" role="alert">
@@ -182,8 +182,8 @@
 		{#if unverified}
 			<InlineBanner
 				tone="warn"
-				title="Loài chưa được xác minh"
-				description="Chưa có quy trình và khuyến nghị hóa chất cho loại này. Bạn có thể hỏi khuyến nông hoặc chuyên gia."
+				title={captureCopy.draft.unverifiedTitle}
+				description={captureCopy.draft.unverifiedDescription}
 			/>
 		{/if}
 		{#each warnings as warning (warning)}
@@ -197,7 +197,7 @@
 			/>
 		{/if}
 		{#if error}
-			<InlineBanner tone="danger" title="Chưa thể lưu" description={error} />
+			<InlineBanner tone="danger" title={captureCopy.draft.errorTitle} description={error} />
 		{/if}
 
 		<div class="flex flex-col gap-2.5 pt-1">
@@ -209,7 +209,7 @@
 				disabled={busy || stale}
 				onclick={onConfirm}
 			>
-				{loading ? 'Đang lưu…' : confirmLabel}
+				{loading ? captureCopy.draft.saving : confirmLabel}
 			</Button>
 			<div class="grid grid-cols-2 gap-2.5">
 				<Button variant="tonal-green" size="m" full disabled={busy || stale} onclick={() => onEdit?.(0)}>

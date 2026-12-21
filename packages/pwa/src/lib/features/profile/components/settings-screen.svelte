@@ -111,7 +111,7 @@
 			!QUIET_HOURS_PATTERN.test(settings.quietStart) ||
 			!QUIET_HOURS_PATTERN.test(settings.quietEnd)
 		) {
-			return 'Giờ yên lặng phải theo định dạng HH:mm.';
+			return settingsCopy.quietHoursInvalid;
 		}
 		if (settings.quietStart === settings.quietEnd) {
 			return notificationComponentsCopy.quietHours.sameTimeError;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { type Component, onMount } from 'svelte';
 	import Button from '#lib/components/Button.svelte';
+	import { voiceLogCopy } from '#lib/features/voice';
 	import { aiCenterCopy } from '../ai-center-constants';
 
 	let Screen = $state<Component | null>(null);
@@ -28,9 +29,7 @@
 		class="app-frame flex min-h-dvh flex-col items-center justify-center gap-3 bg-white px-6 text-center"
 	>
 		<p class="m-0 text-17 font-semibold text-ink">{aiCenterCopy.title}</p>
-		<p class="m-0 text-15 leading-6 text-ink-2">
-			Không tải được giao diện. Vui lòng kiểm tra mạng và thử lại.
-		</p>
+		<p class="m-0 text-15 leading-6 text-ink-2">{voiceLogCopy.lazyLoadErrorDescription}</p>
 		<Button variant="primary" size="m" onclick={() => void load()}>
 			{aiCenterCopy.retry}
 		</Button>

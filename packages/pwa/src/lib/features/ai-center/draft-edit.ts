@@ -9,6 +9,7 @@ import {
 	SENSITIVE_GROUP_OPTIONS,
 	sensitiveGroupLabel,
 } from '#lib/kernel/household-profile';
+import { aiCenterCopy } from './ai-center-constants';
 
 export interface DraftEditTarget {
 	draftId: string;
@@ -20,38 +21,12 @@ export interface DraftEditTarget {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-	displayName: 'Tên vườn',
-	type: 'Loại vườn',
-	status: 'Trạng thái',
-	purpose: 'Mục đích',
-	provinceCode: 'Tỉnh/thành',
-	communeCode: 'Xã/phường',
-	soilType: 'Loại đất',
-	waterSource: 'Nguồn nước',
-	soilNotes: 'Ghi chú đất',
-	baselineInputNote: 'Ghi chú vật tư nền',
-	expectedStartAt: 'Bắt đầu dự kiến',
-	areaM2: 'Diện tích (m²)',
-	siteType: 'Loại khu vực',
+	...aiCenterCopy.draftEdit.fields,
 	name: captureCopy.editor.siteName,
 	note: captureCopy.editor.note,
 	speciesId: captureCopy.editor.species,
 	speciesLabel: captureCopy.editor.species,
-	variety: 'Giống',
-	plantingMethod: 'Phương thức',
-	plantCount: 'Số gốc',
-	startDate: 'Ngày bắt đầu',
-	occurredAt: 'Thời điểm',
 	eventType: captureCopy.editor.activity,
-	productText: 'Vật tư',
-	appliedAt: 'Thời điểm sử dụng',
-	outputType: 'Loại nông sản',
-	quantity: 'Số lượng',
-	goals: 'Mục tiêu',
-	sensitiveGroups: 'Nhóm cần chú ý',
-	location: 'Địa bàn (tỉnh/xã)',
-	householdLocation: 'Địa bàn (tỉnh/xã)',
-	householdProfileUpdate: 'Nội dung cần sửa',
 };
 
 const PROFILE_EDIT_KEYS = [
@@ -96,19 +71,13 @@ const ROOT_HIDDEN_KEYS: Record<string, true> = {
 	plantingSkipped: true,
 };
 
-const SITE_TYPE_OPTIONS: CaptureChoice[] = [
-	{ value: 'LUONG', label: 'Luống' },
-	{ value: 'CHAU', label: 'Chậu' },
-	{ value: 'GIAN', label: 'Giàn' },
-	{ value: 'NHA_MANG', label: 'Nhà màng' },
-	{ value: 'RUONG', label: 'Ruộng' },
-	{ value: 'VUON', label: 'Vườn' },
-];
+const SITE_TYPE_OPTIONS: CaptureChoice[] = aiCenterCopy.draftEdit.siteTypes.map((option) => ({
+	...option,
+}));
 
-const INPUT_EVENT_OPTIONS: CaptureChoice[] = [
-	{ value: 'fertilizing', label: 'Bón phân' },
-	{ value: 'pesticide_application', label: 'Phun thuốc' },
-];
+const INPUT_EVENT_OPTIONS: CaptureChoice[] = aiCenterCopy.draftEdit.inputEvents.map((option) => ({
+	...option,
+}));
 
 function keysForDraft(draft: CaptureDraft): string[] {
 	const payload = draft.payload;
@@ -209,7 +178,7 @@ export function buildDraftEditTargets(
 			path: key,
 			fieldLabel:
 				key === 'displayName' && draft.entityType === 'HOUSEHOLD_PROFILE'
-					? 'Họ và tên'
+					? aiCenterCopy.draftEdit.householdName
 					: (FIELD_LABELS[key] ?? key),
 			value: fieldValue(draft, key),
 			allowText: !(key === 'eventType' && options.length > 0),

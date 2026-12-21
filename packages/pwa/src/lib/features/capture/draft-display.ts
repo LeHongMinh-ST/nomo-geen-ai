@@ -1,5 +1,6 @@
 import { resolveLocationLabel } from '#lib/features/home';
 import { householdGoalLabel, sensitiveGroupLabel } from '#lib/kernel/household-profile';
+import { captureCopy } from './constants';
 import type {
 	DraftDisplayLine,
 	DraftDisplayRow,
@@ -8,69 +9,8 @@ import type {
 	FieldProvenance,
 } from './types';
 
-const ENTITY_LABELS: Record<string, string> = {
-	FARM: 'Trang trại',
-	FARM_PROFILE: 'Hồ sơ vườn',
-	HOUSEHOLD_PROFILE: 'Hồ sơ hộ',
-	SITE: 'Khu vực',
-	PRODUCTION_UNIT: 'Cây trồng / đàn / ao',
-	EVENT_LOG: 'Nhật ký',
-	REMINDER: 'Nhắc việc',
-	HARVEST: 'Thu hoạch',
-	CARE_PLAN: 'Kế hoạch chăm sóc',
-};
-
-const KEY_LABELS: Record<string, string> = {
-	name: 'Tên',
-	displayName: 'Tên vườn',
-	goals: 'Mục tiêu',
-	sensitiveGroups: 'Nhóm cần chú ý',
-	householdLocation: 'Địa bàn',
-	type: 'Loại',
-	siteType: 'Loại khu vực',
-	area_m2: 'Diện tích',
-	areaM2: 'Diện tích',
-	area_precision: 'Độ chính xác',
-	productionScale: 'Quy mô',
-	plant_count: 'Số gốc',
-	plantCount: 'Số gốc',
-	stockCount: 'Số con',
-	headCount: 'Số lượng',
-	domain: 'Lĩnh vực',
-	species_id: 'Loài',
-	speciesId: 'Loài',
-	speciesLabel: 'Loài',
-	variety: 'Giống',
-	start_date: 'Ngày bắt đầu',
-	startDate: 'Ngày bắt đầu',
-	planting_method: 'Phương thức',
-	plantingMethod: 'Phương thức',
-	event_type: 'Sự kiện',
-	eventType: 'Sự kiện',
-	occurredAt: 'Thời điểm',
-	unitId: 'Cây trồng',
-	siteId: 'Khu vực',
-	date: 'Ngày',
-	time_precision: 'Độ chính xác thời gian',
-	count: 'Số lượng',
-	purpose: 'Mục đích',
-	soilType: 'Loại đất',
-	soilNotes: 'Ghi chú đất',
-	waterSource: 'Nguồn nước',
-	baselineInputNote: 'Ghi chú vật tư nền',
-	expectedStartAt: 'Bắt đầu dự kiến',
-	provinceCode: 'Tỉnh/thành',
-	communeCode: 'Xã/phường',
-	product_id: 'Vật tư',
-	dose: 'Liều',
-	unit: 'Đơn vị',
-	title: 'Tên việc',
-	due_date: 'Ngày nhắc',
-	due_time: 'Giờ nhắc',
-	note: 'Ghi chú',
-	quantity: 'Sản lượng',
-	quality: 'Chất lượng',
-};
+const ENTITY_LABELS = captureCopy.draftDisplay.entities;
+const KEY_LABELS = captureCopy.draftDisplay.keys;
 
 /** Backend payload fields that are internal plumbing, not user-facing rows. */
 const HIDDEN_KEYS: Record<string, true> = {
@@ -94,45 +34,11 @@ const HIDDEN_KEYS: Record<string, true> = {
 	targetId: true,
 };
 
-const DOMAIN_LABELS: Record<string, string> = {
-	CROP: 'Cây trồng',
-	LIVESTOCK: 'Chăn nuôi',
-	AQUA: 'Thủy sản',
-};
-
-const METHOD_LABELS: Record<string, string> = {
-	sowing: 'Gieo hạt',
-	transplant: 'Trồng cây con',
-	seedling: 'Trồng cây con',
-};
-
-const SITE_TYPE_LABELS: Record<string, string> = {
-	LUONG: 'Luống',
-	CHAU: 'Chậu',
-	GIAN: 'Giàn',
-	NHA_MANG: 'Nhà màng',
-	RUONG: 'Ruộng',
-};
-
-const EVENT_LABELS: Record<string, string> = {
-	planting: 'Trồng',
-	watering: 'Tưới',
-	weeding: 'Làm cỏ',
-	pruning: 'Tỉa cành/lá',
-	manual_pest_removal: 'Bắt sâu thủ công',
-	observation: 'Quan sát',
-	fertilizing: 'Bón phân',
-	spraying: 'Phun thuốc',
-	harvest: 'Thu hoạch',
-	feeding: 'Cho ăn',
-	egg_collection: 'Thu trứng',
-};
-
-const PRECISION_LABELS: Record<string, string> = {
-	day: 'Theo ngày',
-	time: 'Theo giờ',
-	approx: 'Ước tính',
-};
+const DOMAIN_LABELS = captureCopy.draftDisplay.domains;
+const METHOD_LABELS = captureCopy.draftDisplay.methods;
+const SITE_TYPE_LABELS = captureCopy.draftDisplay.siteTypes;
+const EVENT_LABELS = captureCopy.draftDisplay.events;
+const PRECISION_LABELS = captureCopy.draftDisplay.precisions;
 
 function formatDate(value: string): string {
 	const dateOnly = value.slice(0, 10);
@@ -142,8 +48,11 @@ function formatDate(value: string): string {
 }
 
 function readable(value: unknown): string {
-	if (value === null || value === undefined || value === '') return '—';
-	if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+	if (value === null || value === undefined || value === '')
+		return captureCopy.draftDisplay.emptyValue;
+	if (typeof value === 'boolean') {
+		return value ? captureCopy.draftDisplay.yes : captureCopy.draftDisplay.no;
+	}
 	if (typeof value === 'number') return new Intl.NumberFormat('vi-VN').format(value);
 	if (Array.isArray(value)) return value.map(readable).join(', ');
 	if (typeof value === 'object') return JSON.stringify(value);
@@ -194,7 +103,9 @@ function entityLabel(item: EntityDraftBundleItem): string {
 				: item.payload.intent === 'create_crop_planting'
 					? 'CROP'
 					: '';
-		return DOMAIN_LABELS[domain] ?? ENTITY_LABELS[item.entity_type] ?? 'Cây trồng / đàn / ao';
+		return (
+			DOMAIN_LABELS[domain] ?? ENTITY_LABELS[item.entity_type] ?? ENTITY_LABELS.PRODUCTION_UNIT
+		);
 	}
 	return ENTITY_LABELS[item.entity_type] ?? item.entity_type;
 }
@@ -256,7 +167,9 @@ export function formatDraftRows(
 			renderedKeys.add(key);
 			const isHousehold = item.entity_type === 'HOUSEHOLD_PROFILE';
 			const label =
-				key === 'displayName' && isHousehold ? 'Họ và tên' : (KEY_LABELS[key] ?? readable(key));
+				key === 'displayName' && isHousehold
+					? captureCopy.draftDisplay.householdName
+					: (KEY_LABELS[key] ?? readable(key));
 			const formatted = formatFieldValue(key, value);
 			const isArea = key === 'area_m2' || key === 'areaM2';
 			const suffix = isArea ? ` m²` : '';
@@ -271,9 +184,9 @@ export function formatDraftRows(
 			let previousText: string | undefined;
 			if (previous && Object.hasOwn(previous, key)) {
 				const previousValue = formatFieldValue(key, previous[key]);
-				const normalizedPrevious = previousValue || '—';
-				if (normalizedPrevious !== (formatted || '—')) {
-					previousText = `Cũ: ${normalizedPrevious}`;
+				const normalizedPrevious = previousValue || captureCopy.draftDisplay.emptyValue;
+				if (normalizedPrevious !== (formatted || captureCopy.draftDisplay.emptyValue)) {
+					previousText = captureCopy.draftDisplay.previous(normalizedPrevious);
 				}
 			}
 			lines.push(text);
@@ -348,8 +261,8 @@ export function formatDraftRows(
 			}
 		}
 		if (lines.length === 0) {
-			lines.push('Chưa có thông tin');
-			fieldLines.push({ key: 'empty', label: '', text: 'Chưa có thông tin' });
+			lines.push(captureCopy.draftDisplay.emptyRow);
+			fieldLines.push({ key: 'empty', label: '', text: captureCopy.draftDisplay.emptyRow });
 		}
 
 		const provenance = draft.field_provenance.filter(

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { captureCopy } from '../constants';
 	import type { CaptureChoice, CaptureFallbackAction } from '../types';
 	import OptionChipGroup from './OptionChipGroup.svelte';
 
@@ -32,7 +33,7 @@
 		maxWords = 15,
 		maxCandidates,
 		allowSkip = true,
-		skipLabel = 'Để sau',
+		skipLabel = captureCopy.question.skipLabel,
 		fallbackActions = ['other', 'unknown'],
 		heard = false,
 		speaking = false,
@@ -87,11 +88,11 @@
 					onclick={onReadAloud}
 				>
 					<Icon name="giong-noi" size={16} strokeWidth={1.75} />
-					{speaking ? 'Đang đọc…' : 'Nghe đọc'}
+					{speaking ? captureCopy.question.reading : captureCopy.question.readAloud}
 				</button>
 			{/if}
 			{#if heard}
-				<span class="type-caption text-ink-2">Đã đọc câu hỏi</span>
+				<span class="type-caption text-ink-2">{captureCopy.question.heard}</span>
 			{/if}
 			{#if allowSkip}
 				<button
