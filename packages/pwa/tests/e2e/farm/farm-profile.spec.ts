@@ -192,11 +192,12 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		await expect(page.getByText(/\d+ việc/)).toBeVisible();
 		await expect(page.getByText('Tưới nước lần đầu').first()).toBeVisible();
 		await expect(page.getByText('Chưa có ca chẩn đoán nào').first()).toBeVisible();
-		await expect(page.getByText(/Mức [ABC] —/)).toBeVisible();
 		await expect(
-			page.getByText(
-				'Đánh giá sơ bộ dựa trên thông tin bạn đã ghi, không thay thế xét nghiệm dư lượng.',
-			),
+			page.getByRole('heading', { level: 3, name: 'Đánh giá sản phẩm (VietGAP nội bộ)' }),
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Đánh giá VietGAP nội bộ' })).toBeVisible();
+		await expect(
+			page.getByText(/không thay thế tư vấn của cán bộ khuyến nông\/thú y/),
 		).toBeVisible();
 
 		await page.getByRole('button', { name: 'Sửa hồ sơ vườn' }).click();
@@ -244,6 +245,9 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		await page.reload();
 		await expect(page.getByText('15 m²')).toBeVisible();
 		await expect(page.getByText('45', { exact: true })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Quay lại' }).click();
+		await expect(page).toHaveURL(/\/home$/);
 	});
 
 	test('409 stale yêu cầu tải lại không ghi đè, hộ khác bị chặn 404', async ({

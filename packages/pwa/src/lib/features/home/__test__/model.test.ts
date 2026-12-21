@@ -5,7 +5,9 @@ import {
 	careTaskViewModel,
 	careTodayViewModel,
 	formatCareDate,
+	homeFieldFromUrl,
 	householdLocationLabel,
+	parseHomeField,
 	resolveLocationLabel,
 	weatherImpactSeverityLabel,
 	weatherViewModel,
@@ -49,6 +51,12 @@ const weatherSeed: WeatherCurrentResponse = {
 
 describe('home model', () => {
 	it('maps household location codes to readable labels and falls back to codes', () => {
+		expect(parseHomeField('livestock')).toBe('livestock');
+		expect(parseHomeField('thuy-san')).toBe('aquaculture');
+		expect(parseHomeField('unknown')).toBeUndefined();
+		expect(homeFieldFromUrl(new URL('http://localhost/home/aquaculture'))).toBe('aquaculture');
+		expect(homeFieldFromUrl(new URL('http://localhost/home?field=chan-nuoi'))).toBe('livestock');
+		expect(homeFieldFromUrl(new URL('http://localhost/home'))).toBe('crop');
 		expect(resolveLocationLabel('01', '00001')).toBe('Phúc Xá, Hà Nội');
 		expect(householdLocationLabel({ provinceCode: '79', communeCode: '26734' })).toBe(
 			'Bến Thành, Hồ Chí Minh',

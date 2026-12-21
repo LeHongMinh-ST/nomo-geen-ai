@@ -92,16 +92,16 @@
 				onAction={() => void weatherQuery.refetch()}
 			/>
 		{:else if weatherView?.available}
-			<a
-				href={voiceHref(homeCopy.weatherQuestion)}
-				class="block rounded-[24px] bg-white px-4 pt-3.5 text-ink no-underline"
-			>
+			<div class="rounded-[24px] bg-white px-4 pt-3.5 pb-3.5 text-ink">
 				<div class="flex items-center justify-between gap-3">
 					<span class="text-17 leading-6 font-medium">{weatherView.locationLabel}</span>
-					<span class="inline-flex min-h-10 items-center gap-0.5 text-14 text-ink-2">
-						{homeCopy.weatherDetail}
+					<a
+						href={resolve(homeRoutes.weather)}
+						class="inline-flex min-h-10 items-center gap-0.5 text-14 text-ink-2 no-underline"
+					>
+						{homeCopy.weatherViewAll}
 						<Icon name="chevrons-right" size={18} strokeWidth={1.75} />
-					</span>
+					</a>
 				</div>
 				<div
 					class="flex h-24 items-center gap-3.5 overflow-hidden rounded-block bg-[linear-gradient(135deg,#EAF6FD_0%,#D8EEFA_100%)] px-3.5 py-3"
@@ -174,17 +174,20 @@
 						{/each}
 					</div>
 				{/if}
-			</a>
+			</div>
 		{:else}
 			<div class="rounded-[24px] bg-white px-4 pt-3.5 pb-4 text-ink">
 				<div class="flex items-center justify-between gap-3">
 					<span class="text-17 leading-6 font-medium">
 						{weatherView?.locationLabel ?? homeCopy.locationFallback}
 					</span>
-					<span class="inline-flex min-h-10 items-center gap-0.5 text-14 text-ink-2">
-						{homeCopy.weatherDetail}
+					<a
+						href={resolve(homeRoutes.weather)}
+						class="inline-flex min-h-10 items-center gap-0.5 text-14 text-ink-2 no-underline"
+					>
+						{homeCopy.weatherViewAll}
 						<Icon name="chevrons-right" size={18} strokeWidth={1.75} />
-					</span>
+					</a>
 				</div>
 				<InlineBanner
 					tone="info"

@@ -24,9 +24,23 @@ async function apiGet<T>(request: APIRequestContext, token: string, path: string
 	return (await response.json()) as T;
 }
 
+async function apiPatch<T>(
+	request: APIRequestContext,
+	token: string,
+	path: string,
+	data: unknown,
+): Promise<{ status: number; body: T }> {
+	const response = await request.patch(`${API_BASE_URL}${path}`, {
+		headers: { authorization: `Bearer ${token}` },
+		data,
+	});
+	return { status: response.status(), body: (await response.json()) as T };
+}
+
 async function seedCarePlanWithTodayTask(
 	request: APIRequestContext,
 	token: string,
+	options: { startDaysAgo?: number } = {},
 ): Promise<{ planId: string; unitId: string; taskId: string; taskTitle: string }> {
 	const unique = randomUUID();
 	const session = await apiPost<{ sessionId: string }>(request, token, '/capture/sessions', {
@@ -77,6 +91,16 @@ async function seedCarePlanWithTodayTask(
 		unitId = units.find((unit) => unit.speciesLabel === 'Cải ngọt')?.id;
 	}
 	if (!unitId) throw new Error('Missing seeded production unit');
+
+	if (options.startDaysAgo && options.startDaysAgo > 0) {
+		const startDate = new Intl.DateTimeFormat('en-CA', {
+			timeZone: 'Asia/Ho_Chi_Minh',
+		}).format(new Date(Date.now() - options.startDaysAgo * 24 * 60 * 60 * 1000));
+		const patched = await apiPatch(request, token, `/farm-records/units/${unitId}`, {
+			startDate: `${startDate}T00:00:00.000Z`,
+		});
+		expect(patched.status).toBe(200);
+	}
 
 	const careSession = await apiPost<{ sessionId: string }>(request, token, '/capture/sessions', {
 		unitId,
@@ -215,7 +239,7 @@ test.describe('Home nhắc chăm sóc thật qua API /care/today', () => {
 		page,
 		authSession,
 	}) => {
-		await seedCarePlanWithTodayTask(page.request, authSession.accessToken);
+		const seeded = await seedCarePlanWithTodayTask(page.request, authSession.accessToken);
 
 		let reminderTitle = '';
 		await expect
@@ -244,5 +268,128 @@ test.describe('Home nhắc chăm sóc thật qua API /care/today', () => {
 		await expect(page).toHaveURL(/\/notifications$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeVisible();
 		await expect(page.getByText(reminderTitle).first()).toBeVisible();
+		await page.getByRole('button').filter({ hasText: reminderTitle }).first().click();
+		await expect(page).toHaveURL(new RegExp(`/home\\?taskId=${seeded.taskId}$`));
+		await expect(
+			page.getByRole('dialog').getByRole('heading', { name: seeded.taskTitle }),
+		).toBeVisible();
+	});
+
+	test('dời lịch và bỏ qua task gọi API thật kèm idempotency key, cập nhật danh sách và toast', async ({
+		page,
+		authSession,
+	}) => {
+		const seeded = await seedCarePlanWithTodayTask(page.request, authSession.accessToken);
+		await page.goto('/home');
+
+		const careSection = page.getByRole('region', { name: 'Nhắc chăm sóc' });
+		await expect(careSection.getByText(seeded.taskTitle).first()).toBeVisible();
+		await careSection
+			.locator('article', { hasText: seeded.taskTitle })
+			.getByRole('button', { name: 'Xem chi tiết' })
+			.click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: seeded.taskTitle })).toBeVisible();
+		await dialog.getByRole('button', { name: 'Dời lịch sang' }).click();
+		await dialog.getByRole('button', { name: 'Xong' }).click();
+		const rescheduleResponsePromise = page.waitForResponse(
+			(response) =>
+				/\/api\/v1\/care\/tasks\/[^/]+\/reschedule$/.test(new URL(response.url()).pathname) &&
+				response.request().method() === 'POST',
+		);
+		await dialog.getByRole('button', { name: 'Dời lịch', exact: true }).click();
+		const rescheduleResponse = await rescheduleResponsePromise;
+		expect(rescheduleResponse.status()).toBe(200);
+		expect((await rescheduleResponse.json()).version).toBe(2);
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText(`Đã dời lịch: ${seeded.taskTitle}`)).toBeVisible();
+
+		await careSection
+			.locator('article', { hasText: seeded.taskTitle })
+			.getByRole('button', { name: 'Xem chi tiết' })
+			.click();
+		const skipDialog = page.getByRole('dialog');
+		await expect(skipDialog.getByRole('heading', { name: seeded.taskTitle })).toBeVisible();
+		await skipDialog.getByLabel('Lý do bỏ qua (không bắt buộc)').fill('Trời mưa nên chưa làm');
+		const skipResponsePromise = page.waitForResponse(
+			(response) =>
+				/\/api\/v1\/care\/tasks\/[^/]+\/skip$/.test(new URL(response.url()).pathname) &&
+				response.request().method() === 'POST',
+		);
+		await skipDialog.getByRole('button', { name: 'Bỏ qua việc này' }).click();
+		const skipResponse = await skipResponsePromise;
+		expect(skipResponse.status()).toBe(200);
+		expect(await skipResponse.json()).toMatchObject({
+			status: 'SKIPPED',
+			skippedReason: 'Trời mưa nên chưa làm',
+		});
+		await expect(skipDialog).toBeHidden();
+		await expect(careSection.getByText(seeded.taskTitle)).toHaveCount(0);
+		await expect(page.getByText(`Đã bỏ qua: ${seeded.taskTitle}`)).toBeVisible();
+	});
+
+	test('task safetyRequired không có Hoàn thành việc generic, CTA mở luồng an toàn /voice', async ({
+		page,
+		authSession,
+	}) => {
+		const seeded = await seedCarePlanWithTodayTask(page.request, authSession.accessToken, {
+			startDaysAgo: 7,
+		});
+		expect(seeded.taskTitle).toBe('Bón phân đợt 1');
+
+		await page.goto('/home');
+		const careSection = page.getByRole('region', { name: 'Nhắc chăm sóc' });
+		const taskArticle = careSection.locator('article', { hasText: seeded.taskTitle }).first();
+		await expect(taskArticle).toBeVisible();
+		await expect(taskArticle.getByText('Yêu cầu an toàn')).toBeVisible();
+		await taskArticle.getByRole('button', { name: 'Kiểm tra với AI' }).click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: seeded.taskTitle })).toBeVisible();
+		await expect(dialog.getByText('Việc cần luồng an toàn')).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Hoàn thành việc' })).toHaveCount(0);
+		const safetyLink = dialog.getByRole('link', { name: 'Mở luồng an toàn' });
+		await expect(safetyLink).toHaveAttribute('href', '/voice');
+		await safetyLink.click();
+		await expect(page).toHaveURL(/\/voice$/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+	});
+
+	test('/home?taskId= mở đúng task detail', async ({ page, authSession }) => {
+		const seeded = await seedCarePlanWithTodayTask(page.request, authSession.accessToken);
+		await page.goto(`/home?taskId=${seeded.taskId}`);
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: seeded.taskTitle })).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Hoàn thành việc' })).toBeVisible();
+	});
+
+	test('lỗi care/today hiển thị error + thử lại phục hồi', async ({ page }) => {
+		let fail = true;
+		await page.route('**/api/v1/care/today', async (route) => {
+			if (!fail) {
+				await route.continue();
+				return;
+			}
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					statusCode: 500,
+					error: 'Internal Server Error',
+					code: 'INTERNAL_ERROR',
+					message: 'Máy chủ bận, thử lại sau.',
+				}),
+			});
+		});
+
+		await page.goto('/home');
+		const careSection = page.getByRole('region', { name: 'Nhắc chăm sóc' });
+		await expect(careSection.getByText('Không tải được nhắc chăm sóc')).toBeVisible();
+		await expect(careSection.getByText('Máy chủ bận, thử lại sau.').first()).toBeVisible();
+		fail = false;
+		await careSection.getByRole('button', { name: 'Thử lại' }).click();
+		await expect(careSection.getByText('Chưa có việc chăm sóc')).toBeVisible();
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
+	import { BottomNav, ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import type { VietGapUnit } from '#lib/features/safety';
 	import {
@@ -205,8 +205,8 @@
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
-	<PageHeader title={copy.title} backHref={farmRoutes.profile} />
-	<main class="flex flex-1 flex-col gap-4 px-4 pt-4 pb-10" aria-label={copy.title}>
+	<PageHeader title={copy.title} backHref={farmRoutes.home} />
+	<main class="flex flex-1 flex-col gap-4 px-4 pt-4 pb-[calc(140px+env(safe-area-inset-bottom,0px))]" aria-label={copy.title}>
 		{#if profileCache?.fromCache && profile}
 			<OfflineDataBanner
 				label={productionProfileCopy.offlineCacheLabel}
@@ -274,5 +274,6 @@
 			{/if}
 		{/if}
 	</main>
+	<BottomNav fixed />
 	<Toast bind:open={toastOpen} message={toastMessage} />
 </div>

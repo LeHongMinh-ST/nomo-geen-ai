@@ -275,7 +275,7 @@ test.describe('Offline G-13: cache đọc Home/hồ sơ và queue việc chăm s
 		);
 		expect(backHit).toBe('Quay lại');
 		await back.click();
-		await expect(page).toHaveURL(/\/profile$/);
+		await expect(page).toHaveURL(/\/home$/);
 
 		await context.setOffline(false);
 		await page.goto('/home');

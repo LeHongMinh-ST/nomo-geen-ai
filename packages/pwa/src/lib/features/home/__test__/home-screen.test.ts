@@ -11,6 +11,8 @@ import type {
 	WeatherCurrentResponse,
 } from '#lib/kernel/api';
 import { appOutbox } from '#lib/offline';
+import { page } from '$app/state';
+import { weatherQueryOptions } from '../queries';
 import HomeScreenHarness from './HomeScreenHarness.svelte';
 
 const apiMock = vi.hoisted(() => ({
@@ -221,6 +223,7 @@ function mockSuccess(): void {
 describe('HomeScreen server data', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		page.url = new URL('http://localhost/home');
 		authState.session = {
 			account: {
 				accountId: 'acc-1',
@@ -280,7 +283,7 @@ describe('HomeScreen server data', () => {
 
 		expect(apiMock.getHousehold).toHaveBeenCalledOnce();
 		expect(apiMock.currentWeather).toHaveBeenCalledWith();
-		expect(apiMock.getCareToday).toHaveBeenCalledOnce();
+		await waitFor(() => expect(apiMock.getCareToday).toHaveBeenCalledOnce());
 	});
 
 	it('renders generic and per-unit weather impacts with recommendations', async () => {
@@ -523,8 +526,38 @@ describe('HomeScreen server data', () => {
 		expect(dialog.textContent).toContain('Việc cần luồng an toàn');
 		expect(dialog.textContent).not.toContain('Hoàn thành việc');
 		const safetyLink = getByRole('link', { name: 'Mở luồng an toàn' });
-		expect(safetyLink.getAttribute('href')).toBe('/ai');
+		expect(safetyLink.getAttribute('href')).toBe('/voice');
 		expect(apiMock.completeCareTask).not.toHaveBeenCalled();
+	});
+
+	it('opens the linked task detail from /home?taskId=', async () => {
+		page.url = new URL('http://localhost/home?taskId=task-water');
+		apiMock.getHousehold.mockResolvedValue(householdResponse);
+		apiMock.currentWeather.mockResolvedValue(weatherResponse);
+		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
+		apiMock.getCareToday.mockResolvedValue(careTodayResponse);
+
+		const { findByRole } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		const dialog = await findByRole('dialog');
+		expect(dialog.textContent).toContain('Tưới nước lần đầu');
+		expect(dialog.textContent).toContain('Hoàn thành việc');
+	});
+
+	it('shows a warning when /home?taskId= no longer exists in care today', async () => {
+		page.url = new URL('http://localhost/home?taskId=task-missing');
+		apiMock.getHousehold.mockResolvedValue(householdResponse);
+		apiMock.currentWeather.mockResolvedValue(weatherResponse);
+		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
+		apiMock.getCareToday.mockResolvedValue(careTodayResponse);
+
+		const { findByText } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect(await findByText('Không tìm thấy việc cần mở')).toBeTruthy();
 	});
 
 	it('skips and reschedules care tasks with the API payloads', async () => {
@@ -549,6 +582,7 @@ describe('HomeScreen server data', () => {
 		await waitFor(() =>
 			expect(apiMock.skipCareTask).toHaveBeenCalledWith('task-water', {
 				reason: 'Trời mưa nên chưa tưới',
+				idempotencyKey: 'care-skip-task-water-v1',
 			}),
 		);
 		expect(await skipRender.findByText('Đã bỏ qua: Tưới nước lần đầu')).toBeTruthy();
@@ -569,6 +603,7 @@ describe('HomeScreen server data', () => {
 				dueDate: '2026-12-18',
 				dueTime: '07:00',
 				expectedVersion: 1,
+				idempotencyKey: 'care-reschedule-task-water-v1-2026-12-18-07:00',
 			}),
 		);
 		expect(await rescheduleRender.findByText('Đã dời lịch: Tưới nước lần đầu')).toBeTruthy();
@@ -725,7 +760,7 @@ describe('HomeScreen server data', () => {
 
 	it('renders 3 bottom-nav items and the AI entry links', async () => {
 		mockSuccess();
-		const { findByRole, getByRole, getAllByRole } = render(HomeScreenHarness, {
+		const { findByRole, getByRole } = render(HomeScreenHarness, {
 			props: { client: createTestClient() },
 		});
 
@@ -734,13 +769,62 @@ describe('HomeScreen server data', () => {
 			within(nav)
 				.getAllByRole('button')
 				.map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim()),
-		).toEqual(['Trang chủ', 'AI', 'Cá nhân']);
+		).toEqual(['Trang chủ', 'Hỏi AI', 'Hồ sơ sản xuất']);
 
+		expect(getByRole('link', { name: 'Hồ sơ cá nhân' }).getAttribute('href')).toBe('/profile');
+		expect(await findByRole('link', { name: 'Xem 7 ngày' })).toBeTruthy();
+		expect(getByRole('link', { name: 'Xem 7 ngày' }).getAttribute('href')).toBe('/weather');
 		expect(getByRole('textbox', { name: 'Nhập câu hỏi cho NomoGreen' })).toBeTruthy();
 		expect(getByRole('link', { name: /^Nói$/ }).getAttribute('href')).toBe('/voice');
-		expect(getByRole('link', { name: 'Chụp ảnh' }).getAttribute('href')).toBe('/diagnosis');
-		const aiLinks = getAllByRole('link').filter((link) => link.getAttribute('href') === '/ai');
-		expect(aiLinks.length).toBeGreaterThanOrEqual(2);
+		expect(getByRole('link', { name: 'Quét ảnh' }).getAttribute('href')).toBe(
+			'/diagnosis?field=crop',
+		);
+		expect(getByRole('link', { name: 'Lịch sử hỏi đáp' }).getAttribute('href')).toBe(
+			'/voice?history=1',
+		);
+		expect(getByRole('link', { name: 'Lịch sử quét' }).getAttribute('href')).toBe(
+			'/diagnosis?view=history',
+		);
+		expect(getByRole('button', { name: 'Trồng trọt' }).getAttribute('aria-pressed')).toBe('true');
+		expect(getByRole('button', { name: 'Chăn nuôi' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Thủy sản' })).toBeTruthy();
 		expect(getByRole('link', { name: 'Lá cà chua bị vàng là sao?' })).toBeTruthy();
+		expect(document.querySelector('a[href="/ai"]')).toBeNull();
+	});
+
+	it('passes the selected domain and route field into AI links', async () => {
+		mockSuccess();
+		const { findByRole, getByRole } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		await findByRole('navigation', { name: 'Điều hướng chính' });
+		await fireEvent.click(getByRole('button', { name: 'Chăn nuôi' }));
+		expect(getByRole('button', { name: 'Chăn nuôi' }).getAttribute('aria-pressed')).toBe('true');
+		expect(getByRole('link', { name: 'Quét ảnh' }).getAttribute('href')).toBe(
+			'/diagnosis?field=livestock',
+		);
+		const suggested = getByRole('link', { name: 'Lá cà chua bị vàng là sao?' }).getAttribute(
+			'href',
+		);
+		const suggestionParams = new URLSearchParams(suggested?.split('?')[1] ?? '');
+		expect(suggestionParams.get('q')).toBe('Lá cà chua bị vàng là sao?');
+		expect(suggestionParams.get('field')).toBe('livestock');
+	});
+
+	it('uses the /home/[field] route domain as the initial field', async () => {
+		page.url = new URL('http://localhost/home/aquaculture');
+		mockSuccess();
+		const { findByRole } = render(HomeScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		expect((await findByRole('button', { name: 'Thủy sản' })).getAttribute('aria-pressed')).toBe(
+			'true',
+		);
+	});
+
+	it('refreshes weather hourly through query options', () => {
+		expect(weatherQueryOptions('hh-1').refetchInterval).toBe(60 * 60 * 1000);
 	});
 });

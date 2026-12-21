@@ -224,8 +224,8 @@
 						<span class="type-caption">AI</span>
 					</div>
 					<div class="flex flex-col items-center gap-1 text-ink-2">
-						<NavIcon name="ca-nhan" size={30} />
-						<span class="type-caption">Cá nhân</span>
+						<NavIcon name="ho-so" size={30} />
+						<span class="type-caption">Hồ sơ sản xuất</span>
 					</div>
 				</div>
 			</div>

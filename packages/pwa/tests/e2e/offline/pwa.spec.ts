@@ -142,9 +142,13 @@ test.describe('Phạm vi UI MVP AI-first', () => {
 		const deadLinks = 'a[href="/expert"], a[href="/community"], a[href^="/setup"]';
 		await page.goto('/home');
 		await expect(page.getByRole('button', { name: 'Hỏi AI', exact: true }).first()).toBeVisible();
-		await expect(page.locator('a[href="/voice"]')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Nói', exact: true })).toHaveAttribute(
+			'href',
+			'/voice',
+		);
+		await expect(page.locator('a[href="/ai"]')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Trang chủ' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hồ sơ vườn' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toBeVisible();
 		await expect(page.locator(deadLinks)).toHaveCount(0);
 		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 
@@ -207,7 +211,7 @@ test.describe('Design System interactions', () => {
 				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt'),
 			);
 			if (!selectedCrop) throw new Error('Missing selected crop chip');
-			const aiNav = document.querySelector('button[aria-label="AI"]');
+			const aiNav = document.querySelector('button[aria-label="Hỏi AI"]');
 			if (!aiNav) throw new Error('Missing voice nav button');
 			const input = document.querySelector('input');
 			if (!input) throw new Error('Missing input');

@@ -3,14 +3,27 @@
  * Server-backed weather/notifications/profile data lives in queries.ts/model.ts.
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
+import type { IconName } from '#lib/icons/paths';
+
 export const homeRoutes = {
 	voice: '/voice',
+	weather: '/weather',
+	farm: '/farm',
 	profile: '/profile',
 	notifications: '/notifications',
 	diagnosis: '/diagnosis',
 	designSystem: '/design-system',
-	ai: '/ai',
 } as const;
+
+export const homeDomains = [
+	{ value: 'crop', label: 'Trồng trọt', icon: 'trong-trot' },
+	{ value: 'livestock', label: 'Chăn nuôi', icon: 'ga' },
+	{ value: 'aquaculture', label: 'Thủy sản', icon: 'ao-nuoc' },
+] as const satisfies ReadonlyArray<{
+	value: 'crop' | 'livestock' | 'aquaculture';
+	label: string;
+	icon: IconName;
+}>;
 
 /** Seed/reference catalog subset used to render household location codes. */
 export const locationCatalog = {
@@ -71,12 +84,10 @@ export const homeCopy = {
 	locationFallback: 'Địa bàn của hộ',
 	notificationsLabel: 'Thông báo',
 	notificationsLabelUnread: 'Thông báo, {count} tin mới',
+	profileLinkLabel: 'Hồ sơ cá nhân',
 	profileErrorTitle: 'Không tải được hồ sơ hộ',
 	notificationsErrorTitle: 'Không tải được thông báo',
 	retryLabel: 'Thử lại',
-	askCardTitle: 'Hỏi NomoGreen',
-	askCardSubtitle: 'Hỏi về cây trồng, vật nuôi',
-	voiceCta: 'Nói',
 	voicePrompt: '',
 	aiTitle: 'Hỏi NomoGreen AI',
 	aiSubtitle: 'Nhập câu hỏi, nói hoặc gửi ảnh để được tư vấn.',
@@ -84,9 +95,10 @@ export const homeCopy = {
 	aiInputPlaceholder: 'Ví dụ: Cải ngọt bị sâu tơ xử lý sao?',
 	aiSubmit: 'Gửi câu hỏi',
 	aiMic: 'Nói',
-	aiImage: 'Chụp ảnh',
+	aiImage: 'Quét ảnh',
 	aiHistory: 'Lịch sử hỏi đáp',
-	aiCenter: 'Trung tâm AI',
+	aiScanHistory: 'Lịch sử quét',
+	aiDomainLabel: 'Lĩnh vực',
 	aiSuggestedTitle: 'Câu hỏi gợi ý',
 	careTitle: 'Nhắc chăm sóc',
 	careLoading: 'Đang tải nhắc chăm sóc…',
@@ -104,18 +116,17 @@ export const homeCopy = {
 	careDetailStatusLabel: 'Trạng thái',
 	careNoTime: 'Cả ngày',
 	careCompleteCta: 'Hoàn thành việc',
-	careCompleteLoading: 'Đang hoàn thành…',
 	careSkipReasonLabel: 'Lý do bỏ qua (không bắt buộc)',
 	careSkipReasonPlaceholder: 'Ví dụ: trời mưa nên chưa tưới',
 	careSkipCta: 'Bỏ qua việc này',
-	careSkipLoading: 'Đang bỏ qua…',
 	careRescheduleLabel: 'Dời lịch sang',
 	careRescheduleHint: 'Chọn ngày và giờ mới cho việc này.',
 	careRescheduleCta: 'Dời lịch',
-	careRescheduleLoading: 'Đang dời lịch…',
 	careRescheduleInvalid: 'Chọn ngày giờ mới hợp lệ.',
 	careActionErrorTitle: 'Chưa thực hiện được thao tác',
 	careActionRetry: 'Thử lại',
+	careTaskNotFoundTitle: 'Không tìm thấy việc cần mở',
+	careTaskNotFoundDescription: 'Việc này có thể đã được xử lý hoặc không còn trong lịch chăm sóc.',
 	offlineCacheLabels: {
 		weather: 'Thời tiết',
 		care: 'Nhắc chăm sóc',
@@ -134,7 +145,6 @@ export const homeCopy = {
 	careQueuedToastComplete: (title: string) => `Đã xếp hàng hoàn thành: ${title}`,
 	careQueuedToastSkip: (title: string) => `Đã xếp hàng bỏ qua: ${title}`,
 	careQueuedToastReschedule: (title: string) => `Đã xếp hàng dời lịch: ${title}`,
-	careQueueFailedNote: 'Mở hàng đợi đồng bộ để thử lại hoặc bỏ mục.',
 	careSafetyTitle: 'Việc cần luồng an toàn',
 	careSafetyDescription:
 		'Không hoàn thành trực tiếp được. Hãy ghi nhận sản phẩm bón/phun/thuốc và thời gian cách ly qua luồng an toàn trước.',
@@ -147,15 +157,13 @@ export const homeCopy = {
 	careStatusOverdue: 'Quá hạn',
 	careStatusPending: 'Chưa làm',
 	weatherTitle: 'Thời tiết hôm nay',
-	weatherDetail: 'Chi tiết',
+	weatherViewAll: 'Xem 7 ngày',
 	weatherLoading: 'Đang tải thời tiết…',
 	weatherErrorTitle: 'Không tải được thời tiết',
 	weatherUnavailable: 'Chưa cập nhật được thời tiết cho địa bàn này.',
 	weatherSummaryFallback: 'Đã cập nhật từ máy chủ',
 	weatherNoAlert: 'Hiện không có cảnh báo thời tiết.',
 	weatherAlertAction: 'Xem chi tiết',
-	weatherAlertQuestion: 'Cảnh báo thời tiết hôm nay thế nào?',
-	weatherQuestion: 'Thời tiết hôm nay thế nào?',
 	weatherImpactsTitle: 'Tác động & khuyến nghị',
 	weatherImpactGenericLabel: 'Toàn hộ',
 	weatherImpactUnitFallback: 'Đơn vị chưa rõ loài',
@@ -167,20 +175,11 @@ export const homeCopy = {
 		rain: 'Mưa',
 		noRain: 'Không mưa',
 	},
-	scanTitle: 'Quét sâu bệnh',
-	scanHistory: 'Lịch sử',
-	scanDescription: 'Chụp ảnh cây trồng, vật nuôi bị bệnh. NomoGreen cho biết bị gì và cách xử lý.',
-	scanCamera: 'Chụp ảnh',
-	askTitle: 'Hỏi đáp',
-	askOther: 'Hỏi câu khác',
-	askSubtitle: 'Bà con hay hỏi:',
 	suggestedQuestions: [
 		{ id: 'tomato-yellow', question: 'Lá cà chua bị vàng là sao?' },
 		{ id: 'chicken-white-droppings', question: 'Gà ủ rũ, đi phân trắng?' },
 		{ id: 'spray-today', question: 'Phun thuốc hôm nay được không?' },
 	] as const,
-	installApp: 'Cài ứng dụng',
-	iosInstallHint: 'Trên iPhone: chọn Chia sẻ → “Thêm vào MH chính”.',
 } as const;
 
 export const weatherImpactSeverityLabels: Record<string, string> = {

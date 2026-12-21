@@ -58,7 +58,7 @@
 	});
 
 	function editByVoice(): void {
-		void goto(`${resolve(profileRoutes.ai)}?q=${encodeURIComponent(personalInfoCopy.editPrompt)}`);
+		void goto(`${resolve(profileRoutes.voice)}?q=${encodeURIComponent(personalInfoCopy.editPrompt)}`);
 	}
 </script>
 

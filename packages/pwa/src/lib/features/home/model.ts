@@ -87,6 +87,42 @@ export interface WeatherView {
 
 export type CareGroupKey = 'today' | 'tomorrow' | 'overdue';
 
+export type HomeField = 'crop' | 'livestock' | 'aquaculture';
+
+export function isHomeField(value: string | null | undefined): value is HomeField {
+	return value === 'crop' || value === 'livestock' || value === 'aquaculture';
+}
+
+/** Normalize a field code/alias from route path or query; unknown values are ignored. */
+export function parseHomeField(value: string | null | undefined): HomeField | undefined {
+	if (!value) return undefined;
+	const normalized = value.trim().toLowerCase();
+	if (isHomeField(normalized)) return normalized;
+	if (normalized === 'herd' || normalized === 'animal' || normalized === 'chan-nuoi') {
+		return 'livestock';
+	}
+	if (
+		normalized === 'pond' ||
+		normalized === 'fish' ||
+		normalized === 'aquatic' ||
+		normalized === 'thuy-san'
+	) {
+		return 'aquaculture';
+	}
+	if (normalized === 'plant' || normalized === 'trong-trot') return 'crop';
+	return undefined;
+}
+
+/** Read the Home domain from `/home/[field]` or `?field=`; defaults to crop. */
+export function homeFieldFromUrl(url: {
+	pathname: string;
+	searchParams: { get(name: string): string | null };
+}): HomeField {
+	const segments = url.pathname.split('/').filter(Boolean);
+	const fromPath = segments[0] === 'home' && segments[1] ? parseHomeField(segments[1]) : undefined;
+	return fromPath ?? parseHomeField(url.searchParams.get('field')) ?? 'crop';
+}
+
 /** API care task mapped onto TodayTask for the read-only farm task components. */
 export interface CareTaskView extends TodayTask {
 	dueDate: string;
