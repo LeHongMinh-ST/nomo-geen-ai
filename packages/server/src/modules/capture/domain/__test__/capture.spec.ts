@@ -4,6 +4,7 @@ import { ALLOWED_CAPTURE_INTENTS } from '../capture.types.js';
 import { assertTransition, canTransition } from '../capture-state-machine.js';
 import {
   assertValidDrafts,
+  assertValidHouseholdLocations,
   computeMissingRequired,
   isSafetyBlocked,
   recomputeMissingRequired,
@@ -287,5 +288,192 @@ describe('Capture domain', () => {
       },
     ];
     expect(() => assertValidDrafts(drafts)).toThrow(/thuốc|hóa chất/i);
+  });
+
+  it('validates household profile slots, enums, field allow-list and provenance', () => {
+    const provenance = (keys: string[]) =>
+      keys.map((path) => ({
+        path,
+        value: 'x',
+        source: 'user_text' as const,
+        status: 'confirmed' as const,
+      }));
+    const onboarding = (
+      payload: Record<string, unknown>,
+      fields = Object.keys(payload).filter(
+        (key) => key !== 'intent' && key !== 'rawText',
+      ),
+    ): CaptureDraftInput => ({
+      operation: 'UPDATE',
+      entityType: 'HOUSEHOLD_PROFILE',
+      targetId: 'household-1',
+      payload: { intent: 'onboarding_conversation', ...payload },
+      fieldProvenance: provenance(fields),
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    });
+
+    const valid = onboarding({
+      displayName: 'Hộ nhà Lan',
+      provinceCode: '01',
+      communeCode: '00004',
+      goals: ['family_food', 'market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    recomputeMissingRequired([valid]);
+    expect(valid.missingRequired).toEqual([]);
+    expect(() => assertValidDrafts([valid])).not.toThrow();
+
+    const noLocation = onboarding({}, []);
+    recomputeMissingRequired([noLocation]);
+    expect(noLocation.missingRequired).toEqual(['householdLocation']);
+    expect(() => assertValidDrafts([noLocation])).toThrow(
+      expect.objectContaining({ code: 'DRAFT_MISSING_REQUIRED' }),
+    );
+
+    const onlyProvince = onboarding({ provinceCode: '01' });
+    recomputeMissingRequired([onlyProvince]);
+    expect(onlyProvince.missingRequired).toEqual(['householdLocation']);
+
+    const updateEmpty: CaptureDraftInput = {
+      operation: 'UPDATE',
+      entityType: 'HOUSEHOLD_PROFILE',
+      targetId: 'household-1',
+      payload: { intent: 'update_household_profile' },
+      fieldProvenance: [],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT',
+    };
+    recomputeMissingRequired([updateEmpty]);
+    expect(updateEmpty.missingRequired).toEqual(['householdProfileUpdate']);
+    expect(() => assertValidDrafts([updateEmpty])).toThrow(
+      expect.objectContaining({ code: 'DRAFT_MISSING_REQUIRED' }),
+    );
+
+    const updateValid: CaptureDraftInput = {
+      ...updateEmpty,
+      payload: { intent: 'update_household_profile', goals: ['safe_produce'] },
+      fieldProvenance: provenance(['goals']),
+    };
+    recomputeMissingRequired([updateValid]);
+    expect(() => assertValidDrafts([updateValid])).not.toThrow();
+
+    const wrongEntity = { ...valid, entityType: 'FARM_PROFILE' as const };
+    expect(() => assertValidDrafts([wrongEntity])).toThrow(
+      expect.objectContaining({ code: 'ENTITY_TYPE_MISMATCH' }),
+    );
+
+    const wrongOperation = { ...valid, operation: 'CREATE' as const };
+    expect(() => assertValidDrafts([wrongOperation])).toThrow(
+      expect.objectContaining({ code: 'OPERATION_MISMATCH' }),
+    );
+
+    const invalidField = onboarding(
+      { provinceCode: '01', communeCode: '00004', districtCode: '01001' },
+      ['provinceCode', 'communeCode', 'districtCode'],
+    );
+    expect(() => assertValidDrafts([invalidField])).toThrow(
+      expect.objectContaining({ code: 'INVALID_HOUSEHOLD_PROFILE_FIELD' }),
+    );
+
+    const invalidGoal = onboarding(
+      { provinceCode: '01', communeCode: '00004', goals: ['organic'] },
+      ['provinceCode', 'communeCode', 'goals'],
+    );
+    expect(() => assertValidDrafts([invalidGoal])).toThrow(
+      expect.objectContaining({ code: 'INVALID_HOUSEHOLD_GOAL' }),
+    );
+
+    const invalidGroup = onboarding(
+      {
+        provinceCode: '01',
+        communeCode: '00004',
+        sensitiveGroups: ['diabetes'],
+      },
+      ['provinceCode', 'communeCode', 'sensitiveGroups'],
+    );
+    expect(() => assertValidDrafts([invalidGroup])).toThrow(
+      expect.objectContaining({ code: 'INVALID_SENSITIVE_GROUP' }),
+    );
+
+    for (const displayName of ['   ', 'x'.repeat(161)]) {
+      const invalidName = onboarding(
+        { provinceCode: '01', communeCode: '00004', displayName },
+        ['provinceCode', 'communeCode', 'displayName'],
+      );
+      expect(() => assertValidDrafts([invalidName])).toThrow(
+        expect.objectContaining({ code: 'INVALID_DISPLAY_NAME' }),
+      );
+    }
+
+    const missingProvenance = onboarding(
+      { provinceCode: '01', communeCode: '00004', displayName: 'Hộ' },
+      ['provinceCode', 'communeCode'],
+    );
+    expect(() => assertValidDrafts([missingProvenance])).toThrow(
+      expect.objectContaining({ code: 'PROVENANCE_REQUIRED' }),
+    );
+
+    const guessedProvenance = onboarding(
+      { provinceCode: '01', communeCode: '00004' },
+      ['provinceCode', 'communeCode'],
+    );
+    const firstProvenance = guessedProvenance.fieldProvenance[0];
+    if (!firstProvenance) throw new Error('Expected provenance entry');
+    guessedProvenance.fieldProvenance[0] = {
+      ...firstProvenance,
+      source: 'llm_guess' as never,
+    };
+    expect(() => assertValidDrafts([guessedProvenance])).toThrow(
+      expect.objectContaining({ code: 'INVALID_FIELD_SOURCE' }),
+    );
+  });
+
+  it('rejects household locations outside the reference catalog and mismatched pairs', async () => {
+    const knownPairs: Record<string, true> = {
+      '01:00004': true,
+      '79:26743': true,
+    };
+    const exists = async (provinceCode: string, communeCode: string) =>
+      knownPairs[`${provinceCode}:${communeCode}`] === true;
+    const draft = (provinceCode: string, communeCode: string) =>
+      ({
+        operation: 'UPDATE',
+        entityType: 'HOUSEHOLD_PROFILE',
+        targetId: 'household-1',
+        payload: {
+          intent: 'onboarding_conversation',
+          provinceCode,
+          communeCode,
+        },
+        fieldProvenance: [],
+        missingRequired: [],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      }) satisfies CaptureDraftInput;
+
+    await expect(
+      assertValidHouseholdLocations([draft('01', '00004')], exists),
+    ).resolves.toBeUndefined();
+    for (const [provinceCode, communeCode] of [
+      ['99', '00004'],
+      ['01', '99999'],
+      ['01', '26743'],
+    ] as const) {
+      await expect(
+        assertValidHouseholdLocations(
+          [draft(provinceCode, communeCode)],
+          exists,
+        ),
+      ).rejects.toMatchObject({ code: 'LOCATION_NOT_FOUND' });
+    }
+    await expect(
+      assertValidHouseholdLocations([draft('01', 'x')], exists),
+    ).rejects.toMatchObject({ code: 'INVALID_LOCATION' });
   });
 });
