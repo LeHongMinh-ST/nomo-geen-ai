@@ -28,6 +28,9 @@ const legacyHousehold = {
 	notifyWeather: true,
 	notifyDiagnosis: true,
 	notifyCapture: true,
+	reminderEnabled: true,
+	quietHoursStart: null,
+	quietHoursEnd: null,
 };
 
 const account = {

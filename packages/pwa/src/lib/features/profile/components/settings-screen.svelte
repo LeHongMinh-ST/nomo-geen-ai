@@ -1,91 +1,237 @@
 <script lang="ts">
 	import { Card, InlineBanner, PageHeader, Switch } from '#lib/components';
 	import { authState, updatePreferences } from '#lib/features/auth';
+	import {
+		notificationComponentsCopy,
+		QuietHoursSetting,
+	} from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import {
-		type AppSettings,
 		applyTextScale,
 		loadAppSettings,
 		saveAppSettings,
 	} from '#lib/kernel/settings/app-settings';
 	import { profileRoutes, settingsCopy } from '../constants';
+	import type { NotificationPreferences } from '../types';
+	import NotificationSettings from './NotificationSettings.svelte';
+
+	interface SettingsState {
+		largeText: boolean;
+		readAnswers: boolean;
+		notifications: NotificationPreferences;
+		quietEnabled: boolean;
+		quietStart: string;
+		quietEnd: string;
+	}
 
 	const household = authState.session?.household;
 	const settingsScope = household?.householdId;
+	const local = loadAppSettings(settingsScope);
+	const quietStartInitial = household?.quietHoursStart ?? '22:00';
+	const quietEndInitial = household?.quietHoursEnd ?? '06:00';
+	const quietEnabledInitial = Boolean(household?.quietHoursStart && household?.quietHoursEnd);
 
-	function initialSettings(): AppSettings {
-		const local = loadAppSettings(settingsScope);
-		if (!household) return local;
+	function initialSettings(): SettingsState {
+		if (!household) {
+			return {
+				largeText: local.largeText,
+				readAnswers: local.readAnswers,
+				notifications: {
+					enabled: local.notifications,
+					weather: local.notifications,
+					schedule: local.notifications,
+					safety: true,
+					community: local.notifications,
+					aiResults: local.notifications,
+				},
+				quietEnabled: false,
+				quietStart: quietStartInitial,
+				quietEnd: quietEndInitial,
+			};
+		}
+		const enabled =
+			household.notifyWeather ||
+			household.notifyDiagnosis ||
+			household.notifyCapture ||
+			household.reminderEnabled;
 		return {
-			...local,
 			largeText: household.textScale === 'large',
 			readAnswers: household.voiceEnabled,
-			notifications: household.notifyWeather,
+			notifications: {
+				enabled,
+				weather: household.notifyWeather,
+				schedule: household.reminderEnabled,
+				safety: true,
+				community: household.notifyCapture,
+				aiResults: household.notifyDiagnosis,
+			},
+			quietEnabled: quietEnabledInitial,
+			quietStart: quietStartInitial,
+			quietEnd: quietEndInitial,
+		};
+	}
+
+	function cloneSettings(value: SettingsState): SettingsState {
+		return {
+			...value,
+			notifications: { ...value.notifications },
 		};
 	}
 
 	const initial = initialSettings();
-	let settings = $state<AppSettings>({ ...initial });
-	let persisted = $state<AppSettings>({ ...initial });
+	let settings = $state<SettingsState>(cloneSettings(initial));
+	let persisted = $state<SettingsState>(cloneSettings(initial));
+	let quietError = $state('');
 	let errorMessage = $state('');
+	let savedMessage = $state('');
+	let saving = $state(false);
 	let syncInFlight = false;
 	let pendingSync = false;
 
+	const QUIET_HOURS_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 	$effect(() => {
-		const snapshot: AppSettings = { ...settings };
-		applyTextScale(snapshot.largeText);
-		if (settingsScope) saveAppSettings(snapshot, settingsScope);
+		applyTextScale(settings.largeText);
+		if (settingsScope) {
+			saveAppSettings(
+				{
+					...local,
+					largeText: settings.largeText,
+					readAnswers: settings.readAnswers,
+					notifications: settings.notifications.enabled,
+				},
+				settingsScope,
+			);
+		}
 	});
 
+	function validateQuietHours(): string {
+		if (!settings.quietEnabled) return '';
+		if (
+			!QUIET_HOURS_PATTERN.test(settings.quietStart) ||
+			!QUIET_HOURS_PATTERN.test(settings.quietEnd)
+		) {
+			return 'Giờ yên lặng phải theo định dạng HH:mm.';
+		}
+		if (settings.quietStart === settings.quietEnd) {
+			return notificationComponentsCopy.quietHours.sameTimeError;
+		}
+		return '';
+	}
+
 	function rollback(): void {
-		settings = { ...persisted, voiceRegion: settings.voiceRegion };
+		settings = cloneSettings(persisted);
+		quietError = '';
+	}
+
+	function notificationEnabled(notifications: NotificationPreferences): boolean {
+		return notifications.enabled;
 	}
 
 	async function syncPreferences(): Promise<void> {
 		if (!authState.session) return;
+		quietError = validateQuietHours();
+		if (quietError) return;
 		if (syncInFlight) {
 			pendingSync = true;
 			return;
 		}
 		syncInFlight = true;
+		saving = true;
+		savedMessage = '';
 		try {
 			do {
 				pendingSync = false;
-				const snapshot: AppSettings = { ...settings };
+				const snapshot: SettingsState = cloneSettings(settings);
+				const master = notificationEnabled(snapshot.notifications);
+				const quietStart = snapshot.quietEnabled ? snapshot.quietStart : null;
+				const quietEnd = snapshot.quietEnabled ? snapshot.quietEnd : null;
 				try {
 					const result = await updatePreferences({
 						textScale: snapshot.largeText ? 'large' : 'normal',
 						voiceEnabled: snapshot.readAnswers,
-						notifyWeather: snapshot.notifications,
-						notifyDiagnosis: snapshot.notifications,
-						notifyCapture: snapshot.notifications,
+						notifyWeather: master && snapshot.notifications.weather,
+						notifyDiagnosis: master && snapshot.notifications.aiResults,
+						notifyCapture: master && snapshot.notifications.community,
+						reminderEnabled: master && snapshot.notifications.schedule,
+						quietHoursStart: quietStart,
+						quietHoursEnd: quietEnd,
 					});
+					const resultEnabled =
+						result.notifyWeather ||
+						result.notifyDiagnosis ||
+						result.notifyCapture ||
+						result.reminderEnabled;
 					persisted = {
-						...persisted,
 						largeText: result.textScale === 'large',
 						readAnswers: result.voiceEnabled,
-						notifications: result.notifyWeather,
+						notifications: {
+							enabled: resultEnabled,
+							weather: result.notifyWeather,
+							schedule: result.reminderEnabled,
+							safety: true,
+							community: result.notifyCapture,
+							aiResults: result.notifyDiagnosis,
+						},
+						quietEnabled: Boolean(result.quietHoursStart && result.quietHoursEnd),
+						quietStart: result.quietHoursStart ?? snapshot.quietStart,
+						quietEnd: result.quietHoursEnd ?? snapshot.quietEnd,
 					};
 					if (!pendingSync) {
-						settings = { ...persisted, voiceRegion: settings.voiceRegion };
+						settings = cloneSettings(persisted);
 						errorMessage = '';
+						savedMessage = settingsCopy.saved;
 					}
 				} catch (error) {
 					rollback();
 					pendingSync = false;
+					savedMessage = '';
 					errorMessage = apiErrorMessage(error);
 					break;
 				}
 			} while (pendingSync);
 		} finally {
 			syncInFlight = false;
+			saving = false;
 		}
 	}
 
-	function updateSetting(key: 'largeText' | 'notifications', checked: boolean): void {
-		settings = { ...settings, [key]: checked };
+	function updateLargeText(checked: boolean): void {
+		settings = { ...settings, largeText: checked };
 		errorMessage = '';
+		savedMessage = '';
 		void syncPreferences();
+	}
+
+	function updateReadAnswers(checked: boolean): void {
+		settings = { ...settings, readAnswers: checked };
+		errorMessage = '';
+		savedMessage = '';
+		void syncPreferences();
+	}
+
+	function updateNotifications(next: NotificationPreferences): void {
+		const turnedOn = next.enabled && !settings.notifications.enabled;
+		const notifications = turnedOn
+			? { ...next, weather: true, schedule: true, community: true, aiResults: true }
+			: next;
+		settings = { ...settings, notifications };
+		errorMessage = '';
+		savedMessage = '';
+		void syncPreferences();
+	}
+
+	function updateQuietHours(next: { enabled: boolean; start: string; end: string }): void {
+		settings = {
+			...settings,
+			quietEnabled: next.enabled,
+			quietStart: next.start,
+			quietEnd: next.end,
+		};
+		errorMessage = '';
+		savedMessage = '';
+		quietError = validateQuietHours();
+		if (!quietError) void syncPreferences();
 	}
 </script>
 
@@ -101,25 +247,43 @@
 		{#if errorMessage}
 			<InlineBanner tone="danger" description={errorMessage} />
 		{/if}
+		{#if saving}
+			<p class="m-0 type-caption text-ink-2" role="status">{settingsCopy.saving}</p>
+		{:else if savedMessage}
+			<p class="m-0 type-caption text-green-700" role="status">{savedMessage}</p>
+		{/if}
 		<Card class="divide-y divide-line-soft rounded-[22px] p-0 shadow-lift-1">
 			<div class="px-4 py-2.5">
 				<Switch
 					checked={settings.largeText}
 					label={settingsCopy.largeTextTitle}
 					description={settingsCopy.largeTextDescription}
-					onchange={(checked) => updateSetting('largeText', checked)}
+					onchange={updateLargeText}
 				/>
 			</div>
 			<div class="px-4 py-2.5">
 				<Switch
-					checked={settings.notifications}
-					label={settingsCopy.notificationsTitle}
-					description={settingsCopy.notificationsDescription}
-					onchange={(checked) => updateSetting('notifications', checked)}
+					checked={settings.readAnswers}
+					label={settingsCopy.readAnswersTitle}
+					description={settingsCopy.readAnswersDescription}
+					onchange={updateReadAnswers}
 				/>
 			</div>
 		</Card>
 
-	</main>
+		<NotificationSettings
+			value={settings.notifications}
+			disabled={saving}
+			onchange={updateNotifications}
+		/>
 
+		<QuietHoursSetting
+			enabled={settings.quietEnabled}
+			start={settings.quietStart}
+			end={settings.quietEnd}
+			disabled={saving}
+			error={quietError}
+			onchange={updateQuietHours}
+		/>
+	</main>
 </div>

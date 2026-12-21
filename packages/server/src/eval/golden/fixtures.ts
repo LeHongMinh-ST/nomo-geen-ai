@@ -313,13 +313,21 @@ export async function createEvalWorld(
   const safetyPort = new SafetyDecisionAdapter(safety);
 
   const outbox = new OutboxService();
-  const care = new CarePlanningService(prisma, outbox, households, clock);
+  const care = new CarePlanningService(
+    prisma,
+    outbox,
+    households,
+    clock,
+    safety,
+  );
   const careAdapter = new CarePlanningAdapter(care);
 
   const captureRepo = new PrismaCaptureRepository(prisma);
   const records = new FarmRecordsService(
     new PrismaFarmRecordsRepository(prisma),
     new PrismaDiagnosisHealthReader(prisma),
+    care,
+    safety,
   );
   const capture = new CaptureService(
     captureRepo,

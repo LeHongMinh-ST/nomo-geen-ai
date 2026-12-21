@@ -1,7 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import { PrismaClient } from '@prisma/client';
+import { type Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../../../app.module.js';
 import { CLOCK } from '../../../../shared/clock/clock.js';
@@ -46,6 +46,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   const createdUnitIds: string[] = [];
   const createdProductIds: string[] = [];
   const createdCriteriaIds: string[] = [];
+  const createdCarePlanIds: string[] = [];
   let cropProductKey: string;
   let cropProductName: string;
   let unapprovedProductKey: string;
@@ -278,6 +279,14 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         where: { householdId: { in: householdIds } },
       });
     }
+    if (createdCarePlanIds.length > 0) {
+      await prisma.careTask.deleteMany({
+        where: { planId: { in: createdCarePlanIds } },
+      });
+      await prisma.carePlan.deleteMany({
+        where: { id: { in: createdCarePlanIds } },
+      });
+    }
     if (createdUnitIds.length > 0) {
       await prisma.productionUnit.deleteMany({
         where: { id: { in: createdUnitIds } },
@@ -403,6 +412,89 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       headers: household.headers,
       payload,
     });
+  }
+
+  async function createCareTask(
+    household: TestHousehold,
+    unit: TestUnit,
+    taskType: string,
+    options: { status?: 'PENDING' | 'SKIPPED' | 'OVERDUE' } = {},
+  ) {
+    let plan = await prisma.carePlan.findFirst({
+      where: {
+        householdId: household.householdId,
+        unitId: unit.unitId,
+        status: 'ACTIVE',
+      },
+    });
+    if (!plan) {
+      plan = await prisma.carePlan.create({
+        data: {
+          id: uuidv7(),
+          householdId: household.householdId,
+          unitId: unit.unitId,
+          templateId: uuidv7(),
+          templateVersion: 1,
+          status: 'ACTIVE',
+          startDate: new Date('2026-12-20T00:00:00.000Z'),
+          confirmedAt: SAFETY_NOW,
+        },
+      });
+      createdCarePlanIds.push(plan.id);
+    }
+    const task = await prisma.careTask.create({
+      data: {
+        id: uuidv7(),
+        planId: plan.id,
+        unitId: unit.unitId,
+        title: `Việc ${taskType}`,
+        taskType,
+        dueDate: new Date('2026-12-21T00:00:00.000Z'),
+        status: options.status ?? 'PENDING',
+        safetyRequired: true,
+      },
+    });
+    return task;
+  }
+
+  async function createApplicationDraft(
+    household: TestHousehold,
+    unit: TestUnit,
+    text: string,
+    patch: Record<string, unknown>,
+  ) {
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/capture/sessions',
+      headers: household.headers,
+      payload: { unitId: unit.unitId },
+    });
+    expect(sessionResponse.statusCode).toBe(201);
+    const sessionId = sessionResponse.json().sessionId as string;
+    const turnResponse = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${sessionId}/turns`,
+      headers: household.headers,
+      payload: { text },
+    });
+    expect(turnResponse.statusCode).toBe(201);
+    const turnBody = turnResponse.json();
+    expect(turnBody.state).toBe('CONFIRMING');
+    const drafts = await prisma.entityDraft.findMany({
+      where: { sessionId, entityType: 'EVENT_LOG' },
+    });
+    expect(drafts.length).toBeGreaterThan(0);
+    for (const draft of drafts) {
+      const payload = {
+        ...(draft.payload as Record<string, unknown>),
+        ...patch,
+      };
+      await prisma.entityDraft.update({
+        where: { id: draft.id },
+        data: { payload: payload as Prisma.InputJsonValue },
+      });
+    }
+    return { sessionId, draftVersion: turnBody.draftVersion as number };
   }
 
   it('never returns A when withholdDays is null/missing, product unknown/unapproved or required data absent', async () => {
@@ -1488,5 +1580,340 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       },
     });
     expect(advisoryCross.statusCode).toBe(404);
+  });
+
+  it('completes a PRE_ACTION safety task atomically through Capture confirm and replays idempotently', async () => {
+    const household = await registerHousehold('task-preaction');
+    const unit = await createUnit(household);
+    const task = await createCareTask(household, unit, 'fertilize');
+    const draft = await createApplicationDraft(
+      household,
+      unit,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: task.id },
+    );
+
+    const key = `capture-task-${uuidv7()}`;
+    const first = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${draft.sessionId}/confirm`,
+      headers: household.headers,
+      payload: { draftVersion: draft.draftVersion, idempotencyKey: key },
+    });
+    expect(first.statusCode).toBe(201);
+    const commitId = first.json().id as string;
+
+    const completed = await prisma.careTask.findUniqueOrThrow({
+      where: { id: task.id },
+    });
+    expect(completed.status).toBe('DONE');
+    expect(completed.completedAt).not.toBeNull();
+    expect(completed.version).toBe(2);
+    const events = await prisma.eventLog.findMany({
+      where: { householdId: household.householdId },
+    });
+    expect(events).toHaveLength(1);
+    expect(completed.completedEventId).toBe(events[0]?.id);
+    expect(
+      await prisma.safetyWindow.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.safetyCheck.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(1);
+
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${draft.sessionId}/confirm`,
+      headers: household.headers,
+      payload: { draftVersion: draft.draftVersion, idempotencyKey: key },
+    });
+    expect(replay.statusCode).toBe(201);
+    expect(replay.json().id).toBe(commitId);
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.safetyWindow.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(1);
+    const afterReplay = await prisma.careTask.findUniqueOrThrow({
+      where: { id: task.id },
+    });
+    expect(afterReplay.version).toBe(2);
+    expect(afterReplay.completedEventId).toBe(events[0]?.id);
+
+    const generic = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${task.id}/complete`,
+      headers: household.headers,
+      payload: { idempotencyKey: `generic-${uuidv7()}` },
+    });
+    expect(generic.statusCode).toBe(409);
+    expect(generic.json()).toMatchObject({
+      code: 'CARE_TASK_SAFETY_REQUIRED',
+      details: {
+        careTaskId: task.id,
+        action: 'OPEN_SAFETY_FLOW',
+        deepLink: `/farm?taskId=${task.id}`,
+      },
+    });
+  });
+
+  it('rejects completing a PRE_HARVEST task through Capture confirm without committing', async () => {
+    const household = await registerHousehold('task-harvest-capture');
+    const unit = await createUnit(household);
+    const harvest = await createCareTask(household, unit, 'harvest');
+    const draft = await createApplicationDraft(
+      household,
+      unit,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: harvest.id },
+    );
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${draft.sessionId}/confirm`,
+      headers: household.headers,
+      payload: {
+        draftVersion: draft.draftVersion,
+        idempotencyKey: `harvest-capture-${uuidv7()}`,
+      },
+    });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toMatchObject({
+      code: 'CARE_TASK_FLOW_MISMATCH',
+      details: {
+        careTaskId: harvest.id,
+        taskType: 'harvest',
+      },
+    });
+    expect(
+      (await prisma.careTask.findUniqueOrThrow({ where: { id: harvest.id } }))
+        .status,
+    ).toBe('PENDING');
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.safetyWindow.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.captureCommit.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+  });
+
+  it('rejects Capture careTaskId across households, skipped tasks and verdict C without committing', async () => {
+    const householdA = await registerHousehold('task-owner-a');
+    const householdB = await registerHousehold('task-owner-b');
+    const unitA = await createUnit(householdA);
+    const unitB = await createUnit(householdB);
+    const taskA = await createCareTask(householdA, unitA, 'spray');
+
+    const crossDraft = await createApplicationDraft(
+      householdB,
+      unitB,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: taskA.id },
+    );
+    const cross = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${crossDraft.sessionId}/confirm`,
+      headers: householdB.headers,
+      payload: {
+        draftVersion: crossDraft.draftVersion,
+        idempotencyKey: `cross-${uuidv7()}`,
+      },
+    });
+    expect(cross.statusCode).toBe(404);
+    expect(cross.json().code).toBe('CARE_TASK_NOT_FOUND');
+    expect(
+      (await prisma.careTask.findUniqueOrThrow({ where: { id: taskA.id } }))
+        .status,
+    ).toBe('PENDING');
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: householdB.householdId },
+      }),
+    ).toBe(0);
+
+    const skippedTask = await createCareTask(householdB, unitB, 'spray', {
+      status: 'SKIPPED',
+    });
+    const skippedDraft = await createApplicationDraft(
+      householdB,
+      unitB,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: skippedTask.id },
+    );
+    const skipped = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${skippedDraft.sessionId}/confirm`,
+      headers: householdB.headers,
+      payload: {
+        draftVersion: skippedDraft.draftVersion,
+        idempotencyKey: `skipped-${uuidv7()}`,
+      },
+    });
+    expect(skipped.statusCode).toBe(409);
+    expect(skipped.json().code).toBe('CARE_TASK_NOT_COMPLETABLE');
+    expect(
+      (
+        await prisma.careTask.findUniqueOrThrow({
+          where: { id: skippedTask.id },
+        })
+      ).status,
+    ).toBe('SKIPPED');
+
+    const contraTask = await createCareTask(householdB, unitB, 'spray');
+    const contraDraft = await createApplicationDraft(
+      householdB,
+      unitB,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: contraTask.id, outputType: 'EGG' },
+    );
+    const contra = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${contraDraft.sessionId}/confirm`,
+      headers: householdB.headers,
+      payload: {
+        draftVersion: contraDraft.draftVersion,
+        idempotencyKey: `contra-${uuidv7()}`,
+      },
+    });
+    expect(contra.statusCode).toBe(422);
+    expect(contra.json().code).toBe('SAFETY_CONTRAINDICATED');
+    expect(
+      (
+        await prisma.careTask.findUniqueOrThrow({
+          where: { id: contraTask.id },
+        })
+      ).status,
+    ).toBe('PENDING');
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: householdB.householdId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.safetyWindow.count({
+        where: { householdId: householdB.householdId },
+      }),
+    ).toBe(0);
+  });
+
+  it('blocks PRE_HARVEST task completion until safety check passes, then completes idempotently', async () => {
+    const household = await registerHousehold('task-harvest');
+    const unit = await createUnit(household);
+    const harvest = await createCareTask(household, unit, 'harvest');
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${harvest.id}/complete`,
+      headers: household.headers,
+      payload: { idempotencyKey: `harvest-block-${uuidv7()}` },
+    });
+    expect(blocked.statusCode).toBe(422);
+    expect(blocked.json()).toMatchObject({
+      code: 'CARE_TASK_SAFETY_CHECK_FAILED',
+      details: {
+        careTaskId: harvest.id,
+        action: 'OPEN_SAFETY_FLOW',
+        deepLink: `/farm?taskId=${harvest.id}`,
+        verdict: 'B',
+      },
+    });
+    expect(
+      (await prisma.careTask.findUniqueOrThrow({ where: { id: harvest.id } }))
+        .status,
+    ).toBe('PENDING');
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+
+    const safeHousehold = await registerHousehold('task-harvest-safe');
+    const safeUnit = await createUnit(safeHousehold);
+    const draft = await createApplicationDraft(
+      safeHousehold,
+      safeUnit,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { appliedAt: '2026-12-10' },
+    );
+    const capture = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${draft.sessionId}/confirm`,
+      headers: safeHousehold.headers,
+      payload: {
+        draftVersion: draft.draftVersion,
+        idempotencyKey: `safe-capture-${uuidv7()}`,
+      },
+    });
+    expect(capture.statusCode).toBe(201);
+    const safeHarvest = await createCareTask(
+      safeHousehold,
+      safeUnit,
+      'harvest',
+    );
+
+    const key = `harvest-${uuidv7()}`;
+    const completed = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${safeHarvest.id}/complete`,
+      headers: safeHousehold.headers,
+      payload: { idempotencyKey: key },
+    });
+    expect(completed.statusCode).toBe(200);
+    expect(completed.json()).toMatchObject({
+      replayed: false,
+      task: { id: safeHarvest.id, status: 'DONE', safetyRequired: true },
+    });
+    const eventsAfter = await prisma.eventLog.findMany({
+      where: { householdId: safeHousehold.householdId },
+    });
+    expect(eventsAfter).toHaveLength(2);
+    const done = await prisma.careTask.findUniqueOrThrow({
+      where: { id: safeHarvest.id },
+    });
+    expect(done.status).toBe('DONE');
+    expect(done.completedEventId).toBeTruthy();
+
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${safeHarvest.id}/complete`,
+      headers: safeHousehold.headers,
+      payload: { idempotencyKey: key },
+    });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json()).toMatchObject({
+      replayed: true,
+      task: { id: safeHarvest.id, status: 'DONE' },
+    });
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: safeHousehold.householdId },
+      }),
+    ).toBe(2);
+
+    const cross = await app.inject({
+      method: 'POST',
+      url: `/api/v1/care/tasks/${safeHarvest.id}/complete`,
+      headers: household.headers,
+      payload: { idempotencyKey: `cross-harvest-${uuidv7()}` },
+    });
+    expect(cross.statusCode).toBe(404);
   });
 });

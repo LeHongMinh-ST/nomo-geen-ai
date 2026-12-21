@@ -335,21 +335,34 @@ export class SafetyDecisionService {
     return {
       available: true,
       policyVersion: SAFETY_POLICY_VERSION,
+      disclaimer: SAFETY_DISCLAIMER,
       windows: scopedWindows.map((window) => ({
         id: window.id,
+        windowId: window.id,
+        householdId: window.householdId,
         unitId: window.unitId,
+        sourceEventId: window.sourceEventId,
         outputType: window.outputType,
         productKey: window.productKey,
+        productVersion: window.productVersion,
+        withholdDays: window.withholdDays,
+        appliedAt: window.appliedAt.toISOString(),
         safeFrom: window.safeFrom.toISOString(),
         status: window.status,
+        policyVersion: window.policyVersion,
+        supersedesId: window.supersedesId,
+        createdAt: window.createdAt.toISOString(),
       })),
       latestCheck: latestCheck
         ? {
             id: latestCheck.id,
+            unitId: latestCheck.unitId,
             checkType: latestCheck.checkType,
+            actionType: latestCheck.actionType,
             verdict: latestCheck.verdict,
             dataCompleteness: String(latestCheck.dataCompleteness),
             reasonCodes: latestCheck.reasonCodes,
+            productKey: latestCheck.productKey,
             createdAt: latestCheck.createdAt.toISOString(),
           }
         : null,
@@ -432,6 +445,7 @@ export class SafetyDecisionService {
     actor: { householdId: string; accountId: string },
     input: EvaluateCheckInput,
     now: Date,
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyCheckResponse> {
     if (input.productKey || input.appliedAt || input.doses?.length) {
       const prepared = await this.prepareApplication(
@@ -440,18 +454,14 @@ export class SafetyDecisionService {
         'PRE_HARVEST',
         now,
       );
-      const check = await this.recordApplicationCheck(
-        undefined,
-        actor.accountId,
-        {
-          householdId: actor.householdId,
-          unitId: prepared.unitId,
-          siteId: prepared.siteId,
-          checkType: 'PRE_HARVEST',
-          actionType: input.actionType ?? 'HARVEST_CHECK',
-          prepared,
-        },
-      );
+      const check = await this.recordApplicationCheck(tx, actor.accountId, {
+        householdId: actor.householdId,
+        unitId: prepared.unitId,
+        siteId: prepared.siteId,
+        checkType: 'PRE_HARVEST',
+        actionType: input.actionType ?? 'HARVEST_CHECK',
+        prepared,
+      });
       return this.presentCheck(check, prepared.decision.safeFrom, now);
     }
     const unit = input.unitId
@@ -478,34 +488,37 @@ export class SafetyDecisionService {
       },
       now,
     );
-    const check = await this.repo.createSafetyCheck({
-      id: uuidv7(),
-      householdId: actor.householdId,
-      unitId: unit?.id ?? null,
-      siteId: siteId ?? null,
-      checkType: 'PRE_HARVEST',
-      actionType: input.actionType ?? 'HARVEST_CHECK',
-      verdict: status.verdict,
-      dataCompleteness: status.dataCompleteness,
-      reasonCodes: status.reasonCodes,
-      details: {
-        statusSummary: {
-          safeFrom: status.safeFrom ? status.safeFrom.toISOString() : null,
-          remainingDays: status.remainingDays ?? null,
-          warnings: status.warnings,
-        },
-      },
-      inputSnapshot: {
+    const check = await this.repo.createSafetyCheck(
+      {
+        id: uuidv7(),
+        householdId: actor.householdId,
         unitId: unit?.id ?? null,
         siteId: siteId ?? null,
-        outputType: outputType ?? null,
+        checkType: 'PRE_HARVEST',
+        actionType: input.actionType ?? 'HARVEST_CHECK',
+        verdict: status.verdict,
+        dataCompleteness: status.dataCompleteness,
+        reasonCodes: status.reasonCodes,
+        details: {
+          statusSummary: {
+            safeFrom: status.safeFrom ? status.safeFrom.toISOString() : null,
+            remainingDays: status.remainingDays ?? null,
+            warnings: status.warnings,
+          },
+        },
+        inputSnapshot: {
+          unitId: unit?.id ?? null,
+          siteId: siteId ?? null,
+          outputType: outputType ?? null,
+        },
+        evidenceRefs: status.evidenceRefs,
+        rulePackVersion: SAFETY_RULE_PACK_VERSION,
+        policyVersion: SAFETY_POLICY_VERSION,
+        sourceEventId: null,
+        createdBy: actor.accountId,
       },
-      evidenceRefs: status.evidenceRefs,
-      rulePackVersion: SAFETY_RULE_PACK_VERSION,
-      policyVersion: SAFETY_POLICY_VERSION,
-      sourceEventId: null,
-      createdBy: actor.accountId,
-    });
+      tx,
+    );
     return this.presentCheck(check, status.safeFrom, now);
   }
 

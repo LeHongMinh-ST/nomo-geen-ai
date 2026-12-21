@@ -85,6 +85,8 @@ export interface TodayTask {
 	doneBy?: string;
 	/** Override the action-based rule for “Kiểm tra với AI”. */
 	requiresAiCheck?: boolean;
+	/** Task from care plan that must be completed through the safety flow. */
+	safetyRequired?: boolean;
 	syncState?: SyncState;
 }
 

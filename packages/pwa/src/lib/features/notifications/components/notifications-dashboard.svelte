@@ -17,6 +17,7 @@
 		type NotificationCategory,
 		type NotificationEntry,
 		type NotificationTab,
+		notificationDestination,
 		notificationsForTab,
 		notificationsFromApi,
 		unreadCountForTab,
@@ -30,7 +31,6 @@
 	let activeTab = $state<NotificationTab>('all');
 	let tabDirection = $state<'next' | 'prev'>('next');
 	let hasSwitchedTabs = $state(false);
-	let cleared = $state(false);
 
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
@@ -43,7 +43,7 @@
 	);
 
 	const notifications = $derived<NotificationEntry[]>(
-		cleared || !notificationsQuery.data ? [] : notificationsFromApi(notificationsQuery.data),
+		notificationsQuery.data ? notificationsFromApi(notificationsQuery.data) : [],
 	);
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
 	const hasUnread = $derived(notifications.some((item) => item.unread));
@@ -65,6 +65,7 @@
 		qa: 'background:rgb(238,247,232);color:rgb(63,125,58);',
 		reminder: 'background:rgb(255,246,214);color:rgb(138,90,0);',
 		news: 'background:rgb(238,242,246);color:rgb(74,92,71);',
+		safety: 'background:rgb(253,232,232);color:rgb(176,44,44);',
 	};
 
 	function selectTab(next: NotificationTab): void {
@@ -85,19 +86,14 @@
 		markAllMutation.mutate();
 	}
 
-	function clearNotifications(): void {
-		cleared = true;
-	}
-
 	function openNotification(item: NotificationEntry): void {
 		if (item.unread) {
 			markReadMutation.mutate(item.id);
 		}
-		if (item.caseId) {
-			void goto(
-				`${resolve(notificationRoutes.diagnosis)}?case=${encodeURIComponent(item.caseId)}`,
-			);
-		}
+		const destination = notificationDestination(item);
+		if (!destination) return;
+		const suffix = destination.query ? `?${destination.query}` : '';
+		void goto(`${resolve(destination.route)}${suffix}`);
 	}
 </script>
 
@@ -156,15 +152,6 @@
 				<Icon name="check" size={15} strokeWidth={2.2} />
 				{notificationsCopy.markAllRead}
 			</button>
-			<button
-				type="button"
-				disabled={visibleNotifications.length === 0}
-				class="ng-btn ng-notif-action ng-notif-action--danger"
-				onclick={clearNotifications}
-			>
-				<Icon name="trash" size={15} strokeWidth={1.9} />
-				{notificationsCopy.clearAll}
-			</button>
 		</div>
 
 		{#if mutationError}
@@ -190,13 +177,13 @@
 							(tabDirection === 'next' ? 'animate-tab-in-next' : 'animate-tab-in-prev'),
 					)}
 				>
-					{#if notificationsQuery.isPending && !cleared}
+					{#if notificationsQuery.isPending}
 						<div role="status" aria-label={notificationsCopy.loading} class="ng-notif-loading">
 							<p>{notificationsCopy.loading}</p>
 							<div class="ng-notif-skel"></div>
 							<div class="ng-notif-skel"></div>
 						</div>
-					{:else if notificationsQuery.isError && !cleared}
+					{:else if notificationsQuery.isError}
 						<div class="ng-notif-state" role="alert">
 							<span class="ng-notif-state-icon">
 								<Icon name="alert-circle" size={26} strokeWidth={1.8} />

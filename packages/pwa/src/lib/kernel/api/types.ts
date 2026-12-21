@@ -48,6 +48,9 @@ export interface HouseholdProfile {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	reminderEnabled: boolean;
+	quietHoursStart: string | null;
+	quietHoursEnd: string | null;
 	goals: HouseholdGoal[];
 	sensitiveGroups: SensitiveGroup[];
 }
@@ -64,6 +67,9 @@ export interface HouseholdRecord {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	reminderEnabled: boolean;
+	quietHoursStart: string | null;
+	quietHoursEnd: string | null;
 	goals: HouseholdGoal[];
 	sensitiveGroups: SensitiveGroup[];
 	status: string;
@@ -113,6 +119,9 @@ export interface UpdatePreferencesRequest {
 	notifyWeather?: boolean;
 	notifyDiagnosis?: boolean;
 	notifyCapture?: boolean;
+	reminderEnabled?: boolean;
+	quietHoursStart?: string | null;
+	quietHoursEnd?: string | null;
 }
 
 export type CaptureFieldSource =
@@ -829,15 +838,64 @@ export interface DiagnosisHealthView {
 	cases: DiagnosisHealthCase[];
 }
 
+export interface FarmProfilePlanTask {
+	id: string;
+	code?: string;
+	title: string;
+	status: string;
+	dueOn: string;
+	safetyRequired: boolean;
+	unitId: string;
+	completedEventId: string | null;
+}
+
+export interface FarmProfileActivePlan {
+	id: string;
+	unitId: string;
+	templateId: string;
+	templateVersion: number;
+	startDate: string;
+	status: string;
+}
+
 export interface FarmProfilePlanBlock {
 	available: boolean;
-	items: unknown[];
+	items: FarmProfilePlanTask[];
+	activePlan: FarmProfileActivePlan | null;
+	tasks: FarmProfilePlanTask[];
+}
+
+export interface FarmProfileSafetyWindow {
+	id?: string;
+	windowId?: string;
+	unitId: string;
+	outputType?: string;
+	productKey: string;
+	safeFrom: string;
+	status: string;
+	withholdDays?: number;
+	appliedAt?: string;
+}
+
+export interface FarmProfileLatestCheck {
+	id: string;
+	unitId?: string | null;
+	checkType: string;
+	actionType?: string | null;
+	verdict: string;
+	dataCompleteness: number | string;
+	reasonCodes: string[];
+	productKey?: string | null;
+	createdAt: string;
 }
 
 export interface FarmProfileSafetyBlock {
 	available: boolean;
 	profile: Record<string, unknown> | null;
 	items: unknown[];
+	windows: FarmProfileSafetyWindow[];
+	latestCheck: FarmProfileLatestCheck | null;
+	disclaimer?: string;
 }
 
 export interface FarmProfileResponse {

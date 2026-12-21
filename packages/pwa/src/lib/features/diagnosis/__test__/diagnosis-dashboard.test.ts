@@ -44,8 +44,8 @@ const emptyProfile: FarmProfileResponse = {
 	farm: null,
 	sites: [],
 	care: [],
-	plan: { available: false, items: [] },
-	safety: { available: false, profile: null, items: [] },
+	plan: { available: true, items: [], activePlan: null, tasks: [] },
+	safety: { available: true, profile: null, items: [], windows: [], latestCheck: null },
 	health: {
 		available: true,
 		summary: {
@@ -211,6 +211,9 @@ describe('DiagnosisScreen real backend flow', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				reminderEnabled: true,
+				quietHoursStart: null,
+				quietHoursEnd: null,
 				goals: [],
 				sensitiveGroups: [],
 			},

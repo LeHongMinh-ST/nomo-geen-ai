@@ -23,6 +23,7 @@
 		onOpen?: (task: TodayTask) => void;
 		onSkip?: (task: TodayTask) => void;
 		disabled?: boolean;
+		highlightTaskId?: string | null;
 		class?: string;
 	}
 
@@ -42,10 +43,20 @@
 		onOpen,
 		onSkip,
 		disabled = false,
+		highlightTaskId = null,
 		class: className = ''
 	}: Props = $props();
 
 	const copy = farmCopy.tasks;
+	let listElement = $state<HTMLUListElement | undefined>();
+
+	$effect(() => {
+		if (!highlightTaskId || !listElement) return;
+		const target = listElement.querySelector('[data-highlighted="true"]');
+		if (target && typeof target.scrollIntoView === 'function') {
+			target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		}
+	});
 </script>
 
 <section class={cn('flex flex-col gap-3', className)}>
@@ -82,7 +93,7 @@
 			onAction={onAddTask}
 		/>
 	{:else}
-		<ul class="m-0 flex list-none flex-col gap-2.5 p-0">
+		<ul bind:this={listElement} class="m-0 flex list-none flex-col gap-2.5 p-0">
 			{#each tasks as task (task.id)}
 				<li>
 					<TaskItem
@@ -92,6 +103,7 @@
 						{onCheckWithAi}
 						{onOpen}
 						{onSkip}
+						highlighted={highlightTaskId === task.id}
 					/>
 				</li>
 			{/each}
