@@ -59,6 +59,7 @@ import type {
 	SpeechTtsStatusResponse,
 	SubmitAdvisoryFeedbackRequest,
 	SubmitCaptureTurnRequest,
+	UpdateHouseholdRequest,
 	UpdatePreferencesRequest,
 	WeatherCurrentResponse,
 } from './types';
@@ -81,6 +82,7 @@ export interface ApiClient {
 	logout(): Promise<void>;
 	me(): Promise<MeResponse>;
 	getHousehold(): Promise<HouseholdResponse>;
+	updateHousehold(body: UpdateHouseholdRequest): Promise<HouseholdProfile>;
 	updatePreferences(body: UpdatePreferencesRequest): Promise<HouseholdProfile>;
 	createCaptureSession(body?: CreateCaptureSessionRequest): Promise<CaptureSessionResponse>;
 	getCaptureSession(sessionId: string): Promise<CaptureSessionResponse>;
@@ -376,6 +378,10 @@ export function createApiClient({
 		async getHousehold(): Promise<HouseholdResponse> {
 			const response = await unwrap(client.GET('/households/me'));
 			return { ...response, household: { ...response.household } };
+		},
+		async updateHousehold(body: UpdateHouseholdRequest): Promise<HouseholdProfile> {
+			const record = await unwrap(client.PATCH('/households/me', { body }));
+			return toHouseholdProfile(record);
 		},
 		async updatePreferences(body: UpdatePreferencesRequest): Promise<HouseholdProfile> {
 			const record = await unwrap(client.PATCH('/households/me/preferences', { body }));

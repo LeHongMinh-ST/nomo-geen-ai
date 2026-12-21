@@ -150,6 +150,7 @@
 			aria-haspopup="listbox"
 			aria-expanded={open}
 			aria-controls={`${id}-listbox`}
+			aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
 			aria-label={label ? `${label}: ${displayLabel}` : undefined}
 			disabled={disabled}
 			class={cn(
@@ -262,11 +263,11 @@
 		{/if}
 	</div>
 	{#if error}
-		<p class="m-0 flex items-center gap-1 type-caption text-red-ink" role="alert">
+		<p id={`${id}-error`} class="m-0 flex items-center gap-1 type-caption text-red-ink" role="alert">
 			<Icon name="alert-circle" size={16} strokeWidth={2} class="shrink-0" />
 			{error}
 		</p>
 	{:else if hint}
-		<p class="m-0 type-caption text-ink-2">{hint}</p>
+		<p id={`${id}-hint`} class="m-0 type-caption text-ink-2">{hint}</p>
 	{/if}
 </div>

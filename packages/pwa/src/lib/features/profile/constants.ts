@@ -10,6 +10,7 @@ export const profileRoutes = {
 	settings: '/profile/settings',
 	support: '/profile/support',
 	home: '/home',
+	ai: '/ai',
 	voice: '/voice',
 	voiceHistory: '/voice?history=1',
 	login: '/login',
@@ -39,6 +40,18 @@ export const profileCopy = {
 	},
 } as const;
 
+const personalInfoServerErrors: Record<string, string> = {
+	INVALID_HOUSEHOLD_GOAL: 'Mục tiêu sản xuất không hợp lệ.',
+	TOO_MANY_HOUSEHOLD_GOALS: 'Chọn tối đa 4 mục tiêu sản xuất.',
+	INVALID_SENSITIVE_GROUP: 'Nhóm cần chú ý không hợp lệ.',
+	INVALID_HOUSEHOLD_PROFILE_FIELD: 'Thông tin hồ sơ không hợp lệ.',
+	INVALID_DISPLAY_NAME: 'Họ và tên cần từ 1 đến 160 ký tự.',
+	INVALID_LOCATION: 'Mã tỉnh/xã không hợp lệ.',
+	HOUSEHOLD_PROFILE_EMPTY: 'Cần thay đổi ít nhất một thông tin trước khi lưu.',
+	LOCATION_NOT_FOUND: 'Không tìm thấy tỉnh/xã trong danh mục.',
+	NETWORK_ERROR: 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.',
+};
+
 export const personalInfoCopy = {
 	metaTitle: 'Thông tin cá nhân — NomoGreen AI',
 	metaDescription: 'Thông tin cá nhân của hộ đang đăng nhập dùng cho tư vấn cây trồng, vật nuôi.',
@@ -54,6 +67,40 @@ export const personalInfoCopy = {
 	editCta: 'Nói để sửa thông tin',
 	editPrompt: 'Tôi muốn sửa thông tin cá nhân',
 	editHint: 'Ví dụ: “Sửa họ tên thành Nguyễn Văn A”',
+	manualCta: 'Sửa thủ công',
+	manualClose: 'Đóng form sửa',
+	formTitle: 'Sửa thông tin bằng tay',
+	formSubtitle: 'Dùng khi không tiện nói với trợ lý AI.',
+	form: {
+		displayNameLabel: 'Họ và tên',
+		displayNamePlaceholder: 'Ví dụ: Nguyễn Văn A',
+		provinceLabel: 'Tỉnh/Thành phố',
+		provincePlaceholder: 'Chọn Tỉnh/Thành phố',
+		communeLabel: 'Xã/Phường',
+		communePlaceholder: 'Chọn Xã/Phường',
+		goalsTitle: 'Mục tiêu sản xuất',
+		goalsHint: 'Chọn tối đa 4 mục tiêu.',
+		sensitiveGroupsTitle: 'Nhóm cần chú ý',
+	},
+	actions: {
+		save: 'Lưu thông tin',
+		saving: 'Đang lưu…',
+		cancel: 'Hủy',
+	},
+	saveSuccess: 'Đã cập nhật thông tin cá nhân.',
+	saveErrorTitle: 'Chưa lưu được thông tin',
+	errors: {
+		displayNameRequired: 'Vui lòng nhập họ và tên.',
+		displayNameTooLong: 'Họ và tên tối đa 160 ký tự.',
+		provinceRequired: 'Vui lòng chọn Tỉnh/Thành phố.',
+		communeRequired: 'Vui lòng chọn Xã/Phường.',
+		locationInvalid: 'Mã tỉnh/xã không hợp lệ.',
+		goalsInvalid: 'Mục tiêu sản xuất không hợp lệ.',
+		goalsTooMany: 'Chọn tối đa 4 mục tiêu sản xuất.',
+		sensitiveGroupsInvalid: 'Nhóm cần chú ý không hợp lệ.',
+		noChange: 'Cần thay đổi ít nhất một thông tin trước khi lưu.',
+		server: personalInfoServerErrors,
+	},
 } as const;
 
 export const settingsCopy = {

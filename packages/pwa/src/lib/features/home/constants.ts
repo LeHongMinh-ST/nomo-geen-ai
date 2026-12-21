@@ -59,6 +59,14 @@ export const locationCatalog = {
 		'31135': 'Ninh Kiều',
 		'31168': 'Bình Thuỷ',
 	},
+	// Active 2025 pairs used by location pickers; codes stay aligned with
+	// packages/server/prisma/seed-data/vn-admin-units.json.
+	communeByProvince: {
+		'01': ['00004', '00454'],
+		'48': ['20194', '20242'],
+		'79': ['26743'],
+		'92': ['31135', '31168'],
+	},
 } as const;
 
 export const homeCopy = {
