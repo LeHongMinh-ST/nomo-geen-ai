@@ -364,10 +364,14 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     displayName: string;
     provinceCode?: string;
     communeCode?: string;
+    goals?: string[];
+    sensitiveGroups?: string[];
   }) {
     const accountId = uuidv7();
     const householdId = uuidv7();
     const suffix = uuidv7().replace(/-/g, '').slice(-6).toUpperCase();
+    const provinceCode = input.provinceCode ?? `P${suffix}`;
+    const communeCode = input.communeCode ?? `C${suffix}`;
     await prisma.account.create({
       data: {
         id: accountId,
@@ -383,8 +387,10 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         ownerAccountId: accountId,
         displayName: input.displayName,
         // Unique locations keep weather snapshots isolated from seeded data.
-        provinceCode: input.provinceCode ?? `P${suffix}`,
-        communeCode: input.communeCode ?? `C${suffix}`,
+        provinceCode,
+        communeCode,
+        goals: input.goals ?? [],
+        sensitiveGroups: input.sensitiveGroups ?? [],
         // Archived so parallel weather integration location counts stay isolated.
         status: 'ARCHIVED',
       },
@@ -394,6 +400,8 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     return {
       accountId,
       householdId,
+      provinceCode,
+      communeCode,
       actor: {
         accountId,
         householdId,
@@ -501,7 +509,11 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
   }
 
   it('ANSWER passes bounded household context and never leaks another household', async () => {
-    const a = await seedHousehold({ displayName: 'Hộ A' });
+    const a = await seedHousehold({
+      displayName: 'Hộ A',
+      goals: ['family_food', 'safe_produce'],
+      sensitiveGroups: ['children', 'elderly'],
+    });
     const b = await seedHousehold({
       displayName: 'Hộ B bí mật',
       provinceCode: '79',
@@ -605,6 +617,11 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     const context = harness.llmInputs[0]?.context as ContextSnapshot;
     expect(context.version).toBe('context.v1');
     expect(context.household.householdId).toBe(a.householdId);
+    expect(context.household.displayName).toBe('Hộ A');
+    expect(context.household.provinceCode).toBe(a.provinceCode);
+    expect(context.household.communeCode).toBe(a.communeCode);
+    expect(context.household.goals).toEqual(['family_food', 'safe_produce']);
+    expect(context.household.sensitiveGroups).toEqual(['children', 'elderly']);
     expect(context.farm?.id).toBe(gardenA.farmId);
     expect(context.farm?.areaM2).toBe(25);
     expect(context.farm?.purpose).toBe('trồng rau');
@@ -679,6 +696,65 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(crossContext.farm?.id).toBe(gardenA.farmId);
     expect(JSON.stringify(crossContext)).not.toContain(gardenB.unitId);
     expect(JSON.stringify(crossContext)).not.toContain(b.householdId);
+  });
+
+  it('answers current household profile data questions and never re-asks an existing location', async () => {
+    const a = await seedHousehold({
+      displayName: 'Hộ Hồ Sơ',
+      provinceCode: '79',
+      communeCode: '26743',
+      goals: ['family_food', 'safe_produce'],
+      sensitiveGroups: ['children', 'elderly'],
+    });
+
+    const goals = await harness.assistant.sendMessage(a.actor, {
+      text: 'Mục tiêu của tôi là gì?',
+    });
+    expect(goals.kind).toBe('ANSWER');
+    expect(goals.answer?.answerKind).toBe('GROUNDED');
+    expect(goals.answer?.text).toMatch(/tự cung tự cấp|sản xuất an toàn/i);
+    expect(harness.extractSpy).toHaveBeenCalledTimes(1);
+
+    const groups = await harness.assistant.sendMessage(a.actor, {
+      text: 'Nhà tôi có trẻ nhỏ không?',
+    });
+    expect(groups.kind).toBe('ANSWER');
+    expect(groups.answer?.answerKind).toBe('GROUNDED');
+    expect(groups.answer?.text).toMatch(/trẻ nhỏ|người cao tuổi/i);
+
+    const location = await harness.assistant.sendMessage(a.actor, {
+      text: 'Tôi ở đâu?',
+    });
+    expect(location.kind).toBe('ANSWER');
+    expect(location.answer?.answerKind).toBe('GROUNDED');
+    expect(location.answer?.text).toContain('26743');
+    expect(location.answer?.text).toContain('79');
+
+    const started = await harness.assistant.sendMessage(a.actor, {
+      text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+    });
+    expect(started.kind).toBe('CLARIFY');
+    expect(started.clarification?.question).toMatch(/loại cây/i);
+    expect(started.clarification?.question).not.toMatch(
+      /tỉnh\/thành|xã\/phường/i,
+    );
+    const session = await prisma.captureSession.findUniqueOrThrow({
+      where: { id: started.captureSessionId as string },
+    });
+    expect(session.conversationId).toBe(started.conversationId);
+    const draft = await prisma.entityDraft.findFirst({
+      where: { sessionId: session.id, entityType: 'HOUSEHOLD_PROFILE' },
+    });
+    expect(draft?.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    expect(await businessCounts(prisma, a.householdId)).toMatchObject({
+      farms: 0,
+      sites: 0,
+      units: 0,
+      events: 0,
+    });
   });
 
   it('CLARIFY is returned for an uncertain message and persisted once', async () => {

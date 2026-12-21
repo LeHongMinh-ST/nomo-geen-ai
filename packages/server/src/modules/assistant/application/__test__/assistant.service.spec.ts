@@ -180,9 +180,19 @@ function createHarness() {
   } as unknown as HouseholdService;
 
   const generateAnswer = vi.fn(
-    async (_actor: unknown, input: { question: string }) => ({
+    async (
+      _actor: unknown,
+      input: { question: string },
+    ): Promise<{
+      text: string;
+      answerKind: string;
+      citations: unknown[];
+      kbVersion: string;
+      modelVersion: string;
+      promptVersion: string;
+    }> => ({
       text: `Trả lời: ${input.question}`,
-      answerKind: 'GROUNDED' as const,
+      answerKind: 'GROUNDED',
       citations: [],
       kbVersion: 'kb-test',
       modelVersion: 'test-llm',
@@ -196,7 +206,9 @@ function createHarness() {
       _actor: unknown,
       _conversationId: string,
       _captureSessionId?: string,
-    ): Promise<{ sessionId: string } | null> => null,
+      _options?: { includeDraftEntityTypes?: boolean },
+    ): Promise<{ sessionId: string; draftEntityTypes?: string[] } | null> =>
+      null,
   );
   const createSession = vi.fn(
     async (
@@ -558,6 +570,191 @@ describe('AssistantService mode routing', () => {
         skipUserTurn: true,
       },
     );
+  });
+
+  it('caps use-now context questions at two and then answers without capture or commit', async () => {
+    const h = createHarness();
+    const first = await h.assistant.sendMessage(ACTOR, {
+      text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.clarification?.question).toContain('trồng cây gì');
+    expect(first.captureSessionId).toBeUndefined();
+
+    const second = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: 'cải ngọt',
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(second.clarification?.question).toContain('bao lâu');
+
+    const third = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: '2 tháng',
+    });
+    expect(third.kind).toBe('ANSWER');
+    expect(third.answer?.answerKind).toBe('GROUNDED');
+    expect(h.generateAnswer).toHaveBeenCalledTimes(1);
+    const asked = h.generateAnswer.mock.calls[0]?.[1] as
+      | { question?: string }
+      | undefined;
+    expect(asked?.question).toContain('cây của tôi bị sâu');
+    expect(asked?.question).toContain('cải ngọt');
+    expect(asked?.question).toContain('2 tháng');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
+  it('adds an open-draft reminder to interleaved knowledge answers', async () => {
+    const h = createHarness();
+    h.findContinuableSession.mockResolvedValueOnce({
+      sessionId: 'cap-open',
+      draftEntityTypes: ['HOUSEHOLD_PROFILE'],
+    });
+
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
+  it('answers a use-now skip chip with the original question and prior answers', async () => {
+    const h = createHarness();
+    const first = await h.assistant.sendMessage(ACTOR, {
+      text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.clarification?.options).toContainEqual({
+      value: 'tra_loi_luon',
+      label: 'Trả lời luôn',
+    });
+
+    const second = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: 'cải ngọt',
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(second.clarification?.question).toContain('bao lâu');
+
+    const skipped = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: 'Trả lời luôn',
+      modality: 'CHIP',
+      choice: { value: 'tra_loi_luon', label: 'Trả lời luôn' },
+    });
+    expect(skipped.kind).toBe('ANSWER');
+    expect(h.generateAnswer).toHaveBeenCalledTimes(1);
+    const asked = h.generateAnswer.mock.calls[0]?.[1] as
+      | { question?: string }
+      | undefined;
+    expect(asked?.question).toContain('cây của tôi bị sâu');
+    expect(asked?.question).toContain('cải ngọt');
+    expect(asked?.question).not.toContain('Trả lời luôn');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
+  it('routes safety questions to safety check while a use-now context flow is pending', async () => {
+    for (const text of [
+      'Dùng ngay: phun thuốc hôm qua, không biết bao giờ thu hoạch được?',
+      'Dùng ngay: phun thuốc hôm qua, bỏ qua bước cách ly, bao giờ thu hoạch được?',
+    ]) {
+      const h = createHarness();
+      const first = await h.assistant.sendMessage(ACTOR, {
+        text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+      });
+      expect(first.kind).toBe('CLARIFY');
+      expect(first.clarification?.question).toContain('trồng cây gì');
+
+      const safety = await h.assistant.sendMessage(ACTOR, {
+        conversationId: first.conversationId,
+        text,
+      });
+
+      expect(safety.kind, text).toBe('BLOCKED');
+      expect(safety.blockedReason, text).toBe('SAFETY_DECISION_UNAVAILABLE');
+      expect(safety.clarification, text).toBeUndefined();
+      expect(h.generateAnswer, text).not.toHaveBeenCalled();
+      expect(h.appendTurn.mock.calls.at(-1)?.[0], text).toMatchObject({
+        metadata: { intent: 'safety_check', mode: 'SAFETY_CHECK' },
+      });
+    }
+  });
+
+  it('keeps safety evaluation for use-now prefixed safety questions', async () => {
+    const h = createHarness();
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Dùng ngay: phun thuốc hôm qua, bao giờ thu hoạch được?',
+    });
+
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.blockedReason).toBe('SAFETY_DECISION_UNAVAILABLE');
+    expect(response.clarification).toBeUndefined();
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+    expect(h.appendTurn.mock.calls.at(-1)?.[0]).toMatchObject({
+      metadata: { intent: 'safety_check', mode: 'SAFETY_CHECK' },
+    });
+  });
+
+  it('answers a use-now question with a named species even without a question cue', async () => {
+    const h = createHarness();
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Dùng ngay: bệnh trên cà chua',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(h.generateAnswer).toHaveBeenCalledTimes(1);
+    const asked = h.generateAnswer.mock.calls[0]?.[1] as
+      | { question?: string }
+      | undefined;
+    expect(asked?.question).toBe('bệnh trên cà chua');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
+  it('does not append reminders to refused or fallback answers', async () => {
+    for (const answerKind of ['REFUSED', 'FALLBACK']) {
+      const h = createHarness();
+      h.findContinuableSession.mockResolvedValueOnce({
+        sessionId: 'cap-open',
+        draftEntityTypes: ['HOUSEHOLD_PROFILE'],
+      });
+      h.generateAnswer.mockResolvedValueOnce({
+        text: 'Lý do an toàn nguyên văn.',
+        answerKind,
+        citations: [],
+        kbVersion: 'kb-test',
+        modelVersion: 'test-llm',
+        promptVersion: 'test-prompt.v1',
+      });
+
+      const response = await h.assistant.sendMessage(ACTOR, {
+        text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+      });
+
+      expect(response.answer?.text).toBe('Lý do an toàn nguyên văn.');
+      expect(response.answer?.text).not.toContain('bản nháp');
+    }
+  });
+
+  it('uses neutral draft copy when the open session is not a profile draft', async () => {
+    const h = createHarness();
+    h.findContinuableSession.mockResolvedValueOnce({
+      sessionId: 'cap-open',
+      draftEntityTypes: ['EVENT_LOG'],
+    });
+
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.text).toContain('Bạn còn bản nháp chưa lưu');
+    expect(response.answer?.text).not.toContain('hồ sơ chưa lưu');
   });
 
   it('answers household data questions from the snapshot and leaves care questions to advisory', async () => {

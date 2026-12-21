@@ -514,7 +514,8 @@ export class CaptureService {
     actor: { householdId: string },
     conversationId: string,
     captureSessionId?: string,
-  ): Promise<{ sessionId: string } | null> {
+    options?: { includeDraftEntityTypes?: boolean },
+  ): Promise<{ sessionId: string; draftEntityTypes?: string[] } | null> {
     const session = captureSessionId
       ? await this.repo.findSessionById(captureSessionId)
       : await this.repo.findOpenSessionByConversation(conversationId);
@@ -541,6 +542,13 @@ export class CaptureService {
     }
     const current = await this.expireIfNeeded(session);
     if (current.state === 'DISCARDED') return null;
+    if (options?.includeDraftEntityTypes) {
+      const drafts = await this.repo.listDrafts(current.id);
+      return {
+        sessionId: current.id,
+        draftEntityTypes: [...new Set(drafts.map((draft) => draft.entityType))],
+      };
+    }
     return { sessionId: current.id };
   }
 

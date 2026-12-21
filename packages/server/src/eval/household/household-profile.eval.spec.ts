@@ -160,14 +160,15 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(kb.kind).toBe('ANSWER');
     expect(kb.answer?.answerKind).toBe('GROUNDED');
     expect(kb.answer?.citations.length).toBeGreaterThan(0);
+    expect(kb.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
 
     const species = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Cải ngọt',
       modality: 'TEXT',
       conversationId: first.conversationId,
-      captureSessionId: first.captureSessionId,
     });
     expect(species.kind).toBe('CLARIFY');
+    expect(species.captureSessionId).toBe(first.captureSessionId);
     expect(responseText(species)).toMatch(/quy mô/i);
     // Still nothing persisted before confirm.
     const counts = await businessSnapshot(world, seeded.householdId);
@@ -1631,6 +1632,158 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
         return Boolean(meta && typeof meta.slot === 'string');
       }),
     ).toHaveLength(3);
+  });
+
+  it('asks at most two use-now context questions then answers without capture or commit', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const before = await businessSnapshot(world, seeded.householdId);
+    const sessionsBefore = world.memory.rows('captureSession').length;
+
+    const first = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+      modality: 'TEXT',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(responseText(first)).toMatch(/trồng cây gì|nuôi con gì/i);
+    expect(first.captureSessionId).toBeUndefined();
+
+    const second = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'cải ngọt',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(responseText(second)).toMatch(/bao lâu/i);
+
+    const third = await world.services.assistant.sendMessage(seeded.actor, {
+      text: '2 tháng',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+    });
+    expect(third.kind).toBe('ANSWER');
+    expect(third.answer?.answerKind).toBe('GROUNDED');
+    expect(third.answer?.text).toMatch(/sâu tơ|cải ngọt|bắt sâu/i);
+    expect(world.memory.rows('captureSession')).toHaveLength(sessionsBefore);
+    expect(world.memory.rows('captureCommit')).toHaveLength(0);
+    const after = await businessSnapshot(world, seeded.householdId);
+    expect(after.counts).toEqual(before.counts);
+  });
+
+  it('exposes current household goals/sensitiveGroups/location and never re-asks an existing location', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    await world.memory.prisma.household.update({
+      where: { id: seeded.householdId },
+      data: {
+        goals: ['family_food', 'safe_produce'],
+        sensitiveGroups: ['children', 'elderly'],
+      },
+    });
+
+    const goals = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Mục tiêu của tôi là gì?',
+      modality: 'TEXT',
+    });
+    expect(goals.kind).toBe('ANSWER');
+    expect(goals.answer?.answerKind).toBe('GROUNDED');
+    expect(goals.answer?.text).toMatch(/tự cung tự cấp|sản xuất an toàn/i);
+
+    const groups = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Nhà tôi có trẻ nhỏ không?',
+      modality: 'TEXT',
+    });
+    expect(groups.kind).toBe('ANSWER');
+    expect(groups.answer?.answerKind).toBe('GROUNDED');
+    expect(groups.answer?.text).toMatch(/trẻ nhỏ|người cao tuổi/i);
+
+    const location = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Tôi ở đâu?',
+      modality: 'TEXT',
+    });
+    expect(location.kind).toBe('ANSWER');
+    expect(location.answer?.answerKind).toBe('GROUNDED');
+    expect(location.answer?.text).toContain('26743');
+    expect(location.answer?.text).toContain('79');
+
+    const started = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+      modality: 'TEXT',
+    });
+    expect(started.kind).toBe('CLARIFY');
+    expect(responseText(started)).toMatch(/loại cây/i);
+    expect(responseText(started)).not.toMatch(/tỉnh\/thành|xã\/phường/i);
+  });
+
+  it('reuses one session, replays clientMessageId, keeps zero auto-commits and isolates households', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+    const other = seedHousehold(world, {
+      provinceCode: '01',
+      communeCode: '00004',
+    });
+
+    const first = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
+      modality: 'TEXT',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    if (!first.captureSessionId) throw new Error('missing capture session');
+    const sessionId = first.captureSessionId;
+    const before = await businessSnapshot(world, seeded.householdId);
+
+    const second = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Cải ngọt',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+      captureSessionId: sessionId,
+      clientMessageId: 'household-msg-1',
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(second.captureSessionId).toBe(sessionId);
+
+    const replay = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Cải ngọt',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+      captureSessionId: sessionId,
+      clientMessageId: 'household-msg-1',
+    });
+    expect(replay.messageId).toBe(second.messageId);
+    expect(replay.captureSessionId).toBe(sessionId);
+    expect(replay.draftVersion).toBe(second.draftVersion);
+    expect(world.memory.rows('captureSession')).toHaveLength(1);
+    expect(world.memory.rows('captureCommit')).toHaveLength(0);
+    const after = await businessSnapshot(world, seeded.householdId);
+    expect(after.counts).toEqual(before.counts);
+
+    await expect(
+      world.services.assistant.sendMessage(other.actor, {
+        conversationId: first.conversationId,
+        text: 'Xin chào',
+      }),
+    ).rejects.toMatchObject({ code: 'CONVERSATION_NOT_FOUND' });
+    await expect(
+      world.services.assistant.sendMessage(other.actor, {
+        captureSessionId: sessionId,
+        text: 'Xin chào',
+      }),
+    ).rejects.toMatchObject({ code: 'CAPTURE_SESSION_NOT_FOUND' });
+    await expect(
+      world.services.capture.getSession(other.actor, sessionId),
+    ).rejects.toMatchObject({ code: 'CAPTURE_SESSION_NOT_FOUND' });
+    await expect(
+      world.services.capture.confirm(other.actor, sessionId, {
+        draftVersion: second.draftVersion ?? 0,
+        idempotencyKey: 'other-household-key',
+      }),
+    ).rejects.toMatchObject({ code: 'CAPTURE_SESSION_NOT_FOUND' });
   });
 
   it('answers "Dùng ngay" without onboarding questions or commits', async () => {
