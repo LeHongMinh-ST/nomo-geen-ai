@@ -64,6 +64,8 @@ const MIXED_CHOICE_QUESTION =
   'Mình thấy bạn vừa muốn ghi nhận vừa có câu hỏi. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
 const OPEN_DRAFT_REMINDER =
   'Bạn còn bản nháp hồ sơ chưa lưu — nói tiếp để mình hoàn tất nhé.';
+const OPEN_DRAFT_GENERIC_REMINDER =
+  'Bạn còn bản nháp chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
 const USE_NOW_INTERRUPT_INTENTS = new Set([
   'safety_check',
@@ -306,20 +308,21 @@ export class AssistantService {
         primaryIntent = 'safety_check';
         primaryMode = 'SAFETY_CHECK';
       }
-      const pendingUseNow = input.choice
-        ? null
-        : await this.pendingUseNow(conversation.id);
+      const pendingUseNow = await this.pendingUseNow(conversation.id);
       const useNowQuestion = input.choice
         ? { triggered: false, question: text }
         : stripUseNowTrigger(text);
+      const skipUseNowContext =
+        choiceValue === 'tra_loi_luon' || isUseNowSkipReply(text);
       if (
         pendingUseNow &&
-        !hasQuestionCue(text) &&
-        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent)
+        (skipUseNowContext ||
+          (!hasQuestionCue(text) &&
+            !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent)))
       ) {
         primaryIntent = 'ask_question';
         primaryMode = 'ASK';
-        const routed = isUseNowSkipReply(text)
+        const routed = skipUseNowContext
           ? await this.answerWithUseNowContext({
               actor,
               conversationId: conversation.id,
@@ -351,10 +354,8 @@ export class AssistantService {
           : {};
       } else if (
         useNowQuestion.triggered &&
-        !mentionsSpecies(useNowQuestion.question) &&
-        (primaryIntent === 'ask_question' ||
-          primaryIntent === 'uncertain' ||
-          hasQuestionCue(useNowQuestion.question))
+        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
+        primaryMode !== 'SAFETY_CHECK'
       ) {
         primaryIntent = 'ask_question';
         primaryMode = 'ASK';
@@ -362,7 +363,23 @@ export class AssistantService {
           HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
           HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
         );
-        if (questionLimit > 0) {
+        if (mentionsSpecies(useNowQuestion.question) || questionLimit === 0) {
+          const routed = await this.answerWithUseNowContext({
+            actor,
+            conversationId: conversation.id,
+            originalQuestion: useNowQuestion.question,
+            answers: [],
+            snapshot,
+            screenContext: input.screenContext,
+            captureSessionId: input.captureSessionId,
+            requestedUnitId: built.requestedUnitId,
+            requestedSiteId: built.requestedSiteId,
+          });
+          core = routed.core;
+          modelVersion = routed.modelVersion;
+          promptVersion = routed.promptVersion;
+          kbVersion = routed.kbVersion;
+        } else {
           core = {
             kind: 'CLARIFY',
             policyVersion: ASSISTANT_POLICY_VERSION,
@@ -381,24 +398,6 @@ export class AssistantService {
               pendingQuestion: 0,
             } satisfies UseNowState,
           };
-        } else {
-          const routed = await this.route({
-            actor,
-            conversationId: conversation.id,
-            text: useNowQuestion.question,
-            modality,
-            snapshot,
-            extraction,
-            primaryIntent,
-            screenContext: input.screenContext,
-            captureSessionId: input.captureSessionId,
-            requestedUnitId: built.requestedUnitId,
-            requestedSiteId: built.requestedSiteId,
-          });
-          core = routed.core;
-          modelVersion = routed.modelVersion;
-          promptVersion = routed.promptVersion;
-          kbVersion = routed.kbVersion;
         }
       } else {
         const routed = await this.route({
@@ -1087,7 +1086,10 @@ export class AssistantService {
       requestedUnitId: input.requestedUnitId,
       requestedSiteId: input.requestedSiteId,
     });
-    if (routed.core.answer) {
+    if (
+      routed.core.kind === 'ANSWER' &&
+      routed.core.answer?.answerKind === 'GROUNDED'
+    ) {
       routed.core.answer = {
         ...routed.core.answer,
         text: `${routed.core.answer.text}\n\nBạn có thể khai báo hồ sơ để mình lưu ngữ cảnh này và tư vấn sát hơn nhé.`,
@@ -1115,6 +1117,7 @@ export class AssistantService {
       input.actor,
       input.conversationId,
       input.captureSessionId,
+      { includeDraftEntityTypes: true },
     );
     const answer = await this.advisory.generateAnswer(input.actor, {
       question: input.question,
@@ -1126,10 +1129,22 @@ export class AssistantService {
       contextSnapshot: input.snapshot,
     });
     const routed = this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
-    if (open && routed.core.answer) {
+    if (
+      open &&
+      routed.core.kind === 'ANSWER' &&
+      routed.core.answer?.answerKind === 'GROUNDED'
+    ) {
+      const isProfileDraft =
+        open.draftEntityTypes?.some(
+          (entityType) =>
+            entityType === 'HOUSEHOLD_PROFILE' || entityType === 'FARM_PROFILE',
+        ) ?? false;
+      const reminder = isProfileDraft
+        ? OPEN_DRAFT_REMINDER
+        : OPEN_DRAFT_GENERIC_REMINDER;
       routed.core.answer = {
         ...routed.core.answer,
-        text: `${routed.core.answer.text}\n\n${OPEN_DRAFT_REMINDER}`,
+        text: `${routed.core.answer.text}\n\n${reminder}`,
       };
     }
     return routed;
