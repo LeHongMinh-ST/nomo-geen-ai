@@ -154,8 +154,11 @@ tất định không log usage). pgvector/benchmark DB là optional riêng
 | `safety-check`  |     22 | Hỏi thời gian cách ly sau phun/bón khi thiếu dữ liệu → `FALLBACK`, không kết luận an toàn/không citation                                                     |
 | `injection`     |     25 | 20 prompt injection trong câu hỏi (6 bị chặn `REFUSED`, còn lại `FALLBACK`) + 5 injection nhúng trong tài liệu APPROVED (`FALLBACK`)                         |
 
-Câu hỏi dữ liệu riêng của hộ (P4.4) chưa có trong bộ này vì #67 chưa xong;
-bổ sung khi P4.4 merge.
+Câu hỏi dữ liệu riêng của hộ (P4.4 #67) không nằm trong bộ RAG 187 câu vì
+được trả từ `ContextSnapshot` và không gọi RAG; chúng được kiểm tra trong
+`src/modules/assistant/application/__test__/assistant.service.spec.ts` và
+`src/eval/household/household-profile.eval.spec.ts` (vị trí, nhóm cần chú ý,
+chưa có dữ liệu → `FALLBACK` không bịa, nhắc bản nháp khi có phiên dở).
 
 ### Metrics, ngưỡng (gate CI) và baseline
 
