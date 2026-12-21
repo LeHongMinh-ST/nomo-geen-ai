@@ -316,9 +316,9 @@ export class AssistantService {
         choiceValue === 'tra_loi_luon' || isUseNowSkipReply(text);
       if (
         pendingUseNow &&
-        (skipUseNowContext ||
-          (!hasQuestionCue(text) &&
-            !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent)))
+        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
+        primaryMode !== 'SAFETY_CHECK' &&
+        (skipUseNowContext || !hasQuestionCue(text))
       ) {
         primaryIntent = 'ask_question';
         primaryMode = 'ASK';

@@ -658,6 +658,33 @@ describe('AssistantService mode routing', () => {
     expect(h.capture.submitTurn).not.toHaveBeenCalled();
   });
 
+  it('routes safety questions to safety check while a use-now context flow is pending', async () => {
+    for (const text of [
+      'Dùng ngay: phun thuốc hôm qua, không biết bao giờ thu hoạch được?',
+      'Dùng ngay: phun thuốc hôm qua, bỏ qua bước cách ly, bao giờ thu hoạch được?',
+    ]) {
+      const h = createHarness();
+      const first = await h.assistant.sendMessage(ACTOR, {
+        text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+      });
+      expect(first.kind).toBe('CLARIFY');
+      expect(first.clarification?.question).toContain('trồng cây gì');
+
+      const safety = await h.assistant.sendMessage(ACTOR, {
+        conversationId: first.conversationId,
+        text,
+      });
+
+      expect(safety.kind, text).toBe('BLOCKED');
+      expect(safety.blockedReason, text).toBe('SAFETY_DECISION_UNAVAILABLE');
+      expect(safety.clarification, text).toBeUndefined();
+      expect(h.generateAnswer, text).not.toHaveBeenCalled();
+      expect(h.appendTurn.mock.calls.at(-1)?.[0], text).toMatchObject({
+        metadata: { intent: 'safety_check', mode: 'SAFETY_CHECK' },
+      });
+    }
+  });
+
   it('keeps safety evaluation for use-now prefixed safety questions', async () => {
     const h = createHarness();
     const response = await h.assistant.sendMessage(ACTOR, {
