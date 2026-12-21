@@ -240,9 +240,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
       };
     }
 
+    const configuredDimension = this.profile?.embedding?.dimension;
     const response = await this.requestJson(`${this.baseUrl}/embeddings`, {
       model: this.modelName(),
       input: texts,
+      ...(configuredDimension ? { dimensions: configuredDimension } : {}),
     });
     const parsed = embeddingResponseSchema.safeParse(response);
     if (!parsed.success) {
@@ -253,9 +255,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       );
     }
     const dimension =
-      this.profile?.embedding?.dimension ??
-      parsed.data.data[0]?.embedding.length ??
-      1024;
+      configuredDimension ?? parsed.data.data[0]?.embedding.length ?? 1024;
     const descriptor = this.embeddingDescriptor(dimension);
     const vectors = parsed.data.data.map((item) => {
       const vector = assertValidVector(

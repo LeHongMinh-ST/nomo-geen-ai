@@ -692,7 +692,8 @@ packages/server/src/modules/ai-gateway/
 
 ## 11. Bổ sung vận hành RAG (issues #71–#76)
 
-- Embedding config: `.env.example` có mẫu env nhanh và `AI_ROUTING_JSON`; schema fail-fast bắt thiếu route `rag.embed.documents|queries` hoặc dimension khác 1024; local fallback chỉ là chế độ có cảnh báo, không che lỗi (`EMBEDDING_ROUTE_NOT_CONFIGURED`).
+- Embedding config: `.env.example` có mẫu env nhanh và `AI_ROUTING_JSON` cho Voyage lẫn OpenAI/vLLM; schema fail-fast bắt thiếu route `rag.embed.documents|queries`, thiếu/sai `embedding.inputTypeAware` (OpenAI-compatible phải `false`), thiếu capability hoặc dimension khác 1024; local fallback chỉ là chế độ có cảnh báo một lần, không che lỗi (`EMBEDDING_ROUTE_NOT_CONFIGURED`, `configured:false`).
+- Runbook bật embedding: đặt `AI_ROUTING_JSON` (mẫu trong `.env.example`) → restart API → duyệt/re-index (`rag:reindex --force` khi đổi model/dimension/version) → kiểm tra `GET /api/v1/knowledge/embeddings/status` (EDITOR/ADMIN) → chạy RAG eval `pnpm test:eval`; chi tiết từng bước ở `docs/ke-hoach-ky-thuat.md` §13.1.
 - Chunk/embedding lifecycle: outbox event `knowledge.embedding.requested` do `approveItem` tạo cùng transaction; worker strict + retry/backoff; `rag:reindex` cho backfill/reindex có dry-run/force/batch; chunker version hóa (`2026.12.2`), không silent truncate.
 - Import: preview/commit JSON/JSONL/Markdown, `externalId` unique idempotent, tạo DRAFT/REVIEW, lưu ý không auto-approve.
 - Retrieval/observability: `KnowledgeSearchResult.diagnostics` + `fallbackReason`, debug endpoint và `/knowledge/embeddings/status|health`; eval hybrid trong `test:eval`.

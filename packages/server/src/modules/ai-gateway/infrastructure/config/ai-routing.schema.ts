@@ -21,7 +21,7 @@ const embeddingConfigSchema = z
   .object({
     dimension: z.number().int().positive(),
     normalized: z.boolean().optional(),
-    inputTypeAware: z.boolean().optional(),
+    inputTypeAware: z.boolean(),
     version: z.string().min(1).optional(),
   })
   .strict();
@@ -82,13 +82,33 @@ export const aiRoutingConfigSchema = z
       const hasEmbeddingCapability = provider.capabilities.some((capability) =>
         capability.startsWith('embedding.'),
       );
-      if (hasEmbeddingCapability && !provider.embedding) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['providers', provider.id, 'embedding'],
-          message:
-            'Provider có capability embedding phải khai báo embedding.dimension.',
-        });
+      if (hasEmbeddingCapability) {
+        if (!provider.embedding) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['providers', provider.id, 'embedding'],
+            message:
+              'Provider có capability embedding phải khai báo embedding.dimension và embedding.inputTypeAware.',
+          });
+        } else {
+          if (provider.embedding.dimension !== 1024) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['providers', provider.id, 'embedding', 'dimension'],
+              message: `Provider ${provider.id} dùng embedding cho KnowledgeChunk phải có embedding.dimension=1024 (nhận ${provider.embedding.dimension}).`,
+            });
+          }
+          if (
+            provider.kind === 'openai-compatible' &&
+            provider.embedding.inputTypeAware
+          ) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['providers', provider.id, 'embedding', 'inputTypeAware'],
+              message: `Provider ${provider.id} kind openai-compatible không gửi input_type; đặt embedding.inputTypeAware=false.`,
+            });
+          }
+        }
       }
     }
 
