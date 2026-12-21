@@ -21,8 +21,10 @@ import { HouseholdController } from '../../access-household/api/household.contro
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../../access-household/domain/household.js';
 import { PrismaAccessRepository } from '../../access-household/infrastructure/prisma-access.repository.js';
+import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { DIAGNOSIS_HEALTH_READ_PORT } from '../../diagnosis/domain/diagnosis-health.port.js';
 import { PrismaDiagnosisHealthReader } from '../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { FarmRecordsController } from '../api/farm-records.controller.js';
 import { FarmRecordsService } from '../application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-records.repository.js';
@@ -97,6 +99,26 @@ describeDb('FarmRecords profile API integration', () => {
         {
           provide: DIAGNOSIS_HEALTH_READ_PORT,
           useClass: PrismaDiagnosisHealthReader,
+        },
+        {
+          provide: CarePlanningService,
+          useValue: {
+            getActivePlanContext: async () => ({
+              available: true,
+              activePlan: null,
+              upcomingTasks: [],
+            }),
+          },
+        },
+        {
+          provide: SafetyDecisionService,
+          useValue: {
+            getLatestSafetyState: async () => ({
+              available: true,
+              windows: [],
+              latestCheck: null,
+            }),
+          },
         },
       ],
     }).compile();
@@ -264,7 +286,12 @@ describeDb('FarmRecords profile API integration', () => {
     });
     expect(body.care).toHaveLength(1);
     expect(body.care[0]).toMatchObject({ id: eventA, eventType: 'WATERING' });
-    expect(body.plan).toEqual({ available: false, items: [] });
+    expect(body.plan).toMatchObject({
+      available: true,
+      items: [],
+      activePlan: null,
+      tasks: [],
+    });
     expect(body.health).toMatchObject({
       available: true,
       summary: {
@@ -284,10 +311,12 @@ describeDb('FarmRecords profile API integration', () => {
       },
       cases: [],
     });
-    expect(body.safety).toEqual({
-      available: false,
+    expect(body.safety).toMatchObject({
+      available: true,
       profile: null,
       items: [],
+      windows: [],
+      latestCheck: null,
     });
 
     const other = await app.inject({
@@ -300,7 +329,7 @@ describeDb('FarmRecords profile API integration', () => {
       farm: null,
       sites: [],
       care: [],
-      plan: { available: false, items: [] },
+      plan: { available: true, items: [], activePlan: null, tasks: [] },
       health: {
         available: true,
         summary: {
@@ -313,7 +342,13 @@ describeDb('FarmRecords profile API integration', () => {
         },
         cases: [],
       },
-      safety: { available: false, profile: null, items: [] },
+      safety: {
+        available: true,
+        profile: null,
+        items: [],
+        windows: [],
+        latestCheck: null,
+      },
     });
   });
 

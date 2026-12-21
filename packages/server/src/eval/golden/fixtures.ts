@@ -320,6 +320,8 @@ export async function createEvalWorld(
   const records = new FarmRecordsService(
     new PrismaFarmRecordsRepository(prisma),
     new PrismaDiagnosisHealthReader(prisma),
+    care,
+    safety,
   );
   const capture = new CaptureService(
     captureRepo,
