@@ -277,6 +277,13 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       normalNotifications.some((item) => item.title.includes('quá hạn')),
     ).toBe(true);
     expect(
+      normalNotifications.every(
+        (item) =>
+          typeof (item.payloadRefs as Record<string, unknown>).careTaskId ===
+          'string',
+      ),
+    ).toBe(true);
+    expect(
       received.some((item) => item.sourceEventId.includes(futureTask.id)),
     ).toBe(false);
     const safetyNotification = received.find(
@@ -287,6 +294,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       sourceEventId: `care.task:${safety.id}:2026-12-18:due`,
       payloadRefs: {
         taskId: safety.id,
+        careTaskId: safety.id,
         action: 'SAFETY_FLOW',
         intent: 'record_input_application',
       },

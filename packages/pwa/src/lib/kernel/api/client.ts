@@ -173,6 +173,9 @@ function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown)
 export function normalizeHouseholdProfile(profile: HouseholdProfile): HouseholdProfile {
 	return {
 		...profile,
+		reminderEnabled: profile.reminderEnabled ?? true,
+		quietHoursStart: profile.quietHoursStart ?? null,
+		quietHoursEnd: profile.quietHoursEnd ?? null,
 		...canonicalHouseholdLists(profile.goals, profile.sensitiveGroups),
 	};
 }
@@ -189,6 +192,9 @@ export function toHouseholdProfile(record: HouseholdRecordLike): HouseholdProfil
 		notifyWeather: record.notifyWeather,
 		notifyDiagnosis: record.notifyDiagnosis,
 		notifyCapture: record.notifyCapture,
+		reminderEnabled: record.reminderEnabled ?? true,
+		quietHoursStart: record.quietHoursStart ?? null,
+		quietHoursEnd: record.quietHoursEnd ?? null,
 		...canonicalHouseholdLists(record.goals, record.sensitiveGroups),
 	};
 }
@@ -203,6 +209,9 @@ interface HouseholdRecordLike {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
+	reminderEnabled?: boolean;
+	quietHoursStart?: string | null;
+	quietHoursEnd?: string | null;
 	goals?: unknown;
 	sensitiveGroups?: unknown;
 }
