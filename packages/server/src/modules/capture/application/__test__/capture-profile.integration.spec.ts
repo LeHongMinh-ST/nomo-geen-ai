@@ -63,7 +63,7 @@ describeDb('Capture farm profile + memory integration', () => {
         ownerAccountId: accountId,
         displayName: 'Hộ test hồ sơ',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         // Archived so parallel weather integration location counts stay isolated.
         status: 'ARCHIVED',
       },
@@ -172,7 +172,7 @@ describeDb('Capture farm profile + memory integration', () => {
     const session = await capture.createSession(actor, { screen: 'voice' });
     const turn = await capture.submitTurn(actor, session.sessionId, {
       modality: 'TEXT',
-      text: 'Khai báo hồ sơ vườn ở Hà Nội, Phúc Xá',
+      text: 'Khai báo hồ sơ vườn ở Hà Nội, Ba Đình',
     });
     expect(turn.state).toBe('CONFIRMING');
     const commit = await capture.confirm(actor, session.sessionId, {
@@ -252,7 +252,7 @@ describeDb('Capture farm profile + memory integration', () => {
     const second = await capture.submitTurn(actor, session.sessionId, {
       clientTurnId: 'profile-t2',
       modality: 'TEXT',
-      text: 'Hà Nội, Phúc Xá',
+      text: 'Hà Nội, Ba Đình',
     });
     expect(extractMock).toHaveBeenCalledTimes(2);
     expect(second.state).toBe('CONFIRMING');
@@ -260,7 +260,7 @@ describeDb('Capture farm profile + memory integration', () => {
     if (!located) throw new Error('Missing located draft');
     expect(located.payload).toMatchObject({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(located.missingRequired).toEqual([]);
     expect(
@@ -314,7 +314,7 @@ describeDb('Capture farm profile + memory integration', () => {
       soilType: 'đất thịt',
       purpose: 'trồng rau',
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       profileVersion: 1,
       updatedBy: h.accountId,
     });
@@ -369,7 +369,7 @@ describeDb('Capture farm profile + memory integration', () => {
     });
     expect(profile.farm?.location).toEqual({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(profile.sites).toEqual([]);
     expect(profile.care).toEqual([]);
@@ -387,9 +387,13 @@ describeDb('Capture farm profile + memory integration', () => {
       cases: [],
     });
     expect(profile.safety).toMatchObject({
-      available: false,
+      available: true,
       profile: null,
       items: [],
+    });
+    expect(profile.safety.status).toMatchObject({
+      windows: [],
+      warnings: expect.any(Array),
     });
   });
 
@@ -403,7 +407,7 @@ describeDb('Capture farm profile + memory integration', () => {
         householdId: h.householdId,
         displayName: 'Trang trại nhà',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         type: 'GARDEN',
         status: 'ACTIVE',
         isDefault: true,
@@ -482,7 +486,7 @@ describeDb('Capture farm profile + memory integration', () => {
           householdId: h.householdId,
           actorId: h.accountId,
           source: 'VOICE_CAPTURE',
-          location: { provinceCode: '01', communeCode: '00001' },
+          location: { provinceCode: '01', communeCode: '00004' },
           drafts: [
             {
               id: uuidv7(),
@@ -492,7 +496,7 @@ describeDb('Capture farm profile + memory integration', () => {
                 intent: 'declare_farm_profile',
                 displayName: 'Vườn trùng',
                 provinceCode: '01',
-                communeCode: '00001',
+                communeCode: '00004',
               },
               fieldProvenance: [],
             },
@@ -560,13 +564,13 @@ describeDb('Capture farm profile + memory integration', () => {
     extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
     const sentence = await capture.submitTurn(actor, session.sessionId, {
       modality: 'TEXT',
-      text: 'Vườn nhà Lan ở Hà Nội, Phúc Xá',
+      text: 'Vườn nhà Lan ở Hà Nội, Ba Đình',
     });
     expect(sentence.state).toBe('CLARIFYING');
     expect(sentence.drafts[0]?.payload.displayName).toBeUndefined();
     expect(sentence.drafts[0]?.payload).toMatchObject({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(sentence.assistantQuestion).toMatch(/đặt tên hồ sơ vườn/i);
 
@@ -590,7 +594,7 @@ describeDb('Capture farm profile + memory integration', () => {
       displayName: 'Vườn Nhà Lan',
       areaM2: 150,
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       isDefault: true,
     });
   });

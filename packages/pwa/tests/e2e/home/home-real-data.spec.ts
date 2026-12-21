@@ -246,10 +246,10 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				apiPath(response) === '/api/v1/notifications/read-all' &&
 				response.request().method() === 'POST',
 		);
-		await page.getByRole('button', { name: 'Đánh dấu đã đọc' }).click();
+		await page.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }).click();
 		expect((await readAllResponse).status()).toBe(200);
 		await expect(page.getByRole('tab', { name: /Thời tiết/ })).not.toContainText('chưa đọc');
-		await expect(page.getByRole('button', { name: 'Đánh dấu đã đọc' })).toBeDisabled();
+		await expect(page.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' })).toBeDisabled();
 
 		const backendCheck = await request.get(`${API_BASE_URL}/notifications`, {
 			headers: { authorization: `Bearer ${session.accessToken}` },

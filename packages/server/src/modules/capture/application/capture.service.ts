@@ -446,27 +446,11 @@ export class CaptureService {
         }
         changed = true;
       } else if (safe.length > 0 && hasHouseholdDraft) {
-        changed = await this.drafts.applyClarificationReply(
-          nextDrafts,
-          text,
-          source,
-          units,
-          extraction.items,
-          actor.householdId,
-          previousOptions,
-        );
+        changed = false;
       } else if (blocked.length > 0 && nextDrafts.length === 0) {
         blockedOnly = true;
       } else if (nextDrafts.length > 0) {
-        changed = await this.drafts.applyClarificationReply(
-          nextDrafts,
-          text,
-          source,
-          units,
-          extraction.items,
-          actor.householdId,
-          previousOptions,
-        );
+        changed = false;
       }
 
       if (!changed && !blockedOnly && nextDrafts.length === 0) {

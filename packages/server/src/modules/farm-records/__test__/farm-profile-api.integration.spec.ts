@@ -608,15 +608,24 @@ describeDb('FarmRecords profile API integration', () => {
       areaM2: 30,
     });
 
-    const unsupportedSite = await app.inject({
+    const livestockSite = await app.inject({
       method: 'PATCH',
       url: `/api/v1/farm-records/sites/${siteA}`,
       headers: headers(householdA, accountA),
       payload: { type: 'CHUONG' },
     });
+    expect(livestockSite.statusCode).toBe(200);
+    expect(livestockSite.json()).toMatchObject({ type: 'CHUONG' });
+
+    const unsupportedSite = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/farm-records/sites/${siteA}`,
+      headers: headers(householdA, accountA),
+      payload: { type: 'KHONG_TON_TAI' },
+    });
     expect(unsupportedSite.statusCode).toBe(400);
     expect(unsupportedSite.json()).toMatchObject({
-      code: 'UNSUPPORTED_SITE_TYPE',
+      code: 'VALIDATION_FAILED',
     });
 
     const invalidArea = await app.inject({

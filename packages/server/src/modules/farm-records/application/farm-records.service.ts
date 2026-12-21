@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import {
@@ -18,7 +18,9 @@ export class FarmRecordsService {
     private readonly repo: PrismaFarmRecordsRepository,
     @Inject(DIAGNOSIS_HEALTH_READ_PORT)
     private readonly diagnosisHealth: DiagnosisHealthReadPort,
+    @Optional()
     private readonly carePlanning?: CarePlanningService,
+    @Optional()
     private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
