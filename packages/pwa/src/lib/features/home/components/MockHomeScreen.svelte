@@ -39,6 +39,11 @@
 	const warning = $derived(weatherWarning(weather));
 
 	onMount(() => {
+		const taskId = page.url.searchParams.get('taskId')?.trim();
+		if (taskId) {
+			void goto(`/farm?taskId=${encodeURIComponent(taskId)}`, { replaceState: true });
+			return;
+		}
 		void refreshHousehold().catch(() => {});
 		void api
 			.currentWeather()

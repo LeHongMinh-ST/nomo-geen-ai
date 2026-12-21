@@ -849,19 +849,53 @@ export interface FarmProfilePlanTask {
 	completedEventId: string | null;
 }
 
+export interface FarmProfileActivePlan {
+	id: string;
+	unitId: string;
+	templateId: string;
+	templateVersion: number;
+	startDate: string;
+	status: string;
+}
+
 export interface FarmProfilePlanBlock {
 	available: boolean;
-	items: unknown[];
-	activePlan: Record<string, unknown> | null;
+	items: FarmProfilePlanTask[];
+	activePlan: FarmProfileActivePlan | null;
 	tasks: FarmProfilePlanTask[];
+}
+
+export interface FarmProfileSafetyWindow {
+	id?: string;
+	windowId?: string;
+	unitId: string;
+	outputType?: string;
+	productKey: string;
+	safeFrom: string;
+	status: string;
+	withholdDays?: number;
+	appliedAt?: string;
+}
+
+export interface FarmProfileLatestCheck {
+	id: string;
+	unitId?: string | null;
+	checkType: string;
+	actionType?: string | null;
+	verdict: string;
+	dataCompleteness: number | string;
+	reasonCodes: string[];
+	productKey?: string | null;
+	createdAt: string;
 }
 
 export interface FarmProfileSafetyBlock {
 	available: boolean;
 	profile: Record<string, unknown> | null;
 	items: unknown[];
-	windows: unknown[];
-	latestCheck: Record<string, unknown> | null;
+	windows: FarmProfileSafetyWindow[];
+	latestCheck: FarmProfileLatestCheck | null;
+	disclaimer?: string;
 }
 
 export interface FarmProfileResponse {

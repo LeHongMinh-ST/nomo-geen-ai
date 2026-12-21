@@ -2,55 +2,31 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
-	import Skeleton from '#lib/components/Skeleton.svelte';
-	import type {
-		CarePlansResponse,
-		CarePlanView,
-		CareTodayResponse,
-		FarmProfilePlanBlock,
-	} from '#lib/kernel/api';
-	import { farmCopy, productionProfileCopy } from '../constants';
-	import { careTaskToTodayTask, formatDateLabel } from '../profile-model';
+	import type { FarmProfilePlanBlock } from '#lib/kernel/api';
+	import { productionProfileCopy } from '../constants';
+	import { formatDateLabel, profilePlanTaskToTodayTask } from '../profile-model';
 	import TodayTaskList from './TodayTaskList.svelte';
 
 	interface Props {
 		profilePlan: FarmProfilePlanBlock;
-		plans?: CarePlansResponse;
-		today?: CareTodayResponse;
-		plansLoading?: boolean;
-		plansError?: string;
-		todayLoading?: boolean;
-		todayError?: string;
 		unitNames?: Map<string, string>;
-		onRetryPlans?: () => void;
-		onRetryToday?: () => void;
+		highlightTaskId?: string | null;
 	}
 
 	let {
 		profilePlan,
-		plans,
-		today,
-		plansLoading = false,
-		plansError,
-		todayLoading = false,
-		todayError,
 		unitNames = new Map<string, string>(),
-		onRetryPlans,
-		onRetryToday,
+		highlightTaskId = null,
 	}: Props = $props();
 
 	const copy = productionProfileCopy.plan;
-
-	const activePlans = $derived<CarePlanView[]>(
-		(plans?.items ?? []).filter((plan) => plan.status === 'ACTIVE'),
-	);
-	// TodayTaskList expects TodayTask[]; keep read-only (no callbacks) on profile screen.
+	const activePlan = $derived(profilePlan.available ? profilePlan.activePlan : null);
 	const tasks = $derived(
-		[
-			...(today?.overdue ?? []),
-			...(today?.today ?? []),
-			...(today?.tomorrow ?? []),
-		].map((task) => careTaskToTodayTask(task)),
+		profilePlan.available
+			? profilePlan.tasks.map((task) =>
+					profilePlanTaskToTodayTask(task, unitNames.get(task.unitId)),
+				)
+			: [],
 	);
 </script>
 
@@ -68,50 +44,30 @@
 
 	<div class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4">
 		<p class="m-0 type-caption text-ink-2">{copy.sourceNote}</p>
-		{#if profilePlan.available && profilePlan.items.length > 0}
-			<p class="m-0 type-caption font-medium text-green-700">
-				Hồ sơ có {profilePlan.items.length} mục kế hoạch.
-			</p>
-		{/if}
-
-		<h3 class="type-card-title m-0 text-ink">{copy.activeTitle}</h3>
-		{#if plansLoading}
-			<div class="flex flex-col gap-2" role="status">
-				<Skeleton class="h-16 w-full rounded-block" />
-				<Skeleton class="h-16 w-full rounded-block" />
-				<p class="m-0 type-caption text-ink-2">{productionProfileCopy.loading}</p>
-			</div>
-		{:else if plansError}
-			<InlineBanner
-				tone="danger"
-				title={copy.errorTitle}
-				description={plansError}
-				actionLabel={onRetryPlans ? farmCopy.common.retry : undefined}
-				onAction={onRetryPlans}
-			/>
-		{:else if activePlans.length === 0}
-			<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
+		{#if !profilePlan.available}
+			<InlineBanner tone="warn" description={copy.unavailable} />
 		{:else}
-			<div class="flex flex-col gap-2">
-				{#each activePlans as plan (plan.id)}
-					<article class="flex flex-col gap-1 rounded-block border border-line-soft bg-surface-tint p-3">
-						<h4 class="m-0 text-15 font-semibold text-ink">
-							{unitNames.get(plan.unitId) ?? plan.unitId}
-						</h4>
-						<span class="type-caption text-ink-2">
-							{copy.startLabel}: {formatDateLabel(plan.startDate)} · {copy.taskCount(plan.tasks.length)}
-						</span>
-					</article>
-				{/each}
-			</div>
+			<h3 class="type-card-title m-0 text-ink">{copy.activeTitle}</h3>
+			{#if !activePlan}
+				<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
+			{:else}
+				<article class="flex flex-col gap-1 rounded-block border border-line-soft bg-surface-tint p-3">
+					<h4 class="m-0 text-15 font-semibold text-ink">
+						{unitNames.get(activePlan.unitId) ?? activePlan.unitId}
+					</h4>
+					<span class="type-caption text-ink-2">
+						{copy.startLabel}: {formatDateLabel(activePlan.startDate)} · {copy.taskCount(
+							profilePlan.tasks.length,
+						)}
+					</span>
+				</article>
+			{/if}
 		{/if}
 
 		<TodayTaskList
-			tasks={tasks}
+			{tasks}
 			title={copy.tasksTitle}
-			loading={todayLoading}
-			error={todayError}
-			onRetry={onRetryToday}
+			{highlightTaskId}
 			emptyTitle={copy.noTasksTitle}
 			emptyDescription={copy.noTasksDescription}
 		/>

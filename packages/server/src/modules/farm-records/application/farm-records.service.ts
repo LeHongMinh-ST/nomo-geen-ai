@@ -56,24 +56,29 @@ export class FarmRecordsService {
         completedEventId: task.completedEventId ?? null,
       }),
     );
+    const planAvailable =
+      Boolean(planContext) && planContext?.available !== false;
+    const safetyAvailable =
+      Boolean(safetyState) && safetyState?.available !== false;
     return {
       ...profile,
       health,
-      plan: planContext
-        ? {
-            available: true,
-            items: planTasks,
-            activePlan: planContext.activePlan ?? null,
-            tasks: planTasks,
-          }
-        : { available: false, items: [], activePlan: null, tasks: [] },
-      safety: safetyState
+      plan:
+        planAvailable && planContext
+          ? {
+              available: true,
+              items: planTasks,
+              activePlan: planContext.activePlan ?? null,
+              tasks: planTasks,
+            }
+          : { available: false, items: [], activePlan: null, tasks: [] },
+      safety: safetyAvailable
         ? {
             available: true,
             profile: profile.safety?.profile ?? null,
             items: [],
-            windows: safetyState.windows ?? [],
-            latestCheck: safetyState.latestCheck ?? null,
+            windows: safetyState?.windows ?? [],
+            latestCheck: safetyState?.latestCheck ?? null,
           }
         : {
             available: false,

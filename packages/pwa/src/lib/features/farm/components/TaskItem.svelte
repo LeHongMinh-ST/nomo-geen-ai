@@ -13,6 +13,7 @@
 		onCheckWithAi?: (task: TodayTask) => void;
 		onOpen?: (task: TodayTask) => void;
 		onSkip?: (task: TodayTask) => void;
+		highlighted?: boolean;
 		class?: string;
 	}
 
@@ -23,6 +24,7 @@
 		onCheckWithAi,
 		onOpen,
 		onSkip,
+		highlighted = false,
 		class: className = ''
 	}: Props = $props();
 
@@ -43,10 +45,13 @@
 	class={cn(
 		'flex flex-col gap-2.5 rounded-block border-[1.5px] bg-white p-3 text-ink',
 		isDone ? 'border-mint-200 bg-surface-tint' : 'border-card-border',
+		highlighted ? 'ring-2 ring-green-600 ring-offset-2' : '',
 		className
 	)}
+	data-task-id={task.id}
 	data-task-status={status}
 	data-safety-required={task.safetyRequired ? 'true' : undefined}
+	data-highlighted={highlighted ? 'true' : undefined}
 >
 	<div class="flex items-start gap-3">
 		{#if isSafetyTask}

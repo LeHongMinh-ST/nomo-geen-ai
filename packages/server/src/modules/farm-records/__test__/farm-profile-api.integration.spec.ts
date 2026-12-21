@@ -13,9 +13,11 @@ import {
   expect,
   it,
 } from 'vitest';
+import { CLOCK } from '../../../shared/clock/clock.js';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../shared/testing/integration-db.js';
 import { HouseholdController } from '../../access-household/api/household.controller.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -24,7 +26,12 @@ import { PrismaAccessRepository } from '../../access-household/infrastructure/pr
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { DIAGNOSIS_HEALTH_READ_PORT } from '../../diagnosis/domain/diagnosis-health.port.js';
 import { PrismaDiagnosisHealthReader } from '../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
+import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
+import { KNOWLEDGE_REPOSITORY } from '../../knowledge/domain/knowledge.repository.js';
+import { PrismaKnowledgeRepository } from '../../knowledge/infrastructure/prisma-knowledge.repository.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
+import { SAFETY_REPOSITORY } from '../../safety-decision/domain/safety.repository.js';
+import { PrismaSafetyRepository } from '../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { FarmRecordsController } from '../api/farm-records.controller.js';
 import { FarmRecordsService } from '../application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-records.repository.js';
@@ -101,25 +108,15 @@ describeDb('FarmRecords profile API integration', () => {
           useClass: PrismaDiagnosisHealthReader,
         },
         {
-          provide: CarePlanningService,
-          useValue: {
-            getActivePlanContext: async () => ({
-              available: true,
-              activePlan: null,
-              upcomingTasks: [],
-            }),
-          },
+          provide: CLOCK,
+          useValue: { now: () => new Date('2026-12-21T03:00:00.000Z') },
         },
-        {
-          provide: SafetyDecisionService,
-          useValue: {
-            getLatestSafetyState: async () => ({
-              available: true,
-              windows: [],
-              latestCheck: null,
-            }),
-          },
-        },
+        OutboxService,
+        ProductCatalogService,
+        { provide: KNOWLEDGE_REPOSITORY, useClass: PrismaKnowledgeRepository },
+        { provide: SAFETY_REPOSITORY, useClass: PrismaSafetyRepository },
+        SafetyDecisionService,
+        CarePlanningService,
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
@@ -231,6 +228,30 @@ describeDb('FarmRecords profile API integration', () => {
   });
 
   afterEach(async () => {
+    await prisma.safetyWindow.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "SafetyCheck" DISABLE TRIGGER "SafetyCheck_append_only"',
+    );
+    try {
+      await prisma.safetyCheck.deleteMany({
+        where: { householdId: { in: householdIds } },
+      });
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE "SafetyCheck" ENABLE TRIGGER "SafetyCheck_append_only"',
+      );
+    }
+    await prisma.careTask.deleteMany({
+      where: { plan: { householdId: { in: householdIds } } },
+    });
+    await prisma.carePlan.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
+    await prisma.outboxEvent.deleteMany({
+      where: { householdId: { in: householdIds } },
+    });
     await prisma.eventLog.deleteMany({
       where: { householdId: { in: householdIds } },
     });
@@ -348,6 +369,129 @@ describeDb('FarmRecords profile API integration', () => {
         items: [],
         windows: [],
         latestCheck: null,
+      },
+    });
+  });
+
+  it('aggregates active plan and latest safety state through real owner services', async () => {
+    const planId = uuidv7();
+    const templateId = uuidv7();
+    const taskId = uuidv7();
+    const checkId = uuidv7();
+    const windowId = uuidv7();
+    await prisma.carePlan.create({
+      data: {
+        id: planId,
+        householdId: householdA,
+        unitId: unitA,
+        templateId,
+        templateVersion: 1,
+        status: 'ACTIVE',
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+        contextSnapshot: {},
+        confirmedAt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    await prisma.careTask.create({
+      data: {
+        id: taskId,
+        planId,
+        unitId: unitA,
+        title: 'Bón phân lần 1',
+        taskType: 'fertilize',
+        dueDate: new Date('2026-12-22T00:00:00.000Z'),
+        status: 'PENDING',
+        safetyRequired: true,
+      },
+    });
+    await prisma.safetyCheck.create({
+      data: {
+        id: checkId,
+        householdId: householdA,
+        unitId: unitA,
+        checkType: 'PRE_ACTION',
+        actionType: 'FERTILIZING',
+        verdict: 'B',
+        dataCompleteness: 80,
+        reasonCodes: ['NO_SAFETY_DATA'],
+        details: {},
+        inputSnapshot: {},
+        evidenceRefs: [],
+        rulePackVersion: 'r1',
+        policyVersion: 'p1',
+        createdBy: accountA,
+      },
+    });
+    await prisma.safetyWindow.create({
+      data: {
+        id: windowId,
+        householdId: householdA,
+        unitId: unitA,
+        sourceEventId: eventA,
+        outputType: 'PRODUCE',
+        productKey: 'TEST_WINDOW_KEY',
+        productVersion: 1,
+        withholdDays: 7,
+        appliedAt: new Date('2026-12-20T00:00:00.000Z'),
+        safeFrom: new Date('2026-12-27T00:00:00.000Z'),
+        status: 'ACTIVE',
+        policyVersion: 'p1',
+      },
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/farm-records/profile',
+      headers: headers(householdA, accountA),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.plan).toMatchObject({
+      available: true,
+      activePlan: {
+        id: planId,
+        unitId: unitA,
+        templateId,
+        templateVersion: 1,
+        startDate: '2026-12-01',
+        status: 'ACTIVE',
+      },
+      items: [
+        {
+          id: taskId,
+          code: 'fertilize',
+          title: 'Bón phân lần 1',
+          status: 'PENDING',
+          dueOn: '2026-12-22',
+          safetyRequired: true,
+          unitId: unitA,
+          completedEventId: null,
+        },
+      ],
+    });
+    expect(body.plan.tasks).toEqual(body.plan.items);
+    expect(body.safety).toMatchObject({
+      available: true,
+      windows: [
+        {
+          id: windowId,
+          windowId,
+          unitId: unitA,
+          outputType: 'PRODUCE',
+          productKey: 'TEST_WINDOW_KEY',
+          withholdDays: 7,
+          appliedAt: '2026-12-20T00:00:00.000Z',
+          safeFrom: '2026-12-27T00:00:00.000Z',
+          status: 'ACTIVE',
+        },
+      ],
+      latestCheck: {
+        id: checkId,
+        checkType: 'PRE_ACTION',
+        verdict: 'B',
+        dataCompleteness: '80',
+        reasonCodes: ['NO_SAFETY_DATA'],
+        createdAt: expect.any(String),
       },
     });
   });

@@ -61,6 +61,8 @@ export const settingsCopy = {
 	headerTitle: 'Cài đặt',
 	largeTextTitle: 'Chữ to',
 	largeTextDescription: 'Để đọc dễ hơn trên điện thoại',
+	readAnswersTitle: 'Đọc to câu trả lời',
+	readAnswersDescription: 'Đọc to kết quả và tư vấn từ trợ lý AI',
 	notificationsTitle: 'Thông báo',
 	notificationsDescription: 'Nhắc việc, cảnh báo thời tiết',
 	saving: 'Đang lưu…',

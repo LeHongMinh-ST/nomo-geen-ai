@@ -6,15 +6,12 @@
 	import {
 		api,
 		apiErrorMessage,
-		type CarePlansResponse,
-		type CareTodayResponse,
 		type FarmProfileResponse,
 		type FarmProfileSite,
 		type FarmProfileUnit,
 		type PatchFarmProfileRequest,
 		type PatchFarmSiteRequest,
 		type PatchProductionUnitRequest,
-		type SafetyStatusResponse,
 		toApiError,
 	} from '#lib/kernel/api';
 	import {
@@ -44,15 +41,7 @@
 	let profile = $state<FarmProfileResponse | null>(null);
 	let profileLoading = $state(true);
 	let profileError = $state<string | null>(null);
-	let plans = $state<CarePlansResponse | undefined>(undefined);
-	let plansLoading = $state(true);
-	let plansError = $state<string | null>(null);
-	let today = $state<CareTodayResponse | undefined>(undefined);
-	let todayLoading = $state(true);
-	let todayError = $state<string | null>(null);
-	let safetyStatus = $state<SafetyStatusResponse | undefined>(undefined);
-	let safetyLoading = $state(true);
-	let safetyError = $state<string | null>(null);
+	const linkedTaskId = $derived(page.url.searchParams.get('taskId')?.trim() || null);
 
 	const unitNames = $derived.by(() => {
 		const names = new Map<string, string>();
@@ -96,47 +85,8 @@
 		}
 	}
 
-	async function loadPlans(): Promise<void> {
-		plansLoading = true;
-		plansError = null;
-		try {
-			plans = await api.getCarePlans();
-		} catch (error) {
-			plansError = apiErrorMessage(error);
-		} finally {
-			plansLoading = false;
-		}
-	}
-
-	async function loadToday(): Promise<void> {
-		todayLoading = true;
-		todayError = null;
-		try {
-			today = await api.getCareToday();
-		} catch (error) {
-			todayError = apiErrorMessage(error);
-		} finally {
-			todayLoading = false;
-		}
-	}
-
-	async function loadSafetyStatus(): Promise<void> {
-		safetyLoading = true;
-		safetyError = null;
-		try {
-			safetyStatus = await api.getSafetyStatus();
-		} catch (error) {
-			safetyError = apiErrorMessage(error);
-		} finally {
-			safetyLoading = false;
-		}
-	}
-
 	onMount(() => {
 		void loadProfile();
-		void loadPlans();
-		void loadToday();
-		void loadSafetyStatus();
 	});
 
 	async function scrollToRequestedAnchor(): Promise<void> {
@@ -287,26 +237,11 @@
 			/>
 			<PlanProfileSection
 				profilePlan={profile.plan}
-				{plans}
-				{today}
-				{plansLoading}
-				plansError={plansError ?? undefined}
-				{todayLoading}
-				todayError={todayError ?? undefined}
 				{unitNames}
-				onRetryPlans={() => void loadPlans()}
-				onRetryToday={() => void loadToday()}
+				highlightTaskId={linkedTaskId}
 			/>
 			<HealthProfileSection health={profile.health} focusUnitId={requestedUnitId} />
-			<SafetyProfileSection
-				safety={profile.safety}
-				status={safetyStatus}
-				loading={safetyLoading}
-				error={safetyError ?? undefined}
-				{unitNames}
-				units={vietGapUnits}
-				onRetry={() => void loadSafetyStatus()}
-			/>
+			<SafetyProfileSection safety={profile.safety} {unitNames} units={vietGapUnits} />
 
 			{#if profile.farm}
 				<ProfileEditSheet

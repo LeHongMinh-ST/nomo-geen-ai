@@ -5,6 +5,7 @@ import type {
 	DiagnosisHealthCase,
 	DiagnosisHealthView,
 	FarmProfileFarm,
+	FarmProfilePlanTask,
 	FarmProfileProvenanceEntry,
 	FarmProfileSite,
 	FarmProfileUnit,
@@ -12,8 +13,6 @@ import type {
 	PatchFarmProfileRequest,
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,
-	SafetyStatusResponse,
-	SafetyWindowView,
 } from '#lib/kernel/api';
 import { sensitiveGroupLabel } from '#lib/kernel/household-profile';
 import { productionProfileCopy } from './constants';
@@ -469,6 +468,26 @@ const taskStatusMap: Record<string, TaskStatus> = {
 	CANCELLED: 'skipped',
 };
 
+export function profilePlanTaskToTodayTask(
+	task: FarmProfilePlanTask,
+	unitName?: string,
+	now = new Date(),
+): TodayTask {
+	const dueDateKey = task.dueOn.slice(0, 10);
+	const todayKey = vnDateKey(now);
+	const timeLabel = dueDateKey === todayKey ? 'Hôm nay' : formatDateLabel(task.dueOn);
+	return {
+		id: task.id,
+		timeLabel,
+		title: task.title,
+		action: taskActionMap[(task.code ?? '').toLowerCase()] ?? 'other',
+		status: taskStatusMap[task.status] ?? 'pending',
+		requiresAiCheck: task.safetyRequired,
+		safetyRequired: task.safetyRequired,
+		...(unitName ? { targetName: unitName } : {}),
+	};
+}
+
 export function careTaskToTodayTask(task: CareTaskApiItem, now = new Date()): TodayTask {
 	const dueDateKey = task.dueDate.slice(0, 10);
 	const todayKey = vnDateKey(now);
@@ -491,20 +510,33 @@ export function careTaskToTodayTask(task: CareTaskApiItem, now = new Date()): To
 	};
 }
 
+export type SafetyWindowLike = {
+	unitId: string;
+	outputType?: string;
+	productKey: string;
+	safeFrom: string;
+	status: string;
+	windowId?: string;
+	id?: string;
+	withholdDays?: number;
+	appliedAt?: string;
+};
+
 export function safetyWindowToData(
-	window: SafetyWindowView,
+	window: SafetyWindowLike,
 	unitName: string | undefined,
 	now = new Date(),
 ): SafetyWindowData {
 	const safeFrom = new Date(window.safeFrom);
 	const remainingMs = Number.isNaN(safeFrom.getTime()) ? 0 : safeFrom.getTime() - now.getTime();
 	const remainingDays = Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
-	const totalDays = Math.max(window.withholdDays, remainingDays, 1);
+	const withholdDays = window.withholdDays ?? 0;
+	const totalDays = Math.max(withholdDays, remainingDays, 1);
 	return {
-		id: window.windowId,
+		id: window.windowId ?? window.id,
 		targetName: unitName ?? `Đơn vị ${window.unitId.slice(0, 8)}`,
 		productName: window.productKey,
-		lastUsedAt: formatDateTimeLabel(window.appliedAt),
+		...(window.appliedAt ? { lastUsedAt: formatDateTimeLabel(window.appliedAt) } : {}),
 		safeAt: formatDateLabel(window.safeFrom),
 		remainingDays,
 		totalDays,
@@ -590,7 +622,7 @@ export function safetyGroupLabel(group: string): string {
 	return sensitiveGroupLabel(group);
 }
 
-export function safetyVerdictLabel(status: SafetyStatusResponse | null | undefined): string {
+export function safetyVerdictLabel(status: { verdict: string } | null | undefined): string {
 	if (!status) return '';
 	return (
 		productionProfileCopy.safety.verdictLabels[

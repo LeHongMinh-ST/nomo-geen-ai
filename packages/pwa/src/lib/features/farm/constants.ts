@@ -775,7 +775,8 @@ export const productionProfileCopy = {
 	},
 	plan: {
 		sourceNote:
-			'Nguồn: khối kế hoạch trong hồ sơ nếu có, sau đó GET /care/plans và GET /care/today.',
+			'Nguồn: khối plan trong GET /farm-records/profile — kế hoạch và việc chăm sóc tổng hợp từ backend.',
+		unavailable: 'Dữ liệu kế hoạch chăm sóc tạm thời chưa khả dụng.',
 		activeTitle: 'Kế hoạch đang chạy',
 		tasksTitle: 'Việc hôm nay và sắp tới',
 		emptyTitle: 'Chưa có kế hoạch chăm sóc đang chạy',
@@ -845,10 +846,11 @@ export const productionProfileCopy = {
 	safety: {
 		profileTitle: 'Nhóm cần chú ý',
 		noProfile: 'Hộ chưa khai báo nhóm cần chú ý.',
+		unavailable: 'Dữ liệu an toàn tạm thời chưa khả dụng.',
 		windowsTitle: 'Cửa sổ cách ly gần đây',
 		emptyWindowsTitle: 'Chưa có cửa sổ cách ly đang hiệu lực',
 		emptyWindowsDescription:
-			'Dữ liệu lấy từ GET /safety/status; backend hiện chưa có endpoint liệt kê SafetyCheck gần đây.',
+			'Khi có cửa sổ cách ly đang hiệu lực hoặc kiểm tra an toàn gần nhất, thông tin sẽ hiện ở đây.',
 		verdictLabel: 'Kết luận an toàn',
 		verdictLabels: {
 			A: 'Mức A — An toàn',
@@ -857,7 +859,7 @@ export const productionProfileCopy = {
 		} satisfies Record<string, string>,
 		completeness: 'Độ đầy đủ dữ liệu',
 		backendNote:
-			'SafetyCheck gần đây chưa có endpoint liệt kê trong backend hiện tại; khối này chỉ hiển thị dữ liệu thật có trả về.',
+			'Nguồn: khối safety trong GET /farm-records/profile — cửa sổ cách ly đang hiệu lực và lần kiểm tra gần nhất.',
 		errorTitle: 'Chưa tải được trạng thái an toàn',
 		loading: 'Đang tải trạng thái an toàn…',
 	},

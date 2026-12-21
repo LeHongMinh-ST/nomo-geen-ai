@@ -42,6 +42,7 @@ import {
   careTemplateMatchesUnit,
   eventTypeForCareTask,
   generateCareTasks,
+  isPreHarvestCareTaskType,
   parseCareTemplate,
   parseDailyForecast,
 } from '../domain/care-planning.js';
@@ -792,7 +793,7 @@ export class CarePlanningService {
     input: { idempotencyKey?: string },
   ) {
     const task = await this.findOwnedTask(householdId, taskId);
-    const isHarvestTask = task.taskType.toLowerCase() === 'harvest';
+    const isHarvestTask = isPreHarvestCareTaskType(task.taskType);
     if (task.safetyRequired && !isHarvestTask) {
       throw conflict(
         'CARE_TASK_SAFETY_REQUIRED',

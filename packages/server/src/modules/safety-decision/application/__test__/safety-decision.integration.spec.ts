@@ -1666,6 +1666,55 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
   });
 
+  it('rejects completing a PRE_HARVEST task through Capture confirm without committing', async () => {
+    const household = await registerHousehold('task-harvest-capture');
+    const unit = await createUnit(household);
+    const harvest = await createCareTask(household, unit, 'harvest');
+    const draft = await createApplicationDraft(
+      household,
+      unit,
+      `Hôm qua phun ${cropProductName} cho dưa leo`,
+      { careTaskId: harvest.id },
+    );
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/v1/capture/sessions/${draft.sessionId}/confirm`,
+      headers: household.headers,
+      payload: {
+        draftVersion: draft.draftVersion,
+        idempotencyKey: `harvest-capture-${uuidv7()}`,
+      },
+    });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toMatchObject({
+      code: 'CARE_TASK_FLOW_MISMATCH',
+      details: {
+        careTaskId: harvest.id,
+        taskType: 'harvest',
+      },
+    });
+    expect(
+      (await prisma.careTask.findUniqueOrThrow({ where: { id: harvest.id } }))
+        .status,
+    ).toBe('PENDING');
+    expect(
+      await prisma.eventLog.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.safetyWindow.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.captureCommit.count({
+        where: { householdId: household.householdId },
+      }),
+    ).toBe(0);
+  });
+
   it('rejects Capture careTaskId across households, skipped tasks and verdict C without committing', async () => {
     const householdA = await registerHousehold('task-owner-a');
     const householdB = await registerHousehold('task-owner-b');

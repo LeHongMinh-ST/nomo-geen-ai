@@ -203,6 +203,13 @@
 		void syncPreferences();
 	}
 
+	function updateReadAnswers(checked: boolean): void {
+		settings = { ...settings, readAnswers: checked };
+		errorMessage = '';
+		savedMessage = '';
+		void syncPreferences();
+	}
+
 	function updateNotifications(next: NotificationPreferences): void {
 		const turnedOn = next.enabled && !settings.notifications.enabled;
 		const notifications = turnedOn
@@ -252,6 +259,14 @@
 					label={settingsCopy.largeTextTitle}
 					description={settingsCopy.largeTextDescription}
 					onchange={updateLargeText}
+				/>
+			</div>
+			<div class="px-4 py-2.5">
+				<Switch
+					checked={settings.readAnswers}
+					label={settingsCopy.readAnswersTitle}
+					description={settingsCopy.readAnswersDescription}
+					onchange={updateReadAnswers}
 				/>
 			</div>
 		</Card>
