@@ -100,3 +100,10 @@ Endpoint admin vẫn giữ nguyên: `POST /api/v1/knowledge/items/:id/embeddings
 - `KnowledgeIngestionState.lastError` và outbox `lastError` chỉ lưu mã/lý do lỗi (ví dụ `AI_TIMEOUT`, `EMBEDDING_ROUTE_NOT_CONFIGURED`); không dán nội dung tài liệu hay token vào ticket/comment.
 - `KnowledgeAuditLog` lưu actor/role/filter/summary reindex (không lưu nội dung chunk). Chunk cũ được giữ với `isActive=false` cho audit; không xóa cứng.
 - Không chạy test/seed/reindex trên DB dùng chung: integration test cần `TEST_DATABASE_URL` trỏ database test riêng (tên chứa `test`) và chạy migration trên DB throwaway đó.
+
+## 7. Vector store Qdrant tùy chọn (#76)
+
+- Mặc định vẫn là `VECTOR_STORE=pgvector`; không cần cấu hình thêm. Chỉ đổi sang Qdrant sau khi đo benchmark trên Qdrant thật và đạt ngưỡng ở `docs/ke-hoach-ky-thuat.md` §13.6.
+- Khi chọn `VECTOR_STORE=qdrant`: bắt buộc đặt `QDRANT_URL` (thiếu sẽ fail-fast `QDRANT_NOT_CONFIGURED`), tuỳ chọn `QDRANT_API_KEY`/`QDRANT_COLLECTION`/`QDRANT_TIMEOUT_MS`; restart API/worker. Adapter tự tạo collection vector 1024 Cosine + payload index; lexical leg vẫn là PostgreSQL FTS để hybrid RRF.
+- Sync active chunks: chạy dry-run trước `pnpm --dir packages/server rag:sync-qdrant -- --dry-run --limit 100`; chạy thật bỏ `--dry-run`, đọc `done`/`nextCursor` trong JSON và lặp lại với `--cursor "<nextCursor>"` tới `done:true`. Có thể resume sau lỗi bằng cursor gần nhất; chạy lại idempotent (point id theo item/version/chunk/contentHash), không tạo bản ghi trùng.
+- Kiểm tra sau sync: `GET /api/v1/knowledge/embeddings/health` (collection Qdrant size 1024), `GET /api/v1/knowledge/embeddings/status`, rồi benchmark so sánh `VECTOR_STORE=pgvector` và `VECTOR_STORE=qdrant` trên cùng tập chunk (lệnh trong `docs/ke-hoach-ky-thuat.md` §13.6). Rollback: đổi lại `VECTOR_STORE=pgvector` và restart; chunk/vector Postgres vẫn được giữ.

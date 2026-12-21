@@ -73,6 +73,16 @@ describe('validateEnv strict booleans (#71)', () => {
     ).toBe(false);
   });
 
+  it('fails fast when VECTOR_STORE=qdrant lacks QDRANT_URL (#76)', () => {
+    expect(() => validateEnv({ VECTOR_STORE: 'qdrant' })).toThrow(/QDRANT_URL/);
+    const configured = validateEnv({
+      VECTOR_STORE: 'qdrant',
+      QDRANT_URL: 'http://localhost:6333',
+    });
+    expect(configured.QDRANT_URL).toBe('http://localhost:6333');
+    expect(validateEnv({}).VECTOR_STORE).toBe('pgvector');
+  });
+
   it('treats empty string as unset so Voyage defaults inputTypeAware=true and OpenAI-compatible false', () => {
     const voyageEnv = validateEnv({
       AI_EMBEDDING_INPUT_TYPE_AWARE: '',

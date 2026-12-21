@@ -196,7 +196,7 @@ gate được in mỗi lần chạy (`formatRagReport`).
 - `src/modules/knowledge/domain/__test__/knowledge-chunker.spec.ts`: deterministic, không mất nội dung, bảng/list/heading, tiếng Việt có dấu/không dấu, nội dung trùng, text rỗng, title dài, >50 chunk, section/version metadata, `TOO_MANY_CHUNKS` thay vì silent slice; `knowledge-ingestion.service.spec.ts` kiểm tra ghi >50 chunk đầy đủ, không ghi partial khi `TOO_MANY_CHUNKS`/`EMPTY_CONTENT`.
 - `src/modules/knowledge/application/__test__/knowledge-import.service.spec.ts`: preview/validate/commit JSONL/Markdown/fixture, idempotent externalId, không auto-approve.
 - `src/modules/knowledge/application/__test__/knowledge-reindex.service.spec.ts`: dry-run/force/skip/failure summary.
-- `src/modules/knowledge/infrastructure/__test__/qdrant-knowledge-chunk.index.spec.ts`: contract collection/upsert/search filter/sync/health.
+- `src/modules/knowledge/infrastructure/__test__/qdrant-knowledge-chunk.index.spec.ts`: contract collection/upsert/search filter/deactivate/fail-fast thiếu `QDRANT_URL`/sync cursor resume + idempotent point id/health.
 - Kiểm tra trạng thái thật: `GET /knowledge/embeddings/status` (configured/counts), `GET /knowledge/embeddings/health` (index); CLI `rag:reindex --dry-run` in summary JSON.
 
-- Benchmark pgvector local (50 chunk tổng hợp, 30 runs, limit 5): recall@5=1, p50=4.12ms, p95=6.15ms, avg=4.18ms; lệnh `pnpm --dir packages/server rag:benchmark`.
+- Benchmark pgvector local (50 chunk tổng hợp, 30 runs, limit 5): recall@5=1, p50=4.12ms, p95=6.15ms, avg=4.18ms; lệnh `pnpm --dir packages/server rag:benchmark`. Qdrant chưa có số liệu thật trong repo (dev chưa có service Qdrant); giới hạn, hướng dẫn đo và ngưỡng chuyển đổi ở `docs/ke-hoach-ky-thuat.md` §13.6.

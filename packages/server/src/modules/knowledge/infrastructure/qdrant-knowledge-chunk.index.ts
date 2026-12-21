@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
-import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
+import {
+  badRequest,
+  serviceUnavailable,
+} from '../../../shared/errors/domain-error.js';
 import { assertValidVector } from '../../../shared/vector/vector.util.js';
 import type {
   ActiveChunkStatus,
@@ -51,6 +55,11 @@ interface SyncRow {
   embedding: string;
   embeddingDescriptor: string;
   metadata: string;
+}
+
+interface SyncCursor {
+  knowledgeItemId: string;
+  knowledgeVersion: number;
 }
 
 @Injectable()
@@ -217,9 +226,52 @@ export class QdrantKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
   }
 
   async syncFromRelational(
-    options: { dryRun?: boolean; limit?: number } = {},
-  ): Promise<{ items: number; chunks: number; dryRun: boolean }> {
+    options: { dryRun?: boolean; limit?: number; cursor?: string } = {},
+  ): Promise<{
+    items: number;
+    chunks: number;
+    dryRun: boolean;
+    done: boolean;
+    nextCursor: string | null;
+  }> {
     const limit = Math.max(1, Math.min(options.limit ?? 10_000, 100_000));
+    const cursor = options.cursor ? decodeSyncCursor(options.cursor) : null;
+    const cursorItemId = cursor?.knowledgeItemId ?? null;
+    const cursorVersion = cursor?.knowledgeVersion ?? 0;
+    const page = await this.prisma.$queryRaw<SyncCursor[]>`
+      SELECT DISTINCT c."knowledgeItemId", c."knowledgeVersion"
+      FROM "KnowledgeChunk" c
+      JOIN "KnowledgeItem" k
+        ON k."id" = c."knowledgeItemId"
+       AND k."version" = c."knowledgeVersion"
+       AND k."status" = 'APPROVED'
+      WHERE c."isActive" = true
+        AND c."embedding" IS NOT NULL
+        AND (
+          ${cursorItemId}::uuid IS NULL
+          OR (c."knowledgeItemId", c."knowledgeVersion") >
+             (${cursorItemId}::uuid, ${cursorVersion}::int)
+        )
+      ORDER BY c."knowledgeItemId", c."knowledgeVersion"
+      LIMIT ${limit + 1}
+    `;
+    const hasMore = page.length > limit;
+    const selected = hasMore ? page.slice(0, limit) : page;
+    if (selected.length === 0) {
+      return {
+        items: 0,
+        chunks: 0,
+        dryRun: Boolean(options.dryRun),
+        done: true,
+        nextCursor: null,
+      };
+    }
+    const itemKeys = Prisma.join(
+      selected.map(
+        (item) =>
+          Prisma.sql`(${item.knowledgeItemId}::uuid, ${item.knowledgeVersion})`,
+      ),
+    );
     const rows = await this.prisma.$queryRaw<SyncRow[]>`
       SELECT
         c."knowledgeItemId",
@@ -237,8 +289,8 @@ export class QdrantKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
        AND k."status" = 'APPROVED'
       WHERE c."isActive" = true
         AND c."embedding" IS NOT NULL
+        AND (c."knowledgeItemId", c."knowledgeVersion") IN (${itemKeys})
       ORDER BY c."knowledgeItemId", c."knowledgeVersion", c."chunkIndex"
-      LIMIT ${limit}
     `;
     const groups = new Map<string, UpsertKnowledgeChunksInput>();
     for (const row of rows) {
@@ -283,6 +335,7 @@ export class QdrantKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
         await this.writeQdrant(group);
       }
     }
+    const last = selected[selected.length - 1];
     return {
       items: groups.size,
       chunks: [...groups.values()].reduce(
@@ -290,6 +343,8 @@ export class QdrantKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
         0,
       ),
       dryRun: Boolean(options.dryRun),
+      done: !hasMore,
+      nextCursor: hasMore && last ? encodeSyncCursor(last) : null,
     };
   }
 
@@ -349,6 +404,10 @@ export class QdrantKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
             {
               key: 'knowledgeItemId',
               match: { value: input.knowledgeItemId },
+            },
+            {
+              key: 'knowledgeVersion',
+              match: { value: input.knowledgeVersion },
             },
           ],
           must_not: [{ has_id: points.map((point) => point.id) }],
@@ -471,4 +530,39 @@ function qdrantPointId(
     .update(`${knowledgeItemId}:${version}:${chunkIndex}:${contentHash}`)
     .digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function encodeSyncCursor(cursor: SyncCursor): string {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+function decodeSyncCursor(value: string): SyncCursor {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  } catch {
+    parsed = null;
+  }
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('knowledgeItemId' in parsed) ||
+    typeof parsed.knowledgeItemId !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      parsed.knowledgeItemId,
+    ) ||
+    !('knowledgeVersion' in parsed) ||
+    typeof parsed.knowledgeVersion !== 'number' ||
+    !Number.isInteger(parsed.knowledgeVersion) ||
+    parsed.knowledgeVersion < 1
+  ) {
+    throw badRequest(
+      'QDRANT_SYNC_CURSOR_INVALID',
+      'Cursor sync Qdrant không hợp lệ.',
+    );
+  }
+  return {
+    knowledgeItemId: parsed.knowledgeItemId,
+    knowledgeVersion: parsed.knowledgeVersion,
+  };
 }
