@@ -18,6 +18,10 @@
 		type StartChoiceValue,
 	} from '#lib/features/onboarding';
 	import {
+		HOUSEHOLD_GOAL_CODES,
+		SENSITIVE_GROUP_CODES,
+	} from '#lib/kernel/household-profile';
+	import {
 		communeOptions,
 		completeSummarySample,
 		completeTasksSample,
@@ -39,8 +43,8 @@
 	let selectedSpecies = $state<string[]>([]);
 	let units = $state<ProductionUnitDraft[]>([]);
 	let detailIndex = $state(0);
-	let goals = $state<string[]>(['family_food']);
-	let sensitiveGroups = $state<string[]>(['children']);
+	let goals = $state<string[]>([HOUSEHOLD_GOAL_CODES.familyFood]);
+	let sensitiveGroups = $state<string[]>([SENSITIVE_GROUP_CODES.children]);
 	let loginNotice = $state('');
 
 	const communes = $derived(communeOptions[province] ?? []);
@@ -153,8 +157,8 @@
 		selectedSpecies = [];
 		units = [];
 		detailIndex = 0;
-		goals = ['family_food'];
-		sensitiveGroups = ['children'];
+		goals = [HOUSEHOLD_GOAL_CODES.familyFood];
+		sensitiveGroups = [SENSITIVE_GROUP_CODES.children];
 	}
 
 	const summary = $derived<CompleteSummaryItem[]>([

@@ -1,5 +1,13 @@
 import { type CaptureChoice, captureCopy } from '#lib/features/capture';
 import type { CaptureDraft, CaptureSessionResponse } from '#lib/kernel/api';
+import {
+	HOUSEHOLD_GOAL_OPTIONS,
+	householdGoalLabel,
+	resolveHouseholdGoalInput,
+	resolveSensitiveGroupInput,
+	SENSITIVE_GROUP_OPTIONS,
+	sensitiveGroupLabel,
+} from '#lib/kernel/household-profile';
 
 export interface DraftEditTarget {
 	draftId: string;
@@ -43,32 +51,6 @@ const FIELD_LABELS: Record<string, string> = {
 	location: 'Địa bàn (tỉnh/xã)',
 	householdLocation: 'Địa bàn (tỉnh/xã)',
 	householdProfileUpdate: 'Nội dung cần sửa',
-};
-
-const HOUSEHOLD_GOAL_OPTIONS: CaptureChoice[] = [
-	{ value: 'family_food', label: 'Tự cung tự cấp' },
-	{ value: 'market_sale', label: 'Bán ra thị trường' },
-	{ value: 'safe_produce', label: 'Sản xuất an toàn' },
-	{ value: 'cost_saving', label: 'Tiết kiệm chi phí' },
-];
-
-const HOUSEHOLD_SENSITIVE_OPTIONS: CaptureChoice[] = [
-	{ value: 'children', label: 'Trẻ nhỏ' },
-	{ value: 'elderly', label: 'Người cao tuổi' },
-	{ value: 'pregnant', label: 'Phụ nữ mang thai' },
-];
-
-const HOUSEHOLD_GOAL_LABELS: Record<string, string> = {
-	family_food: 'Tự cung tự cấp',
-	market_sale: 'Bán ra thị trường',
-	safe_produce: 'Sản xuất an toàn',
-	cost_saving: 'Tiết kiệm chi phí',
-};
-
-const HOUSEHOLD_SENSITIVE_LABELS: Record<string, string> = {
-	children: 'Trẻ nhỏ',
-	elderly: 'Người cao tuổi',
-	pregnant: 'Phụ nữ mang thai',
 };
 
 const PROFILE_EDIT_KEYS = [
@@ -169,7 +151,7 @@ function keysForDraft(draft: CaptureDraft): string[] {
 function optionsForDraft(draft: CaptureDraft, key: string): CaptureChoice[] {
 	if (key === 'siteType') return SITE_TYPE_OPTIONS;
 	if (key === 'goals') return HOUSEHOLD_GOAL_OPTIONS;
-	if (key === 'sensitiveGroups') return HOUSEHOLD_SENSITIVE_OPTIONS;
+	if (key === 'sensitiveGroups') return SENSITIVE_GROUP_OPTIONS;
 	if (key !== 'eventType') return [];
 	if (draft.payload.intent === 'log_care_event') {
 		return captureCopy.editor.careOptions.map((option) => ({
@@ -194,13 +176,11 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 			return [commune, province].filter(Boolean).join(', ');
 		}
 		if (key === 'goals' && Array.isArray(draft.payload.goals)) {
-			return draft.payload.goals
-				.map((item) => HOUSEHOLD_GOAL_LABELS[String(item)] ?? String(item))
-				.join(', ');
+			return draft.payload.goals.map((item) => householdGoalLabel(String(item))).join(', ');
 		}
 		if (key === 'sensitiveGroups' && Array.isArray(draft.payload.sensitiveGroups)) {
 			return draft.payload.sensitiveGroups
-				.map((item) => HOUSEHOLD_SENSITIVE_LABELS[String(item)] ?? String(item))
+				.map((item) => sensitiveGroupLabel(String(item)))
 				.join(', ');
 		}
 	}
@@ -241,18 +221,13 @@ export function coerceDraftEditValue(path: string, value: string): unknown {
 		return Number.isFinite(parsed) ? parsed : trimmed;
 	}
 	if (path === 'goals' || path === 'sensitiveGroups') {
-		const labels = path === 'goals' ? HOUSEHOLD_GOAL_LABELS : HOUSEHOLD_SENSITIVE_LABELS;
+		const resolve = path === 'goals' ? resolveHouseholdGoalInput : resolveSensitiveGroupInput;
 		return trimmed
 			.split(',')
 			.map((item) => item.trim())
 			.filter(Boolean)
-			.map((item) => {
-				const code = Object.entries(labels).find(
-					([key, label]) =>
-						key === item.toLowerCase() || label.toLowerCase() === item.toLowerCase(),
-				);
-				return code?.[0] ?? item.toLowerCase();
-			});
+			.map((item) => resolve(item) ?? item.toLowerCase());
 	}
+
 	return trimmed;
 }

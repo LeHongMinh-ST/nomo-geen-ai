@@ -8,6 +8,7 @@ import type {
 import { defaultSpeciesOptions, productionTypeOptions } from '#lib/features/onboarding';
 import type { HouseholdMember, NotificationPreferences } from '#lib/features/profile';
 import type { SyncQueueEntry } from '#lib/features/pwa';
+import { SENSITIVE_GROUP_CODES } from '#lib/kernel/household-profile';
 
 export const provinceOptions = [
 	{ value: 'ha_noi', label: 'Hà Nội' },
@@ -52,7 +53,7 @@ export const sampleMembers: HouseholdMember[] = [
 		relation: 'Chủ hộ',
 		role: 'owner',
 		birthYear: '1968',
-		sensitiveGroups: ['elderly'],
+		sensitiveGroups: [SENSITIVE_GROUP_CODES.elderly],
 		phoneMasked: '0912 *** 678',
 	},
 	{
@@ -61,7 +62,7 @@ export const sampleMembers: HouseholdMember[] = [
 		relation: 'Con',
 		role: 'member',
 		birthYear: '2024',
-		sensitiveGroups: ['children'],
+		sensitiveGroups: [SENSITIVE_GROUP_CODES.children],
 	},
 	{
 		id: 'member-3',

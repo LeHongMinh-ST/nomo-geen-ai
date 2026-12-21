@@ -45,7 +45,7 @@ test.describe('Onboarding, hồ sơ, thông báo & PWA/offline', () => {
 		await flow.getByRole('button', { name: 'Tiếp tục' }).click();
 
 		await expect(flow.getByText('Bước 5/5 · Mục tiêu & người cần chú ý')).toBeVisible();
-		await flow.getByRole('button', { name: 'Canh tác hữu cơ' }).click();
+		await flow.getByRole('button', { name: 'Sản xuất an toàn' }).click();
 		await expect(flow.getByText(/không phải chứng nhận hữu cơ/)).toBeVisible();
 		await flow.getByRole('button', { name: 'Hoàn tất khai báo' }).click();
 

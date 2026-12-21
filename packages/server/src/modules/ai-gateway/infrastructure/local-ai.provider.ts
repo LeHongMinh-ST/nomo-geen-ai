@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  HOUSEHOLD_GOAL_CODES,
+  SENSITIVE_GROUP_CODES,
+} from '../../../shared/household-profile.js';
+import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
@@ -161,18 +165,18 @@ export class LocalAiProvider implements AiProvider {
       if (
         /(ban ra thi truong|ban ra cho|thuong mai|ban hang)/.test(normalized)
       ) {
-        goals.push('market_sale');
+        goals.push(HOUSEHOLD_GOAL_CODES.marketSale);
       }
       if (/(tu cung tu cap|gia dinh an|cho gia dinh|tu an)/.test(normalized)) {
-        goals.push('family_food');
+        goals.push(HOUSEHOLD_GOAL_CODES.familyFood);
       }
       if (
         /(san xuat an toan|vietgap|huu co|an toan thuc pham)/.test(normalized)
       ) {
-        goals.push('safe_produce');
+        goals.push(HOUSEHOLD_GOAL_CODES.safeProduce);
       }
       if (/(tiet kiem chi phi|giam chi phi)/.test(normalized)) {
-        goals.push('cost_saving');
+        goals.push(HOUSEHOLD_GOAL_CODES.costSaving);
       }
       if (goals.length > 0) slots.goals = [...new Set(goals)];
       const groups: string[] = [];
@@ -180,7 +184,7 @@ export class LocalAiProvider implements AiProvider {
         /(tre nho|tre em|con nho|co tre)/.test(normalized) &&
         !/(khong co tre|khong tre|chua co tre)/.test(normalized)
       ) {
-        groups.push('children');
+        groups.push(SENSITIVE_GROUP_CODES.children);
       }
       if (
         /(nguoi cao tuoi|ong ba|co ong ba)/.test(normalized) &&
@@ -188,13 +192,13 @@ export class LocalAiProvider implements AiProvider {
           normalized,
         )
       ) {
-        groups.push('elderly');
+        groups.push(SENSITIVE_GROUP_CODES.elderly);
       }
       if (
         /(mang thai|co bau|phu nu mang thai)/.test(normalized) &&
         !/(khong mang thai|khong co bau|chua mang thai)/.test(normalized)
       ) {
-        groups.push('pregnant');
+        groups.push(SENSITIVE_GROUP_CODES.pregnant);
       }
       if (groups.length > 0) slots.sensitiveGroups = [...new Set(groups)];
       const nameMatch =

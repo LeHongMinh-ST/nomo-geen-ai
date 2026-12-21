@@ -117,7 +117,6 @@
 		/>
 		<HouseholdMemberList
 			members={sampleMembers}
-			sensitiveLabels={{ children: 'Trẻ nhỏ', elderly: 'Người cao tuổi' }}
 			onAdd={() => openMember(null)}
 			onEdit={openMember}
 			onRemove={() => {}}

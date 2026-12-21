@@ -3,6 +3,7 @@
 	import { Button, Card, Icon, PageHeader } from '#lib/components';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { resolveLocationLabel } from '#lib/features/home';
+	import { householdGoalLabel, sensitiveGroupLabel } from '#lib/kernel/household-profile';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { personalInfoCopy, profileRoutes } from '../constants';
@@ -16,14 +17,11 @@
 			: personalInfoCopy.emptyValue,
 	);
 	const goalsLabel = $derived(
-		(session?.household.goals ?? [])
-			.map((goal) => personalInfoCopy.goalLabels[goal] ?? goal)
-			.join(', ') || personalInfoCopy.emptyValue,
+		(session?.household.goals ?? []).map(householdGoalLabel).join(', ') || personalInfoCopy.emptyValue,
 	);
 	const sensitiveLabel = $derived(
-		(session?.household.sensitiveGroups ?? [])
-			.map((group) => personalInfoCopy.sensitiveGroupLabels[group] ?? group)
-			.join(', ') || personalInfoCopy.emptyValue,
+		(session?.household.sensitiveGroups ?? []).map(sensitiveGroupLabel).join(', ') ||
+			personalInfoCopy.emptyValue,
 	);
 	const rows = $derived([
 		{
