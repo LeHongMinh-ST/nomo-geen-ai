@@ -3,11 +3,8 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
-import {
-  describeHouseholdProfilePayload,
-  HOUSEHOLD_GOAL_CODES,
-  SENSITIVE_GROUP_CODES,
-} from '../../../shared/household-profile.js';
+import { describeHouseholdProfilePayload } from '../../../shared/household-profile.js';
+import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
@@ -192,7 +189,7 @@ export function isAffirmativeReply(text: string): boolean {
 }
 
 export function farmNameFromReply(text: string): string | null {
-  const explicit = profileSlotsFromText(text).displayName;
+  const explicit = extractProfileSlots(text).slots.displayName;
   if (typeof explicit === 'string' && explicit.trim()) {
     return explicit.trim();
   }
@@ -219,6 +216,7 @@ export function setProfileDraftField(
   value: unknown,
   source: FieldProvenance['source'],
   status: FieldProvenance['status'],
+  evidence?: { confidence?: number; rawValue?: unknown },
 ): void {
   draft.payload[path] = value;
   const existing = draft.fieldProvenance.find((entry) => entry.path === path);
@@ -226,98 +224,26 @@ export function setProfileDraftField(
     existing.value = value;
     existing.source = source;
     existing.status = status;
+    if (evidence?.confidence !== undefined) {
+      existing.confidence = evidence.confidence;
+    }
+    if (evidence?.rawValue !== undefined) {
+      existing.rawValue = evidence.rawValue;
+    }
   } else {
-    draft.fieldProvenance.push({ path, value, source, status });
+    draft.fieldProvenance.push({
+      path,
+      value,
+      source,
+      status,
+      ...(evidence?.confidence !== undefined
+        ? { confidence: evidence.confidence }
+        : {}),
+      ...(evidence?.rawValue !== undefined
+        ? { rawValue: evidence.rawValue }
+        : {}),
+    });
   }
-}
-
-export function profileSlotsFromText(text: string): Record<string, unknown> {
-  const slots: Record<string, unknown> = {};
-  const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(text);
-  if (area?.[1]) {
-    const value = Number(area[1].replace(',', '.'));
-    if (Number.isFinite(value) && value > 0) slots.areaM2 = value;
-  }
-  const soil =
-    /(đất thịt|dat thit|đất sét|dat set|đất cát|dat cat|đất phù sa|dat phu sa|đất bazan|dat bazan|đất mặn|dat man|đất phèn|dat phen)/i.exec(
-      text,
-    );
-  if (soil?.[1]) slots.soilType = soil[1].toLowerCase();
-  const water =
-    /(giếng khoan|gieng khoan|nước ao|nuoc ao|nước mưa|nuoc mua|nước máy|nuoc may|kênh mương|kenh muong|sông suối|song suoi)/i.exec(
-      text,
-    );
-  if (water?.[1]) slots.waterSource = water[1].toLowerCase();
-  const purpose =
-    /(trồng rau|trong rau|trồng ăn trái|trong an trai|trồng hoa|trong hoa|nuôi cá|nuoi ca|chăn nuôi|chan nuoi|tự cung tự cấp|tu cung tu cap)/i.exec(
-      text,
-    );
-  if (purpose?.[1]) slots.purpose = purpose[1].toLowerCase();
-  const nameMatch =
-    /(?:tên\s+(?:hồ\s+sơ\s+)?vườn|đặt\s+tên(?:\s+vườn)?)\s*(?:là|:)?\s*([^,.;\n]+)/i.exec(
-      text,
-    );
-  if (nameMatch?.[1]) {
-    const name = nameMatch[1].trim();
-    if (name && normalizeText(name).length >= 2) {
-      slots.displayName = name;
-    }
-  }
-  return slots;
-}
-
-export function householdSlotsFromText(text: string): Record<string, unknown> {
-  const slots: Record<string, unknown> = {};
-  const normalized = normalizeText(text);
-  const goals: string[] = [];
-  if (/(ban ra thi truong|ban ra cho|thuong mai|ban hang)/.test(normalized)) {
-    goals.push(HOUSEHOLD_GOAL_CODES.marketSale);
-  }
-  if (/(tu cung tu cap|gia dinh an|cho gia dinh|tu an)/.test(normalized)) {
-    goals.push(HOUSEHOLD_GOAL_CODES.familyFood);
-  }
-  if (/(san xuat an toan|vietgap|huu co|an toan thuc pham)/.test(normalized)) {
-    goals.push(HOUSEHOLD_GOAL_CODES.safeProduce);
-  }
-  if (/(tiet kiem chi phi|giam chi phi|tiet kiem)/.test(normalized)) {
-    goals.push(HOUSEHOLD_GOAL_CODES.costSaving);
-  }
-  if (goals.length > 0) slots.goals = [...new Set(goals)];
-  const groups: string[] = [];
-  if (
-    /(tre nho|tre em|con nho|co tre)/.test(normalized) &&
-    !/(khong co tre|khong tre|chua co tre)/.test(normalized)
-  ) {
-    groups.push(SENSITIVE_GROUP_CODES.children);
-  }
-  if (
-    /(nguoi cao tuoi|ong ba|co ong ba)/.test(normalized) &&
-    !/(khong co nguoi cao tuoi|khong co ong ba|khong ong ba)/.test(normalized)
-  ) {
-    groups.push(SENSITIVE_GROUP_CODES.elderly);
-  }
-  if (
-    /(mang thai|co bau|phu nu mang thai)/.test(normalized) &&
-    !/(khong mang thai|khong co bau|chua mang thai)/.test(normalized)
-  ) {
-    groups.push(SENSITIVE_GROUP_CODES.pregnant);
-  }
-  if (groups.length > 0) slots.sensitiveGroups = [...new Set(groups)];
-  const nameMatch =
-    /(?:sua\s+)?(?:ho\s+ten|ho\s+va\s+ten|ten\s+(?:toi|ho|nguoi dung|ca nhan)|ten)\s*(?:la|thanh|:|=)\s*([^,.;\n]+)/i.exec(
-      text,
-    );
-  if (nameMatch?.[1]) {
-    const candidate = nameMatch[1].trim();
-    if (
-      candidate &&
-      normalizeText(candidate).length >= 2 &&
-      !/\bv[uư][oơ]n\b/i.test(candidate)
-    ) {
-      slots.displayName = candidate;
-    }
-  }
-  return slots;
 }
 
 export function setNestedValue(

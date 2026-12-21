@@ -50,9 +50,15 @@ export interface LlmAnswer extends ModelMeta {
   answerKind?: AnswerKind;
 }
 
+export interface SlotProvenance {
+  confidence: number;
+  rawQuote: string;
+}
+
 export interface ExtractedIntent {
   intent: string;
   slots: Record<string, unknown>;
+  slotProvenance?: Record<string, SlotProvenance>;
   confidence: number;
   rawQuote?: string;
 }

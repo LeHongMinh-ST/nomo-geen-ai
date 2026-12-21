@@ -551,4 +551,104 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     const counts = await businessSnapshot(world, seeded.householdId);
     expect(counts.counts.farms).toBe(0);
   });
+
+  it('bundles local multi-intent planting + household update with per-slot provenance and keeps raw unverified species', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const mixed = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Hôm nay tôi trồng 1 luống cải ngọt. Nhà tôi có trẻ nhỏ, muốn bán ra thị trường.',
+      modality: 'TEXT',
+    });
+    expect(mixed.kind).toBe('PROPOSAL');
+    if (!mixed.captureSessionId) throw new Error('missing capture session');
+    const session = await world.services.capture.getSession(
+      seeded.actor,
+      mixed.captureSessionId,
+    );
+    expect(session.drafts.map((draft) => draft.entityType)).toEqual(
+      expect.arrayContaining([
+        'HOUSEHOLD_PROFILE',
+        'SITE',
+        'PRODUCTION_UNIT',
+        'EVENT_LOG',
+      ]),
+    );
+    const householdDraft = session.drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(householdDraft?.payload).toMatchObject({
+      intent: 'update_household_profile',
+      goals: ['market_sale'],
+      sensitiveGroups: ['children'],
+    });
+    const householdProvenance = (householdDraft?.fieldProvenance ??
+      []) as Array<{
+      path: string;
+      source: string;
+      confidence?: number;
+      rawValue?: unknown;
+    }>;
+    const goalsProof = householdProvenance.find(
+      (entry) => entry.path === 'goals',
+    );
+    expect(goalsProof).toMatchObject({ path: 'goals', source: 'user_text' });
+    expect(goalsProof?.confidence).toBeGreaterThan(0);
+    expect(String(goalsProof?.rawValue ?? '')).toContain('bán ra thị trường');
+    const groupsProof = householdProvenance.find(
+      (entry) => entry.path === 'sensitiveGroups',
+    );
+    expect(String(groupsProof?.rawValue ?? '')).toContain('trẻ');
+
+    const unitDraft = session.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unitDraft?.payload).toMatchObject({
+      intent: 'create_crop_planting',
+      speciesLabel: 'Cải ngọt',
+      catalogStatus: 'VERIFIED',
+    });
+    const unitProvenance = (unitDraft?.fieldProvenance ?? []) as Array<{
+      path: string;
+      rawValue?: unknown;
+      confidence?: number;
+    }>;
+    const speciesProof = unitProvenance.find(
+      (entry) => entry.path === 'speciesLabel',
+    );
+    expect(String(speciesProof?.rawValue ?? '')).toContain('cải ngọt');
+    expect(speciesProof?.confidence).toBeGreaterThan(0);
+
+    const unknown = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Hôm nay tôi trồng 1 luống cây lạ',
+      modality: 'TEXT',
+    });
+    expect(unknown.kind).toBe('PROPOSAL');
+    if (!unknown.captureSessionId) throw new Error('missing capture session');
+    const unknownSession = await world.services.capture.getSession(
+      seeded.actor,
+      unknown.captureSessionId,
+    );
+    const unknownUnit = unknownSession.drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(unknownUnit?.payload).toMatchObject({
+      intent: 'create_crop_planting',
+      speciesLabel: 'cây lạ',
+      catalogStatus: 'UNVERIFIED',
+    });
+    const unknownProvenance = (unknownUnit?.fieldProvenance ?? []) as Array<{
+      path: string;
+      rawValue?: unknown;
+      confidence?: number;
+    }>;
+    const unknownSpeciesProof = unknownProvenance.find(
+      (entry) => entry.path === 'speciesLabel',
+    );
+    expect(unknownSpeciesProof?.rawValue).toBe('cây lạ');
+    expect(unknownSpeciesProof?.confidence).toBeGreaterThan(0);
+
+    const after = await businessSnapshot(world, seeded.householdId);
+    expect(after.counts.farms).toBe(0);
+    expect(after.counts.units).toBe(0);
+  });
 });

@@ -3,8 +3,13 @@ import type {
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
 import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
+import {
+  extractHouseholdSlots,
+  extractProfileSlots,
+} from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
+import { isValidDateString } from '../../../shared/time/vietnam-time.js';
 import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
@@ -26,16 +31,23 @@ import {
   CARE_LABEL,
   detectInputEventType,
   farmNameFromReply,
-  householdSlotsFromText,
   inferOutputTypeFromDomain,
   inferProductOutputType,
   isAffirmativeReply,
   parseAppliedAtFromText,
   parseQuantityFromText,
-  profileSlotsFromText,
   SITE_TYPE_LABEL,
   setProfileDraftField,
 } from './capture-support.js';
+
+function slotEvidence(
+  item: ExtractedIntent,
+  path: string,
+): { confidence?: number; rawValue?: unknown } {
+  const entry = item.slotProvenance?.[path];
+  if (!entry) return {};
+  return { confidence: entry.confidence, rawValue: entry.rawQuote };
+}
 
 export class CaptureDraftBuilder {
   constructor(
@@ -327,20 +339,47 @@ export class CaptureDraftBuilder {
       const siteType =
         typeof siteTypeRaw === 'string' ? siteTypeRaw : defaultSiteType;
       const now = new Date().toISOString();
+      const startDateSlot =
+        typeof slots.startDate === 'string' &&
+        isValidDateString(slots.startDate)
+          ? slots.startDate
+          : undefined;
+      const startDate = startDateSlot
+        ? new Date(`${startDateSlot}T00:00:00.000Z`).toISOString()
+        : now;
       const siteName = `${SITE_TYPE_LABEL[siteType] ?? 'Luống'} ${speciesLabel || 'mới'}`;
+      const siteTypeEvidence = slotEvidence(ctx.item, 'siteType');
+      const startEvidence = slotEvidence(
+        ctx.item,
+        startDateSlot ? 'startDate' : 'rawText',
+      );
+      const speciesEvidence = slotEvidence(ctx.item, 'speciesLabel');
+      const domainEvidence = slotEvidence(ctx.item, 'domain');
       const provenance: FieldProvenance[] = [
         {
           path: 'siteType',
           value: siteType,
           source: typeof siteTypeRaw === 'string' ? ctx.source : 'default',
           status: 'auto',
+          ...(typeof siteTypeRaw === 'string'
+            ? {
+                confidence: siteTypeEvidence.confidence ?? ctx.confidence,
+                rawValue: siteTypeEvidence.rawValue ?? ctx.text,
+              }
+            : {}),
         },
         { path: 'name', value: siteName, source: 'default', status: 'auto' },
         {
           path: 'startDate',
-          value: now,
-          source: 'default',
+          value: startDate,
+          source: startDateSlot ? ctx.source : 'default',
           status: 'auto',
+          ...(startDateSlot
+            ? {
+                confidence: startEvidence.confidence ?? ctx.confidence,
+                rawValue: startEvidence.rawValue ?? ctx.text,
+              }
+            : {}),
         },
         {
           path: 'occurredAt',
@@ -350,21 +389,25 @@ export class CaptureDraftBuilder {
         },
       ];
       if (areaM2 !== undefined) {
+        const evidence = slotEvidence(ctx.item, 'areaM2');
         provenance.push({
           path: 'areaM2',
           value: areaM2,
           source: ctx.source,
           status: 'approx',
-          confidence: ctx.confidence,
+          confidence: evidence.confidence ?? ctx.confidence,
+          rawValue: evidence.rawValue ?? ctx.text,
         });
       }
       if (stockCount !== undefined) {
+        const evidence = slotEvidence(ctx.item, 'stockCount');
         provenance.push({
           path: 'stockCount',
           value: stockCount,
           source: ctx.source,
           status: 'approx',
-          confidence: ctx.confidence,
+          confidence: evidence.confidence ?? ctx.confidence,
+          rawValue: evidence.rawValue ?? ctx.text,
         });
       }
       if (speciesLabel) {
@@ -374,7 +417,8 @@ export class CaptureDraftBuilder {
             value: speciesId,
             source: ctx.source,
             status: 'auto',
-            confidence: ctx.confidence,
+            confidence: speciesEvidence.confidence ?? ctx.confidence,
+            rawValue: speciesEvidence.rawValue ?? (rawLabel || ctx.text),
           });
         }
         provenance.push({
@@ -382,14 +426,25 @@ export class CaptureDraftBuilder {
           value: speciesLabel,
           source: ctx.source,
           status: 'auto',
-          confidence: ctx.confidence,
+          confidence: speciesEvidence.confidence ?? ctx.confidence,
+          rawValue: speciesEvidence.rawValue ?? (rawLabel || ctx.text),
         });
       }
       provenance.push({
         path: 'domain',
         value: domain,
-        source: catalogSpecies ? 'context' : 'default',
+        source: catalogSpecies
+          ? 'context'
+          : typeof slots.domain === 'string'
+            ? ctx.source
+            : 'default',
         status: 'auto',
+        ...(domainEvidence.rawValue !== undefined
+          ? {
+              confidence: domainEvidence.confidence ?? ctx.confidence,
+              rawValue: domainEvidence.rawValue,
+            }
+          : {}),
       });
       const drafts: CaptureDraftInput[] = [
         {
@@ -426,7 +481,7 @@ export class CaptureDraftBuilder {
               : {}),
             domain,
             ...(stockCount !== undefined ? { stockCount } : {}),
-            startDate: now,
+            startDate,
           },
           fieldProvenance: provenance.filter((entry) =>
             [
@@ -554,7 +609,7 @@ export class CaptureDraftBuilder {
     ctx: BuildContext,
   ): Promise<CaptureDraftInput[]> {
     const slots = ctx.item.slots ?? {};
-    const parsed = householdSlotsFromText(ctx.text);
+    const parsed = extractHouseholdSlots(ctx.text).slots;
     const payload: Record<string, unknown> = {
       intent: ctx.intent,
       rawText: ctx.text,
@@ -564,14 +619,18 @@ export class CaptureDraftBuilder {
       path: string,
       value: unknown,
       status: 'auto' | 'confirmed' = 'auto',
+      evidencePath = path,
+      rawFallback: unknown = ctx.text,
     ) => {
+      const evidence = slotEvidence(ctx.item, evidencePath);
       payload[path] = value;
       provenance.push({
         path,
         value,
         source: ctx.source,
         status,
-        confidence: ctx.confidence,
+        confidence: evidence.confidence ?? ctx.confidence,
+        rawValue: evidence.rawValue ?? rawFallback,
       });
     };
     const displayName =
@@ -612,8 +671,8 @@ export class CaptureDraftBuilder {
     } else {
       const resolved = await this.resolveLocationFromText(ctx.text);
       if (resolved) {
-        addField('provinceCode', resolved.provinceCode);
-        addField('communeCode', resolved.communeCode);
+        addField('provinceCode', resolved.provinceCode, 'auto', 'provinceText');
+        addField('communeCode', resolved.communeCode, 'auto', 'communeText');
       }
     }
     const draft: CaptureDraftInput = {
@@ -647,17 +706,24 @@ export class CaptureDraftBuilder {
     const slots = ctx.item.slots ?? {};
     const fields: Record<string, unknown> = {};
     const provenance: FieldProvenance[] = [];
-    const addField = (path: string, value: unknown) => {
+    const addField = (
+      path: string,
+      value: unknown,
+      evidencePath = path,
+      rawFallback: unknown = ctx.text,
+    ) => {
+      const evidence = slotEvidence(ctx.item, evidencePath);
       fields[path] = value;
       provenance.push({
         path,
         value,
         source: ctx.source,
         status: 'auto',
-        confidence: ctx.confidence,
+        confidence: evidence.confidence ?? ctx.confidence,
+        rawValue: evidence.rawValue ?? rawFallback,
       });
     };
-    const textFields = profileSlotsFromText(ctx.text);
+    const textFields = extractProfileSlots(ctx.text).slots;
     const stringFields = [
       'displayName',
       'purpose',
@@ -713,8 +779,8 @@ export class CaptureDraftBuilder {
     } else {
       const resolved = await this.resolveLocationFromText(ctx.text);
       if (resolved) {
-        addField('provinceCode', resolved.provinceCode);
-        addField('communeCode', resolved.communeCode);
+        addField('provinceCode', resolved.provinceCode, 'provinceText');
+        addField('communeCode', resolved.communeCode, 'communeText');
       }
     }
     const profilePayload = Object.fromEntries(
@@ -775,6 +841,7 @@ export class CaptureDraftBuilder {
     drafts: CaptureDraftInput[],
     species: SpeciesCandidate,
     source: 'user_voice' | 'user_text' | 'user_chip',
+    rawQuote?: string,
   ): boolean {
     const unitDraft = drafts.find(
       (draft) => draft.entityType === 'PRODUCTION_UNIT',
@@ -783,18 +850,21 @@ export class CaptureDraftBuilder {
     unitDraft.payload.speciesId = species.speciesId;
     unitDraft.payload.speciesLabel = species.name;
     unitDraft.payload.catalogStatus = speciesCatalogStatus(true);
+    const rawValue = rawQuote?.trim() || species.name;
     unitDraft.fieldProvenance.push(
       {
         path: 'speciesId',
         value: species.speciesId,
         source,
         status: 'confirmed',
+        rawValue,
       },
       {
         path: 'speciesLabel',
         value: species.name,
         source,
         status: 'confirmed',
+        rawValue,
       },
     );
     const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
@@ -880,7 +950,7 @@ export class CaptureDraftBuilder {
           }
         }
       }
-      if (species && this.applySpeciesToDrafts(drafts, species, source)) {
+      if (species && this.applySpeciesToDrafts(drafts, species, source, text)) {
         changed = true;
       }
     }
@@ -1027,6 +1097,16 @@ export class CaptureDraftBuilder {
     const householdDraft = drafts.find(
       (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
     );
+    const extractedEvidence = (
+      path: string,
+    ): { confidence?: number; rawValue?: unknown } => {
+      for (const item of extractedItems) {
+        const meta = item.slotProvenance?.[path];
+        if (meta)
+          return { confidence: meta.confidence, rawValue: meta.rawQuote };
+      }
+      return { rawValue: text };
+    };
     if (householdDraft) {
       const resolved = await this.resolveLocationFromText(text);
       if (resolved) {
@@ -1036,6 +1116,7 @@ export class CaptureDraftBuilder {
           resolved.provinceCode,
           source,
           'confirmed',
+          extractedEvidence('provinceText'),
         );
         setProfileDraftField(
           householdDraft,
@@ -1043,6 +1124,7 @@ export class CaptureDraftBuilder {
           resolved.communeCode,
           source,
           'confirmed',
+          extractedEvidence('communeText'),
         );
         changed = true;
       }
@@ -1065,7 +1147,7 @@ export class CaptureDraftBuilder {
               fromExtraction[key] = item.slots[key];
           }
         }
-        const parsed = householdSlotsFromText(text);
+        const parsed = extractHouseholdSlots(text).slots;
         const candidate: Record<string, unknown> = {
           ...parsed,
           ...fromExtraction,
@@ -1080,6 +1162,7 @@ export class CaptureDraftBuilder {
             candidate.displayName.trim(),
             source,
             'confirmed',
+            extractedEvidence('displayName'),
           );
           changed = true;
         }
@@ -1094,6 +1177,7 @@ export class CaptureDraftBuilder {
               goals,
               source,
               'confirmed',
+              extractedEvidence('goals'),
             );
             changed = true;
           }
@@ -1110,6 +1194,7 @@ export class CaptureDraftBuilder {
               groups,
               source,
               'confirmed',
+              extractedEvidence('sensitiveGroups'),
             );
             changed = true;
           }
@@ -1125,6 +1210,7 @@ export class CaptureDraftBuilder {
             patch.provinceCode,
             source,
             'confirmed',
+            extractedEvidence('provinceCode'),
           );
           setProfileDraftField(
             householdDraft,
@@ -1132,6 +1218,7 @@ export class CaptureDraftBuilder {
             patch.communeCode,
             source,
             'confirmed',
+            extractedEvidence('communeCode'),
           );
           changed = true;
         }
@@ -1187,7 +1274,7 @@ export class CaptureDraftBuilder {
           if (!item.slots) continue;
           Object.assign(slotsFromExtraction, item.slots);
         }
-        const parsed = profileSlotsFromText(text);
+        const parsed = extractProfileSlots(text).slots;
         const candidate: Record<string, unknown> = {
           ...parsed,
           ...slotsFromExtraction,
