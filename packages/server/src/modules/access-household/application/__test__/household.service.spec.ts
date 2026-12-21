@@ -30,6 +30,8 @@ const household = {
 function makeService() {
   const repo = {
     findHouseholdById: vi.fn().mockResolvedValue(household),
+    updateHouseholdProfile: vi.fn().mockResolvedValue(household),
+    updateHouseholdLocation: vi.fn().mockResolvedValue(household),
     updateHouseholdDetails: vi.fn().mockResolvedValue(household),
     updateHouseholdSafetyProfile: vi.fn().mockResolvedValue(household),
   };
@@ -78,5 +80,87 @@ describe('HouseholdService profile updates', () => {
     ).rejects.toMatchObject({ code: 'INVALID_HOUSEHOLD_PROFILE_FIELD' });
 
     expect(repo.updateHouseholdDetails).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy profile/location PATCH validation aligned with capture', async () => {
+    const { repo, service } = makeService();
+
+    await service.updateHousehold('household-1', {
+      kind: 'profile',
+      displayName: '  Nguyễn Thị Lan  ',
+    });
+    expect(repo.updateHouseholdProfile).toHaveBeenCalledWith(
+      'household-1',
+      'Nguyễn Thị Lan',
+    );
+
+    await service.updateHousehold('household-1', {
+      kind: 'location',
+      provinceCode: ' 01 ',
+      communeCode: ' 00004 ',
+    });
+    expect(repo.updateHouseholdLocation).toHaveBeenCalledWith(
+      'household-1',
+      '01',
+      '00004',
+    );
+
+    await expect(
+      service.updateHousehold('household-1', {
+        kind: 'profile',
+        displayName: '   ',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_DISPLAY_NAME' });
+    await expect(
+      service.updateHousehold('household-1', {
+        kind: 'location',
+        provinceCode: '01',
+        communeCode: 'x',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_LOCATION' });
+  });
+
+  it('validates legacy safety-profile groups through shared rules and syncs sensitiveGroups', async () => {
+    const { repo, service } = makeService();
+
+    await service.updateHousehold('household-1', {
+      kind: 'safety-profile',
+      safetyProfile: { groups: ['Children', 'elderly', 'children'], note: 'x' },
+    });
+    expect(repo.updateHouseholdSafetyProfile).toHaveBeenCalledWith(
+      'household-1',
+      {
+        safetyProfile: {
+          groups: ['children', 'elderly'],
+          note: 'x',
+        },
+        sensitiveGroups: ['children', 'elderly'],
+      },
+    );
+
+    await service.updateHousehold('household-1', {
+      kind: 'safety-profile',
+      safetyProfile: { note: 'no groups key' },
+    });
+    expect(repo.updateHouseholdSafetyProfile).toHaveBeenLastCalledWith(
+      'household-1',
+      { safetyProfile: { note: 'no groups key' } },
+    );
+
+    await service.updateHousehold('household-1', {
+      kind: 'safety-profile',
+      safetyProfile: null,
+    });
+    expect(repo.updateHouseholdSafetyProfile).toHaveBeenLastCalledWith(
+      'household-1',
+      { safetyProfile: null, sensitiveGroups: [] },
+    );
+
+    await expect(
+      service.updateHousehold('household-1', {
+        kind: 'safety-profile',
+        safetyProfile: { groups: ['diabetes'] },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_SENSITIVE_GROUP' });
   });
 });

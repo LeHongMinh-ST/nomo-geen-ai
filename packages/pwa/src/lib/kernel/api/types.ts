@@ -4,6 +4,8 @@
  * Auth contract: access token in JSON; refresh token in HttpOnly cookie + X-CSRF-Token header.
  */
 
+import type { HouseholdGoal, SensitiveGroup } from '../household-profile';
+
 export interface ApiErrorBody {
 	statusCode: number;
 	error?: string;
@@ -46,8 +48,8 @@ export interface HouseholdProfile {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
-	goals?: string[];
-	sensitiveGroups?: string[];
+	goals: HouseholdGoal[];
+	sensitiveGroups: SensitiveGroup[];
 }
 
 /** Raw Prisma household returned by GET/PATCH /households/me*. */
@@ -62,8 +64,8 @@ export interface HouseholdRecord {
 	notifyWeather: boolean;
 	notifyDiagnosis: boolean;
 	notifyCapture: boolean;
-	goals?: string[];
-	sensitiveGroups?: string[];
+	goals: HouseholdGoal[];
+	sensitiveGroups: SensitiveGroup[];
 	status: string;
 	createdAt: string;
 	updatedAt: string;

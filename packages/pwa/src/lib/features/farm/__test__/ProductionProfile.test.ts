@@ -329,6 +329,8 @@ describe('Hồ sơ sản xuất /farm', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: true,
+				goals: [],
+				sensitiveGroups: [],
 			},
 		};
 	});

@@ -31,6 +31,8 @@ const household = {
 	notifyWeather: true,
 	notifyDiagnosis: true,
 	notifyCapture: true,
+	goals: [],
+	sensitiveGroups: [],
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -468,7 +470,7 @@ describe('API client', () => {
 		expect(await request.json()).toEqual(body);
 	});
 
-	it('maps raw household records including preferences', () => {
+	it('maps raw household records including canonical goals/sensitive groups', () => {
 		expect(
 			toHouseholdProfile({
 				id: 'hh-1',
@@ -480,6 +482,8 @@ describe('API client', () => {
 				notifyWeather: true,
 				notifyDiagnosis: true,
 				notifyCapture: false,
+				goals: ['MARKET_SALE', 'family_food', 'market_sale'],
+				sensitiveGroups: ['Children', 'elderly'],
 			}),
 		).toEqual({
 			householdId: 'hh-1',
@@ -491,6 +495,24 @@ describe('API client', () => {
 			notifyWeather: true,
 			notifyDiagnosis: true,
 			notifyCapture: false,
+			goals: ['market_sale', 'family_food'],
+			sensitiveGroups: ['children', 'elderly'],
+		});
+		expect(
+			toHouseholdProfile({
+				id: 'hh-1',
+				displayName: 'Lan',
+				provinceCode: '01',
+				communeCode: '00001',
+				textScale: 'normal',
+				voiceEnabled: true,
+				notifyWeather: true,
+				notifyDiagnosis: true,
+				notifyCapture: true,
+				goals: ['organic'],
+				sensitiveGroups: 'children',
+			}),
+		).toMatchObject({
 			goals: [],
 			sensitiveGroups: [],
 		});

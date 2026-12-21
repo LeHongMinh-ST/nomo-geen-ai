@@ -4,6 +4,7 @@ import {
 	api,
 	clearAccessToken,
 	type HouseholdProfile,
+	normalizeHouseholdProfile,
 	type RegisterRequest,
 	toHouseholdProfile,
 	type UpdatePreferencesRequest,
@@ -54,7 +55,10 @@ function readCachedSession(): AuthSession | null {
 		) {
 			return null;
 		}
-		return { account: parsed.account, household: parsed.household };
+		return {
+			account: parsed.account,
+			household: normalizeHouseholdProfile(parsed.household),
+		};
 	} catch {
 		return null;
 	}
@@ -84,12 +88,16 @@ function applyServerProfile(patch: Partial<AuthSession>): void {
 }
 
 async function adoptSession(session: AuthSession): Promise<void> {
+	const normalized: AuthSession = {
+		...session,
+		household: normalizeHouseholdProfile(session.household),
+	};
 	const previous = authState.session;
-	if (previous && !sameScope(previous, session)) {
+	if (previous && !sameScope(previous, normalized)) {
 		await clearOutboxForSession();
 	}
 	needsOnlineRevalidate = false;
-	persist(session);
+	persist(normalized);
 	resumeOutboxForSession();
 }
 
