@@ -1,4 +1,4 @@
-export const KNOWLEDGE_CHUNKER_VERSION = '2026.12.2';
+export const KNOWLEDGE_CHUNKER_VERSION = '2026.12.3';
 
 export interface KnowledgeChunkSource {
   title: string;
@@ -64,13 +64,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 function extractBlocks(content: unknown): ContentBlock[] {
   const blocks: ContentBlock[] = [];
   if (typeof content === 'string') {
-    blocks.push({ text: content });
+    const trimmed = content.trim();
+    if (trimmed) blocks.push({ text: trimmed });
     return blocks;
   }
   if (!Array.isArray(content)) return blocks;
   for (const raw of content) {
     if (typeof raw === 'string') {
-      blocks.push({ text: raw });
+      const trimmed = raw.trim();
+      if (trimmed) blocks.push({ text: trimmed });
       continue;
     }
     const record = asRecord(raw);
@@ -87,7 +89,6 @@ function extractBlocks(content: unknown): ContentBlock[] {
       type === 'heading' || type === 'section' || type === 'title';
     if (isHeading) {
       blocks.push({ text: text.trim(), heading: true });
-      blocks.push({ text: text.trim(), section: text.trim() });
       continue;
     }
     const explicitSection =
@@ -103,7 +104,9 @@ function splitLongText(text: string, maxChars: number): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
   if (trimmed.length <= maxChars) return [trimmed];
-  const sentences = trimmed.match(/[^.!?;:]+[.!?;:]+|[^.!?;:]+$/g) ?? [trimmed];
+  const sentences = trimmed.match(/[.!?;:]*[^.!?;:]+[.!?;:]*|[.!?;:]+/g) ?? [
+    trimmed,
+  ];
   const pieces: string[] = [];
   let current = '';
   for (const rawSentence of sentences) {
@@ -144,17 +147,16 @@ function buildUnits(
   }
   let currentSection = 'Nội dung';
   for (const block of extractBlocks(item.content)) {
-    if (block.section) {
-      currentSection = block.section;
-      continue;
-    }
     if (block.heading) {
       currentSection = block.text;
-      // Keep the heading text in a unit so no source text is dropped.
-      units.push({ text: block.text, section: currentSection });
+      // Keep the heading text in units so no source text is dropped.
+      for (const piece of splitLongText(block.text, maxChars)) {
+        units.push({ text: piece, section: currentSection });
+      }
       continue;
     }
     const section = block.section ?? currentSection;
+    if (block.section) currentSection = block.section;
     for (const paragraph of block.text.split(/\n+/)) {
       const trimmed = paragraph.trim();
       if (!trimmed) continue;
@@ -163,18 +165,29 @@ function buildUnits(
       }
     }
   }
-  if (units.length === 0) {
-    const fallback = item.title.trim();
-    if (fallback) units.push({ text: fallback, section: 'Nội dung' });
-  }
   return units;
 }
 
 function overlapTail(text: string, maxChars: number): string {
-  if (maxChars <= 0 || text.length <= maxChars) return text;
+  if (maxChars <= 0 || !text) return '';
+  if (text.length <= maxChars) return text;
   const tail = text.slice(-maxChars);
   const firstSpace = tail.indexOf(' ');
   return firstSpace > 0 ? tail.slice(firstSpace + 1) : tail;
+}
+
+function buildTitlePrefix(
+  title: string,
+  includeTitle: boolean,
+  maxChars: number,
+): string {
+  if (!includeTitle || !title) return '';
+  const minBodyChars = Math.max(1, Math.min(120, Math.floor(maxChars / 2)));
+  const maxTitleChars = maxChars - minBodyChars - 1;
+  if (maxTitleChars <= 0) return '';
+  if (title.length <= maxTitleChars) return `${title}\n`;
+  if (maxTitleChars === 1) return '…\n';
+  return `${title.slice(0, maxTitleChars - 1).trimEnd()}…\n`;
 }
 
 /**
@@ -187,24 +200,26 @@ export function chunkKnowledgeItem(
 ): KnowledgeChunkingResult {
   const title = item.title.trim();
   const maxChars = Math.max(
-    120,
+    1,
     Math.min(policy.maxChars, Math.max(1, policy.maxTokens) * 4),
   );
-  const bodyMax = policy.includeTitleInChunk
-    ? Math.max(80, maxChars - title.length - 1)
-    : maxChars;
+  const maxChunks = Math.max(1, policy.maxChunks);
+  const prefix = buildTitlePrefix(title, policy.includeTitleInChunk, maxChars);
+  const bodyMax = Math.max(1, maxChars - prefix.length);
   const units = buildUnits(item, bodyMax);
   const chunks: KnowledgeChunkDraft[] = [];
   const warnings: string[] = [];
   let current: ContentUnit[] = [];
   let currentLength = 0;
+  let previousBody = '';
+  let previousSection = 'Nội dung';
   let truncated = false;
 
   const flush = () => {
     if (current.length === 0) return;
     const body = current.map((unit) => unit.text).join(' ');
     const sections = [...new Set(current.map((unit) => unit.section))];
-    const text = policy.includeTitleInChunk ? `${title}\n${body}` : body;
+    const text = `${prefix}${body}`;
     const metadata: KnowledgeChunkDraft['metadata'] = {
       chunkIndex: chunks.length,
       title,
@@ -215,53 +230,54 @@ export function chunkKnowledgeItem(
         : { sections: sections.length > 0 ? sections : undefined }),
     };
     chunks.push({ text, metadata });
-    const tail =
-      policy.overlapChars > 0 ? overlapTail(body, policy.overlapChars) : '';
-    const lastSection = current.at(-1)?.section ?? 'Nội dung';
-    current = tail ? [{ text: tail, section: lastSection }] : [];
-    currentLength = tail.length;
+    previousBody = body;
+    previousSection = current.at(-1)?.section ?? 'Nội dung';
+    current = [];
+    currentLength = 0;
   };
 
+  const overlapLimit = Math.min(
+    Math.max(0, policy.overlapChars),
+    Math.max(0, bodyMax - 1),
+  );
+
   for (const unit of units) {
-    if (chunks.length >= policy.maxChunks) {
+    if (current.length === 0) {
+      current.push(unit);
+      currentLength = unit.text.length;
+      continue;
+    }
+    if (currentLength + 1 + unit.text.length <= bodyMax) {
+      current.push(unit);
+      currentLength += 1 + unit.text.length;
+      continue;
+    }
+    flush();
+    if (chunks.length >= maxChunks) {
       truncated = true;
       warnings.push('TOO_MANY_CHUNKS');
       break;
     }
-    const separator = current.length > 0 ? 1 : 0;
-    if (
-      currentLength + separator + unit.text.length > bodyMax &&
-      current.length > 0
-    ) {
-      flush();
-      if (currentLength + 1 + unit.text.length > bodyMax) {
-        // Overlap would prevent the next unit from fitting; start clean.
-        current = [];
-        currentLength = 0;
-      }
+    const tail =
+      overlapLimit > 0 ? overlapTail(previousBody, overlapLimit) : '';
+    if (tail && tail.length + 1 + unit.text.length <= bodyMax) {
+      current.push({ text: tail, section: previousSection });
+      currentLength = tail.length;
+      current.push(unit);
+      currentLength += 1 + unit.text.length;
+    } else {
+      current.push(unit);
+      currentLength = unit.text.length;
     }
-    if (unit.text.length > bodyMax) {
-      for (const piece of splitLongText(unit.text, bodyMax)) {
-        if (current.length > 0) flush();
-        current.push({ text: piece, section: unit.section });
-        currentLength = piece.length;
-      }
-      continue;
-    }
-    const nextSeparator = current.length > 0 ? 1 : 0;
-    if (currentLength + nextSeparator + unit.text.length > bodyMax) {
-      flush();
-      current = [];
-      currentLength = 0;
-    }
-    current.push(unit);
-    currentLength += (current.length > 1 ? 1 : 0) + unit.text.length;
   }
-  flush();
-  if (chunks.length > policy.maxChunks) {
-    truncated = true;
-    warnings.push('TOO_MANY_CHUNKS');
-    chunks.length = policy.maxChunks;
+
+  if (current.length > 0) {
+    if (chunks.length >= maxChunks) {
+      truncated = true;
+      warnings.push('TOO_MANY_CHUNKS');
+    } else {
+      flush();
+    }
   }
   return { chunks, warnings: [...new Set(warnings)], truncated };
 }

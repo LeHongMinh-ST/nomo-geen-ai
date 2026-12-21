@@ -193,7 +193,7 @@ gate được in mỗi lần chạy (`formatRagReport`).
 ## Bổ sung RAG embedding/chunk/vector (issues #71–#76)
 
 - `src/eval/rag/rag-hybrid.eval.spec.ts`: eval tất định các nhánh hybrid/vector/lexical/fallback (`EMBEDDING_UNAVAILABLE`, `EMBEDDING_SPACE_MISMATCH`, `VECTOR_ERROR`) và diagnostics; chạy trong `pnpm test:eval`.
-- `src/modules/knowledge/domain/__test__/knowledge-chunker.spec.ts`: deterministic, không mất nội dung, section/version metadata, `TOO_MANY_CHUNKS` thay vì silent slice.
+- `src/modules/knowledge/domain/__test__/knowledge-chunker.spec.ts`: deterministic, không mất nội dung, bảng/list/heading, tiếng Việt có dấu/không dấu, nội dung trùng, text rỗng, title dài, >50 chunk, section/version metadata, `TOO_MANY_CHUNKS` thay vì silent slice; `knowledge-ingestion.service.spec.ts` kiểm tra ghi >50 chunk đầy đủ, không ghi partial khi `TOO_MANY_CHUNKS`/`EMPTY_CONTENT`.
 - `src/modules/knowledge/application/__test__/knowledge-import.service.spec.ts`: preview/validate/commit JSONL/Markdown/fixture, idempotent externalId, không auto-approve.
 - `src/modules/knowledge/application/__test__/knowledge-reindex.service.spec.ts`: dry-run/force/skip/failure summary.
 - `src/modules/knowledge/infrastructure/__test__/qdrant-knowledge-chunk.index.spec.ts`: contract collection/upsert/search filter/sync/health.

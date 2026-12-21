@@ -189,6 +189,27 @@ describe('KnowledgeReindexService (#72)', () => {
     );
   });
 
+  it('re-embeds when active chunks or durable state use an older chunker version', async () => {
+    const staleActive = makeService({
+      active: { chunks: 2, chunkerVersions: ['2026.12.2'] },
+    });
+    const activeSummary = await staleActive.service.run();
+    expect(activeSummary.embedded).toBe(1);
+    expect(staleActive.ingestion.ingestApprovedItem).toHaveBeenCalledWith(
+      approved,
+      expect.objectContaining({ allowEmbedded: true }),
+    );
+
+    const staleState = makeService({
+      withStates: true,
+      state: state({ chunkerVersion: '2026.12.2' }),
+      active: { chunks: 1, chunkerVersions: [KNOWLEDGE_CHUNKER_VERSION] },
+    });
+    const stateSummary = await staleState.service.run();
+    expect(stateSummary.embedded).toBe(1);
+    expect(staleState.ingestion.ingestApprovedItem).toHaveBeenCalledOnce();
+  });
+
   it('skips approved items outside their validity window', async () => {
     const clock: Clock = { now: () => new Date('2026-12-21T00:00:00.000Z') };
     const expired = {
