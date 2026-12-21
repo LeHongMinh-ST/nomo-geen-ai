@@ -11,7 +11,7 @@ const species = [
 ] as never[];
 const provinces = [{ kind: 'PROVINCE', code: '01', name: 'Hà Nội' }] as never[];
 
-function makeService() {
+function makeService(failExternalIds: string[] = []) {
   const existing = new Map<string, KnowledgeItem>();
   const repo = {
     listReferenceEntries: vi.fn(async (kind?: string) =>
@@ -24,6 +24,12 @@ function makeService() {
   const knowledge = {
     createItem: vi.fn(
       async (_authorId: string, input: Record<string, unknown>) => {
+        if (
+          typeof input.externalId === 'string' &&
+          failExternalIds.includes(input.externalId)
+        ) {
+          throw new Error('DB_WRITE_FAILED');
+        }
         const item = {
           id: `kb-${existing.size + 1}`,
           externalId: input.externalId,
@@ -128,8 +134,93 @@ describe('KnowledgeImportService (#74)', () => {
     expect(markdown.items[0]?.chunkCount).toBeGreaterThan(0);
   });
 
+  it('commits valid rows between failed rows without losing good rows', async () => {
+    const { service, knowledge, existing } = makeService(['kb-create-fails']);
+    const result = await service.commit(
+      {
+        targetStatus: 'DRAFT',
+        items: [
+          validItem,
+          {
+            externalId: 'kb-schema-bad',
+            kind: 'GUIDE',
+            title: 'Thiếu nội dung',
+          },
+          { ...validItem, externalId: 'kb-create-fails' },
+          {
+            ...validItem,
+            externalId: 'kb-sources-bad',
+            sources: [],
+            scope: { regionCodes: ['99'] },
+          },
+          { ...validItem, externalId: 'kb-ext-2', title: 'Tưới rau mùa mưa' },
+        ],
+      },
+      'editor-1',
+    );
+
+    expect(result).toMatchObject({
+      total: 5,
+      created: 2,
+      skipped: 0,
+      failed: 3,
+    });
+    expect(result.items.map((item) => [item.index, item.status])).toEqual([
+      [0, 'created'],
+      [1, 'failed'],
+      [2, 'failed'],
+      [3, 'failed'],
+      [4, 'created'],
+    ]);
+    expect(result.items[0]).toMatchObject({
+      externalId: 'kb-ext-1',
+      knowledgeStatus: 'DRAFT',
+    });
+    expect(result.items[2]?.reason).toBe('DB_WRITE_FAILED');
+    expect(result.items[3]?.reason).toContain('KNOWLEDGE_SOURCES_REQUIRED');
+    expect(result.items[4]).toMatchObject({
+      externalId: 'kb-ext-2',
+      knowledgeStatus: 'DRAFT',
+    });
+    expect(knowledge.createItem).toHaveBeenCalledTimes(3);
+    expect([...existing.keys()]).toEqual(['kb-ext-1', 'kb-ext-2']);
+    expect(existing.get('kb-ext-1')?.status).toBe('DRAFT');
+    expect(existing.get('kb-ext-2')?.status).toBe('DRAFT');
+  });
+
+  it('commits valid JSONL lines even when another line fails validation', async () => {
+    const { service, knowledge } = makeService();
+    const result = await service.commit(
+      {
+        format: 'jsonl',
+        content: [
+          JSON.stringify(validItem),
+          JSON.stringify({
+            ...validItem,
+            externalId: 'kb-bad-line',
+            sources: [],
+          }),
+          JSON.stringify({ ...validItem, externalId: 'kb-ext-2' }),
+        ].join('\n'),
+      },
+      'editor-1',
+    );
+    expect(result).toMatchObject({
+      total: 3,
+      created: 2,
+      skipped: 0,
+      failed: 1,
+    });
+    expect(result.items.map((item) => item.status)).toEqual([
+      'created',
+      'failed',
+      'created',
+    ]);
+    expect(knowledge.createItem).toHaveBeenCalledTimes(2);
+  });
+
   it('previews the sample RAG fixture without errors', async () => {
-    const { service } = makeService();
+    const { service, knowledge } = makeService();
     const items = JSON.parse(
       readFileSync(
         new URL(
@@ -138,9 +229,25 @@ describe('KnowledgeImportService (#74)', () => {
         ),
         'utf8',
       ),
-    ) as unknown[];
+    ) as Array<{ externalId: string }>;
     const preview = await service.preview({ items });
+    expect(preview).toMatchObject({
+      format: 'json',
+      targetStatus: 'DRAFT',
+      total: items.length,
+      valid: items.length,
+      invalid: 0,
+    });
     expect(preview.total).toBeGreaterThanOrEqual(4);
-    expect(preview.invalid).toBe(0);
+    expect(preview.items.map((item) => item.externalId)).toEqual(
+      items.map((item) => item.externalId),
+    );
+    for (const item of preview.items) {
+      expect(item.ok).toBe(true);
+      expect(item.errors).toEqual([]);
+      expect(item.chunkCount).toBeGreaterThan(0);
+      expect(item.chunksPreview.length).toBeGreaterThan(0);
+    }
+    expect(knowledge.createItem).not.toHaveBeenCalled();
   });
 });
