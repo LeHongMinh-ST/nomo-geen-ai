@@ -62,6 +62,10 @@ export const captureCopy = {
 		reload: 'Xem bản mới nhất',
 		voiceEdit: 'Nói để sửa',
 		dependentReset: 'Đã bỏ gợi ý cũ cho các mục phụ thuộc.',
+		readAloud: 'Nghe đọc',
+		readAloudStop: 'Dừng đọc',
+		readAloudAria: 'Nghe đọc thẻ xác nhận',
+		readAloudStopAria: 'Dừng đọc thẻ xác nhận',
 	},
 	editor: {
 		title: 'Sửa thông tin',

@@ -1,3 +1,4 @@
+import { resolveLocationLabel } from '#lib/features/home';
 import { householdGoalLabel, sensitiveGroupLabel } from '#lib/kernel/household-profile';
 import type {
 	DraftDisplayLine,
@@ -163,6 +164,12 @@ function formatFieldValue(key: string, value: unknown): string {
 		return value.map((item) => sensitiveGroupLabel(String(item))).join(', ');
 	}
 	if (typeof value === 'string') {
+		if (key === 'provinceCode' && value.trim()) {
+			return resolveLocationLabel(value, undefined);
+		}
+		if (key === 'communeCode' && value.trim()) {
+			return resolveLocationLabel(undefined, value);
+		}
 		if (key === 'domain') return DOMAIN_LABELS[value] ?? readable(value);
 		if (key === 'planting_method' || key === 'plantingMethod') {
 			return METHOD_LABELS[value] ?? readable(value);

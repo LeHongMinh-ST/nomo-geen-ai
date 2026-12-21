@@ -138,6 +138,56 @@ describe('DraftConfirmationCard', () => {
 		expect(getByText('Loài: Loài không nằm trong danh mục đã duyệt')).toBeTruthy();
 	});
 
+	it('hiển thị nhiều lỗi theo từng trường và khớp lỗi chỉ có field', () => {
+		const { getByText } = render(DraftConfirmationCard, {
+			props: {
+				draft: {
+					...draft,
+					bundle: [
+						{
+							entity_type: 'HOUSEHOLD_PROFILE',
+							operation: 'update',
+							payload: { displayName: 'Lan', goals: ['market_sale'], sensitiveGroups: [] },
+						},
+					],
+				},
+				contextLabel: 'Hồ sơ hộ',
+				slotErrors: [
+					{ slot_code: 'goals', message: 'Mục tiêu không hợp lệ' },
+					{
+						slot_code: 'sensitiveGroups',
+						path: 'bundle[0].payload.sensitiveGroups',
+						message: 'Nhóm cần chú ý không hợp lệ',
+					},
+				],
+			},
+		});
+
+		expect(getByText('Mục tiêu: Mục tiêu không hợp lệ')).toBeTruthy();
+		expect(getByText('Nhóm cần chú ý: Nhóm cần chú ý không hợp lệ')).toBeTruthy();
+	});
+
+	it('hiển thị nút Nghe đọc có aria-label và ẩn khi không hỗ trợ', async () => {
+		const onReadAloud = vi.fn();
+		const { getByRole, rerender, queryByRole } = render(DraftConfirmationCard, {
+			props: {
+				draft,
+				contextLabel: 'Vườn nhà cô Lan',
+				onReadAloud,
+			},
+		});
+		const button = getByRole('button', { name: 'Nghe đọc thẻ xác nhận' });
+		expect(button.hasAttribute('aria-pressed')).toBe(true);
+		await fireEvent.click(button);
+		expect(onReadAloud).toHaveBeenCalledOnce();
+
+		await rerender({ draft, contextLabel: 'Vườn nhà cô Lan', onReadAloud });
+		expect(getByRole('button', { name: 'Nghe đọc thẻ xác nhận' })).toBeTruthy();
+
+		await rerender({ draft, contextLabel: 'Vườn nhà cô Lan', onReadAloud: undefined });
+		expect(queryByRole('button', { name: 'Nghe đọc thẻ xác nhận' })).toBeNull();
+	});
+
 	it('khóa lưu và cho tải lại khi bản nháp stale', async () => {
 		const onReload = vi.fn();
 		const onConfirm = vi.fn();

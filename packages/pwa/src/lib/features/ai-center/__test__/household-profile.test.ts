@@ -53,7 +53,7 @@ describe('Household profile proposal UI model (P3.1)', () => {
 			'sensitiveGroups',
 		]);
 		expect(targets[0]?.fieldLabel).toBe('Họ và tên');
-		expect(targets[1]?.value).toBe('00004, 01');
+		expect(targets[1]?.value).toBe('Ba Đình, Hà Nội');
 		expect(targets[2]?.value).toBe('Bán ra thị trường');
 		expect(targets[2]?.options.map((option) => option.value)).toContain('market_sale');
 		expect(targets[3]?.options.map((option) => option.value)).toContain('children');
@@ -99,9 +99,40 @@ describe('Household profile proposal UI model (P3.1)', () => {
 		expect(row?.fieldLines[0]?.text).toBe('Họ và tên: Nguyễn Thị Lan');
 		expect(row?.fieldLines[0]?.previousText).toBe('Cũ: Lan');
 		const byKey = new Map(row?.fieldLines.map((line) => [line.key, line]));
+		expect(byKey.get('provinceCode')?.text).toBe('Tỉnh/thành: Hà Nội');
+		expect(byKey.get('communeCode')?.text).toBe('Xã/phường: Ba Đình');
 		expect(byKey.get('goals')?.text).toBe('Mục tiêu: ~Bán ra thị trường');
 		expect(byKey.get('goals')?.previousText).toBe('Cũ: Tự cung tự cấp');
 		expect(byKey.get('sensitiveGroups')?.text).toBe('Nhóm cần chú ý: ?Trẻ nhỏ');
 		expect(byKey.get('provinceCode')?.previousText).toBeUndefined();
+	});
+
+	it('falls back to raw location codes when the catalog cannot resolve them', () => {
+		const unknownDraft: CaptureDraft = {
+			...householdDraft,
+			payload: {
+				intent: 'update_household_profile',
+				provinceCode: '99',
+				communeCode: '99999',
+			},
+		};
+		const session = sessionWith([unknownDraft]);
+		const targets = buildDraftEditTargets(session, 0);
+		expect(targets[0]?.path).toBe('location');
+		expect(targets[0]?.value).toBe('99999, 99');
+		const rows = formatDraftRows({
+			draft_version: 2,
+			bundle: [
+				{
+					entity_type: 'HOUSEHOLD_PROFILE',
+					operation: 'update',
+					payload: unknownDraft.payload,
+				},
+			],
+			field_provenance: [],
+		});
+		const byKey = new Map(rows[0]?.fieldLines.map((line) => [line.key, line]));
+		expect(byKey.get('provinceCode')?.text).toBe('Tỉnh/thành: 99');
+		expect(byKey.get('communeCode')?.text).toBe('Xã/phường: 99999');
 	});
 });

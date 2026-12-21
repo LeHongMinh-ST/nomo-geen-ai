@@ -28,13 +28,21 @@
 		/** Injectable API client for tests; defaults to the shared kernel client. */
 		client?: ApiClient;
 		onConfirmed?: () => void;
+		onReadAloud?: (speechText: string) => void;
+		readAloudSpeaking?: boolean;
+		readAloudSupported?: boolean;
+		readAloudError?: string;
 	}
 
 	let {
 		captureSessionId,
 		answerText,
 		client = api,
-		onConfirmed
+		onConfirmed,
+		onReadAloud,
+		readAloudSpeaking = false,
+		readAloudSupported = true,
+		readAloudError
 	}: Props = $props();
 
 	const store = createCaptureStore(untrack(() => client), {
@@ -54,7 +62,11 @@
 
 	const draft = $derived(store.draft);
 	const rows = $derived(draft ? formatDraftRows(draft, { previous: householdBefore }) : []);
+	const slotErrors = $derived(store.slotErrors);
 	const saved = $derived(store.commit !== null || store.session?.state === 'DONE');
+	const canReadAloud = $derived(
+		Boolean(onReadAloud) && readAloudSupported && rows.length > 0
+	);
 	const cancelled = $derived(store.session?.state === 'DISCARDED');
 	const loadFailed = $derived(loaded && !store.session && Boolean(store.error));
 
@@ -112,6 +124,16 @@
 		} catch {
 			// Error is rendered by DraftConfirmationCard.
 		}
+	}
+
+	function readAloudText(): string {
+		const details = rows.map((row) => [row.entityLabel, ...row.lines].join('. ')).join('. ');
+		return `${aiCenterCopy.proposal.readAloudIntro}. ${details}`.trim();
+	}
+
+	function startReadAloud(): void {
+		if (!canReadAloud) return;
+		onReadAloud?.(readAloudText());
 	}
 
 	function openEdit(bundleIndex: number): void {
@@ -244,11 +266,22 @@
 			loading={store.loading}
 			stale={store.stale}
 			error={store.error || undefined}
+			{slotErrors}
 			onConfirm={confirmDraft}
 			onEdit={openEdit}
 			onCancel={cancelDraft}
 			onReload={reloadDraft}
+			onReadAloud={canReadAloud ? startReadAloud : undefined}
+			{readAloudSpeaking}
+			readAloudDisabled={store.loading}
 		/>
+		{#if readAloudError}
+			<InlineBanner
+				tone="danger"
+				title={aiCenterCopy.readAloudErrorTitle}
+				description={readAloudError}
+			/>
+		{/if}
 	</div>
 {:else}
 	<InlineBanner tone="info" description={answerText || aiCenterCopy.proposal.unsavedHint} />

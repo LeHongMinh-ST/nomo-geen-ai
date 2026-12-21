@@ -22,8 +22,13 @@ import {
 	outboxPayloadKind,
 	type VoiceAudioPayload,
 } from '#lib/offline/outbox-payloads';
-import { createIdempotencyKey, isStaleConflict, mapCaptureSessionToDraft } from './capture-session';
-import type { EntityDraft } from './types';
+import {
+	createIdempotencyKey,
+	isStaleConflict,
+	mapCaptureSessionToDraft,
+	slotErrorsFromApiError,
+} from './capture-session';
+import type { DraftSlotError, EntityDraft } from './types';
 
 interface PendingConfirmation {
 	draftVersion: number;
@@ -43,6 +48,7 @@ export interface CaptureStore {
 	readonly loading: boolean;
 	readonly error: string;
 	readonly stale: boolean;
+	readonly slotErrors: DraftSlotError[];
 	readonly queued: boolean;
 	readonly commit: CaptureCommitResponse | null;
 	start(context?: CreateCaptureSessionRequest): Promise<CaptureSessionResponse>;
@@ -95,6 +101,7 @@ export function createCaptureStore(
 	let loading = $state(false);
 	let error = $state('');
 	let stale = $state(false);
+	let slotErrors = $state<DraftSlotError[]>([]);
 	let queued = $state(false);
 	let commit = $state<CaptureCommitResponse | null>(null);
 	let pendingConfirmation: PendingConfirmation | null = null;
@@ -193,6 +200,7 @@ export function createCaptureStore(
 					commit = event.result as CaptureCommitResponse;
 					pendingConfirmation = null;
 					stale = false;
+					slotErrors = [];
 					error = '';
 				}
 			} else if (
@@ -204,6 +212,7 @@ export function createCaptureStore(
 				pendingSessionId = null;
 				pendingClientSessionId = null;
 				stale = false;
+				slotErrors = [];
 				error = '';
 			}
 			return;
@@ -212,6 +221,7 @@ export function createCaptureStore(
 			ownedOutboxIds.delete(id);
 			refreshQueued();
 			error = apiErrorMessage(event.error);
+			slotErrors = slotErrorsFromApiError(event.error);
 			if (kind === 'capture_confirm' && isStaleConflict(event.error)) {
 				stale = true;
 				pendingConfirmation = null;
@@ -235,6 +245,7 @@ export function createCaptureStore(
 		trackQueued(item);
 		error = '';
 		stale = false;
+		slotErrors = [];
 	}
 
 	async function queueTurn(input: SubmitCaptureTurnRequest, sessionId?: string): Promise<null> {
@@ -262,6 +273,7 @@ export function createCaptureStore(
 		trackQueued(item);
 		error = '';
 		stale = false;
+		slotErrors = [];
 		return null;
 	}
 
@@ -291,6 +303,7 @@ export function createCaptureStore(
 		trackQueued(item);
 		error = '';
 		stale = false;
+		slotErrors = [];
 	}
 
 	async function discardSessionItems(sessionId: string): Promise<void> {
@@ -316,6 +329,7 @@ export function createCaptureStore(
 			setSession(next);
 			error = '';
 			stale = false;
+			slotErrors = [];
 			pendingConfirmation = null;
 			commit = null;
 			pendingSessionId = null;
@@ -323,6 +337,7 @@ export function createCaptureStore(
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -338,11 +353,13 @@ export function createCaptureStore(
 			setSession(next);
 			error = '';
 			stale = false;
+			slotErrors = [];
 			commit = null;
 			pendingConfirmation = null;
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -379,10 +396,12 @@ export function createCaptureStore(
 				setSession(next);
 				error = '';
 				stale = false;
+				slotErrors = [];
 				return next;
 			} catch (cause) {
 				if (isNetworkError(cause) && outbox) return await queueTurn(input, sessionId);
 				error = apiErrorMessage(cause);
+				slotErrors = slotErrorsFromApiError(cause);
 				throw cause;
 			}
 		} finally {
@@ -398,9 +417,11 @@ export function createCaptureStore(
 			setSession(next);
 			error = '';
 			stale = false;
+			slotErrors = [];
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -439,6 +460,7 @@ export function createCaptureStore(
 			commit = result;
 			pendingConfirmation = null;
 			stale = false;
+			slotErrors = [];
 			return result;
 		} catch (cause) {
 			if (isNetworkError(cause) && outbox) {
@@ -457,6 +479,7 @@ export function createCaptureStore(
 				pendingConfirmation = null;
 			}
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -471,10 +494,12 @@ export function createCaptureStore(
 			setSession(next);
 			stale = false;
 			error = '';
+			slotErrors = [];
 			pendingConfirmation = null;
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -492,9 +517,11 @@ export function createCaptureStore(
 			pendingConfirmation = null;
 			stale = false;
 			error = '';
+			slotErrors = [];
 			return next;
 		} catch (cause) {
 			error = apiErrorMessage(cause);
+			slotErrors = slotErrorsFromApiError(cause);
 			throw cause;
 		} finally {
 			loading = false;
@@ -503,6 +530,7 @@ export function createCaptureStore(
 
 	function clearError(): void {
 		error = '';
+		slotErrors = [];
 	}
 
 	function reset(): void {
@@ -513,6 +541,7 @@ export function createCaptureStore(
 		loading = false;
 		error = '';
 		stale = false;
+		slotErrors = [];
 		queued = false;
 		commit = null;
 		pendingConfirmation = null;
@@ -550,6 +579,9 @@ export function createCaptureStore(
 		},
 		get stale() {
 			return stale;
+		},
+		get slotErrors() {
+			return slotErrors;
 		},
 		get queued() {
 			return queued;

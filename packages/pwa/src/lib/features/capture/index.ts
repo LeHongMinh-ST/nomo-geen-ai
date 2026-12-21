@@ -4,6 +4,7 @@ export {
 	isStaleConflict,
 	mapCaptureSessionToDraft,
 	missingSlotForSession,
+	slotErrorsFromApiError,
 } from './capture-session';
 export { type CaptureStore, createCaptureStore } from './capture-store.svelte';
 export { default as AssistantQuestionBubble } from './components/AssistantQuestionBubble.svelte';

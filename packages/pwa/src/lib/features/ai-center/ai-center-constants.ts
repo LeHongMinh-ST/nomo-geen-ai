@@ -90,6 +90,7 @@ export const aiCenterCopy = {
 		retry: 'Thử lại',
 		voiceEditTitle: 'Nói để sửa',
 		voiceEditContext: (field: string) => `Đang sửa: ${field}`,
+		readAloudIntro: 'Đề xuất từ trợ lý',
 	},
 	history: {
 		title: 'Lịch sử hội thoại',

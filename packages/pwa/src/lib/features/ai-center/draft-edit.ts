@@ -1,4 +1,5 @@
 import { type CaptureChoice, captureCopy } from '#lib/features/capture';
+import { resolveLocationLabel } from '#lib/features/home';
 import type { CaptureDraft, CaptureSessionResponse } from '#lib/kernel/api';
 import {
 	HOUSEHOLD_GOAL_OPTIONS,
@@ -173,7 +174,8 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 				typeof draft.payload.communeCode === 'string' ? draft.payload.communeCode : '';
 			const province =
 				typeof draft.payload.provinceCode === 'string' ? draft.payload.provinceCode : '';
-			return [commune, province].filter(Boolean).join(', ');
+			if (!commune && !province) return '';
+			return resolveLocationLabel(province || undefined, commune || undefined);
 		}
 		if (key === 'goals' && Array.isArray(draft.payload.goals)) {
 			return draft.payload.goals.map((item) => householdGoalLabel(String(item))).join(', ');
