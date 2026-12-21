@@ -560,6 +560,53 @@ describe('AssistantService mode routing', () => {
     );
   });
 
+  it('caps use-now context questions at two and then answers without capture or commit', async () => {
+    const h = createHarness();
+    const first = await h.assistant.sendMessage(ACTOR, {
+      text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.clarification?.question).toContain('trồng cây gì');
+    expect(first.captureSessionId).toBeUndefined();
+
+    const second = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: 'cải ngọt',
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(second.clarification?.question).toContain('bao lâu');
+
+    const third = await h.assistant.sendMessage(ACTOR, {
+      conversationId: first.conversationId,
+      text: '2 tháng',
+    });
+    expect(third.kind).toBe('ANSWER');
+    expect(third.answer?.answerKind).toBe('GROUNDED');
+    expect(h.generateAnswer).toHaveBeenCalledTimes(1);
+    const asked = h.generateAnswer.mock.calls[0]?.[1] as
+      | { question?: string }
+      | undefined;
+    expect(asked?.question).toContain('cây của tôi bị sâu');
+    expect(asked?.question).toContain('cải ngọt');
+    expect(asked?.question).toContain('2 tháng');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
+  it('adds an open-draft reminder to interleaved knowledge answers', async () => {
+    const h = createHarness();
+    h.findContinuableSession.mockResolvedValueOnce({ sessionId: 'cap-open' });
+
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+
   it('answers household data questions from the snapshot and leaves care questions to advisory', async () => {
     const cases: Array<[string, string]> = [
       ['Vườn tôi rộng bao nhiêu m2?', 'diện tích là 100 m²'],

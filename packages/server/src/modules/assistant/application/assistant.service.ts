@@ -4,6 +4,7 @@ import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import {
+  HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES,
   householdGoalLabel,
   sensitiveGroupLabel,
 } from '../../../shared/household-profile.js';
@@ -36,6 +37,7 @@ import {
 } from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
+import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import {
   SAFETY_DECISION_PORT,
   type SafetyDecisionPort,
@@ -60,6 +62,23 @@ const CAPTURE_MODE_AUTO_CONFIDENCE = 0.85;
 const CAPTURE_MODE_ASK_CONFIDENCE = 0.6;
 const MIXED_CHOICE_QUESTION =
   'Mình thấy bạn vừa muốn ghi nhận vừa có câu hỏi. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
+const OPEN_DRAFT_REMINDER =
+  'Bạn còn bản nháp hồ sơ chưa lưu — nói tiếp để mình hoàn tất nhé.';
+const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
+const USE_NOW_INTERRUPT_INTENTS = new Set([
+  'safety_check',
+  'request_care_plan',
+  'onboarding_conversation',
+  'update_household_profile',
+  'declare_farm_profile',
+  'update_farm_profile',
+]);
+
+interface UseNowState {
+  originalQuestion: string;
+  answers: string[];
+  pendingQuestion: number;
+}
 
 @Injectable()
 export class AssistantService {
@@ -161,6 +180,7 @@ export class AssistantService {
     let modelVersion = 'policy.v1';
     let promptVersion = 'assistant.v1';
     let kbVersion = 'none';
+    let extraMetadata: Record<string, unknown> = {};
 
     if (isPrescriptionRequest(text)) {
       primaryMode = 'SAFETY_CHECK';
@@ -286,23 +306,119 @@ export class AssistantService {
         primaryIntent = 'safety_check';
         primaryMode = 'SAFETY_CHECK';
       }
-      const routed = await this.route({
-        actor,
-        conversationId: conversation.id,
-        text,
-        modality,
-        snapshot,
-        extraction,
-        primaryIntent,
-        screenContext: input.screenContext,
-        captureSessionId: input.captureSessionId,
-        requestedUnitId: built.requestedUnitId,
-        requestedSiteId: built.requestedSiteId,
-      });
-      core = routed.core;
-      modelVersion = routed.modelVersion;
-      promptVersion = routed.promptVersion;
-      kbVersion = routed.kbVersion;
+      const pendingUseNow = input.choice
+        ? null
+        : await this.pendingUseNow(conversation.id);
+      const useNowQuestion = input.choice
+        ? { triggered: false, question: text }
+        : stripUseNowTrigger(text);
+      if (
+        pendingUseNow &&
+        !hasQuestionCue(text) &&
+        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent)
+      ) {
+        primaryIntent = 'ask_question';
+        primaryMode = 'ASK';
+        const routed = isUseNowSkipReply(text)
+          ? await this.answerWithUseNowContext({
+              actor,
+              conversationId: conversation.id,
+              originalQuestion: pendingUseNow.originalQuestion,
+              answers: pendingUseNow.answers,
+              snapshot,
+              screenContext: input.screenContext,
+              captureSessionId: input.captureSessionId,
+              requestedUnitId: built.requestedUnitId,
+              requestedSiteId: built.requestedSiteId,
+            })
+          : await this.advanceUseNow({
+              actor,
+              conversationId: conversation.id,
+              text,
+              state: pendingUseNow,
+              snapshot,
+              screenContext: input.screenContext,
+              captureSessionId: input.captureSessionId,
+              requestedUnitId: built.requestedUnitId,
+              requestedSiteId: built.requestedSiteId,
+            });
+        core = routed.core;
+        modelVersion = routed.modelVersion;
+        promptVersion = routed.promptVersion;
+        kbVersion = routed.kbVersion;
+        extraMetadata = routed.useNowState
+          ? { useNow: routed.useNowState }
+          : {};
+      } else if (
+        useNowQuestion.triggered &&
+        !mentionsSpecies(useNowQuestion.question) &&
+        (primaryIntent === 'ask_question' ||
+          primaryIntent === 'uncertain' ||
+          hasQuestionCue(useNowQuestion.question))
+      ) {
+        primaryIntent = 'ask_question';
+        primaryMode = 'ASK';
+        const questionLimit = Math.min(
+          HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
+          HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
+        );
+        if (questionLimit > 0) {
+          core = {
+            kind: 'CLARIFY',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            clarification: {
+              question: HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions[0] ?? '',
+              options: USE_NOW_SKIP_OPTIONS,
+            },
+          };
+          modelVersion = 'policy.v1';
+          promptVersion = 'assistant-use-now.v1';
+          kbVersion = 'none';
+          extraMetadata = {
+            useNow: {
+              originalQuestion: useNowQuestion.question,
+              answers: [],
+              pendingQuestion: 0,
+            } satisfies UseNowState,
+          };
+        } else {
+          const routed = await this.route({
+            actor,
+            conversationId: conversation.id,
+            text: useNowQuestion.question,
+            modality,
+            snapshot,
+            extraction,
+            primaryIntent,
+            screenContext: input.screenContext,
+            captureSessionId: input.captureSessionId,
+            requestedUnitId: built.requestedUnitId,
+            requestedSiteId: built.requestedSiteId,
+          });
+          core = routed.core;
+          modelVersion = routed.modelVersion;
+          promptVersion = routed.promptVersion;
+          kbVersion = routed.kbVersion;
+        }
+      } else {
+        const routed = await this.route({
+          actor,
+          conversationId: conversation.id,
+          text: useNowQuestion.triggered ? useNowQuestion.question : text,
+          modality,
+          snapshot,
+          extraction,
+          primaryIntent,
+          screenContext: input.screenContext,
+          captureSessionId: input.captureSessionId,
+          requestedUnitId: built.requestedUnitId,
+          requestedSiteId: built.requestedSiteId,
+        });
+        core = routed.core;
+        modelVersion = routed.modelVersion;
+        promptVersion = routed.promptVersion;
+        kbVersion = routed.kbVersion;
+      }
     }
 
     const answerText =
@@ -338,6 +454,7 @@ export class AssistantService {
           policyVersion: core.policyVersion,
           contextVersion: snapshot.version,
           assistantResponse: responseWithoutIds,
+          ...extraMetadata,
         },
       });
       return {
@@ -597,16 +714,16 @@ export class AssistantService {
           kbVersion: 'none',
         };
       }
-      const answer = await this.advisory.generateAnswer(actor, {
-        question: text,
+      return this.advisoryWithDraftReminder({
+        actor,
         conversationId: input.conversationId,
-        speciesId: screen?.speciesId,
-        screen: screen?.screen,
-        unitId: input.requestedUnitId,
-        siteId: input.requestedSiteId,
-        contextSnapshot: snapshot,
+        question: text,
+        screenContext: screen,
+        snapshot,
+        captureSessionId: input.captureSessionId,
+        requestedUnitId: input.requestedUnitId,
+        requestedSiteId: input.requestedSiteId,
       });
-      return this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
     }
 
     if (
@@ -645,16 +762,16 @@ export class AssistantService {
     }
 
     if (mode === 'ASK' || primaryIntent === 'ask_question' || hasAskItem) {
-      const answer = await this.advisory.generateAnswer(actor, {
-        question: text,
+      return this.advisoryWithDraftReminder({
+        actor,
         conversationId: input.conversationId,
-        speciesId: screen?.speciesId,
-        screen: screen?.screen,
-        unitId: input.requestedUnitId,
-        siteId: input.requestedSiteId,
-        contextSnapshot: snapshot,
+        question: text,
+        screenContext: screen,
+        snapshot,
+        captureSessionId: input.captureSessionId,
+        requestedUnitId: input.requestedUnitId,
+        requestedSiteId: input.requestedSiteId,
       });
-      return this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
     }
 
     return this.clarifyPicker();
@@ -854,6 +971,168 @@ export class AssistantService {
       promptVersion: 'assistant-capture.v1',
       kbVersion: 'none',
     };
+  }
+
+  private async pendingUseNow(
+    conversationId: string,
+  ): Promise<UseNowState | null> {
+    const messages = await this.repo.listMessages(conversationId);
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.role !== 'ASSISTANT') continue;
+      const metadata = asRecord(message.metadata);
+      const state = asRecord(metadata.useNow);
+      if (
+        typeof state.originalQuestion === 'string' &&
+        typeof state.pendingQuestion === 'number'
+      ) {
+        return {
+          originalQuestion: state.originalQuestion,
+          pendingQuestion: state.pendingQuestion,
+          answers: Array.isArray(state.answers)
+            ? state.answers.map((answer) => String(answer))
+            : [],
+        };
+      }
+      return null;
+    }
+    return null;
+  }
+
+  private async advanceUseNow(input: {
+    actor: AuthenticatedActor;
+    conversationId: string;
+    text: string;
+    state: UseNowState;
+    snapshot: ContextSnapshot;
+    screenContext?: AssistantScreenContext;
+    captureSessionId?: string;
+    requestedUnitId?: string;
+    requestedSiteId?: string;
+  }): Promise<{
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+    useNowState?: UseNowState;
+  }> {
+    const answers = [...input.state.answers, input.text.trim()];
+    const questionLimit = Math.min(
+      HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
+      HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
+    );
+    const nextQuestion = input.state.pendingQuestion + 1;
+    if (nextQuestion < questionLimit) {
+      return {
+        core: {
+          kind: 'CLARIFY',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          clarification: {
+            question:
+              HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions[nextQuestion] ?? '',
+            options: USE_NOW_SKIP_OPTIONS,
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-use-now.v1',
+        kbVersion: 'none',
+        useNowState: {
+          originalQuestion: input.state.originalQuestion,
+          answers,
+          pendingQuestion: nextQuestion,
+        },
+      };
+    }
+    return this.answerWithUseNowContext({
+      actor: input.actor,
+      conversationId: input.conversationId,
+      originalQuestion: input.state.originalQuestion,
+      answers,
+      snapshot: input.snapshot,
+      screenContext: input.screenContext,
+      captureSessionId: input.captureSessionId,
+      requestedUnitId: input.requestedUnitId,
+      requestedSiteId: input.requestedSiteId,
+    });
+  }
+
+  private async answerWithUseNowContext(input: {
+    actor: AuthenticatedActor;
+    conversationId: string;
+    originalQuestion: string;
+    answers: string[];
+    snapshot: ContextSnapshot;
+    screenContext?: AssistantScreenContext;
+    captureSessionId?: string;
+    requestedUnitId?: string;
+    requestedSiteId?: string;
+  }): Promise<{
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+    useNowState?: UseNowState;
+  }> {
+    const question =
+      input.answers.length > 0
+        ? `${input.originalQuestion}\nNgữ cảnh từ người dùng: ${input.answers.join('; ')}`
+        : input.originalQuestion;
+    const routed = await this.advisoryWithDraftReminder({
+      actor: input.actor,
+      conversationId: input.conversationId,
+      question,
+      screenContext: input.screenContext,
+      snapshot: input.snapshot,
+      captureSessionId: input.captureSessionId,
+      requestedUnitId: input.requestedUnitId,
+      requestedSiteId: input.requestedSiteId,
+    });
+    if (routed.core.answer) {
+      routed.core.answer = {
+        ...routed.core.answer,
+        text: `${routed.core.answer.text}\n\nBạn có thể khai báo hồ sơ để mình lưu ngữ cảnh này và tư vấn sát hơn nhé.`,
+      };
+    }
+    return routed;
+  }
+
+  private async advisoryWithDraftReminder(input: {
+    actor: AuthenticatedActor;
+    conversationId: string;
+    question: string;
+    screenContext?: AssistantScreenContext;
+    snapshot: ContextSnapshot;
+    captureSessionId?: string;
+    requestedUnitId?: string;
+    requestedSiteId?: string;
+  }): Promise<{
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+  }> {
+    const open = await this.capture.findContinuableSession(
+      input.actor,
+      input.conversationId,
+      input.captureSessionId,
+    );
+    const answer = await this.advisory.generateAnswer(input.actor, {
+      question: input.question,
+      conversationId: input.conversationId,
+      speciesId: input.screenContext?.speciesId,
+      screen: input.screenContext?.screen,
+      unitId: input.requestedUnitId,
+      siteId: input.requestedSiteId,
+      contextSnapshot: input.snapshot,
+    });
+    const routed = this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
+    if (open && routed.core.answer) {
+      routed.core.answer = {
+        ...routed.core.answer,
+        text: `${routed.core.answer.text}\n\n${OPEN_DRAFT_REMINDER}`,
+      };
+    }
+    return routed;
   }
 
   private advisoryCore(
@@ -1143,6 +1422,42 @@ interface CoreAnswer {
   captureSessionId?: string;
   draftVersion?: number;
   blockedReason?: string;
+}
+
+function stripUseNowTrigger(text: string): {
+  triggered: boolean;
+  question: string;
+} {
+  if (!/^dung ngay\b/.test(normalizeText(text))) {
+    return { triggered: false, question: text };
+  }
+  const stripped = text.replace(/^\s*\S+\s+\S+\s*[:\-–]?\s*/u, '').trim();
+  return { triggered: true, question: stripped || text };
+}
+
+function isUseNowSkipReply(text: string): boolean {
+  return /\b(tra loi luon|bo qua|de sau|khong biet|chua biet|khong ro|chua ro)\b/.test(
+    normalizeText(text),
+  );
+}
+
+function mentionsSpecies(text: string): boolean {
+  const normalized = normalizeText(text);
+  return SPECIES_SEED.some((species) =>
+    [species.name, ...species.aliases].some((label) => {
+      const needle = normalizeText(label);
+      return (
+        needle.length > 0 &&
+        new RegExp(
+          `(?:^|[^a-z0-9])${escapeRegExp(needle)}(?:$|[^a-z0-9])`,
+        ).test(normalized)
+      );
+    }),
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function resolveModality(input: SendAssistantMessageInput): MessageModality {
