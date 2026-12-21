@@ -92,6 +92,36 @@ describe('AI routing embedding config (#71)', () => {
     ).toThrow(/1024/);
   });
 
+  it('builds a deepseek legacy profile for all text, vision and speech routes', () => {
+    const service = new AiRoutingConfigService(
+      new ConfigService({
+        AI_PROVIDER: 'deepseek',
+        AI_BASE_URL: 'https://api.deepseek.com',
+        AI_API_KEY: 'test',
+      }),
+    );
+    expect(service.routing.providers[0]).toMatchObject({
+      id: 'primary',
+      kind: 'deepseek',
+      baseUrlEnv: 'AI_BASE_URL',
+      apiKeyEnv: 'AI_API_KEY',
+      model: 'deepseek-flash',
+      visionModel: 'deepseek-flash',
+      asrModel: 'deepseek-asr',
+      ttsModel: 'deepseek-tts',
+      capabilities: [
+        'llm.answer',
+        'intent.extract',
+        'vision.analyze',
+        'asr.transcribe',
+        'tts.synthesize',
+      ],
+    });
+    expect(service.routing.routes['diagnosis.vision']?.primary).toBe('primary');
+    expect(service.routing.routes['speech.asr']?.primary).toBe('primary');
+    expect(service.routing.routes['speech.tts']?.primary).toBe('primary');
+  });
+
   it('logs WARN once when embedding routes are missing (local lexical fallback)', () => {
     const warn = vi
       .spyOn(Logger.prototype, 'warn')

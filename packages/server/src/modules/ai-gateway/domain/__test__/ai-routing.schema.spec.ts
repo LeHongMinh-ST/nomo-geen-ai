@@ -34,6 +34,37 @@ describe('aiRoutingConfigSchema', () => {
     expect(config.routes['rag.embed.queries']?.primary).toBe('voyage-embed');
   });
 
+  it('accepts the DeepSeek provider kind with vision and speech capabilities', () => {
+    const config = parseAiRoutingConfig({
+      providers: [
+        {
+          id: 'deepseek-main',
+          kind: 'deepseek',
+          model: 'deepseek-flash',
+          visionModel: 'deepseek-flash',
+          asrModel: 'deepseek-asr',
+          ttsModel: 'deepseek-tts',
+          capabilities: [
+            'llm.answer',
+            'intent.extract',
+            'vision.analyze',
+            'asr.transcribe',
+            'tts.synthesize',
+          ],
+        },
+      ],
+      routes: {
+        'assistant.answer': { primary: 'deepseek-main' },
+        'diagnosis.vision': { primary: 'deepseek-main' },
+        'capture.intent': { primary: 'deepseek-main' },
+        'speech.asr': { primary: 'deepseek-main' },
+        'speech.tts': { primary: 'deepseek-main' },
+      },
+    });
+
+    expect(config.providers[0]?.kind).toBe('deepseek');
+  });
+
   it('rejects embedding provider without both rag embedding routes', () => {
     expect(() =>
       parseAiRoutingConfig({

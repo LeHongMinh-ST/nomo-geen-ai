@@ -51,7 +51,9 @@ export const envSchema = z.object({
   MEDIA_DIAGNOSIS_TTL_DAYS: z.coerce.number().int().positive().default(30),
   MEDIA_AUDIO_TTL_HOURS: z.coerce.number().int().positive().default(24),
   MEDIA_NEWS_TTL_DAYS: z.coerce.number().int().positive().default(365),
-  AI_PROVIDER: z.enum(['local', 'openai-compatible']).default('local'),
+  AI_PROVIDER: z
+    .enum(['local', 'openai-compatible', 'deepseek'])
+    .default('local'),
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),

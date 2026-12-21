@@ -38,19 +38,29 @@ export function loadAiRoutingConfig(config: ConfigService): AiRoutingConfig {
   const provider = config.get<string>('AI_PROVIDER') ?? 'local';
   const timeoutMs = readNumber(config.get('AI_TIMEOUT_MS'), 12_000);
   const isOpenAi = provider === 'openai-compatible';
+  const isDeepSeek = provider === 'deepseek';
+  const usesRemoteProvider = isOpenAi || isDeepSeek;
   const model =
     config.get<string>('AI_MODEL') ??
-    (isOpenAi ? 'gpt-4o-mini' : 'local-extractive-v1');
+    (isDeepSeek
+      ? 'deepseek-flash'
+      : isOpenAi
+        ? 'gpt-4o-mini'
+        : 'local-extractive-v1');
   const visionModel =
     config.get<string>('AI_VISION_MODEL') ??
-    (isOpenAi ? model : 'local-vision-v1');
-  const asrModel = config.get<string>('AI_ASR_MODEL') ?? 'whisper-1';
-  const ttsModel = config.get<string>('AI_TTS_MODEL') ?? 'tts-1';
+    (usesRemoteProvider ? model : 'local-vision-v1');
+  const asrModel =
+    config.get<string>('AI_ASR_MODEL') ??
+    (isDeepSeek ? 'deepseek-asr' : 'whisper-1');
+  const ttsModel =
+    config.get<string>('AI_TTS_MODEL') ??
+    (isDeepSeek ? 'deepseek-tts' : 'tts-1');
 
-  const legacyProfile: ProviderProfile = isOpenAi
+  const legacyProfile: ProviderProfile = usesRemoteProvider
     ? {
         id: 'primary',
-        kind: 'openai-compatible',
+        kind: isDeepSeek ? 'deepseek' : 'openai-compatible',
         baseUrlEnv: 'AI_BASE_URL',
         apiKeyEnv: 'AI_API_KEY',
         model,

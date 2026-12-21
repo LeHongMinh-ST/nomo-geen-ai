@@ -13,6 +13,12 @@ describe('validateEnv strict booleans (#71)', () => {
     );
   });
 
+  it('accepts deepseek as a remote AI provider', () => {
+    expect(validateEnv({ AI_PROVIDER: 'deepseek' }).AI_PROVIDER).toBe(
+      'deepseek',
+    );
+  });
+
   it('accepts boolean spellings 1/0, true/false with trim and case-insensitive', () => {
     expect(
       validateEnv({ AI_EMBEDDING_INPUT_TYPE_AWARE: '1' })

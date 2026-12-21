@@ -4,6 +4,7 @@ import type { AiCapability, ProviderKind } from '../domain/ai-capabilities.js';
 import type { ProviderAdapter } from '../domain/ai-provider.adapter.js';
 import type { ProviderProfile } from '../domain/ai-routing.types.js';
 import { AiRoutingConfigService } from '../infrastructure/config/ai-routing.config.js';
+import { DeepSeekProvider } from '../infrastructure/deepseek.provider.js';
 import { LocalAiProvider } from '../infrastructure/local-ai.provider.js';
 import { LocalRerankerProvider } from '../infrastructure/local-reranker.provider.js';
 import { OpenAiCompatibleProvider } from '../infrastructure/openai-compatible.provider.js';
@@ -77,6 +78,8 @@ function createProviderAdapter(
       return new LocalAiProvider(config, profile);
     case 'openai-compatible':
       return new OpenAiCompatibleProvider(config, profile);
+    case 'deepseek':
+      return new DeepSeekProvider(config, profile);
     case 'voyage':
       return new VoyageEmbeddingProvider(config, profile);
     case 'local-reranker':

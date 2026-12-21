@@ -103,12 +103,12 @@ function untrustedData(value: string): string {
 
 @Injectable()
 export class OpenAiCompatibleProvider implements AiProvider {
-  private readonly baseUrl: string;
-  private readonly apiKey: string;
+  protected readonly baseUrl: string;
+  protected readonly apiKey: string;
 
   constructor(
     private readonly config: ConfigService,
-    private readonly profile?: ProviderProfile,
+    protected readonly profile?: ProviderProfile,
   ) {
     const baseUrl = readConfiguredEnv(
       config,
@@ -510,11 +510,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
     );
   }
 
-  private providerName(): string {
+  protected providerName(): string {
     return this.profile?.kind ?? 'openai-compatible';
   }
 
-  private timeoutMs(): number {
+  protected timeoutMs(): number {
     return (
       this.profile?.limits?.timeoutMs ??
       this.config.get<number>('AI_TIMEOUT_MS') ??

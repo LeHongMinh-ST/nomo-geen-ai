@@ -38,6 +38,7 @@ export const USE_CASE_CAPABILITY: Record<AiUseCase, AiCapability> = {
 export const PROVIDER_KINDS = [
   'local',
   'openai-compatible',
+  'deepseek',
   'voyage',
   'local-reranker',
 ] as const;
