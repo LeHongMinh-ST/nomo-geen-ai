@@ -307,6 +307,14 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
     });
   }
 
+  async deleteReferenceEntriesByCodes(codes: string[]): Promise<number> {
+    if (codes.length === 0) return 0;
+    const result = await this.prisma.referenceEntry.deleteMany({
+      where: { code: { in: codes } },
+    });
+    return result.count;
+  }
+
   countReferenceEntries(): Promise<number> {
     return this.prisma.referenceEntry.count();
   }

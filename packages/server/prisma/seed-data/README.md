@@ -11,6 +11,8 @@ make seed
 # hoặc: cd packages/server && pnpm prisma:seed:master
 ```
 
+Khi deploy lên DB cũ vẫn nên chạy `make seed`/`prisma:seed:master` để đồng bộ đầy đủ master data (địa danh, tọa độ, loài, mẫu chăm sóc). Ngoài ra `ReferenceCatalogService.ensureDefaultCatalog()` không bỏ qua chỉ vì đã có vài entry demo: khi khởi động nó đối chiếu theo `code`, upsert entry thiếu/lệch và xóa mã legacy `00001`/`26734`.
+
 `seedMasterData` upsert `ReferenceEntry` theo `code` (idempotent):
 
 - `PROVINCE`: `kind=PROVINCE`, `code`, `name`, alias tên rút gọn (bỏ `Thành phố`/`Tỉnh`; `79` thêm `TP.HCM`, `TPHCM`), metadata `{ lat, lon }`.

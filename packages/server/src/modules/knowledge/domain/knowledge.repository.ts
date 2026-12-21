@@ -99,6 +99,7 @@ export interface KnowledgeRepository {
     isGeneric: boolean;
     metadata?: unknown;
   }): Promise<ReferenceEntry>;
+  deleteReferenceEntriesByCodes(codes: string[]): Promise<number>;
   countReferenceEntries(): Promise<number>;
 
   findUnansweredByNormalized(

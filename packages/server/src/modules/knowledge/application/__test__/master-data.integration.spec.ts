@@ -130,8 +130,46 @@ describeDb('Master data admin unit seed integration', () => {
     expect(
       (await catalog.resolveLocationText('Bến Thành, TP.HCM')).match,
     ).toMatchObject({ provinceCode: '79', communeCode: '26743' });
+    for (const provinceOnly of ['Lào Cai', 'Phú Thọ', 'Quảng Trị']) {
+      expect(await catalog.resolveLocationText(provinceOnly)).toEqual({
+        match: null,
+        candidates: [],
+        ambiguous: false,
+      });
+    }
+    expect(
+      (await catalog.resolveLocationText('Phường Lào Cai, Lào Cai')).match,
+    ).toMatchObject({
+      provinceCode: '15',
+      communeCode: '02647',
+    });
     const unknown = await catalog.resolveLocationText('Uy Nỗ, Hà Nội');
     expect(unknown.match).toBeNull();
     expect(unknown.candidates).toEqual([]);
+
+    // Startup reconciliation repairs stale rows and removes legacy codes.
+    await prisma.referenceEntry.update({
+      where: { code: '20194' },
+      data: { name: 'Phường Hải Châu cũ' },
+    });
+    await prisma.referenceEntry.create({
+      data: {
+        id: uuidv7(),
+        kind: 'COMMUNE',
+        code: '00001',
+        name: 'Legacy commune',
+        normalizedName: 'legacy commune',
+        parentCode: '01',
+        aliases: [],
+        isGeneric: false,
+      },
+    });
+    await catalog.ensureDefaultCatalog();
+    expect(
+      await prisma.referenceEntry.findUnique({ where: { code: '20194' } }),
+    ).toMatchObject({ name: 'Phường Hải Vân', status: 'ACTIVE' });
+    expect(
+      await prisma.referenceEntry.count({ where: { code: '00001' } }),
+    ).toBe(0);
   }, 20_000);
 });

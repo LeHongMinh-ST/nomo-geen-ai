@@ -5,7 +5,10 @@ import type {
   ReferenceKind,
 } from '@prisma/client';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import { buildAdminUnitReferenceEntries } from '../domain/admin-unit-catalog.js';
+import {
+  buildAdminUnitReferenceEntries,
+  LEGACY_ADMIN_UNIT_CODES,
+} from '../domain/admin-unit-catalog.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
@@ -81,15 +84,42 @@ export class ReferenceCatalogService implements OnModuleInit {
     await this.ensureDefaultCatalog();
   }
 
+  /**
+   * Reconcile the default catalog by code. Existing demo/seed rows must not
+   * stop a newer catalog from being installed on an older database.
+   */
   async ensureDefaultCatalog(): Promise<void> {
-    if ((await this.repo.countReferenceEntries()) > 0) return;
     const entries = defaultCatalog();
+    const existing = await this.repo.listReferenceEntries(undefined, false);
+    const existingByCode = new Map(
+      existing
+        .filter((entry): entry is ReferenceEntry & { code: string } =>
+          Boolean(entry.code),
+        )
+        .map((entry) => [entry.code.toUpperCase(), entry]),
+    );
+    const pending = entries.filter((entry) => {
+      const current = existingByCode.get(entry.code.toUpperCase());
+      if (!current) return true;
+      return (
+        current.kind !== entry.kind ||
+        current.name !== entry.name ||
+        current.normalizedName !== normalizeText(entry.name) ||
+        (current.parentCode ?? null) !== (entry.parentCode ?? null) ||
+        current.isGeneric !== (entry.isGeneric ?? false) ||
+        current.status !== 'ACTIVE' ||
+        JSON.stringify(current.aliases ?? []) !==
+          JSON.stringify(entry.aliases ?? []) ||
+        JSON.stringify(current.metadata ?? null) !==
+          JSON.stringify(entry.metadata ?? null)
+      );
+    });
     for (
       let index = 0;
-      index < entries.length;
+      index < pending.length;
       index += DEFAULT_CATALOG_CHUNK_SIZE
     ) {
-      const chunk = entries.slice(index, index + DEFAULT_CATALOG_CHUNK_SIZE);
+      const chunk = pending.slice(index, index + DEFAULT_CATALOG_CHUNK_SIZE);
       await Promise.all(
         chunk.map((entry) =>
           this.repo.upsertReferenceEntry({
@@ -104,6 +134,12 @@ export class ReferenceCatalogService implements OnModuleInit {
           }),
         ),
       );
+    }
+    const legacyCodes = LEGACY_ADMIN_UNIT_CODES.filter((code) =>
+      existingByCode.has(code.toUpperCase()),
+    );
+    if (legacyCodes.length > 0) {
+      await this.repo.deleteReferenceEntriesByCodes([...legacyCodes]);
     }
   }
 
@@ -278,7 +314,7 @@ export class ReferenceCatalogService implements OnModuleInit {
     const mentions = new Map<string, ProvinceMention>();
     for (const entry of provinces) {
       if (!entry.code) continue;
-      if (!entryMatchesLocationText(entry, textTokens)) continue;
+      if (entryLocationSpans(entry, textTokens).length === 0) continue;
       const provinceCode = entry.code.toUpperCase();
       if (!mentions.has(provinceCode)) {
         mentions.set(provinceCode, {
@@ -303,9 +339,12 @@ export class ReferenceCatalogService implements OnModuleInit {
     const entries = await this.repo.listReferenceEntries(undefined, true);
     const provinces = entries.filter((entry) => entry.kind === 'PROVINCE');
     const communes = entries.filter((entry) => entry.kind === 'COMMUNE');
-    const matchText = (entry: ReferenceEntry): boolean =>
-      entryMatchesLocationText(entry, textTokens);
-    const matchedProvinces = provinces.filter((entry) => matchText(entry));
+    const matchedProvinces = provinces.filter(
+      (entry) => entryLocationSpans(entry, textTokens).length > 0,
+    );
+    const provinceSpans = matchedProvinces.flatMap((entry) =>
+      entryLocationSpans(entry, textTokens),
+    );
     const provinceByCode = new Map(
       provinces
         .filter((entry): entry is ReferenceEntry & { code: string } =>
@@ -331,13 +370,21 @@ export class ReferenceCatalogService implements OnModuleInit {
         .filter((code): code is string => Boolean(code)),
     );
     const matchedCommunes = communes.filter((entry) => {
-      if (!matchText(entry)) return false;
-      if (provinceCodes.size > 0) {
-        return Boolean(
-          entry.parentCode && provinceCodes.has(entry.parentCode.toUpperCase()),
-        );
+      if (
+        provinceCodes.size > 0 &&
+        !(entry.parentCode && provinceCodes.has(entry.parentCode.toUpperCase()))
+      ) {
+        return false;
       }
-      return true;
+      // A ward whose name matches only inside a matched province name
+      // ("Lào Cai" vs "Phường Lào Cai, Tỉnh Lào Cai") is not a ward mention.
+      return entryLocationSpans(entry, textTokens).some(
+        (span) =>
+          !provinceSpans.some(
+            (provinceSpan) =>
+              span.start >= provinceSpan.start && span.end <= provinceSpan.end,
+          ),
+      );
     });
     const candidates = matchedCommunes
       .map(toResolved)
@@ -406,9 +453,18 @@ function locationTokenMatches(textToken: string, nameToken: string): boolean {
   return true;
 }
 
-function locationPhraseMatches(textTokens: string[], phrase: string): boolean {
+interface TokenSpan {
+  start: number;
+  end: number;
+}
+
+function locationPhraseSpans(
+  textTokens: string[],
+  phrase: string,
+): TokenSpan[] {
   const nameTokens = locationTokens(phrase);
-  if (nameTokens.length === 0 || normalizeText(phrase).length < 2) return false;
+  if (nameTokens.length === 0 || normalizeText(phrase).length < 2) return [];
+  const spans: TokenSpan[] = [];
   for (
     let index = 0;
     index <= textTokens.length - nameTokens.length;
@@ -419,20 +475,20 @@ function locationPhraseMatches(textTokens: string[], phrase: string): boolean {
         locationTokenMatches(textTokens[index + offset] ?? '', nameToken),
       )
     ) {
-      return true;
+      spans.push({ start: index, end: index + nameTokens.length });
     }
   }
-  return false;
+  return spans;
 }
 
-function entryMatchesLocationText(
+function entryLocationSpans(
   entry: ReferenceEntry,
   textTokens: string[],
-): boolean {
-  if (entry.code && locationPhraseMatches(textTokens, entry.code)) return true;
-  return locationNames(entry).some((name) =>
-    locationPhraseMatches(textTokens, name),
-  );
+): TokenSpan[] {
+  const phrases = entry.code
+    ? [entry.code, ...locationNames(entry)]
+    : locationNames(entry);
+  return phrases.flatMap((phrase) => locationPhraseSpans(textTokens, phrase));
 }
 
 function locationNames(entry: ReferenceEntry): string[] {

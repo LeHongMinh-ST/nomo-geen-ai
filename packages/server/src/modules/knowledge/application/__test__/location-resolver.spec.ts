@@ -26,12 +26,7 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
 
   beforeAll(async () => {
     const memory = createMemoryPrisma();
-    const base = new PrismaKnowledgeRepository(memory.prisma);
-    repo = {
-      listReferenceEntries: base.listReferenceEntries.bind(base),
-      countReferenceEntries: base.countReferenceEntries.bind(base),
-      upsertReferenceEntry: base.upsertReferenceEntry.bind(base),
-    } as unknown as PrismaKnowledgeRepository;
+    repo = new PrismaKnowledgeRepository(memory.prisma);
     catalog = new ReferenceCatalogService(repo);
     await catalog.ensureDefaultCatalog();
   });
@@ -176,6 +171,80 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
     expect(ambiguous.ambiguous).toBe(true);
     expect(ambiguous.candidates.length).toBeGreaterThan(1);
     expect(ambiguous.candidates.length).toBeLessThanOrEqual(4);
+
+    // Province-only mentions must not resolve to a same-named ward in it.
+    for (const provinceOnly of ['Lào Cai', 'Phú Thọ', 'Quảng Trị']) {
+      expect(await catalog.resolveLocationText(provinceOnly)).toEqual({
+        match: null,
+        candidates: [],
+        ambiguous: false,
+      });
+    }
+    for (const query of [
+      'Phường Lào Cai, Lào Cai',
+      'phuong lao cai, lao cai',
+    ]) {
+      expect((await catalog.resolveLocationText(query)).match).toMatchObject({
+        provinceCode: '15',
+        communeCode: '02647',
+        label: 'Phường Lào Cai, Tỉnh Lào Cai',
+      });
+    }
+  });
+
+  it('reconciles a partially populated legacy catalog on startup', async () => {
+    const memory = createMemoryPrisma();
+    memory.seed('referenceEntry', [
+      {
+        kind: 'COMMUNE',
+        code: '00001',
+        name: 'Phường Phúc Xá',
+        normalizedName: 'phuong phuc xa',
+        parentCode: '01',
+        aliases: ['Phúc Xá'],
+        isGeneric: false,
+      },
+      {
+        kind: 'COMMUNE',
+        code: '26734',
+        name: 'Phường Bến Thành cũ',
+        normalizedName: 'phuong ben thanh cu',
+        parentCode: '79',
+        aliases: ['Bến Thành'],
+        isGeneric: false,
+      },
+      {
+        kind: 'COMMUNE',
+        code: '20194',
+        name: 'Phường Hải Châu',
+        normalizedName: 'phuong hai chau',
+        parentCode: '48',
+        aliases: ['Hải Châu'],
+        isGeneric: false,
+        metadata: { lat: 16.047, lon: 108.219 },
+      },
+    ]);
+    const localRepo = new PrismaKnowledgeRepository(memory.prisma);
+    const localCatalog = new ReferenceCatalogService(localRepo);
+    await localCatalog.ensureDefaultCatalog();
+
+    const provinces = await localRepo.listReferenceEntries('PROVINCE', true);
+    const communes = await localRepo.listReferenceEntries('COMMUNE', true);
+    expect(provinces).toHaveLength(34);
+    expect(communes).toHaveLength(3321);
+    expect(
+      communes.some(
+        (entry) => entry.code === '00001' || entry.code === '26734',
+      ),
+    ).toBe(false);
+    expect(communes.find((entry) => entry.code === '20194')).toMatchObject({
+      name: 'Phường Hải Vân',
+      parentCode: '48',
+    });
+    expect(communes.find((entry) => entry.code === '00004')).toMatchObject({
+      name: 'Phường Ba Đình',
+      parentCode: '01',
+    });
   });
 
   it('resolves weather coordinates from ward metadata with province fallback', async () => {

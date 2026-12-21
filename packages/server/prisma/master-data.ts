@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient, ReferenceKind } from '@prisma/client';
 import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
-import { buildAdminUnitReferenceEntries } from '../src/modules/knowledge/domain/admin-unit-catalog.js';
+import {
+  buildAdminUnitReferenceEntries,
+  LEGACY_ADMIN_UNIT_CODES,
+} from '../src/modules/knowledge/domain/admin-unit-catalog.js';
 import { SPECIES_SEED } from '../src/modules/knowledge/domain/species-catalog.js';
 import { normalizeText } from '../src/shared/text/text.util.js';
 
@@ -21,8 +24,6 @@ export interface MasterSeedSummary {
   communes: number;
   careTemplates: number;
 }
-
-const LEGACY_COMMUNE_CODES = ['00001', '26734'];
 
 const SEED_SPECIES: MasterReferenceEntry[] = SPECIES_SEED.map((entry) => ({
   kind: 'SPECIES' as const,
@@ -78,7 +79,10 @@ async function seedAdminUnits(
     );
   }
   await prisma.referenceEntry.deleteMany({
-    where: { kind: 'COMMUNE', code: { in: LEGACY_COMMUNE_CODES } },
+    where: {
+      kind: 'COMMUNE',
+      code: { in: [...LEGACY_ADMIN_UNIT_CODES] },
+    },
   });
   return { provinces, communes };
 }

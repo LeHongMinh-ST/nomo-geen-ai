@@ -34,6 +34,8 @@ export interface AdminUnitSeed {
 
 const UNIT_PREFIX = /^(Thành phố|Tỉnh|Phường|Xã|Thị trấn|Đặc khu)\s+/i;
 
+export const LEGACY_ADMIN_UNIT_CODES = ['00001', '26734'] as const;
+
 function provinceAliases(province: AdminUnitProvince): string[] {
   const aliases = [province.name.replace(UNIT_PREFIX, '').trim()];
   if (province.code === '79') aliases.push('TP.HCM', 'TPHCM');
