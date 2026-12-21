@@ -73,7 +73,7 @@ describe('NotificationsScreen server data', () => {
 				householdId,
 				displayName: 'Hộ Test',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 				textScale: 'normal',
 				voiceEnabled: true,
 				notifyWeather: true,

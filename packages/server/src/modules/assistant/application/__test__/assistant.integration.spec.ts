@@ -505,7 +505,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     const b = await seedHousehold({
       displayName: 'Hộ B bí mật',
       provinceCode: '79',
-      communeCode: '26734',
+      communeCode: '26743',
     });
     const gardenA = await seedGarden(a.householdId);
     const gardenB = await seedGarden(b.householdId);

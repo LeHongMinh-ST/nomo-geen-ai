@@ -186,6 +186,45 @@ describeDb('Capture farm profile + memory integration', () => {
     return ref.id as string;
   }
 
+  it('keeps location missing when the spoken ward is unknown and never guesses', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: { displayName: 'Vườn Uy Nỗ', areaM2: 120 },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const turn = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Vườn nhà tôi ở Uy Nỗ, Hà Nội, diện tích 120 m2',
+    });
+    expect(turn.state).toBe('CLARIFYING');
+    expect(turn.assistantQuestion).toMatch(/tỉnh|xã/i);
+    const draft = turn.drafts[0];
+    if (!draft) throw new Error('Missing draft');
+    expect(draft.missingRequired).toContain('location');
+    expect(draft.payload).toMatchObject({
+      displayName: 'Vườn Uy Nỗ',
+      areaM2: 120,
+    });
+    expect(draft.payload.provinceCode).toBeUndefined();
+    expect(draft.payload.communeCode).toBeUndefined();
+    expect(
+      (draft.fieldProvenance as Array<{ path: string }>).map(
+        (entry) => entry.path,
+      ),
+    ).not.toEqual(expect.arrayContaining(['provinceCode', 'communeCode']));
+    expect(
+      await prisma.farm.count({ where: { householdId: h.householdId } }),
+    ).toBe(0);
+  });
+
   it('asks for missing fields, edits fields with provenance, and commits profile only after confirmation', async () => {
     const h = await createHousehold();
     const actor = { householdId: h.householdId, accountId: h.accountId };

@@ -16,7 +16,7 @@ function setSession(): void {
 			householdId: 'hh-1',
 			displayName: 'Hộ Dữ Liệu',
 			provinceCode: '01',
-			communeCode: '00001',
+			communeCode: '00004',
 			textScale: 'normal',
 			voiceEnabled: true,
 			notifyWeather: true,

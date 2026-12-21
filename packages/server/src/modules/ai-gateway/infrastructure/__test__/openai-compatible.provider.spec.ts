@@ -262,7 +262,7 @@ describe('OpenAiCompatibleProvider', () => {
         household: {
           householdId: 'hh-1',
           provinceCode: '01',
-          communeCode: '00001',
+          communeCode: '00004',
         },
         farm: {
           id: 'farm-1',
@@ -271,7 +271,7 @@ describe('OpenAiCompatibleProvider', () => {
           status: 'ACTIVE',
           isDefault: true,
           provinceCode: '01',
-          communeCode: '00001',
+          communeCode: '00004',
         },
         sites: [],
         units: [],

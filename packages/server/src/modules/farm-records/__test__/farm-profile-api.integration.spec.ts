@@ -150,8 +150,8 @@ describeDb('FarmRecords profile API integration', () => {
   beforeEach(async () => {
     accountIds = [];
     householdIds = [];
-    const a = await createHousehold('01', '00001');
-    const b = await createHousehold('79', '26734');
+    const a = await createHousehold('01', '00004');
+    const b = await createHousehold('79', '26743');
     accountA = a.accountId;
     householdA = a.householdId;
     accountB = b.accountId;
@@ -167,7 +167,7 @@ describeDb('FarmRecords profile API integration', () => {
         householdId: householdA,
         displayName: 'Vườn A',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         type: 'GARDEN',
         status: 'ACTIVE',
         isDefault: true,
@@ -291,7 +291,7 @@ describeDb('FarmRecords profile API integration', () => {
       waterSource: 'nước mưa',
       profileVersion: 1,
       updatedBy: accountA,
-      location: { provinceCode: '01', communeCode: '00001' },
+      location: { provinceCode: '01', communeCode: '00004' },
     });
     expect(body.farm.profileProvenance).toEqual([
       expect.objectContaining({ path: 'displayName', value: 'Vườn A' }),
@@ -520,7 +520,7 @@ describeDb('FarmRecords profile API integration', () => {
       waterSource: 'giếng khoan',
       profileVersion: 2,
       updatedBy: accountA,
-      location: { provinceCode: '01', communeCode: '00001' },
+      location: { provinceCode: '01', communeCode: '00004' },
     });
     expect(patched.expectedStartAt).toBe('2026-12-20T00:00:00.000Z');
     const provenance = patched.profileProvenance as Array<{
@@ -576,7 +576,7 @@ describeDb('FarmRecords profile API integration', () => {
     expect(afterRejected.json().farm).toMatchObject({
       areaM2: 150,
       profileVersion: 2,
-      location: { provinceCode: '01', communeCode: '00001' },
+      location: { provinceCode: '01', communeCode: '00004' },
     });
 
     const [first, second] = await Promise.all([
@@ -671,7 +671,7 @@ describeDb('FarmRecords profile API integration', () => {
         householdId: householdA,
         actorId: accountA,
         source: 'VOICE_CAPTURE',
-        location: { provinceCode: '01', communeCode: '00001' },
+        location: { provinceCode: '01', communeCode: '00004' },
         drafts: [
           {
             id: uuidv7(),
@@ -820,14 +820,14 @@ describeDb('FarmRecords profile API integration', () => {
       payload: {
         displayName: 'Vườn hợp lệ',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       },
     });
     expect(created.statusCode).toBe(201);
     expect(created.json()).toMatchObject({
       displayName: 'Vườn hợp lệ',
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       status: 'ACTIVE',
       isDefault: false,
     });

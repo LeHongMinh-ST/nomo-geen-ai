@@ -23,7 +23,7 @@ const HOUSEHOLD: HouseholdRecord = {
   ownerAccountId: ACCOUNT.id,
   displayName: 'Nguyễn Thị Lan',
   provinceCode: '01',
-  communeCode: '00001',
+  communeCode: '00004',
   textScale: 'normal',
   voiceEnabled: true,
   notifyWeather: true,
@@ -96,7 +96,7 @@ describe('AuthService register', () => {
       password: 'MatKhau123',
       displayName: '  Nguyễn Thị Lan  ',
       provinceCode: ' 01 ',
-      communeCode: ' 00001 ',
+      communeCode: ' 00004 ',
       deviceLabel: 'iPhone Safari',
     };
 
@@ -110,7 +110,7 @@ describe('AuthService register', () => {
       loginIdentifier: '0912345678',
       displayName: 'Nguyễn Thị Lan',
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(created.passwordHash).not.toBe('MatKhau123');
     expect(await bcrypt.compare('MatKhau123', created.passwordHash)).toBe(true);
@@ -131,7 +131,7 @@ describe('AuthService register', () => {
         householdId: HOUSEHOLD.id,
         displayName: 'Nguyễn Thị Lan',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         textScale: 'normal',
         voiceEnabled: true,
         notifyWeather: true,
@@ -150,7 +150,7 @@ describe('AuthService register', () => {
       password: 'MatKhau123',
       displayName: 'Lan',
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(context.repo.findAccountByIdentifier).toHaveBeenCalledWith(
       'lan@example.com',
@@ -166,7 +166,7 @@ describe('AuthService register', () => {
         password: 'MatKhau123',
         displayName: 'Lan',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       }),
     ).rejects.toMatchObject({
       code: 'LOGIN_IDENTIFIER_TAKEN',
@@ -183,7 +183,7 @@ describe('AuthService register', () => {
         password: 'short',
         displayName: 'Lan',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       }),
     ).rejects.toMatchObject({ code: 'WEAK_PASSWORD', httpStatus: 400 });
 
@@ -193,7 +193,7 @@ describe('AuthService register', () => {
         password: 'MatKhau123',
         displayName: '   ',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       }),
     ).rejects.toMatchObject({ code: 'INVALID_DISPLAY_NAME', httpStatus: 400 });
 
@@ -203,7 +203,7 @@ describe('AuthService register', () => {
         password: 'MatKhau123',
         displayName: 'Lan',
         provinceCode: 'x',
-        communeCode: '00001',
+        communeCode: '00004',
       }),
     ).rejects.toMatchObject({ code: 'INVALID_LOCATION', httpStatus: 400 });
     expect(context.repo.createAccountWithHousehold).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('AuthService register', () => {
         password: 'MatKhau123',
         displayName: 'Lan',
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       }),
     ).rejects.toMatchObject({
       code: 'INVALID_LOGIN_IDENTIFIER',

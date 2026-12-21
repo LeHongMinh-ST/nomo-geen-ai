@@ -25,7 +25,7 @@ const household = {
 	householdId: 'hh-1',
 	displayName: 'Nguyễn Thị Lan',
 	provinceCode: '01',
-	communeCode: '00001',
+	communeCode: '00004',
 	textScale: 'normal',
 	voiceEnabled: true,
 	notifyWeather: true,
@@ -117,7 +117,7 @@ describe('API client', () => {
 				password: 'MatKhau123',
 				displayName: 'A',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 			}),
 		).rejects.toMatchObject({ code: 'SOME_NEW_CODE', message: 'Xung đột dữ liệu' });
 	});
@@ -375,7 +375,7 @@ describe('API client', () => {
 				return jsonResponse({
 					available: false,
 					reason: 'WEATHER_UNAVAILABLE',
-					location: { provinceCode: '01', communeCode: '00001' },
+					location: { provinceCode: '01', communeCode: '00004' },
 					alerts: [],
 				});
 			}
@@ -479,7 +479,7 @@ describe('API client', () => {
 				id: 'hh-1',
 				displayName: 'Lan',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 				textScale: 'large',
 				voiceEnabled: false,
 				notifyWeather: true,
@@ -495,7 +495,7 @@ describe('API client', () => {
 			householdId: 'hh-1',
 			displayName: 'Lan',
 			provinceCode: '01',
-			communeCode: '00001',
+			communeCode: '00004',
 			textScale: 'large',
 			voiceEnabled: false,
 			notifyWeather: true,
@@ -512,7 +512,7 @@ describe('API client', () => {
 				id: 'hh-1',
 				displayName: 'Lan',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 				textScale: 'normal',
 				voiceEnabled: true,
 				notifyWeather: true,

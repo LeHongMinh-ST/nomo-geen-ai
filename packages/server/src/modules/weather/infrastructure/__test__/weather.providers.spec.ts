@@ -14,13 +14,13 @@ describe('LocalWeatherProvider (dev primary)', () => {
     const provider = new LocalWeatherProvider(config);
     const first = await provider.fetchForecast({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       latitude: 21,
       longitude: 105,
     });
     const second = await provider.fetchForecast({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       latitude: 21,
       longitude: 105,
     });
@@ -91,7 +91,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
             alerts: [
               {
                 provinceCodes: ['01'],
-                communeCodes: ['00001'],
+                communeCodes: ['00004'],
                 type: 'HEAVY_RAIN',
                 severity: 'WARNING',
                 title: 'Mưa lớn',
@@ -113,7 +113,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
 
     const result = await provider.fetchForecast({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
       latitude: 21,
       longitude: 105,
     });
@@ -139,7 +139,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     expect(result.alerts).toEqual([
       expect.objectContaining({
         provinceCodes: ['01'],
-        communeCodes: ['00001'],
+        communeCodes: ['00004'],
         type: 'HEAVY_RAIN',
         severity: 'WARNING',
         title: 'Mưa lớn',
@@ -193,7 +193,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
       await expect(
         provider.fetchForecast({
           provinceCode: '01',
-          communeCode: '00001',
+          communeCode: '00004',
           latitude: 21,
           longitude: 105,
         }),
@@ -220,7 +220,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     await expect(
       provider.fetchForecast({
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         latitude: 21,
         longitude: 105,
       }),
@@ -245,7 +245,7 @@ describe('OpenMeteoWeatherProvider alerts feed', () => {
     await expect(
       provider.fetchForecast({
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         latitude: 21,
         longitude: 105,
       }),

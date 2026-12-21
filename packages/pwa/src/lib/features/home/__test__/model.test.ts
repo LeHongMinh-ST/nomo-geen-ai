@@ -14,10 +14,10 @@ import {
 
 const weatherSeed: WeatherCurrentResponse = {
 	available: true,
-	location: { provinceCode: '01', communeCode: '00001' },
+	location: { provinceCode: '01', communeCode: '00004' },
 	snapshot: {
 		snapshotId: 'snap-1',
-		location: { provinceCode: '01', communeCode: '00001' },
+		location: { provinceCode: '01', communeCode: '00004' },
 		observedAt: '2026-12-17T00:00:00.000Z',
 		validFrom: '2026-12-17T00:00:00.000Z',
 		validUntil: '2026-12-17T06:00:00.000Z',
@@ -49,10 +49,13 @@ const weatherSeed: WeatherCurrentResponse = {
 
 describe('home model', () => {
 	it('maps household location codes to readable labels and falls back to codes', () => {
-		expect(resolveLocationLabel('01', '00001')).toBe('Phúc Xá, Hà Nội');
-		expect(householdLocationLabel({ provinceCode: '79', communeCode: '26734' })).toBe(
+		expect(resolveLocationLabel('01', '00004')).toBe('Ba Đình, Hà Nội');
+		expect(householdLocationLabel({ provinceCode: '79', communeCode: '26743' })).toBe(
 			'Bến Thành, Hồ Chí Minh',
 		);
+		expect(resolveLocationLabel('48', '20194')).toBe('Hải Vân, Đà Nẵng');
+		expect(resolveLocationLabel('92', '31168')).toBe('Bình Thuỷ, Cần Thơ');
+		expect(resolveLocationLabel('01', '00001')).toBe('00001, Hà Nội');
 		expect(resolveLocationLabel('99', '99999')).toBe('99999, 99');
 		expect(householdLocationLabel(null)).toBe('Địa bàn của hộ');
 	});
@@ -61,7 +64,7 @@ describe('home model', () => {
 		const view = weatherViewModel(weatherSeed);
 		expect(view.available).toBe(true);
 		expect(view.temp).toBe('24.5°C');
-		expect(view.locationLabel).toBe('Phúc Xá, Hà Nội');
+		expect(view.locationLabel).toBe('Ba Đình, Hà Nội');
 		expect(view.summary).toContain('Độ ẩm 78%');
 		expect(view.summary).toContain('Gió 6.1 km/h');
 		expect(view.hasForecast).toBe(false);
@@ -233,7 +236,7 @@ describe('home model', () => {
 		const view = weatherViewModel({
 			available: false,
 			reason: 'WEATHER_UNAVAILABLE',
-			location: { provinceCode: '01', communeCode: '00001' },
+			location: { provinceCode: '01', communeCode: '00004' },
 			alerts: weatherSeed.alerts,
 		});
 		expect(view.available).toBe(false);

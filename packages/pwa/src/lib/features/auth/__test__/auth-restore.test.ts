@@ -22,7 +22,7 @@ const legacyHousehold = {
 	householdId: 'hh-a',
 	displayName: 'Hộ A',
 	provinceCode: '01',
-	communeCode: '00001',
+	communeCode: '00004',
 	textScale: 'normal',
 	voiceEnabled: true,
 	notifyWeather: true,

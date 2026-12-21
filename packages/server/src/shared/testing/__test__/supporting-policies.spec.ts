@@ -41,7 +41,7 @@ describe('Supporting domain policies', () => {
   it('normalizes and scopes weather alerts', () => {
     const alert = normalizeAlert({
       provinceCodes: ['01'],
-      communeCodes: ['00001'],
+      communeCodes: ['00004'],
       type: 'HEAVY_RAIN',
       severity: 'WARNING',
       title: 'Mưa lớn',
@@ -51,8 +51,8 @@ describe('Supporting domain policies', () => {
       source: 'test',
     });
     expect(alert.type).toBe('HEAVY_RAIN');
-    expect(alertAppliesToLocation(alert, '01', '00001')).toBe(true);
-    expect(alertAppliesToLocation(alert, '79', '26734')).toBe(false);
+    expect(alertAppliesToLocation(alert, '01', '00004')).toBe(true);
+    expect(alertAppliesToLocation(alert, '79', '26743')).toBe(false);
   });
 
   it('prioritizes local news before national and requires sources', () => {

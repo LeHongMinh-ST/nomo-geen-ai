@@ -51,15 +51,13 @@ export const locationCatalog = {
 		'96': 'Cà Mau',
 	},
 	communes: {
-		'00001': 'Phúc Xá',
 		'00004': 'Ba Đình',
 		'00454': 'Đông Anh',
-		'20194': 'Hải Châu',
+		'20194': 'Hải Vân',
 		'20242': 'Hải Châu',
-		'26734': 'Bến Thành',
 		'26743': 'Bến Thành',
 		'31135': 'Ninh Kiều',
-		'31168': 'Ninh Kiều',
+		'31168': 'Bình Thuỷ',
 	},
 } as const;
 

@@ -5,6 +5,7 @@ import type {
   ReferenceKind,
 } from '@prisma/client';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import { buildAdminUnitReferenceEntries } from '../domain/admin-unit-catalog.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
@@ -53,76 +54,21 @@ interface ReferenceSeed {
   metadata?: Record<string, unknown>;
 }
 
-const DEFAULT_CATALOG: ReferenceSeed[] = [
-  ...SPECIES_SEED.map((entry) => ({
-    kind: 'SPECIES' as const,
-    code: entry.code,
-    name: entry.name,
-    aliases: entry.aliases,
-    isGeneric: entry.isGeneric ?? false,
-    metadata: { domain: entry.domain },
-  })),
-  {
-    kind: 'PROVINCE',
-    code: '01',
-    name: 'Thành phố Hà Nội',
-    aliases: ['Hà Nội'],
-    metadata: { lat: 21.0278, lon: 105.8342 },
-  },
-  {
-    kind: 'COMMUNE',
-    code: '00004',
-    name: 'Phường Ba Đình',
-    parentCode: '01',
-    aliases: ['Ba Đình'],
-    metadata: { lat: 21.034, lon: 105.814 },
-  },
-  {
-    kind: 'PROVINCE',
-    code: '79',
-    name: 'Thành phố Hồ Chí Minh',
-    aliases: ['Hồ Chí Minh', 'TP.HCM', 'TPHCM'],
-    metadata: { lat: 10.8231, lon: 106.6297 },
-  },
-  {
-    kind: 'COMMUNE',
-    code: '26743',
-    name: 'Phường Bến Thành',
-    parentCode: '79',
-    aliases: ['Bến Thành'],
-    metadata: { lat: 10.7725, lon: 106.698 },
-  },
-  {
-    kind: 'PROVINCE',
-    code: '48',
-    name: 'Thành phố Đà Nẵng',
-    aliases: ['Đà Nẵng'],
-    metadata: { lat: 16.0544, lon: 108.2022 },
-  },
-  {
-    kind: 'COMMUNE',
-    code: '20242',
-    name: 'Phường Hải Châu',
-    parentCode: '48',
-    aliases: ['Hải Châu'],
-    metadata: { lat: 16.047, lon: 108.219 },
-  },
-  {
-    kind: 'PROVINCE',
-    code: '92',
-    name: 'Thành phố Cần Thơ',
-    aliases: ['Cần Thơ'],
-    metadata: { lat: 10.0452, lon: 105.7469 },
-  },
-  {
-    kind: 'COMMUNE',
-    code: '31135',
-    name: 'Phường Ninh Kiều',
-    parentCode: '92',
-    aliases: ['Ninh Kiều'],
-    metadata: { lat: 10.033, lon: 105.788 },
-  },
-];
+const DEFAULT_CATALOG_CHUNK_SIZE = 100;
+
+function defaultCatalog(): ReferenceSeed[] {
+  return [
+    ...SPECIES_SEED.map((entry) => ({
+      kind: 'SPECIES' as const,
+      code: entry.code,
+      name: entry.name,
+      aliases: entry.aliases,
+      isGeneric: entry.isGeneric ?? false,
+      metadata: { domain: entry.domain },
+    })),
+    ...buildAdminUnitReferenceEntries().entries,
+  ];
+}
 
 @Injectable()
 export class ReferenceCatalogService implements OnModuleInit {
@@ -137,17 +83,27 @@ export class ReferenceCatalogService implements OnModuleInit {
 
   async ensureDefaultCatalog(): Promise<void> {
     if ((await this.repo.countReferenceEntries()) > 0) return;
-    for (const entry of DEFAULT_CATALOG) {
-      await this.repo.upsertReferenceEntry({
-        kind: entry.kind,
-        code: entry.code,
-        name: entry.name,
-        normalizedName: normalizeText(entry.name),
-        parentCode: entry.parentCode ?? null,
-        aliases: entry.aliases ?? [],
-        isGeneric: entry.isGeneric ?? false,
-        metadata: entry.metadata,
-      });
+    const entries = defaultCatalog();
+    for (
+      let index = 0;
+      index < entries.length;
+      index += DEFAULT_CATALOG_CHUNK_SIZE
+    ) {
+      const chunk = entries.slice(index, index + DEFAULT_CATALOG_CHUNK_SIZE);
+      await Promise.all(
+        chunk.map((entry) =>
+          this.repo.upsertReferenceEntry({
+            kind: entry.kind,
+            code: entry.code,
+            name: entry.name,
+            normalizedName: normalizeText(entry.name),
+            parentCode: entry.parentCode ?? null,
+            aliases: entry.aliases ?? [],
+            isGeneric: entry.isGeneric ?? false,
+            metadata: entry.metadata,
+          }),
+        ),
+      );
     }
   }
 
@@ -316,23 +272,13 @@ export class ReferenceCatalogService implements OnModuleInit {
 
   /** Provinces explicitly named in free text (names, aliases or codes). */
   async resolveProvinceMentions(text: string): Promise<ProvinceMention[]> {
-    const normalizedText = ` ${normalizeText(text)
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim()} `;
-    if (!normalizedText.trim()) return [];
+    const textTokens = locationTokens(text);
+    if (textTokens.length === 0) return [];
     const provinces = await this.repo.listReferenceEntries('PROVINCE', true);
     const mentions = new Map<string, ProvinceMention>();
     for (const entry of provinces) {
       if (!entry.code) continue;
-      const matched =
-        locationNames(entry).some((name) => {
-          const normalizedName = normalizeLocationName(name);
-          return (
-            normalizedName.length >= 2 &&
-            normalizedText.includes(` ${normalizedName} `)
-          );
-        }) || normalizedText.includes(` ${normalizeLocationName(entry.code)} `);
-      if (!matched) continue;
+      if (!entryMatchesLocationText(entry, textTokens)) continue;
       const provinceCode = entry.code.toUpperCase();
       if (!mentions.has(provinceCode)) {
         mentions.set(provinceCode, {
@@ -350,27 +296,15 @@ export class ReferenceCatalogService implements OnModuleInit {
    * text is ambiguous or unknown: callers ask the user instead.
    */
   async resolveLocationText(text: string): Promise<LocationResolution> {
-    const normalizedText = ` ${normalizeText(text)
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim()} `;
-    if (!normalizedText.trim()) {
+    const textTokens = locationTokens(text);
+    if (textTokens.length === 0) {
       return { match: null, candidates: [], ambiguous: false };
     }
     const entries = await this.repo.listReferenceEntries(undefined, true);
     const provinces = entries.filter((entry) => entry.kind === 'PROVINCE');
     const communes = entries.filter((entry) => entry.kind === 'COMMUNE');
     const matchText = (entry: ReferenceEntry): boolean =>
-      locationNames(entry).some((name) => {
-        const normalizedName = normalizeLocationName(name);
-        return (
-          normalizedName.length >= 2 &&
-          normalizedText.includes(` ${normalizedName} `)
-        );
-      }) ||
-      Boolean(
-        entry.code &&
-          normalizedText.includes(` ${normalizeLocationName(entry.code)} `),
-      );
+      entryMatchesLocationText(entry, textTokens);
     const matchedProvinces = provinces.filter((entry) => matchText(entry));
     const provinceByCode = new Map(
       provinces
@@ -414,7 +348,7 @@ export class ReferenceCatalogService implements OnModuleInit {
         item,
       ]),
     );
-    const list = [...unique.values()].slice(0, 5);
+    const list = [...unique.values()].slice(0, 4);
     if (list.length === 1) {
       return { match: list[0] ?? null, candidates: list, ambiguous: false };
     }
@@ -451,10 +385,60 @@ function normalizeLocationName(value: string): string {
     .trim();
 }
 
+function locationTokens(value: string): string[] {
+  const normalized = value
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return normalized ? normalized.split(' ') : [];
+}
+
+/**
+ * Accent-insensitive matching would otherwise match different Vietnamese
+ * diacritics ("gia đình" vs "Gia Định"). If a spoken token has diacritics it
+ * must match the catalog token exactly; unaccented input still matches folded.
+ */
+function locationTokenMatches(textToken: string, nameToken: string): boolean {
+  const foldedText = normalizeText(textToken);
+  if (foldedText !== normalizeText(nameToken)) return false;
+  if (foldedText !== textToken) return textToken === nameToken;
+  return true;
+}
+
+function locationPhraseMatches(textTokens: string[], phrase: string): boolean {
+  const nameTokens = locationTokens(phrase);
+  if (nameTokens.length === 0 || normalizeText(phrase).length < 2) return false;
+  for (
+    let index = 0;
+    index <= textTokens.length - nameTokens.length;
+    index += 1
+  ) {
+    if (
+      nameTokens.every((nameToken, offset) =>
+        locationTokenMatches(textTokens[index + offset] ?? '', nameToken),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function entryMatchesLocationText(
+  entry: ReferenceEntry,
+  textTokens: string[],
+): boolean {
+  if (entry.code && locationPhraseMatches(textTokens, entry.code)) return true;
+  return locationNames(entry).some((name) =>
+    locationPhraseMatches(textTokens, name),
+  );
+}
+
 function locationNames(entry: ReferenceEntry): string[] {
   const names = [entry.name, ...aliasesOf(entry)];
   const short = entry.name
-    .replace(/^(Thành phố|Tỉnh|Phường|Xã|Thị trấn)\s+/i, '')
+    .replace(/^(Thành phố|Tỉnh|Phường|Xã|Thị trấn|Đặc khu)\s+/i, '')
     .trim();
   if (short && short !== entry.name) names.push(short);
   return names;

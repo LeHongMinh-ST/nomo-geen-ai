@@ -20,7 +20,9 @@ import { KnowledgeService } from '../../modules/knowledge/application/knowledge.
 import { ProductCatalogService } from '../../modules/knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../../modules/knowledge/application/unanswered-question.service.js';
+import { buildAdminUnitReferenceEntries } from '../../modules/knowledge/domain/admin-unit-catalog.js';
 import type { KnowledgeSearchPort } from '../../modules/knowledge/domain/knowledge-search.port.js';
+import { SPECIES_SEED } from '../../modules/knowledge/domain/species-catalog.js';
 import { PrismaKnowledgeRepository } from '../../modules/knowledge/infrastructure/prisma-knowledge.repository.js';
 import { NotificationsConsumer } from '../../modules/notifications/application/notifications.consumer.js';
 import { NotificationsService } from '../../modules/notifications/application/notifications.service.js';
@@ -301,7 +303,26 @@ export async function createEvalWorld(
 
   const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
   const catalog = new ReferenceCatalogService(knowledgeRepo);
-  await catalog.ensureDefaultCatalog();
+  for (const entry of SPECIES_SEED) {
+    await catalog.upsertReference({
+      kind: 'SPECIES',
+      code: entry.code,
+      name: entry.name,
+      aliases: entry.aliases,
+      isGeneric: entry.isGeneric ?? false,
+      metadata: { domain: entry.domain },
+    });
+  }
+  for (const entry of buildAdminUnitReferenceEntries().entries) {
+    if (
+      entry.kind === 'PROVINCE'
+        ? !['01', '79'].includes(entry.code)
+        : !['01', '79'].includes(entry.parentCode ?? '')
+    ) {
+      continue;
+    }
+    await catalog.upsertReference(entry);
+  }
   const productCatalog = new ProductCatalogService(knowledgeRepo);
   const unanswered = new UnansweredQuestionService(knowledgeRepo);
   const knowledge = new KnowledgeService(knowledgeRepo, unanswered);
