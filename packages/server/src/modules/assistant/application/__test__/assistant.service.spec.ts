@@ -875,4 +875,54 @@ describe('AssistantService mode routing', () => {
       expect.objectContaining({ question: careQuestion }),
     );
   });
+
+  it('routes advice questions that mention household data to advisory instead of data answers', async () => {
+    const questions = [
+      'Cây trồng của tôi bị sâu xử lý thế nào?',
+      'Đất vườn của tôi bị chua thì xử lý thế nào?',
+      'Mục tiêu của tôi nên đặt thế nào cho hợp lý?',
+    ];
+    for (const question of questions) {
+      const h = createHarness();
+      const response = await h.assistant.sendMessage(ACTOR, { text: question });
+      expect(response.kind, question).toBe('ANSWER');
+      expect(h.generateAnswer, question).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ question }),
+      );
+      expect(response.answer?.citations, question).not.toContainEqual(
+        expect.objectContaining({ source: 'household_profile' }),
+      );
+      expect(h.capture.createSession, question).not.toHaveBeenCalled();
+      expect(h.capture.submitTurn, question).not.toHaveBeenCalled();
+    }
+  });
+
+  it('adds an open-draft reminder to household data fallback answers', async () => {
+    const snapshot = createSnapshot();
+    snapshot.household = {
+      ...snapshot.household,
+      sensitiveGroups: [],
+    };
+    const h = createHarness(snapshot);
+    h.findContinuableSession.mockResolvedValueOnce({
+      sessionId: 'cap-open',
+      draftEntityTypes: ['HOUSEHOLD_PROFILE'],
+    });
+
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Nhà tôi có trẻ nhỏ không?',
+    });
+
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.answerKind).toBe('FALLBACK');
+    expect(response.answer?.text).toContain(
+      'chưa có thông tin nhóm người cần chú ý',
+    );
+    expect(response.answer?.text).toContain('còn bản nháp hồ sơ chưa lưu');
+    expect(response.answer?.citations).toEqual([]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+    expect(h.capture.createSession).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
 });

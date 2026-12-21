@@ -1280,10 +1280,17 @@ function answerHouseholdDataQuestion(
   kbVersion: string;
 } | null {
   const normalized = normalizeText(text);
+  if (
+    /\b(?:xu ly|the nao|lam sao|nhu the nao|nen|bi sau|bi benh|bi chua|phong tru|tri benh|cham soc|bon phan|thu hoach)\b/.test(
+      normalized,
+    )
+  ) {
+    return null;
+  }
   const household = snapshot.household;
   const farm = snapshot.farm;
   const isAreaQuestion =
-    /\b(dien tich (?:vuon|ho so|manh vuon|khu vuon|cua (?:toi|minh|ho))|(?:vuon|khu vuon|manh vuon) (?:nha )?(?:toi|minh|em) (?:rong |co )?bao nhieu|bao nhieu (?:m2|m²|met vuong)(?![a-z0-9])|rong bao nhieu(?: m2|m²| met vuong)?)\b/.test(
+    /\b(?:dien tich (?:cua )?(?:vuon|ho so|manh vuon|khu vuon|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la )?(?:gi|bao nhieu(?: m2|m²|met vuong)?)|(?:vuon|khu vuon|manh vuon)(?: nha)? (?:toi|minh|em)(?: rong| co dien tich)? (?:la )?bao nhieu(?: m2|m²|met vuong)?|bao nhieu (?:m2|m²|met vuong)(?![a-z0-9])|rong bao nhieu(?: m2|m²| met vuong)?)\b/.test(
       normalized,
     );
   const isGroupQuestion =
@@ -1291,11 +1298,11 @@ function answerHouseholdDataQuestion(
       normalized,
     );
   const isGoalQuestion =
-    /\b(muc tieu (?:cua )?(?:toi|minh|ho|gia dinh|san xuat)(?: la gi| hien tai| la)?|toi dang theo duoi muc tieu)\b/.test(
+    /\b(?:muc tieu(?: hien tai)?(?: cua)? (?:toi|minh|ho|gia dinh|san xuat)(?: hien tai)? (?:la|gom) (?:gi|nhung gi)|toi dang theo duoi muc tieu (?:gi|nao))\b/.test(
       normalized,
     );
   const isCropQuestion =
-    /\b((?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?(?:trong|nuoi) (?:gi|nhung gi|con gi|loai gi|nhung loai gi)|(?:cay trong|vat nuoi) cua (?:toi|minh|ho)|don vi san xuat(?: cua (?:toi|minh|ho))?(?: la gi| gom nhung gi)?)\b/.test(
+    /\b(?:(?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?(?:trong|nuoi) (?:gi|nhung gi|con gi|loai gi|nhung loai gi)|(?:cay trong|vat nuoi) cua (?:toi|minh|ho) (?:la|gom|co) (?:gi|nhung gi|nhung loai gi|loai gi|con gi)|don vi san xuat(?: cua (?:toi|minh|ho))? (?:la|gom|co) (?:gi|nhung gi|nhung loai gi))\b/.test(
       normalized,
     );
   const isLocationQuestion =
@@ -1307,19 +1314,19 @@ function answerHouseholdDataQuestion(
       normalized,
     );
   const isHouseholdNameQuestion =
-    /\bten (?:ho|gia dinh|nguoi dung)(?: cua (?:toi|ho|gia dinh))? (?:la )?gi\b|\btoi ten (?:la )?gi\b|\bho ten (?:cua )?toi\b.*\bgi\b/.test(
+    /\bten (?:ho|gia dinh|nguoi dung)(?: cua (?:toi|ho|gia dinh))? (?:la )?gi\b|\btoi ten (?:la )?gi\b|\bho ten (?:cua )?toi (?:la )?gi\b/.test(
       normalized,
     );
   const isSoilQuestion =
-    /\b(?:loai dat|chat dat|dat trong) (?:cua )?(?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao)\b|\bdat (?:vuon |trong )?(?:cua )?(?:toi|minh|ho)\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\b(?:loai dat|dat gi)\b/.test(
+    /\b(?:(?:loai dat|chat dat|dat trong|dat) (?:cua )?(?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|thuoc) (?:loai )?(?:dat )?(?:gi|nao)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:trong(?: tren)? |la )?(?:loai )?dat (?:gi|nao))\b/.test(
       normalized,
     );
   const isWaterQuestion =
-    /\bnguon nuoc(?: tuoi)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao|dau)\b|\bnuoc tuoi (?:cua )?(?:vuon|toi|minh|ho)\b.*\b(?:gi|nao|dau)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\b(?:nguon nuoc|nuoc tuoi|lay nuoc)\b.*\b(?:gi|nao|dau)\b/.test(
+    /\b(?:nguon nuoc(?: tuoi)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|lay tu|den tu) (?:dau|gi|nao)|nuoc tuoi (?:cua )?(?:vuon|toi|minh|ho)(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|lay tu|den tu) (?:gi|nao|dau)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:lay nuoc|tuoi nuoc|dung nguon nuoc)(?: tu)? (?:dau|gi|nao))\b/.test(
       normalized,
     );
   const isFarmPurposeQuestion =
-    /\bmuc dich (?:san xuat|trong trot|trong rau|canh tac)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\bmuc dich\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\btrong (?:de )?lam gi\b/.test(
+    /\b(?:muc dich (?:san xuat|trong trot|trong rau|canh tac)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|dung de|de) (?:gi|nao)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:trong|canh tac) (?:de )?lam gi)\b/.test(
       normalized,
     );
   if (
