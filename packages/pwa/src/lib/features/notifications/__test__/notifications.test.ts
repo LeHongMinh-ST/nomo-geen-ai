@@ -6,7 +6,6 @@ import {
 	notificationDestination,
 	notificationFromApi,
 	notificationsForTab,
-	notificationTarget,
 	readAllNotificationsInState,
 	readNotificationInState,
 	unreadCountForTab,
@@ -60,7 +59,10 @@ describe('notifications model', () => {
 			payloadRefs: { caseId: 'case-123' },
 		});
 		expect(diagnosisWithCase.caseId).toBe('case-123');
-		expect(notificationTarget(diagnosisWithCase)).toBe('/diagnosis?case=case-123');
+		expect(notificationDestination(diagnosisWithCase)).toEqual({
+			route: '/diagnosis',
+			query: 'case=case-123',
+		});
 
 		const reminder = notificationFromApi({
 			...fixture[0],
@@ -73,7 +75,10 @@ describe('notifications model', () => {
 			careTaskId: 'task-9',
 			unitId: 'unit-1',
 		});
-		expect(notificationTarget(reminder)).toBe('/home?taskId=task-9');
+		expect(notificationDestination(reminder)).toEqual({
+			route: '/home',
+			query: 'taskId=task-9',
+		});
 
 		const safety = notificationFromApi({
 			...fixture[0],
@@ -83,18 +88,21 @@ describe('notifications model', () => {
 		});
 		expect(safety).toMatchObject({
 			category: 'safety',
-			icon: 'alert-circle',
+			icon: 'an-toan',
 			windowId: 'win-1',
 			unitId: 'unit-2',
 		});
-		expect(notificationTarget(safety)).toBe('/home?taskId=task-10');
+		expect(notificationDestination(safety)).toEqual({
+			route: '/farm',
+			query: 'taskId=task-10',
+		});
 		const windowOnly = notificationFromApi({
 			...fixture[0],
 			notificationId: 'noti-window',
 			category: 'SAFETY_ALERT',
 			payloadRefs: { windowId: 'win-2' },
 		});
-		expect(notificationTarget(windowOnly)).toBe('/farm');
+		expect(notificationDestination(windowOnly)).toEqual({ route: '/farm', query: '' });
 	});
 
 	it('maps CARE_REMINDER and SAFETY_ALERT with payloadRefs and tap destinations', () => {

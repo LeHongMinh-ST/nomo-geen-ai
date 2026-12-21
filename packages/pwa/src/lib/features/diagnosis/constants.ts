@@ -5,6 +5,7 @@
 export const diagnosisRoutes = {
 	home: '/home',
 	diagnosis: '/diagnosis',
+	farm: '/farm',
 } as const;
 
 export const diagnosisTabs = [
@@ -12,53 +13,51 @@ export const diagnosisTabs = [
 	{ value: 'history', label: 'Lịch sử' },
 ] as const;
 
-export type DiagnosisSubjectDomain = 'CROP' | 'LIVESTOCK' | 'AQUA';
+export type DiagnosisField = 'crop' | 'livestock' | 'aquaculture';
 
-export const diagnosisDomainOptions: Array<{
-	value: DiagnosisSubjectDomain;
-	label: string;
-}> = [
-	{ value: 'CROP', label: 'Trồng trọt' },
-	{ value: 'LIVESTOCK', label: 'Chăn nuôi' },
-	{ value: 'AQUA', label: 'Thủy sản' },
-];
-
-export const diagnosisDomainCopy: Record<
-	DiagnosisSubjectDomain,
+/** Field context from `?field=` or the selected unit domain; defaults to crop copy. */
+export const diagnosisFieldCopy: Record<
+	DiagnosisField,
 	{
+		label: string;
+		subject: string;
+		metaTitle: string;
+		metaDescription: string;
 		cameraTitle: string;
 		cameraHint: string;
 		previewAlt: string;
-		retakeDefault: string;
-		retakeButton: string;
 	}
 > = {
-	CROP: {
+	crop: {
+		label: 'Trồng trọt',
+		subject: 'cây trồng',
+		metaTitle: 'Chẩn đoán ảnh — NomoGreen AI',
+		metaDescription:
+			'Chụp ảnh cây trồng để nhận gợi ý chẩn đoán từ AI, xem nguồn, độ tin cậy và khuyến cáo an toàn.',
 		cameraTitle: 'Chụp ảnh cây trồng',
 		cameraHint:
-			'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
+			'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
 		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
-		retakeDefault:
-			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cây hơn, đủ sáng và giữ chắc tay.',
-		retakeButton: 'Chụp lại ảnh',
 	},
-	LIVESTOCK: {
+	livestock: {
+		label: 'Chăn nuôi',
+		subject: 'vật nuôi',
+		metaTitle: 'Chẩn đoán ảnh vật nuôi — NomoGreen AI',
+		metaDescription:
+			'Chụp ảnh vật nuôi để nhận gợi ý chẩn đoán từ AI, xem nguồn, độ tin cậy và khuyến cáo an toàn.',
 		cameraTitle: 'Chụp ảnh vật nuôi',
-		cameraHint:
-			'Đặt vùng da, lông hoặc con vật cần kiểm tra vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
+		cameraHint: 'Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.',
 		previewAlt: 'Ảnh vật nuôi vừa chụp để chẩn đoán',
-		retakeDefault:
-			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần vùng bất thường, đủ sáng và giữ chắc tay.',
-		retakeButton: 'Chụp lại ảnh',
 	},
-	AQUA: {
-		cameraTitle: 'Chụp ảnh thủy sản',
-		cameraHint:
-			'Đặt cá, tôm hoặc vùng bất thường trên cơ thể vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
-		previewAlt: 'Ảnh thủy sản vừa chụp để chẩn đoán',
-		retakeDefault:
-			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cá/tôm hơn, đủ sáng và giữ chắc tay.',
-		retakeButton: 'Chụp lại ảnh',
+	aquaculture: {
+		label: 'Thuỷ sản',
+		subject: 'thuỷ sản',
+		metaTitle: 'Chẩn đoán ảnh thuỷ sản — NomoGreen AI',
+		metaDescription:
+			'Chụp ảnh con giống thuỷ sản để nhận gợi ý chẩn đoán từ AI, xem nguồn, độ tin cậy và khuyến cáo an toàn.',
+		cameraTitle: 'Chụp ảnh thuỷ sản',
+		cameraHint: 'Chụp rõ con cá, tôm hoặc vùng bất thường, tránh loá mặt nước và giữ chắc tay.',
+		previewAlt: 'Ảnh thuỷ sản vừa chụp để chẩn đoán',
 	},
 };
 
@@ -69,30 +68,55 @@ export const diagnosisCopy = {
 	headerTitle: 'Chẩn đoán ảnh',
 	backLabel: 'Quay lại',
 	tabsLabel: 'Chọn màn chẩn đoán',
+	context: {
+		title: 'Đơn vị & loài (không bắt buộc)',
+		unitLabel: 'Đơn vị sản xuất',
+		unitPlaceholder: 'Không gắn đơn vị',
+		unitNone: 'Không gắn đơn vị',
+		unitHint: 'Chọn đơn vị để kết quả xuất hiện trong Sức khỏe hồ sơ sản xuất.',
+		speciesLabel: 'Loài',
+		speciesPlaceholder: 'Không gắn loài',
+		speciesNone: 'Không gắn loài',
+		speciesHint: 'Có thể bỏ trống nếu chưa rõ loài.',
+		loading: 'Đang tải đơn vị sản xuất…',
+		loadError: 'Chưa tải được danh sách đơn vị. Cô vẫn có thể chẩn đoán ảnh ngay.',
+		optionalHint: 'Có thể chẩn đoán không gắn đơn vị; ca sẽ chưa xuất hiện trong sức khỏe đơn vị.',
+	},
 	camera: {
 		title: 'Chụp ảnh cây trồng',
-		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
-		unavailable: 'Thiết bị chưa hỗ trợ camera. Bạn có thể chọn ảnh có sẵn trong thư viện.',
-		denied: 'Chưa được cấp quyền camera. Bạn bật quyền camera hoặc chọn ảnh từ thư viện.',
-		captureFailed: 'Chưa chụp được ảnh. Bạn thử lại hoặc chọn ảnh từ thư viện.',
+		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+		unavailable: 'Thiết bị chưa hỗ trợ camera. Cô có thể chọn ảnh có sẵn trong thư viện.',
+		denied: 'Chưa được cấp quyền camera. Cô bật quyền camera hoặc chọn ảnh từ thư viện.',
+		captureFailed: 'Chưa chụp được ảnh. Cô thử lại hoặc chọn ảnh từ thư viện.',
 		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
 		photoFilename: 'diagnosis-photo.jpg',
 	},
 	processing: {
 		uploading: 'Đang tải ảnh lên máy chủ…',
 		creating: 'Đang tạo ca chẩn đoán…',
-		analyzing: 'Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…',
+		analyzing: 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…',
 		loadingCase: 'Đang tải kết quả chẩn đoán…',
+		statuses: {
+			QUEUED: 'Ảnh đang chờ máy chủ phân tích…',
+			DRAFT: 'Đang chuẩn bị phân tích ảnh…',
+			QUALITY_CHECK: 'Đang kiểm tra chất lượng ảnh…',
+			ANALYZING: 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…',
+		},
 	},
 	uploadError: {
 		title: 'Chưa gửi được ảnh chẩn đoán',
 		retry: 'Thử lại',
 		otherPhoto: 'Chọn ảnh khác',
+		tooLarge: 'Ảnh vượt quá dung lượng 5MB. Cô chọn ảnh nhỏ hơn hoặc chụp lại nhé.',
+		invalidType: 'Ảnh phải là JPEG, PNG hoặc WebP hợp lệ.',
+		mimeMismatch: 'Định dạng ảnh không khớp nội dung tệp. Cô chọn ảnh khác nhé.',
+		empty: 'Ảnh đang rỗng. Cô chọn ảnh khác nhé.',
+		unreadable: 'Chưa đọc được ảnh. Cô chọn ảnh khác nhé.',
 	},
 	offline: {
 		photoLabel: 'Ảnh chẩn đoán chờ gửi',
 		waiting: 'Chưa gửi ảnh — đang chờ mạng',
-		detail: 'Ảnh sẽ được tải lên và phân tích khi có mạng. Bạn không cần chụp lại.',
+		detail: 'Ảnh sẽ được tải lên và phân tích khi có mạng. Cô không cần chụp lại.',
 		queueTitle: 'Ảnh đang chờ mạng',
 		empty: 'Không có ảnh nào đang chờ đồng bộ.',
 		otherPhoto: 'Chọn ảnh khác',
@@ -104,6 +128,11 @@ export const diagnosisCopy = {
 		title: 'Không tải được kết quả chẩn đoán',
 		retry: 'Thử lại',
 	},
+	completedEmpty: {
+		title: 'Chưa có ứng viên chẩn đoán',
+		description:
+			'Hệ thống đã phân tích xong nhưng chưa đối chiếu được ứng viên nào. Cô có thể chụp lại ảnh rõ hơn.',
+	},
 	result: {
 		sourceTitle: 'Nguồn kết quả',
 		candidateSource: 'Nguồn',
@@ -111,18 +140,18 @@ export const diagnosisCopy = {
 		versionsEmpty: 'Chưa có thông tin phiên bản.',
 		disclaimerTitle: 'Lưu ý an toàn',
 		newPhoto: 'Chụp ảnh mới',
-		chooseCandidateTitle: 'Chọn kết quả đúng',
-		chooseCandidateHint: 'Chọn ứng viên phù hợp nhất để lưu vào hồ sơ.',
-		selectedCandidate: 'Đã chọn',
-		viewInFarm: 'Xem trong Hồ sơ sản xuất',
-		unitLabel: 'Gắn với đơn vị sản xuất (tuỳ chọn)',
-		unitPlaceholder: 'Không gắn đơn vị',
+		selectCandidate: 'Chọn kết quả này',
+		selectedCandidate: 'Đang chọn kết quả này',
+		selectingCandidate: 'Đang lưu lựa chọn…',
+		selectCandidateErrorTitle: 'Chưa lưu được lựa chọn ứng viên',
+		farmCta: 'Xem trong Hồ sơ sản xuất',
+		farmCtaHint: 'Kết quả đã lưu sẽ hiện trong khối Sức khỏe của hồ sơ vườn.',
 	},
 	retake: {
 		title: 'Cần chụp lại ảnh',
 		qualityLabel: 'Ảnh chưa đạt yêu cầu',
 		guidanceDefault:
-			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cây hơn, đủ sáng và giữ chắc tay.',
+			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần hơn, đủ sáng và giữ chắc tay.',
 		retakeButton: 'Chụp lại ảnh',
 		flags: {
 			TOO_SMALL: 'Ảnh quá nhỏ hoặc mờ',
@@ -131,11 +160,11 @@ export const diagnosisCopy = {
 	},
 	failed: {
 		title: 'Chưa phân tích được ảnh',
-		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Bạn thử chụp lại ảnh mới nhé.',
+		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Cô thử chụp lại ảnh mới nhé.',
 		newPhoto: 'Chụp ảnh mới',
 	},
 	feedback: {
-		title: 'Kết quả này có đúng với cây của bạn không?',
+		title: 'Kết quả này có đúng với thực tế không?',
 		description: 'Phản hồi giúp NomoGreen cải thiện chẩn đoán cho các vụ sau.',
 		helpful: 'Hữu ích',
 		notHelpful: 'Chưa hữu ích',
@@ -146,18 +175,19 @@ export const diagnosisCopy = {
 		submit: 'Gửi phản hồi',
 		submitting: 'Đang gửi…',
 		successTitle: 'Đã gửi phản hồi',
-		successDetail: 'Cảm ơn bạn đã giúp NomoGreen cải thiện chẩn đoán.',
+		successDetail: 'Cảm ơn cô đã giúp NomoGreen cải thiện chẩn đoán.',
 		errorTitle: 'Chưa gửi được phản hồi',
-		ratingRequired: 'Bạn chọn “Hữu ích” hoặc “Chưa hữu ích” trước khi gửi.',
+		ratingRequired: 'Cô chọn “Hữu ích” hoặc “Chưa hữu ích” trước khi gửi.',
 	},
 	history: {
 		loading: 'Đang tải lịch sử chẩn đoán…',
 		errorTitle: 'Không tải được lịch sử chẩn đoán',
 		emptyTitle: 'Chưa có lượt chẩn đoán nào',
-		emptyDescription: 'Ảnh cây bạn chụp và kết quả chẩn đoán sẽ được lưu tại đây.',
+		emptyDescription: 'Ảnh cô chụp và kết quả chẩn đoán sẽ được lưu tại đây.',
 		retry: 'Thử lại',
 		openLabel: 'Mở kết quả chẩn đoán',
 		status: {
+			QUEUED: 'Đang chờ phân tích',
 			COMPLETED: 'Đã có kết quả',
 			NEEDS_RETAKE: 'Cần chụp lại',
 			ANALYZING: 'Đang phân tích',
@@ -170,14 +200,70 @@ export const diagnosisCopy = {
 			analyzing: 'AI đang phân tích ảnh.',
 			failed: 'Chưa có kết quả cho ca này.',
 			retake: 'Ảnh chưa đạt yêu cầu, cần chụp lại.',
+			completedEmpty: 'Đã phân tích xong nhưng chưa có ứng viên phù hợp.',
 		},
 	},
 } as const;
 
+export type DiagnosisSubjectDomain = 'CROP' | 'LIVESTOCK' | 'AQUA';
+
+const DOMAIN_FIELDS: Record<DiagnosisSubjectDomain, DiagnosisField> = {
+	CROP: 'crop',
+	LIVESTOCK: 'livestock',
+	AQUA: 'aquaculture',
+};
+
+export const diagnosisDomainOptions: Array<{
+	value: DiagnosisSubjectDomain;
+	label: string;
+}> = [
+	{ value: 'CROP', label: diagnosisFieldCopy.crop.label },
+	{ value: 'LIVESTOCK', label: diagnosisFieldCopy.livestock.label },
+	{ value: 'AQUA', label: diagnosisFieldCopy.aquaculture.label },
+];
+
+export function diagnosisDomainForField(field: DiagnosisField): DiagnosisSubjectDomain {
+	if (field === 'livestock') return 'LIVESTOCK';
+	if (field === 'aquaculture') return 'AQUA';
+	return 'CROP';
+}
+
+export function diagnosisFieldForDomain(domain: string | null | undefined): DiagnosisField | null {
+	const normalized = (domain ?? '').trim().toUpperCase() as DiagnosisSubjectDomain;
+	return DOMAIN_FIELDS[normalized] ?? null;
+}
+
+export const diagnosisDomainCopy: Record<
+	DiagnosisSubjectDomain,
+	{
+		cameraTitle: string;
+		cameraHint: string;
+		previewAlt: string;
+		retakeDefault: string;
+		retakeButton: string;
+	}
+> = {
+	CROP: {
+		...diagnosisFieldCopy.crop,
+		retakeDefault: diagnosisCopy.retake.guidanceDefault,
+		retakeButton: diagnosisCopy.retake.retakeButton,
+	},
+	LIVESTOCK: {
+		...diagnosisFieldCopy.livestock,
+		retakeDefault: diagnosisCopy.retake.guidanceDefault,
+		retakeButton: diagnosisCopy.retake.retakeButton,
+	},
+	AQUA: {
+		...diagnosisFieldCopy.aquaculture,
+		retakeDefault: diagnosisCopy.retake.guidanceDefault,
+		retakeButton: diagnosisCopy.retake.retakeButton,
+	},
+};
+
 export const diagnosisErrorMessages: Record<string, string> = {
-	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_TIMEOUT: 'Dịch vụ AI phản hồi quá lâu. Bạn thử lại sau nhé.',
-	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Bạn thử lại sau nhé.',
+	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Cô thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_TIMEOUT: 'Dịch vụ AI phản hồi quá lâu. Cô thử lại sau nhé.',
+	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
 };

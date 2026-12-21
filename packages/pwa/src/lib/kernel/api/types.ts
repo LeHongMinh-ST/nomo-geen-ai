@@ -189,6 +189,7 @@ export interface CreateCaptureSessionRequest {
 	farmId?: string;
 	siteId?: string;
 	unitId?: string;
+	careTaskId?: string;
 	screen?: string;
 }
 
@@ -357,7 +358,13 @@ export interface NewsArticleDetail extends NewsArticleSummary {
 }
 
 export type NotificationCategory =
-	'WEATHER_ALERT' | 'DIAGNOSIS_RESULT' | 'CAPTURE_SAVED' | 'SYSTEM' | string;
+	| 'WEATHER_ALERT'
+	| 'DIAGNOSIS_RESULT'
+	| 'CAPTURE_SAVED'
+	| 'CARE_REMINDER'
+	| 'SAFETY_ALERT'
+	| 'SYSTEM'
+	| string;
 
 export interface NotificationApiItem {
 	notificationId: string;
@@ -436,6 +443,7 @@ export interface CareTodayResponse {
 
 export interface CompleteCareTaskRequest {
 	idempotencyKey?: string;
+	outputType?: 'PRODUCE' | 'MEAT' | 'EGG' | 'MILK' | 'AQUA' | string;
 }
 
 export interface CompleteCareTaskResponse {
@@ -461,6 +469,56 @@ export interface RescheduleCareTaskRequest {
 	dueTime?: string | null;
 	expectedVersion: number;
 	idempotencyKey?: string;
+}
+
+export interface RecordCareTaskApplicationRequest {
+	productKey: string;
+	productVersion?: number;
+	appliedAt: string;
+	quantity?: string;
+	outputType?: 'PRODUCE' | 'MEAT' | 'EGG' | 'MILK' | 'AQUA' | string;
+	actionType?: string;
+	idempotencyKey?: string;
+	note?: string;
+}
+
+export interface RecordCareTaskApplicationResponse {
+	task: {
+		id: string;
+		status: string;
+		completedEventId: string | null;
+		completedAt: string | null;
+		version: number;
+	};
+	event: {
+		id: string;
+		eventType: string;
+		occurredAt: string;
+		unitId: string | null;
+		siteId: string | null;
+	} | null;
+	checkId: string | null;
+	windowId?: string | null;
+	replayed: boolean;
+}
+
+export interface ApprovedProductTargetUseApi {
+	id: string;
+	speciesId: string | null;
+	targetLabel: string;
+	outputType: string;
+	withholdDays: number | null;
+	contraindicated: boolean;
+	note: string | null;
+}
+
+export interface ApprovedProductApi {
+	productKey: string;
+	productVersion: number;
+	name: string;
+	activeIngredient: string;
+	productGroup: string | null;
+	targetUses: ApprovedProductTargetUseApi[];
 }
 
 export interface MediaAssetResponse {
@@ -524,6 +582,7 @@ export interface DiagnosisCaseResponse {
 export interface CreateDiagnosisCaseRequest {
 	mediaIds: string[];
 	speciesId?: string;
+	domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
 	unitId?: string;
 	siteId?: string;
 	originConversationId?: string;
@@ -686,6 +745,7 @@ export interface SendAssistantMessageRequest {
 	transcript?: string;
 	modality?: AssistantModality;
 	screenContext?: AssistantScreenContext;
+	choice?: { value: string; label?: string };
 }
 
 export interface AssistantResponse {
@@ -754,6 +814,7 @@ export interface FarmProfileUnit {
 	plantingMethod: string | null;
 	areaM2: number | null;
 	plantCount: number | null;
+	stockCount?: number | null;
 	status: 'ACTIVE' | 'HARVESTED' | 'CLOSED' | string;
 	createdAt: string;
 	updatedAt: string;
@@ -851,17 +912,18 @@ export interface FarmProfilePlanTask {
 
 export interface FarmProfilePlanBlock {
 	available: boolean;
-	items: unknown[];
-	activePlan: Record<string, unknown> | null;
-	tasks: FarmProfilePlanTask[];
+	items: CarePlanView[];
+	activePlan?: Record<string, unknown> | null;
+	tasks?: FarmProfilePlanTask[];
 }
 
 export interface FarmProfileSafetyBlock {
 	available: boolean;
 	profile: Record<string, unknown> | null;
+	status?: SafetyStatusResponse;
 	items: unknown[];
-	windows: unknown[];
-	latestCheck: Record<string, unknown> | null;
+	windows?: unknown[];
+	latestCheck?: Record<string, unknown> | null;
 }
 
 export interface FarmProfileResponse {
@@ -893,6 +955,8 @@ export interface PatchFarmProfileRequest {
 }
 
 export interface PatchProductionUnitRequest {
+	domain?: 'CROP' | 'LIVESTOCK' | 'AQUA' | string;
+	speciesId?: string | null;
 	speciesLabel?: string;
 	variety?: string | null;
 	purpose?: string | null;
@@ -900,6 +964,7 @@ export interface PatchProductionUnitRequest {
 	startDate?: string | null;
 	areaM2?: number | null;
 	plantCount?: number | null;
+	stockCount?: number | null;
 	status?: string;
 }
 
@@ -1451,6 +1516,18 @@ export interface paths {
 			};
 		};
 	};
+	'/diagnosis/cases/{id}/selected-candidate': {
+		patch: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<{ selectedCandidateId: string }>;
+			responses: {
+				200: JsonResponse<DiagnosisCaseResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
 	'/farm-records/profile': {
 		get: {
 			responses: {
@@ -1517,6 +1594,28 @@ export interface paths {
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/care-tasks/{taskId}/application': {
+		post: {
+			parameters: { path: { taskId: string } };
+			requestBody: JsonResponse<RecordCareTaskApplicationRequest>;
+			responses: {
+				201: JsonResponse<RecordCareTaskApplicationResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
+				422: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/knowledge/products': {
+		get: {
+			responses: {
+				200: JsonResponse<ApprovedProductApi[]>;
+				401: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

@@ -4,6 +4,7 @@
 	import {
 		Badge,
 		Button,
+		ButtonLink,
 		EmptyState,
 		ErrorState,
 		Icon,
@@ -13,6 +14,7 @@
 		SelectCombobox,
 		SkeletonRow,
 	} from '#lib/components';
+	import type { SelectOption } from '#lib/components/types';
 	import { authState } from '#lib/features/auth';
 	import {
 		CameraCaptureOverlay,
@@ -25,35 +27,43 @@
 		api,
 		apiErrorMessage,
 		type DiagnosisCaseResponse,
+		type FarmProfileUnit,
+		uploadAndCreateDiagnosisCase,
 	} from '#lib/kernel/api';
 	import type { DiagnosisPhotoPayload, OutboxItem, OutboxService } from '#lib/offline';
-	import { replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
+		type DiagnosisField,
 		type DiagnosisSubjectDomain,
 		diagnosisCopy,
-		diagnosisDomainCopy,
+		diagnosisDomainForField,
 		diagnosisDomainOptions,
+		diagnosisFieldCopy,
 		diagnosisRoutes,
 		diagnosisTabs,
 	} from '../constants';
 	import {
 		captureFrameFromStream,
+		type DiagnosisImageValidationError,
 		pickImageFile,
 		previewUrlForBlob,
 		revokePreviewUrl,
+		validateDiagnosisImage,
 	} from '../media';
 	import {
-		confidencePercent,
+		diagnosisCaseStatusLabel,
+		diagnosisFieldForDomain,
+		diagnosisProcessingMessage,
 		diagnosisResultFromCase,
 		failureMessageForCase,
 		historyItemFromCase,
 		isTerminalDiagnosisStatus,
+		normalizeDiagnosisField,
 		qualityFlagLabels,
 		retakeGuidanceForCase,
 		shouldPollDiagnosisCase,
-		sortedCandidates,
 	} from '../model';
 	import {
 		diagnosisCaseQueryOptions,
@@ -80,11 +90,25 @@
 		isNetworkError: (error: unknown) => boolean;
 	}
 
+	interface SubmissionContext {
+		unitId?: string;
+		speciesId?: string;
+		domain?: DiagnosisSubjectDomain;
+		originConversationId?: string;
+	}
+
+	interface LoadedUnit extends FarmProfileUnit {
+		siteName: string;
+	}
+
 	function isDiagnosisPhotoPayload(
 		payload: unknown,
 	): payload is { kind: 'diagnosis_photo'; filename?: string } {
 		return (
-			payload !== null && typeof payload === 'object' && 'kind' in payload && payload.kind === 'diagnosis_photo'
+			payload !== null &&
+			typeof payload === 'object' &&
+			'kind' in payload &&
+			payload.kind === 'diagnosis_photo'
 		);
 	}
 
@@ -94,32 +118,25 @@
 
 	let { pollIntervalMs = 1000 }: Props = $props();
 
-	const initialCaseId = page.url.searchParams.get('case')?.trim() ?? '';
-	const isHistoryRoute = page.url.pathname.replace(/\/+$/, '').endsWith('/history');
+	const searchParams = page.url.searchParams;
+	const initialCaseId = searchParams.get('case')?.trim() ?? '';
+	const initialFieldParam = searchParams.get('field')?.trim() ?? '';
+	const initialDomainParam = searchParams.get('domain')?.trim() ?? '';
+	const initialUnitParam = searchParams.get('unitId')?.trim() ?? '';
+	const initialSpeciesParam = searchParams.get('speciesId')?.trim() ?? '';
+	const initialOriginConversationId = searchParams.get('originConversationId')?.trim() ?? '';
 	const initialTab: DiagnosisTab =
-		(page.url.searchParams.get('view') === 'history' || isHistoryRoute) && !initialCaseId
-			? 'history'
-			: 'capture';
-	const initialUnitId = page.url.searchParams.get('unitId')?.trim() ?? '';
-	const initialField = page.url.searchParams.get('field')?.trim().toLowerCase() ?? '';
-	const initialDomain: 'CROP' | 'LIVESTOCK' | 'AQUA' | undefined =
-		initialField === 'crop'
-			? 'CROP'
-			: initialField === 'livestock'
-				? 'LIVESTOCK'
-				: initialField === 'aquaculture' || initialField === 'aqua'
-					? 'AQUA'
-					: undefined;
+		searchParams.get('view') === 'history' && !initialCaseId ? 'history' : 'capture';
 	let lastUrlHref = page.url.href;
 
 	let activeTab = $state<DiagnosisTab>(initialTab);
 	let captureStep = $state<CaptureStep>(initialCaseId ? 'case' : 'camera');
 	let activeCaseId = $state(initialCaseId);
-	let historyDomain = $state<'ALL' | DiagnosisSubjectDomain>('ALL');
 	let createdCase = $state<DiagnosisCaseResponse | null>(null);
 	let submitStage = $state<SubmitStage>('uploading');
 	let uploadedMediaId = $state('');
 	let uploadError = $state('');
+	let submissionContext = $state<SubmissionContext | null>(null);
 
 	let permission = $state<CameraPermission>('idle');
 	let stream = $state<MediaStream | null>(null);
@@ -131,19 +148,22 @@
 	let selectedPhotoId = $state('');
 	let previewUrl = $state('');
 	let queueing = $state(false);
-	let selectedUnitId = $state(initialUnitId);
-	let unitChoices = $state<
-		Array<{
-			value: string;
-			label: string;
-			speciesId: string | null;
-			domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null;
-		}>
-	>([]);
-	let unitsLoading = $state(false);
-	let unitsLoaded = $state(false);
-	let selectingCandidate = $state(false);
-	let candidateError = $state('');
+	let qualityError = $state('');
+
+	let historyDomain = $state<'ALL' | DiagnosisSubjectDomain>('ALL');
+	let contextField = $state<DiagnosisField | null>(
+		normalizeDiagnosisField(initialFieldParam) ?? diagnosisFieldForDomain(initialDomainParam),
+	);
+	let units = $state<LoadedUnit[]>([]);
+	let unitsLoading = $state(true);
+	let unitsLoadError = $state('');
+	let selectedUnitId = $state(initialUnitParam);
+	let selectedSpeciesId = $state(initialSpeciesParam);
+
+	let selectingCandidateId = $state('');
+	let selectCandidateError = $state('');
+	let lastSelectedCandidateId = '';
+	let terminalInvalidatedCaseId = '';
 
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
@@ -156,27 +176,13 @@
 		diagnosisHistoryQueryOptions(householdId, activeTab === 'history'),
 	);
 
-	const unitSelectOptions = $derived(
-		unitChoices.map((unit) => ({ value: unit.value, label: unit.label })),
-	);
-	const selectedUnit = $derived(
-		unitChoices.find((unit) => unit.value === selectedUnitId) ?? null,
-	);
-	const selectedSpeciesId = $derived(selectedUnit?.speciesId ?? null);
-	const selectedDomain = $derived(selectedUnit?.domain ?? initialDomain);
-	const activeDomain = $derived<DiagnosisSubjectDomain>(
-		selectedDomain ?? initialDomain ?? 'CROP',
-	);
-	const domainCopy = $derived(
-		diagnosisDomainCopy[activeDomain] ?? diagnosisDomainCopy.CROP,
-	);
-
 	const currentCase = $derived(
 		caseQuery.data ??
 			(createdCase && createdCase.caseId === activeCaseId ? createdCase : null),
 	);
 	const currentStatus = $derived((currentCase?.status ?? '').toUpperCase());
 	const resultVm = $derived(currentCase ? diagnosisResultFromCase(currentCase) : null);
+	const statusLabel = $derived(diagnosisCaseStatusLabel(currentStatus));
 	const retakeGuidance = $derived(currentCase ? retakeGuidanceForCase(currentCase) : '');
 	const retakeFlags = $derived(currentCase ? qualityFlagLabels(currentCase.quality) : []);
 	const failedDetail = $derived(currentCase ? failureMessageForCase(currentCase) : '');
@@ -184,22 +190,82 @@
 		caseQuery.isError && (!currentCase || shouldPollDiagnosisCase(currentStatus)),
 	);
 	const historyItems = $derived(
-		historyQuery.data
-			? historyQuery.data
-					.map((item) => historyItemFromCase(item))
-					.filter((item) => historyDomain === 'ALL' || item.subjectDomain === historyDomain)
-			: [],
+		historyQuery.data ? historyQuery.data.map((item) => historyItemFromCase(item)) : [],
 	);
+	const visibleHistoryItems = $derived(
+		historyDomain === 'ALL'
+			? historyItems
+			: historyItems.filter((item) => item.subjectDomain === historyDomain),
+	);
+	const selectedUnit = $derived(units.find((unit) => unit.id === selectedUnitId));
+	const effectiveField = $derived<DiagnosisField>(
+		contextField ?? diagnosisFieldForDomain(selectedUnit?.domain) ?? 'crop',
+	);
+	const fieldCopy = $derived(diagnosisFieldCopy[effectiveField]);
+	const farmHref = $derived(
+		(() => {
+			const unitId = currentCase?.unitId ?? selectedUnitId;
+			const base = resolve(diagnosisRoutes.farm);
+			const query = unitId ? `?unitId=${encodeURIComponent(unitId)}` : '';
+			return `${base}${query}#farm-health-heading`;
+		})(),
+	);
+
+	const unitOptions = $derived<SelectOption[]>([
+		{ value: '', label: diagnosisCopy.context.unitNone },
+		...units.map((unit) => ({
+			value: unit.id,
+			label: unit.speciesLabel || unit.id,
+			...(unit.siteName ? { description: unit.siteName } : {}),
+		})),
+	]);
+
+	const speciesOptions = $derived.by<SelectOption[]>(() => {
+		const options: SelectOption[] = [
+			{ value: '', label: diagnosisCopy.context.speciesNone },
+		];
+		const seen = new Set<string>();
+		for (const unit of units) {
+			if (!unit.speciesId || seen.has(unit.speciesId)) continue;
+			seen.add(unit.speciesId);
+			options.push({
+				value: unit.speciesId,
+				label: unit.speciesLabel || unit.speciesId,
+			});
+		}
+		if (selectedSpeciesId && !seen.has(selectedSpeciesId)) {
+			options.push({ value: selectedSpeciesId, label: selectedSpeciesId });
+		}
+		return options;
+	});
+
 	let offlineItems = $state<OutboxItem[]>([]);
 	let offlineApi: OfflineApi | null = null;
 	let offlinePromise: Promise<OfflineApi> | null = null;
 	let unsubscribeOutbox: (() => void) | null = null;
 	let offlineDisposed = false;
 	const queuedPhotos = $derived(
-		offlineItems
-			.filter((item) => isDiagnosisPhotoPayload(item.payload))
-			.map(toQueuedPhoto),
+		offlineItems.filter((item) => isDiagnosisPhotoPayload(item.payload)).map(toQueuedPhoto),
 	);
+
+	const analyzingCopy = $derived(
+		captureStep === 'submitting'
+			? submitStage === 'uploading'
+				? diagnosisCopy.processing.uploading
+				: diagnosisCopy.processing.creating
+			: diagnosisProcessingMessage(currentStatus),
+	);
+	const analysisStep = $derived.by(() => {
+		switch (currentStatus) {
+			case 'QUEUED':
+			case 'DRAFT':
+				return 0;
+			case 'QUALITY_CHECK':
+				return 1;
+			default:
+				return 2;
+		}
+	});
 
 	async function ensureOffline(): Promise<OfflineApi> {
 		if (offlineApi) return offlineApi;
@@ -226,13 +292,13 @@
 						return;
 					}
 					const caseId = result.caseId;
-					void queryClient.invalidateQueries({
-						queryKey: diagnosisQueryKeys.history(householdId),
-					});
+					invalidateDependentQueries();
 					if (activeTab === 'capture' && captureStep === 'queued') {
 						createdCase = null;
 						activeCaseId = caseId;
 						captureStep = 'case';
+						terminalInvalidatedCaseId = '';
+						navigateDiagnosis('capture', caseId, { replaceState: true });
 						void queryClient.invalidateQueries({
 							queryKey: diagnosisQueryKeys.case(householdId, caseId),
 						});
@@ -300,105 +366,22 @@
 
 	$effect(() => {
 		const data = caseQuery.data;
+		if (!data || captureStep !== 'case' || data.caseId !== activeCaseId) return;
 		if (
-			data &&
-			captureStep === 'case' &&
-			data.caseId === activeCaseId &&
-			isTerminalDiagnosisStatus(data.status)
+			isTerminalDiagnosisStatus(data.status) &&
+			terminalInvalidatedCaseId !== data.caseId
 		) {
-			void queryClient.invalidateQueries({ queryKey: diagnosisQueryKeys.history(householdId) });
+			terminalInvalidatedCaseId = data.caseId;
+			invalidateDependentQueries();
 		}
 	});
-
-	async function loadUnits(): Promise<void> {
-		if (unitsLoaded || unitsLoading) return;
-		unitsLoading = true;
-		try {
-			const profile = await api.getFarmProfile();
-			const choices: Array<{
-				value: string;
-				label: string;
-				speciesId: string | null;
-				domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null;
-			}> = [];
-			for (const site of profile.sites ?? []) {
-				for (const unit of site.units ?? []) {
-					const domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null =
-						unit.domain === 'LIVESTOCK' || unit.domain === 'AQUA' || unit.domain === 'CROP'
-							? unit.domain
-							: null;
-					if (initialDomain && domain && domain !== initialDomain) continue;
-					choices.push({
-						value: unit.id,
-						label: `${unit.speciesLabel}${site.name ? ` · ${site.name}` : ''}`,
-						speciesId: unit.speciesId ?? null,
-						domain,
-					});
-				}
-			}
-			unitChoices = choices;
-			if (selectedUnitId && !choices.some((unit) => unit.value === selectedUnitId)) {
-				selectedUnitId = '';
-			}
-			if (!selectedUnitId && choices.length === 1) {
-				selectedUnitId = choices[0]?.value ?? '';
-			}
-		} catch {
-			// Unit context is optional; a failed profile read must not block diagnosis.
-		} finally {
-			unitsLoading = false;
-			unitsLoaded = true;
-		}
-	}
-
-	function photoIdempotencyKey(photoId: string): string {
-		return `key-${photoId}`;
-	}
-
-	function syncCaseUrl(caseId: string): void {
-		if (typeof window === 'undefined' || !caseId) return;
-		const url = new URL(window.location.href);
-		url.searchParams.set('case', caseId);
-		url.searchParams.delete('view');
-		lastUrlHref = `${url.pathname}${url.search}${url.hash}`;
-		void replaceState(url, page.state ?? {});
-	}
-
-	function clearCaseUrl(): void {
-		if (typeof window === 'undefined') return;
-		const url = new URL(window.location.href);
-		if (!url.searchParams.has('case') && !url.searchParams.has('view')) return;
-		url.searchParams.delete('case');
-		url.searchParams.delete('view');
-		lastUrlHref = `${url.pathname}${url.search}${url.hash}`;
-		void replaceState(url, page.state ?? {});
-	}
-
-	async function selectCandidate(candidateId: string): Promise<void> {
-		const caseId = activeCaseId;
-		if (!caseId || selectingCandidate) return;
-		selectingCandidate = true;
-		candidateError = '';
-		try {
-			const updated = await api.selectDiagnosisCandidate(caseId, candidateId);
-			queryClient.setQueryData(diagnosisQueryKeys.case(householdId, caseId), updated);
-			if (createdCase?.caseId === caseId) createdCase = updated;
-			void queryClient.invalidateQueries({
-				queryKey: diagnosisQueryKeys.history(householdId),
-			});
-		} catch (error) {
-			candidateError = apiErrorMessage(error);
-		} finally {
-			selectingCandidate = false;
-		}
-	}
 
 	onMount(() => {
 		if (captureStep === 'camera' && activeTab === 'capture') {
 			void requestCamera();
 		}
+		void loadFarmUnits();
 		void ensureOffline();
-		void loadUnits();
 	});
 
 	onDestroy(() => {
@@ -406,7 +389,75 @@
 		unsubscribeOutbox?.();
 		stopStream();
 		revokePreviewUrl(previewUrl);
+		if (activeCaseId) {
+			void queryClient.cancelQueries({
+				queryKey: diagnosisQueryKeys.case(householdId, activeCaseId),
+			});
+		}
 	});
+
+	function invalidateDependentQueries(): void {
+		void queryClient.invalidateQueries({ queryKey: diagnosisQueryKeys.history(householdId) });
+		const scope = householdId ?? 'anonymous';
+		void queryClient.invalidateQueries({ queryKey: ['farmProfile', scope] });
+		void queryClient.invalidateQueries({ queryKey: ['farm-records', scope, 'profile'] });
+	}
+
+	async function loadFarmUnits(): Promise<void> {
+		unitsLoading = true;
+		unitsLoadError = '';
+		try {
+			const profile = await api.getFarmProfile();
+			const loaded: LoadedUnit[] = profile.sites.flatMap((site) =>
+				(site.units ?? []).map((unit) => ({ ...unit, siteName: site.name })),
+			);
+			units = loaded;
+			if (loaded.length > 0) {
+				const requestedUnit = selectedUnitId.trim();
+				const matched = requestedUnit
+					? loaded.find((unit) => unit.id === requestedUnit)
+					: undefined;
+				if (matched) {
+					selectedUnitId = matched.id;
+					if (!selectedSpeciesId && matched.speciesId) {
+						selectedSpeciesId = matched.speciesId;
+					}
+				} else if (requestedUnit) {
+					selectedUnitId = '';
+				} else if (loaded.length === 1) {
+					const only = loaded[0];
+					if (only) {
+						selectedUnitId = only.id;
+						if (!selectedSpeciesId && only.speciesId) {
+							selectedSpeciesId = only.speciesId;
+						}
+					}
+				}
+			}
+			const current = loaded.find((unit) => unit.id === selectedUnitId);
+			if (!selectedSpeciesId && current?.speciesId) {
+				selectedSpeciesId = current.speciesId;
+			}
+		} catch (error) {
+			if (units.length === 0) unitsLoadError = apiErrorMessage(error);
+		} finally {
+			unitsLoading = false;
+		}
+	}
+
+	function handleUnitChange(value: string): void {
+		selectedUnitId = value;
+		const unit = units.find((item) => item.id === value);
+		if (unit?.speciesId) {
+			selectedSpeciesId = unit.speciesId;
+		} else if (!value) {
+			selectedSpeciesId = '';
+		}
+	}
+
+	function handleSpeciesChange(value: string): void {
+		selectedSpeciesId = value;
+	}
 
 	function stopStream(): void {
 		if (stream) {
@@ -431,12 +482,18 @@
 		return `photo-${random}`;
 	}
 
+	function imageValidationMessage(error: DiagnosisImageValidationError): string {
+		const copy = diagnosisCopy.uploadError;
+		if (error === 'too-large') return copy.tooLarge;
+		if (error === 'empty') return copy.empty;
+		if (error === 'mime-mismatch') return copy.mimeMismatch;
+		if (error === 'unreadable') return copy.unreadable;
+		return copy.invalidType;
+	}
+
 	async function requestCamera(): Promise<void> {
 		if (captureStep !== 'camera' || activeTab !== 'capture') return;
-		if (
-			typeof navigator === 'undefined' ||
-			!navigator.mediaDevices?.getUserMedia
-		) {
+		if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
 			permission = 'error';
 			cameraError = diagnosisCopy.camera.unavailable;
 			return;
@@ -464,7 +521,17 @@
 		}
 	}
 
-	function chooseImage(blob: Blob, filename: string): void {
+	async function chooseImage(blob: Blob, filename: string): Promise<boolean> {
+		const validation = await validateDiagnosisImage(blob);
+		if (validation) {
+			const message = imageValidationMessage(validation);
+			if (captureStep === 'review') {
+				qualityError = message;
+			} else {
+				cameraError = message;
+			}
+			return false;
+		}
 		revokePreviewUrl(previewUrl);
 		selectedBlob = blob;
 		selectedFilename = filename || diagnosisCopy.camera.photoFilename;
@@ -472,7 +539,11 @@
 		previewUrl = previewUrlForBlob(blob);
 		uploadedMediaId = '';
 		uploadError = '';
+		qualityError = '';
+		cameraError = '';
+		submissionContext = null;
 		captureStep = 'review';
+		return true;
 	}
 
 	async function capturePhoto(): Promise<void> {
@@ -485,63 +556,129 @@
 				cameraError = diagnosisCopy.camera.captureFailed;
 				return;
 			}
-			stopStream();
-			permission = 'idle';
-			chooseImage(blob, diagnosisCopy.camera.photoFilename);
+			const accepted = await chooseImage(blob, diagnosisCopy.camera.photoFilename);
+			if (accepted) {
+				stopStream();
+				permission = 'idle';
+			}
 		} finally {
 			captureBusy = false;
 		}
 	}
 
 	async function chooseFromGallery(): Promise<void> {
-		if (captureBusy) return;
+		if (captureBusy || queueing) return;
 		try {
 			const file = await pickImageFile();
 			if (!file) return;
-			stopStream();
-			permission = 'idle';
-			chooseImage(file, file.name);
+			const accepted = await chooseImage(file, file.name);
+			if (accepted) {
+				stopStream();
+				permission = 'idle';
+			}
 		} catch {
 			cameraError = diagnosisCopy.camera.unavailable;
 			permission = 'error';
 		}
 	}
 
-	function startNewPhoto(): void {
-		stopStream();
-		clearSelectedImage();
-		uploadedMediaId = '';
-		uploadError = '';
+	function resetCaptureFields(): void {
 		createdCase = null;
 		activeCaseId = '';
 		captureStep = 'camera';
-		activeTab = 'capture';
+		uploadedMediaId = '';
+		uploadError = '';
+		qualityError = '';
 		permission = 'idle';
 		cameraError = '';
-		clearCaseUrl();
+		submissionContext = null;
+		submitStage = 'uploading';
+		selectingCandidateId = '';
+		selectCandidateError = '';
+		lastSelectedCandidateId = '';
+		terminalInvalidatedCaseId = '';
+	}
+
+	function startNewPhoto(): void {
+		stopStream();
+		clearSelectedImage();
+		resetCaptureFields();
+		activeTab = 'capture';
+		navigateDiagnosis('capture');
 		void requestCamera();
+	}
+
+	function contextParam(key: string): string | null {
+		const value = page.url.searchParams.get(key)?.trim();
+		return value ? value : null;
+	}
+
+	function buildDiagnosisHref(
+		view: 'capture' | 'history',
+		caseId?: string,
+	): string {
+		const params = new URLSearchParams();
+		for (const key of ['field', 'domain', 'unitId', 'speciesId', 'originConversationId']) {
+			const value = contextParam(key);
+			if (value) params.set(key, value);
+		}
+		if (view === 'history') params.set('view', 'history');
+		if (caseId) params.set('case', caseId);
+		const query = params.toString();
+		return query ? `${diagnosisRoutes.diagnosis}?${query}` : diagnosisRoutes.diagnosis;
+	}
+
+	function navigateDiagnosis(
+		view: 'capture' | 'history',
+		caseId?: string,
+		options?: { replaceState?: boolean },
+	): void {
+		const href = buildDiagnosisHref(view, caseId);
+		const current = `${page.url.pathname}${page.url.search}`;
+		if (current === href) return;
+		void goto(href, options);
+	}
+
+	function currentSubmissionContext(): SubmissionContext {
+		// Unit already carries its domain on the server; send explicit domain only
+		// when the user picked a field without linking a production unit.
+		const domain =
+			!selectedUnitId && contextField ? diagnosisDomainForField(contextField) : undefined;
+		return {
+			...(selectedUnitId ? { unitId: selectedUnitId } : {}),
+			...(selectedSpeciesId ? { speciesId: selectedSpeciesId } : {}),
+			...(domain ? { domain } : {}),
+			...(initialOriginConversationId
+				? { originConversationId: initialOriginConversationId }
+				: {}),
+		};
 	}
 
 	async function queueSelectedPhoto(): Promise<void> {
 		if (!selectedBlob) return;
 		if (!selectedPhotoId) selectedPhotoId = createPhotoId();
 		const photoId = selectedPhotoId;
+		const context = submissionContext ?? currentSubmissionContext();
+		submissionContext = context;
 		const payload: DiagnosisPhotoPayload = {
 			kind: 'diagnosis_photo',
 			file: selectedBlob,
 			filename: selectedFilename,
 			purpose: 'DIAGNOSIS_PHOTO',
 			...(uploadedMediaId ? { mediaId: uploadedMediaId } : {}),
-			...(selectedUnitId ? { unitId: selectedUnitId } : {}),
-			...(selectedSpeciesId ? { speciesId: selectedSpeciesId } : {}),
-			...(selectedDomain ? { domain: selectedDomain } : {}),
+			...(context.unitId ? { unitId: context.unitId } : {}),
+			...(context.speciesId ? { speciesId: context.speciesId } : {}),
+			...(context.domain ? { domain: context.domain } : {}),
+			...(context.originConversationId
+				? { originConversationId: context.originConversationId }
+				: {}),
 		};
 		try {
 			const { appOutbox } = await ensureOffline();
 			// Stable key per selected image so repeated taps/reloads cannot enqueue duplicates.
 			await appOutbox.enqueue({
 				clientTurnId: photoId,
-				idempotencyKey: photoIdempotencyKey(photoId),
+				idempotencyKey: `key-${photoId}`,
 				modality: 'image',
 				payload,
 			});
@@ -562,7 +699,12 @@
 		) {
 			return;
 		}
+		if (!selectedPhotoId) selectedPhotoId = createPhotoId();
+		const photoId = selectedPhotoId;
+		const context = submissionContext ?? currentSubmissionContext();
+		submissionContext = context;
 		uploadError = '';
+		qualityError = '';
 		queueing = true;
 		try {
 			let offline: OfflineApi;
@@ -578,38 +720,35 @@
 				return;
 			}
 			captureStep = 'submitting';
-			submitStage = 'uploading';
+			submitStage = uploadedMediaId ? 'creating' : 'uploading';
 			try {
-				let mediaId = uploadedMediaId;
-				if (!mediaId) {
-					const uploaded = await api.uploadMediaAsset(
-						selectedBlob,
-						selectedFilename,
-						'DIAGNOSIS_PHOTO',
-					);
-					mediaId = uploaded.mediaId;
-					uploadedMediaId = mediaId;
-				}
-				submitStage = 'creating';
-				if (!selectedPhotoId) selectedPhotoId = createPhotoId();
-				const created = await api.createDiagnosisCase({
-					mediaIds: [mediaId],
-					idempotencyKey: photoIdempotencyKey(selectedPhotoId),
-					...(selectedUnitId ? { unitId: selectedUnitId } : {}),
-					...(selectedSpeciesId ? { speciesId: selectedSpeciesId } : {}),
-					...(selectedDomain ? { domain: selectedDomain } : {}),
+				const { mediaId, diagnosisCase } = await uploadAndCreateDiagnosisCase(api, {
+					file: selectedBlob,
+					filename: selectedFilename,
+					idempotencyKey: `key-${photoId}`,
+					...(uploadedMediaId ? { mediaId: uploadedMediaId } : {}),
+					...(context.unitId ? { unitId: context.unitId } : {}),
+					...(context.speciesId ? { speciesId: context.speciesId } : {}),
+					...(context.domain ? { domain: context.domain } : {}),
+					...(context.originConversationId
+						? { originConversationId: context.originConversationId }
+						: {}),
+					onMediaUploaded: (id) => {
+						uploadedMediaId = id;
+						submitStage = 'creating';
+					},
 				});
-				createdCase = created;
-				activeCaseId = created.caseId;
+				uploadedMediaId = mediaId;
+				createdCase = diagnosisCase;
+				activeCaseId = diagnosisCase.caseId;
 				captureStep = 'case';
+				terminalInvalidatedCaseId = '';
 				queryClient.setQueryData(
-					diagnosisQueryKeys.case(householdId, created.caseId),
-					created,
+					diagnosisQueryKeys.case(householdId, diagnosisCase.caseId),
+					diagnosisCase,
 				);
-				syncCaseUrl(created.caseId);
-				void queryClient.invalidateQueries({
-					queryKey: diagnosisQueryKeys.history(householdId),
-				});
+				invalidateDependentQueries();
+				navigateDiagnosis('capture', diagnosisCase.caseId, { replaceState: true });
 			} catch (error) {
 				if (offline.isNetworkError(error)) {
 					await queueSelectedPhoto();
@@ -623,16 +762,43 @@
 		}
 	}
 
+	async function selectCandidate(candidateId: string): Promise<void> {
+		if (!currentCase || selectingCandidateId) return;
+		lastSelectedCandidateId = candidateId;
+		selectingCandidateId = candidateId;
+		selectCandidateError = '';
+		try {
+			const updated = await api.selectDiagnosisCandidate(currentCase.caseId, candidateId);
+			createdCase = updated;
+			queryClient.setQueryData(
+				diagnosisQueryKeys.case(householdId, updated.caseId),
+				updated,
+			);
+			invalidateDependentQueries();
+		} catch (error) {
+			selectCandidateError = apiErrorMessage(error);
+		} finally {
+			selectingCandidateId = '';
+		}
+	}
+
+	function retrySelectCandidate(): void {
+		if (lastSelectedCandidateId) void selectCandidate(lastSelectedCandidateId);
+	}
+
 	function selectTab(next: string): void {
 		const tab: DiagnosisTab = next === 'history' ? 'history' : 'capture';
 		if (tab === activeTab) return;
 		if (tab === 'history') {
 			stopStream();
-			permission = 'idle';
+			clearSelectedImage();
+			resetCaptureFields();
 			activeTab = 'history';
+			navigateDiagnosis('history');
 			return;
 		}
 		activeTab = 'capture';
+		navigateDiagnosis('capture');
 		if (captureStep === 'camera') {
 			permission = 'idle';
 			void requestCamera();
@@ -642,49 +808,31 @@
 	function openHistoryCase(caseId: string): void {
 		stopStream();
 		clearSelectedImage();
-		uploadedMediaId = '';
-		uploadError = '';
-		candidateError = '';
-		createdCase = null;
+		resetCaptureFields();
 		activeCaseId = caseId;
 		captureStep = 'case';
 		activeTab = 'capture';
 		permission = 'idle';
-		cameraError = '';
-		syncCaseUrl(caseId);
+		navigateDiagnosis('capture', caseId);
 		void queryClient.invalidateQueries({
 			queryKey: diagnosisQueryKeys.case(householdId, caseId),
 		});
 	}
 
-	function resetCaptureState(): void {
-		createdCase = null;
-		activeCaseId = '';
-		activeTab = 'capture';
-		captureStep = 'camera';
-		uploadedMediaId = '';
-		uploadError = '';
-		permission = 'idle';
-		cameraError = '';
-	}
-
 	function syncFromUrl(params: Pick<URLSearchParams, 'get'>): void {
+		const nextField =
+			normalizeDiagnosisField(params.get('field')) ??
+			diagnosisFieldForDomain(params.get('domain'));
+		if (nextField) contextField = nextField;
 		const caseParam = params.get('case')?.trim() ?? '';
-		const unitParam = params.get('unitId')?.trim() ?? '';
-		if (unitParam && unitChoices.some((unit) => unit.value === unitParam)) {
-			selectedUnitId = unitParam;
-		}
 		if (caseParam) {
-			if (
-				caseParam !== activeCaseId ||
-				captureStep !== 'case' ||
-				activeTab !== 'capture'
-			) {
+			if (caseParam !== activeCaseId || captureStep !== 'case' || activeTab !== 'capture') {
 				stopStream();
 				clearSelectedImage();
-				resetCaptureState();
+				resetCaptureFields();
 				activeCaseId = caseParam;
 				captureStep = 'case';
+				activeTab = 'capture';
 				void queryClient.invalidateQueries({
 					queryKey: diagnosisQueryKeys.case(householdId, caseParam),
 				});
@@ -692,31 +840,32 @@
 			return;
 		}
 		if (params.get('view') === 'history') {
-			if (activeTab !== 'history' || activeCaseId || captureStep !== 'camera') {
+			if (
+				activeTab !== 'history' ||
+				activeCaseId ||
+				captureStep !== 'camera' ||
+				selectedBlob
+			) {
 				stopStream();
 				clearSelectedImage();
-				resetCaptureState();
+				resetCaptureFields();
 				activeTab = 'history';
 			}
 			return;
 		}
 		if (activeTab !== 'capture' || activeCaseId || captureStep !== 'camera' || selectedBlob) {
-			startNewPhoto();
+			stopStream();
+			clearSelectedImage();
+			resetCaptureFields();
+			activeTab = 'capture';
+			void requestCamera();
 		}
 	}
-
-	const analyzingCopy = $derived(
-		captureStep === 'submitting'
-			? submitStage === 'uploading'
-				? diagnosisCopy.processing.uploading
-				: diagnosisCopy.processing.creating
-			: diagnosisCopy.processing.analyzing,
-	);
 </script>
 
 <svelte:head>
-	<title>{diagnosisCopy.metaTitle}</title>
-	<meta name="description" content={diagnosisCopy.metaDescription} />
+	<title>{fieldCopy.metaTitle}</title>
+	<meta name="description" content={fieldCopy.metaDescription} />
 </svelte:head>
 
 <div class="app-frame flex min-h-dvh flex-col bg-surface-board">
@@ -735,7 +884,76 @@
 
 	<main class="flex-1 px-4 pt-4 pb-[calc(32px+env(safe-area-inset-bottom,0px))]">
 		<div class="mx-auto flex w-full max-w-[430px] flex-col gap-3.5">
+			{#if activeTab === 'capture' && (captureStep === 'camera' || captureStep === 'review')}
+				<section
+					class="flex flex-col gap-2.5 rounded-card border-[1.5px] border-card-border bg-white p-4"
+					aria-label={diagnosisCopy.context.title}
+				>
+					<header class="flex items-center justify-between gap-2">
+						<h2 class="type-card-title m-0 text-ink">{diagnosisCopy.context.title}</h2>
+						<Badge tone="info" compact>{fieldCopy.label}</Badge>
+					</header>
+					{#if unitsLoading && units.length === 0}
+						<p role="status" class="m-0 type-caption text-ink-2">
+							{diagnosisCopy.context.loading}
+						</p>
+					{:else}
+						<SelectCombobox
+							label={diagnosisCopy.context.unitLabel}
+							options={unitOptions}
+							value={selectedUnitId}
+							placeholder={diagnosisCopy.context.unitPlaceholder}
+							hint={diagnosisCopy.context.unitHint}
+							onchange={handleUnitChange}
+						/>
+						{#if speciesOptions.length > 1 || selectedSpeciesId}
+							<SelectCombobox
+								label={diagnosisCopy.context.speciesLabel}
+								options={speciesOptions}
+								value={selectedSpeciesId}
+								placeholder={diagnosisCopy.context.speciesPlaceholder}
+								hint={diagnosisCopy.context.speciesHint}
+								onchange={handleSpeciesChange}
+							/>
+						{/if}
+					{/if}
+					{#if unitsLoadError}
+						<p role="alert" class="m-0 type-caption text-red-ink">{unitsLoadError}</p>
+					{/if}
+					<p class="m-0 type-caption text-ink-2">{diagnosisCopy.context.optionalHint}</p>
+				</section>
+			{/if}
+
 			{#if activeTab === 'history'}
+				<fieldset
+					class="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
+					aria-label="Lọc lịch sử chẩn đoán theo lĩnh vực"
+				>
+					<button
+						type="button"
+						class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain ===
+						'ALL'
+							? 'border-green-500 bg-mint-100 text-green-700'
+							: 'border-card-border bg-white text-ink-2'}"
+						aria-pressed={historyDomain === 'ALL'}
+						onclick={() => (historyDomain = 'ALL')}
+					>
+						Tất cả
+					</button>
+					{#each diagnosisDomainOptions as option (option.value)}
+						<button
+							type="button"
+							class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain ===
+							option.value
+								? 'border-green-500 bg-mint-100 text-green-700'
+								: 'border-card-border bg-white text-ink-2'}"
+							aria-pressed={historyDomain === option.value}
+							onclick={() => (historyDomain = option.value)}
+						>
+							{option.label}
+						</button>
+					{/each}
+				</fieldset>
 				{#if historyQuery.isPending}
 					<div
 						role="status"
@@ -753,43 +971,14 @@
 						actionLabel={diagnosisCopy.history.retry}
 						onAction={() => void historyQuery.refetch()}
 					/>
+				{:else if visibleHistoryItems.length === 0}
+					<EmptyState
+						title={diagnosisCopy.history.emptyTitle}
+						description={diagnosisCopy.history.emptyDescription}
+					/>
 				{:else}
-					<div class="flex flex-col gap-3">
-						<fieldset
-							class="m-0 flex flex-wrap gap-2 border-0 p-0"
-							aria-label="Lọc lĩnh vực lịch sử chẩn đoán"
-						>
-							<button
-								type="button"
-								class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain === 'ALL'
-									? 'border-green-600 bg-mint-100 text-green-700'
-									: 'border-card-border bg-white text-ink-2'}"
-								aria-pressed={historyDomain === 'ALL'}
-								onclick={() => (historyDomain = 'ALL')}
-							>
-								Tất cả
-							</button>
-							{#each diagnosisDomainOptions as option (option.value)}
-								<button
-									type="button"
-									class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain === option.value
-										? 'border-green-600 bg-mint-100 text-green-700'
-										: 'border-card-border bg-white text-ink-2'}"
-									aria-pressed={historyDomain === option.value}
-									onclick={() => (historyDomain = option.value)}
-								>
-									{option.label}
-								</button>
-							{/each}
-						</fieldset>
-						{#if historyItems.length === 0}
-							<EmptyState
-								title={diagnosisCopy.history.emptyTitle}
-								description={diagnosisCopy.history.emptyDescription}
-							/>
-						{/if}
-						<div class="flex flex-col gap-2.5">
-						{#each historyItems as item (item.caseId)}
+					<div class="flex flex-col gap-2.5">
+						{#each visibleHistoryItems as item (item.caseId)}
 							<button
 								type="button"
 								class="flex w-full items-start gap-3 rounded-[20px] border-[1.5px] border-card-border bg-white p-3.5 text-left transition-transform active:scale-[0.995]"
@@ -819,7 +1008,6 @@
 								/>
 							</button>
 						{/each}
-						</div>
 					</div>
 				{/if}
 			{:else if captureStep === 'case' && activeCaseId}
@@ -841,62 +1029,29 @@
 					{#if currentStatus === 'COMPLETED'}
 						{#if resultVm}
 							<DiagnosisResultCard result={resultVm} onRetake={startNewPhoto} />
-							{#if currentCase.candidates.length > 1}
-								<section
-									class="flex flex-col gap-2 rounded-card border-[1.5px] border-card-border bg-white p-4"
-									aria-labelledby="diagnosis-candidate-heading"
-								>
-									<header class="flex flex-col gap-1">
-										<h2 id="diagnosis-candidate-heading" class="type-card-title m-0 text-ink">
-											{diagnosisCopy.result.chooseCandidateTitle}
-										</h2>
-										<p class="m-0 type-caption text-ink-2">
-											{diagnosisCopy.result.chooseCandidateHint}
-										</p>
-									</header>
-									{#if candidateError}
-										<InlineBanner tone="danger" description={candidateError} />
-									{/if}
-									<div class="flex flex-col gap-2">
-										{#each sortedCandidates(currentCase) as candidate (candidate.candidateId)}
-											{@const selected =
-												currentCase.selectedCandidateId === candidate.candidateId}
-											<button
-												type="button"
-												class="flex w-full items-center justify-between gap-2 rounded-block border-[1.5px] px-3 py-2.5 text-left text-15 font-medium {selected
-													? 'border-green-600 bg-mint-50 text-green-700'
-													: 'border-line-soft bg-white text-ink'}"
-												aria-pressed={selected}
-												disabled={selectingCandidate}
-												onclick={() => void selectCandidate(candidate.candidateId)}
-											>
-												<span>{candidate.label}</span>
-												<span class="type-caption text-ink-2">
-													{confidencePercent(candidate.confidence)}%
-													{selected ? ` · ${diagnosisCopy.result.selectedCandidate}` : ''}
-												</span>
-											</button>
-										{/each}
-									</div>
-								</section>
-							{/if}
-							<DiagnosisSources diagnosisCase={currentCase} />
-							<a
-								href="/farm"
-								class="inline-flex min-h-11 items-center justify-center rounded-pill border border-green-600 px-4 text-15 font-semibold text-green-700"
-							>
-								{diagnosisCopy.result.viewInFarm}
-							</a>
+							<DiagnosisSources
+								diagnosisCase={currentCase}
+								selectingCandidateId={selectingCandidateId || null}
+								selectError={selectCandidateError}
+								onSelect={(candidateId) => void selectCandidate(candidateId)}
+								onRetrySelect={retrySelectCandidate}
+							/>
 							{#key currentCase.caseId}
-								<DiagnosisFeedbackCard caseId={currentCase.caseId} />
+								<DiagnosisFeedbackCard
+									caseId={currentCase.caseId}
+									onSubmitted={invalidateDependentQueries}
+								/>
 							{/key}
 						{:else}
-							<ErrorState
-								title={diagnosisCopy.failed.title}
-								description={diagnosisCopy.failed.defaultDetail}
-								actionLabel={diagnosisCopy.failed.newPhoto}
+							<EmptyState
+								title={diagnosisCopy.completedEmpty.title}
+								description={diagnosisCopy.completedEmpty.description}
+								actionLabel={diagnosisCopy.result.newPhoto}
 								onAction={startNewPhoto}
 							/>
+							{#if currentCase.disclaimer}
+								<p class="m-0 type-caption text-ink-2">{currentCase.disclaimer}</p>
+							{/if}
 						{/if}
 					{:else if currentStatus === 'NEEDS_RETAKE'}
 						<article
@@ -930,6 +1085,9 @@
 							<Button variant="primary" size="l" full onclick={startNewPhoto}>
 								{diagnosisCopy.retake.retakeButton}
 							</Button>
+							{#if currentCase.disclaimer}
+								<p class="m-0 type-caption text-ink-2">{currentCase.disclaimer}</p>
+							{/if}
 						</article>
 					{:else if currentStatus === 'FAILED'}
 						<ErrorState
@@ -938,89 +1096,109 @@
 							actionLabel={diagnosisCopy.failed.newPhoto}
 							onAction={startNewPhoto}
 						/>
+						{#if currentCase.disclaimer}
+							<p class="m-0 type-caption text-ink-2">{currentCase.disclaimer}</p>
+						{/if}
 					{:else}
 						<div class="flex flex-col gap-3">
 							<PhotoAnalysisProgress
-								activeStep={1}
+								activeStep={analysisStep}
 								previewUrl={previewUrl || undefined}
-								previewAlt={domainCopy.previewAlt}
+								previewAlt={fieldCopy.previewAlt}
 							/>
 							<p role="status" class="m-0 text-center text-15 text-ink-2">
-								{diagnosisCopy.processing.analyzing}
+								{analyzingCopy}
 							</p>
+							{#if currentStatus}
+								<div class="flex justify-center">
+									<Badge tone="info" compact>{statusLabel}</Badge>
+								</div>
+							{/if}
+						</div>
+					{/if}
+					{#if currentStatus === 'COMPLETED' || currentStatus === 'NEEDS_RETAKE' || currentStatus === 'FAILED'}
+						<div class="flex flex-col gap-1.5">
+							<ButtonLink href={farmHref} variant="tonal-green" size="m" full>
+								{diagnosisCopy.result.farmCta}
+							</ButtonLink>
+							<p class="m-0 type-caption text-ink-2">{diagnosisCopy.result.farmCtaHint}</p>
 						</div>
 					{/if}
 				{:else}
 					<DiagnosisResultCard loading />
 				{/if}
-		{:else if captureStep === 'queued'}
-			<div class="flex flex-col gap-3">
-				<InlineBanner
-					tone="warn"
-					title={diagnosisCopy.offline.waiting}
-					description={diagnosisCopy.offline.detail}
-				/>
-				<div class="flex flex-col gap-2">
-					<div class="flex items-center justify-between gap-2 px-1">
-						<h2 class="type-card-title m-0 text-ink">{diagnosisCopy.offline.queueTitle}</h2>
+			{:else if captureStep === 'queued'}
+				<div class="flex flex-col gap-3">
+					<InlineBanner
+						tone="warn"
+						title={diagnosisCopy.offline.waiting}
+						description={diagnosisCopy.offline.detail}
+					/>
+					<div class="flex flex-col gap-2">
+						<div class="flex items-center justify-between gap-2 px-1">
+							<h2 class="type-card-title m-0 text-ink">
+								{diagnosisCopy.offline.queueTitle}
+							</h2>
+							{#if queuedPhotos.length}
+								<span class="type-caption text-ink-2">{queuedPhotos.length} mục</span>
+							{/if}
+						</div>
 						{#if queuedPhotos.length}
-							<span class="type-caption text-ink-2">{queuedPhotos.length} mục</span>
+							<ul class="m-0 flex list-none flex-col gap-2 p-0">
+								{#each queuedPhotos as item (item.id)}
+									<li
+										class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3"
+									>
+										<div class="flex items-start justify-between gap-2">
+											<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+												<span class="text-15 font-medium text-ink">
+													{diagnosisCopy.offline.photoLabel}
+												</span>
+												{#if item.detail}
+													<span class="type-caption text-ink-2">{item.detail}</span>
+												{/if}
+											</div>
+											<Badge compact tone={item.failed ? 'danger' : 'warn'}>
+												{item.failed
+													? diagnosisCopy.offline.failed
+													: diagnosisCopy.offline.pending}
+											</Badge>
+										</div>
+										<div class="flex flex-wrap gap-2">
+											{#if item.canRetry}
+												<Button
+													variant="tonal-blue"
+													size="m"
+													onclick={() => retryQueuedPhoto(item.id)}
+												>
+													{diagnosisCopy.uploadError.retry}
+												</Button>
+											{/if}
+											<Button
+												variant="tonal-green"
+												size="m"
+												onclick={() => discardQueuedPhoto(item.id)}
+											>
+												{diagnosisCopy.offline.discard}
+											</Button>
+										</div>
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="m-0 type-body text-ink-2">{diagnosisCopy.offline.empty}</p>
 						{/if}
 					</div>
-					{#if queuedPhotos.length}
-						<ul class="m-0 flex list-none flex-col gap-2 p-0">
-							{#each queuedPhotos as item (item.id)}
-								<li
-									class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3"
-								>
-									<div class="flex items-start justify-between gap-2">
-										<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-											<span class="text-15 font-medium text-ink">
-												{diagnosisCopy.offline.photoLabel}
-											</span>
-											{#if item.detail}
-												<span class="type-caption text-ink-2">{item.detail}</span>
-											{/if}
-										</div>
-										<Badge compact tone={item.failed ? 'danger' : 'warn'}>
-											{item.failed ? diagnosisCopy.offline.failed : diagnosisCopy.offline.pending}
-										</Badge>
-									</div>
-									<div class="flex flex-wrap gap-2">
-										{#if item.canRetry}
-											<Button
-												variant="tonal-blue"
-												size="m"
-												onclick={() => retryQueuedPhoto(item.id)}
-											>
-												{diagnosisCopy.uploadError.retry}
-											</Button>
-										{/if}
-										<Button
-											variant="tonal-green"
-											size="m"
-											onclick={() => discardQueuedPhoto(item.id)}
-										>
-											{diagnosisCopy.offline.discard}
-										</Button>
-									</div>
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="m-0 type-body text-ink-2">{diagnosisCopy.offline.empty}</p>
-					{/if}
+					<Button variant="tonal-green" size="m" full onclick={startNewPhoto}>
+						{diagnosisCopy.offline.otherPhoto}
+					</Button>
 				</div>
-				<Button variant="tonal-green" size="m" full onclick={startNewPhoto}>
-					{diagnosisCopy.offline.otherPhoto}
-				</Button>
-			</div>
-		{:else if captureStep === 'submitting'}
-			<div class="flex flex-col gap-3">
+			{:else if captureStep === 'submitting'}
+				<div class="flex flex-col gap-3">
 					<PhotoAnalysisProgress
 						activeStep={submitStage === 'creating' ? 1 : 0}
 						previewUrl={previewUrl || undefined}
-						previewAlt={domainCopy.previewAlt}
+						previewAlt={fieldCopy.previewAlt}
 					/>
 					<p role="status" class="m-0 text-center text-15 text-ink-2">{analyzingCopy}</p>
 				</div>
@@ -1037,38 +1215,28 @@
 					</Button>
 				</div>
 			{:else if captureStep === 'review' && selectedBlob}
-				<div class="flex flex-col gap-3">
-					{#if unitsLoading || unitChoices.length > 0}
-						<SelectCombobox
-							label={diagnosisCopy.result.unitLabel}
-							options={unitSelectOptions}
-							bind:value={selectedUnitId}
-							placeholder={diagnosisCopy.result.unitPlaceholder}
-							loading={unitsLoading}
-						/>
-					{/if}
-					<ImageQualityHint
-						previewUrl={previewUrl}
-						previewAlt={domainCopy.previewAlt}
-						issues={[]}
-						disabled={captureBusy || queueing}
-						onRetake={startNewPhoto}
-						onConfirm={() => void submitSelectedImage()}
-						onGallery={() => void chooseFromGallery()}
-					/>
-				</div>
+				<ImageQualityHint
+					previewUrl={previewUrl}
+					previewAlt={fieldCopy.previewAlt}
+					issues={[]}
+					error={qualityError || undefined}
+					disabled={captureBusy || queueing}
+					onRetake={startNewPhoto}
+					onConfirm={() => void submitSelectedImage()}
+					onGallery={() => void chooseFromGallery()}
+				/>
 			{:else}
 				<section class="flex flex-col gap-3">
 					<header class="flex flex-col gap-1 px-1">
-						<h2 class="type-section m-0 text-ink">{domainCopy.cameraTitle}</h2>
-						<p class="m-0 type-caption text-ink-2">{domainCopy.cameraHint}</p>
+						<h2 class="type-section m-0 text-ink">{fieldCopy.cameraTitle}</h2>
+						<p class="m-0 type-caption text-ink-2">{fieldCopy.cameraHint}</p>
 					</header>
 					<CameraCaptureOverlay
 						mode="diagnosis"
 						permission={permission}
 						errorMessage={cameraError || undefined}
 						stream={stream}
-						busy={captureBusy}
+						busy={captureBusy || queueing}
 						onCapture={() => void capturePhoto()}
 						onGallery={() => void chooseFromGallery()}
 						onRequestPermission={() => void requestCamera()}

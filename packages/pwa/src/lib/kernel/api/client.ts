@@ -7,6 +7,7 @@ import type {
 	AdvisoryConversation,
 	AdvisoryConversationDetail,
 	AdvisoryFeedback,
+	ApprovedProductApi,
 	AskAdvisoryQuestionRequest,
 	AskAdvisoryQuestionResponse,
 	AssistantResponse,
@@ -42,6 +43,8 @@ import type {
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,
 	paths,
+	RecordCareTaskApplicationRequest,
+	RecordCareTaskApplicationResponse,
 	RegisterRequest,
 	RescheduleCareTaskRequest,
 	SafetyCheckResponse,
@@ -122,6 +125,10 @@ export interface ApiClient {
 		taskId: string,
 		body?: CompleteCareTaskRequest,
 	): Promise<CompleteCareTaskResponse>;
+	recordCareTaskApplication(
+		taskId: string,
+		body: RecordCareTaskApplicationRequest,
+	): Promise<RecordCareTaskApplicationResponse>;
 	skipCareTask(taskId: string, body?: SkipCareTaskRequest): Promise<CareTaskApiItem>;
 	rescheduleCareTask(taskId: string, body: RescheduleCareTaskRequest): Promise<CareTaskApiItem>;
 	uploadMediaAsset(
@@ -132,10 +139,15 @@ export interface ApiClient {
 	createDiagnosisCase(body: CreateDiagnosisCaseRequest): Promise<DiagnosisCaseResponse>;
 	listDiagnosisCases(): Promise<DiagnosisCaseResponse[]>;
 	getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse>;
+	selectDiagnosisCandidate(
+		caseId: string,
+		selectedCandidateId: string,
+	): Promise<DiagnosisCaseResponse>;
 	submitDiagnosisFeedback(
 		caseId: string,
 		body: DiagnosisFeedbackRequest,
 	): Promise<DiagnosisFeedbackResponse>;
+	listApprovedProducts(): Promise<ApprovedProductApi[]>;
 	getFarmProfile(): Promise<FarmProfileResponse>;
 	patchFarmProfile(body: PatchFarmProfileRequest): Promise<FarmProfileFarm>;
 	patchProductionUnit(unitId: string, body: PatchProductionUnitRequest): Promise<unknown>;
@@ -481,6 +493,17 @@ export function createApiClient({
 				}),
 			);
 		},
+		recordCareTaskApplication(
+			taskId: string,
+			body: RecordCareTaskApplicationRequest,
+		): Promise<RecordCareTaskApplicationResponse> {
+			return unwrap(
+				client.POST('/capture/care-tasks/{taskId}/application', {
+					params: { path: { taskId } },
+					body,
+				}),
+			);
+		},
 		skipCareTask(taskId: string, body: SkipCareTaskRequest = {}): Promise<CareTaskApiItem> {
 			return unwrap(
 				client.POST('/care/tasks/{id}/skip', {
@@ -564,6 +587,17 @@ export function createApiClient({
 		getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse> {
 			return unwrap(client.GET('/diagnosis/cases/{id}', { params: { path: { id: caseId } } }));
 		},
+		selectDiagnosisCandidate(
+			caseId: string,
+			selectedCandidateId: string,
+		): Promise<DiagnosisCaseResponse> {
+			return unwrap(
+				client.PATCH('/diagnosis/cases/{id}/selected-candidate', {
+					params: { path: { id: caseId } },
+					body: { selectedCandidateId },
+				}),
+			);
+		},
 		submitDiagnosisFeedback(
 			caseId: string,
 			body: DiagnosisFeedbackRequest,
@@ -574,6 +608,9 @@ export function createApiClient({
 					body,
 				}),
 			);
+		},
+		listApprovedProducts(): Promise<ApprovedProductApi[]> {
+			return unwrap(client.GET('/knowledge/products'));
 		},
 		getFarmProfile(): Promise<FarmProfileResponse> {
 			return unwrap(client.GET('/farm-records/profile'));

@@ -36,14 +36,25 @@ export class FarmRecordsService {
       (site: { units?: Array<{ id: string }> }) =>
         (site.units ?? []).map((unit) => unit.id),
     );
-    const [planContext, safetyState] = await Promise.all([
-      this.carePlanning
+    const [planContext, safetyState, plans, safetyStatus] = await Promise.all([
+      this.carePlanning &&
+      typeof this.carePlanning.getActivePlanContext === 'function'
         ? this.carePlanning.getActivePlanContext(householdId, unitIds)
         : Promise.resolve(null),
-      this.safetyDecision
+      this.safetyDecision &&
+      typeof this.safetyDecision.getLatestSafetyState === 'function'
         ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
         : Promise.resolve(null),
+      this.carePlanning && typeof this.carePlanning.listPlans === 'function'
+        ? this.carePlanning.listPlans(householdId)
+        : Promise.resolve(null),
+      this.safetyDecision && typeof this.safetyDecision.getStatus === 'function'
+        ? this.safetyDecision.getStatus({ householdId }, {})
+        : Promise.resolve(null),
     ]);
+    const activePlans = (plans?.items ?? []).filter(
+      (plan) => plan.status === 'ACTIVE',
+    );
     const planTasks = (planContext?.upcomingTasks ?? []).map(
       (task: Record<string, unknown>) => ({
         id: task.id,
@@ -62,26 +73,34 @@ export class FarmRecordsService {
       plan: planContext
         ? {
             available: true,
-            items: planTasks,
+            items: activePlans,
             activePlan: planContext.activePlan ?? null,
             tasks: planTasks,
           }
-        : { available: false, items: [], activePlan: null, tasks: [] },
+        : plans
+          ? { available: true, items: activePlans }
+          : { available: false, items: [] },
       safety: safetyState
         ? {
             available: true,
             profile: profile.safety?.profile ?? null,
-            items: [],
+            ...(safetyStatus ? { status: safetyStatus } : {}),
+            items: safetyStatus?.windows ?? [],
             windows: safetyState.windows ?? [],
             latestCheck: safetyState.latestCheck ?? null,
           }
-        : {
-            available: false,
-            profile: profile.safety?.profile ?? null,
-            items: [],
-            windows: [],
-            latestCheck: null,
-          },
+        : safetyStatus
+          ? {
+              available: true,
+              profile: profile.safety?.profile ?? null,
+              status: safetyStatus,
+              items: safetyStatus.windows ?? [],
+            }
+          : {
+              available: false,
+              profile: profile.safety?.profile ?? null,
+              items: [],
+            },
     };
   }
 

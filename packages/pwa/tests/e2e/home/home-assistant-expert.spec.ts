@@ -120,8 +120,13 @@ test.describe('Home AI-first, điều hướng 3 mục và AI entry', () => {
 		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toHaveCount(0);
 
 		await page.goto('/history');
-		await expect(page).toHaveURL(/\/history$/);
+		await expect(page).toHaveURL(/\/diagnosis\?view=history$/);
 		await expect(page.getByRole('button', { name: 'Tất cả' })).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Lịch sử' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 		await expect(page.getByText('Lịch sử quét')).toHaveCount(0);
+		await expect(page.getByText('Chưa có lượt chẩn đoán nào')).toBeVisible();
 	});
 });

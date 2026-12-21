@@ -1,5 +1,5 @@
 import { authState, revalidateSession } from '#lib/features/auth';
-import { type ApiClient, api } from '#lib/kernel/api';
+import { type ApiClient, api, uploadAndCreateDiagnosisCase } from '#lib/kernel/api';
 import {
 	createDexieOutboxStore,
 	createMemoryOutboxStore,
@@ -120,36 +120,32 @@ async function handleDiagnosisPhoto(
 	ctx: OutboxHandlerContext,
 ): Promise<unknown> {
 	let payload = initial;
-	if (!payload.mediaId) {
-		const uploaded = await client.uploadMediaAsset(payload.file, payload.filename, payload.purpose);
-		payload = { ...payload, mediaId: uploaded.mediaId };
+	let originConversationId = payload.originConversationId;
+	if (!payload.caseId && !originConversationId && payload.linkConversation) {
+		const conversation = await client.createAdvisoryConversation();
+		originConversationId = conversation.id;
+		payload = { ...payload, originConversationId };
 		await ctx.update({ payload });
 	}
-	const mediaId = payload.mediaId;
-	if (!mediaId) throw new Error('Thiếu mã ảnh đã tải lên.');
-	let caseId = payload.caseId;
-	if (!caseId) {
-		let originConversationId = payload.originConversationId;
-		if (!originConversationId && payload.linkConversation) {
-			const conversation = await client.createAdvisoryConversation();
-			originConversationId = conversation.id;
-			payload = { ...payload, originConversationId };
+	// Stable idempotencyKey from the outbox item makes retries return the same case
+	// even when the create succeeded and the response was lost.
+	const { mediaId, diagnosisCase } = await uploadAndCreateDiagnosisCase(client, {
+		file: payload.file,
+		filename: payload.filename,
+		idempotencyKey: item.idempotencyKey,
+		...(payload.mediaId ? { mediaId: payload.mediaId } : {}),
+		...(payload.unitId ? { unitId: payload.unitId } : {}),
+		...(payload.speciesId ? { speciesId: payload.speciesId } : {}),
+		...(payload.domain ? { domain: payload.domain } : {}),
+		...(originConversationId ? { originConversationId } : {}),
+		onMediaUploaded: async (uploadedMediaId) => {
+			payload = { ...payload, mediaId: uploadedMediaId };
 			await ctx.update({ payload });
-		}
-		// Stable idempotencyKey from the outbox item makes retries return the same case
-		// even when the create succeeded and the response was lost.
-		const created = await client.createDiagnosisCase({
-			mediaIds: [mediaId],
-			...(payload.unitId ? { unitId: payload.unitId } : {}),
-			...(payload.speciesId ? { speciesId: payload.speciesId } : {}),
-			...(payload.domain ? { domain: payload.domain } : {}),
-			...(originConversationId ? { originConversationId } : {}),
-			idempotencyKey: item.idempotencyKey,
-		});
-		caseId = created.caseId;
-		payload = { ...payload, caseId };
-		await ctx.update({ payload });
-	}
+		},
+	});
+	const caseId = diagnosisCase.caseId;
+	payload = { ...payload, mediaId, caseId };
+	await ctx.update({ payload });
 	return { mediaId, caseId };
 }
 

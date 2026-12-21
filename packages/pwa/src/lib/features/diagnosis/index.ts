@@ -4,30 +4,39 @@
  */
 export { default as DiagnosisScreen } from './components/diagnosis-screen.svelte';
 export {
+	type DiagnosisField,
 	type DiagnosisSubjectDomain,
 	diagnosisCopy,
 	diagnosisDomainCopy,
+	diagnosisDomainForField,
 	diagnosisDomainOptions,
+	diagnosisFieldCopy,
 	diagnosisRoutes,
 	diagnosisTabs,
 } from './constants';
 export {
 	captureFrameFromStream,
+	type DiagnosisImageValidationError,
+	MAX_DIAGNOSIS_IMAGE_BYTES,
 	pickCapturedImageFile,
 	pickImageFile,
 	previewUrlForBlob,
 	revokePreviewUrl,
+	validateDiagnosisImage,
 } from './media';
 export {
 	candidateSourceLabel,
 	caseVersionSummary,
 	confidencePercent,
 	diagnosisCaseStatusLabel,
+	diagnosisFieldForDomain,
+	diagnosisProcessingMessage,
 	diagnosisResultFromCase,
 	failureMessageForCase,
 	historyItemFromCase,
 	isTerminalDiagnosisStatus,
 	mapDiagnosisSeverity,
+	normalizeDiagnosisField,
 	qualityFlagLabels,
 	retakeGuidanceForCase,
 	shouldPollDiagnosisCase,
