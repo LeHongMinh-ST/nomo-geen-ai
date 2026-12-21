@@ -77,6 +77,7 @@ import {
   askedSlotFromTurns,
   countQuestionTurns,
   type ExistingHouseholdProfile,
+  type HouseholdProfileFieldFocus,
   hasDeferredSlot,
   householdIntentOf,
   isCancelReplyText,
@@ -84,6 +85,7 @@ import {
   markSlotDeferred,
   nextHouseholdQuestionSlot,
   questionLimitForIntent,
+  resolveHouseholdProfileFieldSelection,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 
@@ -100,9 +102,11 @@ import {
   draftsToInputs,
   invalidateCropDependents,
   isUniqueViolation,
+  removeDraftField,
   SITE_TYPE_LABEL,
   setNestedValue,
   setProfileDraftField,
+  siteDraftForUnit,
 } from './capture-support.js';
 
 const CARE_TASK_APPLICATION_EVENTS: Record<string, EventType> = {
@@ -192,6 +196,7 @@ export class CaptureService {
       existingHousehold: ExistingHouseholdProfile;
       speciesHints: SpeciesCandidate[];
       qAsked: number;
+      pendingField?: HouseholdProfileFieldFocus;
     },
   ) {
     const { modality, text, changed, existingHousehold, speciesHints, qAsked } =
@@ -202,16 +207,16 @@ export class CaptureService {
     const qLimit = questionLimitForIntent(householdIntent);
 
     if (householdIntent && qLimit !== null) {
-      const candidate = nextHouseholdQuestionSlot(
-        nextDrafts,
-        existingHousehold,
-      );
+      const candidate =
+        input.pendingField ??
+        nextHouseholdQuestionSlot(nextDrafts, existingHousehold, qAsked > 0);
       if (candidate && qAsked < qLimit) {
         const options = await this.optionsForMissing(
           actor.householdId,
           [candidate, ...missing],
           carePlanUnitId(nextDrafts),
           speciesHints,
+          this.householdProvinceHint(nextDrafts, existingHousehold),
         );
         const prompt = askForMissingSlot([candidate], options);
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
@@ -263,6 +268,7 @@ export class CaptureService {
               remaining.length > 0 ? remaining : missing,
               carePlanUnitId(nextDrafts),
               speciesHints,
+              this.householdProvinceHint(nextDrafts, existingHousehold),
             );
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
@@ -316,6 +322,7 @@ export class CaptureService {
             missing,
             carePlanUnitId(nextDrafts),
             speciesHints,
+            this.householdProvinceHint(nextDrafts, existingHousehold),
           )
         : [];
     if (missing.length === 0) {
@@ -438,6 +445,8 @@ export class CaptureService {
           actor.householdId,
           [slot, ...missing],
           carePlanUnitId(input.drafts),
+          [],
+          this.householdProvinceHint(input.drafts, existingHousehold),
         ),
       );
       await this.appendAssistant(
@@ -633,19 +642,40 @@ export class CaptureService {
     let assistantQuestion = '';
     let options: Array<{ value: string; label: string }> = [];
     let skipHandled = false;
+    let pendingField: HouseholdProfileFieldFocus | undefined;
+    const preMissing = computeMissingRequired(nextDrafts);
+    const expectingUpdateField =
+      askedSlot === 'householdProfileUpdate' ||
+      (!askedSlot && preMissing.includes('householdProfileUpdate'));
 
     if (input.chip) {
-      const applied = await this.drafts.applyChip(
-        nextDrafts,
-        input.chip,
-        actor.householdId,
-        existingHousehold,
-        askedSlot,
-        previousOptions,
-      );
-      if (applied) {
+      const chipSlotKey = String(input.chip.slot ?? '')
+        .trim()
+        .toLowerCase();
+      const selectedField =
+        expectingUpdateField || chipSlotKey === 'householdprofileupdate'
+          ? resolveHouseholdProfileFieldSelection(
+              input.chip.value,
+              input.chip.label,
+              previousOptions,
+            )
+          : undefined;
+      if (selectedField) {
+        pendingField = selectedField;
         changed = true;
-        recomputeMissingRequired(nextDrafts, existingHousehold);
+      } else {
+        const applied = await this.drafts.applyChip(
+          nextDrafts,
+          input.chip,
+          actor.householdId,
+          existingHousehold,
+          askedSlot,
+          previousOptions,
+        );
+        if (applied) {
+          changed = true;
+          recomputeMissingRequired(nextDrafts, existingHousehold);
+        }
       }
     } else {
       if (nextDrafts.length > 0 && isCancelReplyText(text)) {
@@ -663,6 +693,18 @@ export class CaptureService {
           changed = markSlotDeferred(nextDrafts, target, text);
           skipHandled = true;
           if (changed) recomputeMissingRequired(nextDrafts, existingHousehold);
+        }
+      }
+      if (!skipHandled && expectingUpdateField) {
+        const selectedField = resolveHouseholdProfileFieldSelection(
+          text,
+          undefined,
+          previousOptions,
+        );
+        if (selectedField) {
+          pendingField = selectedField;
+          changed = true;
+          skipHandled = true;
         }
       }
       if (!skipHandled) {
@@ -809,6 +851,7 @@ export class CaptureService {
         existingHousehold,
         speciesHints,
         qAsked,
+        pendingField,
       });
     }
 
@@ -846,6 +889,60 @@ export class CaptureService {
     const source = input.source ?? 'user_text';
     const existingHousehold = await this.householdSnapshot(actor.householdId);
     if (targetInput.entityType === 'HOUSEHOLD_PROFILE') {
+      const isHouseholdUpdate =
+        targetInput.payload.intent === 'update_household_profile';
+      const setHouseholdField = (
+        path: string,
+        value: unknown,
+        status: FieldProvenance['status'] = 'confirmed',
+      ): void => {
+        if (
+          isHouseholdUpdate &&
+          sameHouseholdValue(path, value, existingHousehold)
+        ) {
+          removeDraftField(targetInput, path);
+          return;
+        }
+        setProfileDraftField(targetInput, path, value, source, status);
+      };
+      const setHouseholdLocationPart = (path: string, value: string): void => {
+        // Equal-to-existing clearing only applies to full location pairs or
+        // non-location fields. A single component can still form a changed
+        // province/commune pair with the other draft side.
+        setProfileDraftField(targetInput, path, value, source, 'confirmed');
+      };
+      const setHouseholdPair = (pair: {
+        provinceCode: string;
+        communeCode: string;
+      }): void => {
+        if (
+          isHouseholdUpdate &&
+          sameHouseholdValue(
+            'provinceCode',
+            pair.provinceCode,
+            existingHousehold,
+          ) &&
+          sameHouseholdValue('communeCode', pair.communeCode, existingHousehold)
+        ) {
+          removeDraftField(targetInput, 'provinceCode');
+          removeDraftField(targetInput, 'communeCode');
+          return;
+        }
+        setProfileDraftField(
+          targetInput,
+          'provinceCode',
+          pair.provinceCode,
+          source,
+          'confirmed',
+        );
+        setProfileDraftField(
+          targetInput,
+          'communeCode',
+          pair.communeCode,
+          source,
+          'confirmed',
+        );
+      };
       if (
         input.path === 'location' ||
         input.path === 'provinceCode' ||
@@ -859,13 +956,7 @@ export class CaptureService {
             raw,
           );
           if (input.path !== 'location' && looksLikeCodes) {
-            setProfileDraftField(
-              targetInput,
-              input.path,
-              raw.toUpperCase(),
-              source,
-              'confirmed',
-            );
+            setHouseholdLocationPart(input.path, raw.toUpperCase());
           } else {
             let resolved: { provinceCode: string; communeCode: string } | null =
               null;
@@ -889,20 +980,7 @@ export class CaptureService {
                 HOUSEHOLD_PROFILE_ERRORS.locationNotFound;
               throw badRequest(code, message);
             }
-            setProfileDraftField(
-              targetInput,
-              'provinceCode',
-              resolved.provinceCode,
-              source,
-              'confirmed',
-            );
-            setProfileDraftField(
-              targetInput,
-              'communeCode',
-              resolved.communeCode,
-              source,
-              'confirmed',
-            );
+            setHouseholdPair(resolved);
           }
         } else {
           const { code, message } =
@@ -911,35 +989,23 @@ export class CaptureService {
         }
       } else if (input.path === 'goals') {
         const values = canonicalGoalValues(input.value);
-        setProfileDraftField(
-          targetInput,
+        setHouseholdField(
           'goals',
           normalizeHouseholdProfilePatch({ goals: values }).goals ?? [],
-          source,
-          'confirmed',
         );
       } else if (input.path === 'sensitiveGroups') {
         const values = canonicalSensitiveGroupValues(input.value);
-        setProfileDraftField(
-          targetInput,
+        setHouseholdField(
           'sensitiveGroups',
           normalizeHouseholdProfilePatch({ sensitiveGroups: values })
             .sensitiveGroups ?? [],
-          source,
-          'confirmed',
         );
       } else if (
         input.path === 'displayName' ||
         input.path === 'provinceCode' ||
         input.path === 'communeCode'
       ) {
-        setProfileDraftField(
-          targetInput,
-          input.path,
-          input.value,
-          source,
-          'confirmed',
-        );
+        setHouseholdField(input.path, input.value);
       } else {
         const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
         throw badRequest(code, message);
@@ -976,7 +1042,7 @@ export class CaptureService {
         { confidence: 1, rawValue: input.value },
       );
       targetInput.payload.catalogStatus = speciesCatalogStatus(true);
-      const siteDraft = inputs.find((draft) => draft.entityType === 'SITE');
+      const siteDraft = siteDraftForUnit(inputs, targetInput);
       if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
         setProfileDraftField(
           siteDraft,
@@ -1047,6 +1113,8 @@ export class CaptureService {
           actor.householdId,
           [slot, ...missing],
           carePlanUnitId(inputs),
+          [],
+          this.householdProvinceHint(inputs, existingHousehold),
         ),
       );
       question = prompt.question;
@@ -1842,11 +1910,31 @@ export class CaptureService {
     return this.getSession(actor, sessionId);
   }
 
+  private householdProvinceHint(
+    drafts: CaptureDraftInput[],
+    existing?: ExistingHouseholdProfile,
+  ): string | undefined {
+    const householdDraft = drafts.find(
+      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    const draftProvince =
+      typeof householdDraft?.payload.provinceCode === 'string'
+        ? householdDraft.payload.provinceCode.trim()
+        : '';
+    if (draftProvince) return draftProvince.toUpperCase();
+    const existingProvince =
+      typeof existing?.provinceCode === 'string'
+        ? existing.provinceCode.trim()
+        : '';
+    return existingProvince ? existingProvince.toUpperCase() : undefined;
+  }
+
   private async optionsForMissing(
     householdId: string,
     missing: string[],
     excludeUnitId?: string,
     speciesHints: SpeciesCandidate[] = [],
+    provinceHint?: string,
   ): Promise<Array<{ value: string; label: string }>> {
     const first = missing[0];
     const templateOptions = (
@@ -1856,7 +1944,9 @@ export class CaptureService {
         value: chip.value,
         label: chip.label,
       }));
-    if (first === 'householdLocation') {
+    const locationOptions = async () => {
+      const provinceCode = provinceHint?.trim().toUpperCase();
+      if (!provinceCode) return [];
       const [communes, provinces] = await Promise.all([
         this.catalog.list('COMMUNE'),
         this.catalog.list('PROVINCE'),
@@ -1864,10 +1954,19 @@ export class CaptureService {
       const provinceNames = new Map(
         provinces.map((entry) => [entry.code ?? '', entry.name]),
       );
-      return communes.slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS).map((entry) => ({
-        value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
-        label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
-      }));
+      return communes
+        .filter(
+          (entry) =>
+            (entry.parentCode ?? '').trim().toUpperCase() === provinceCode,
+        )
+        .slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS)
+        .map((entry) => ({
+          value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
+          label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
+        }));
+    };
+    if (first === 'householdLocation') {
+      return locationOptions();
     }
     if (first === 'productionScale') return templateOptions('productionScale');
     if (first === 'productionStart') return templateOptions('productionStart');
@@ -1889,17 +1988,7 @@ export class CaptureService {
         .map(([value, label]) => ({ value, label }));
     }
     if (missing.includes('householdLocation')) {
-      const [communes, provinces] = await Promise.all([
-        this.catalog.list('COMMUNE'),
-        this.catalog.list('PROVINCE'),
-      ]);
-      const provinceNames = new Map(
-        provinces.map((entry) => [entry.code ?? '', entry.name]),
-      );
-      return communes.slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS).map((entry) => ({
-        value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
-        label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
-      }));
+      return locationOptions();
     }
     if (missing.includes('target')) {
       const units = await this.loadUnits(householdId);
@@ -2012,7 +2101,6 @@ export class CaptureService {
   ) {
     for (const draft of drafts) {
       draft.status = status;
-      recomputeMissingRequired([draft]);
     }
     return this.repo.replaceDrafts(
       sessionId,

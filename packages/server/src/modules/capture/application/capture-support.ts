@@ -242,14 +242,50 @@ export function invalidateHouseholdDependents(
 ): void {
   if (JSON.stringify(previousValue) === JSON.stringify(nextValue)) return;
   if (changedPath === 'provinceCode') {
-    // Changing the province invalidates the prior commune/ward pair.
+    // Only an actual change from an existing province invalidates the prior
+    // commune pair. Adding a province after entering a commune must keep the
+    // commune so catalog validation can check the new pair.
+    const hadProvince =
+      typeof previousValue === 'string' && previousValue.trim().length > 0;
     if (
+      hadProvince &&
       draft.payload.communeCode !== undefined &&
       draft.payload.communeCode !== nextValue
     ) {
       removeDraftField(draft, 'communeCode');
     }
   }
+}
+
+export function siteDraftForUnit(
+  drafts: CaptureDraftInput[],
+  unitDraft: CaptureDraftInput,
+): CaptureDraftInput | undefined {
+  if (unitDraft.entityType !== 'PRODUCTION_UNIT') return undefined;
+  const siteRef = unitDraft.payload.siteRef;
+  if (typeof siteRef === 'string' && siteRef.trim()) {
+    const byRef = drafts.find(
+      (draft) =>
+        draft.entityType === 'SITE' && draft.payload.localRef === siteRef,
+    );
+    if (byRef) return byRef;
+  }
+  const siteId = unitDraft.payload.siteId;
+  if (typeof siteId === 'string' && siteId.trim()) {
+    const byId = drafts.find(
+      (draft) =>
+        draft.entityType === 'SITE' &&
+        (draft.id === siteId || draft.targetId === siteId),
+    );
+    if (byId) return byId;
+  }
+  const siteDrafts = drafts.filter((draft) => draft.entityType === 'SITE');
+  const unitDrafts = drafts.filter(
+    (draft) => draft.entityType === 'PRODUCTION_UNIT',
+  );
+  return siteDrafts.length === 1 && unitDrafts.length === 1
+    ? siteDrafts[0]
+    : undefined;
 }
 
 const SPECIES_DEPENDENT_KEYS = [
@@ -495,6 +531,22 @@ export function setProfileDraftField(
         ? { rawValue: evidence.rawValue }
         : {}),
     });
+  }
+  if (
+    draft.entityType === 'HOUSEHOLD_PROFILE' &&
+    (path === 'provinceCode' || path === 'communeCode')
+  ) {
+    const hasProvince =
+      typeof draft.payload.provinceCode === 'string' &&
+      draft.payload.provinceCode.trim().length > 0;
+    const hasCommune =
+      typeof draft.payload.communeCode === 'string' &&
+      draft.payload.communeCode.trim().length > 0;
+    if (hasProvince && hasCommune) {
+      draft.fieldProvenance = draft.fieldProvenance.filter(
+        (entry) => entry.path !== 'householdLocation',
+      );
+    }
   }
 }
 

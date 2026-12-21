@@ -230,10 +230,23 @@ export function markSlotDeferred(
   let changed = false;
   if (slot === 'householdLocation' || slot === 'location') {
     if (householdDraft) {
+      const hasProvince =
+        typeof householdDraft.payload.provinceCode === 'string' &&
+        householdDraft.payload.provinceCode.trim().length > 0;
+      const hasCommune =
+        typeof householdDraft.payload.communeCode === 'string' &&
+        householdDraft.payload.communeCode.trim().length > 0;
+      if (!hasProvince) {
+        changed =
+          addDeferredEntry(householdDraft, 'provinceCode', rawText) || changed;
+      }
+      if (!hasCommune) {
+        changed =
+          addDeferredEntry(householdDraft, 'communeCode', rawText) || changed;
+      }
       changed =
-        addDeferredEntry(householdDraft, 'provinceCode', rawText) || changed;
-      changed =
-        addDeferredEntry(householdDraft, 'communeCode', rawText) || changed;
+        addDeferredEntry(householdDraft, 'householdLocation', rawText) ||
+        changed;
     }
     return changed;
   }
@@ -279,6 +292,7 @@ function unitMissingSpecies(unitDraft: CaptureDraftInput): boolean {
 export function nextHouseholdQuestionSlot(
   drafts: CaptureDraftInput[],
   existing?: ExistingHouseholdProfile,
+  includeOptional = true,
 ): string | null {
   const householdDraft = drafts.find(
     (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
@@ -346,6 +360,24 @@ export function nextHouseholdQuestionSlot(
     if (!hasScale && !hasDeferredSlot(drafts, 'productionScale')) {
       return 'productionScale';
     }
+    if (includeOptional) {
+      const hasDisplayName =
+        typeof householdDraft.payload.displayName === 'string' &&
+        householdDraft.payload.displayName.trim().length > 0;
+      const hasGoals =
+        Array.isArray(householdDraft.payload.goals) &&
+        householdDraft.payload.goals.length > 0;
+      const hasSensitiveGroups =
+        Array.isArray(householdDraft.payload.sensitiveGroups) &&
+        householdDraft.payload.sensitiveGroups.length > 0;
+      for (const [slot, present] of [
+        ['displayName', hasDisplayName],
+        ['goals', hasGoals],
+        ['sensitiveGroups', hasSensitiveGroups],
+      ] as const) {
+        if (!present && !hasDeferredSlot(drafts, slot)) return slot;
+      }
+    }
   }
   return null;
 }
@@ -383,6 +415,93 @@ export function countQuestionTurns(
     const meta = questionTurnMeta(turn.extractedSlots);
     return typeof meta.slot === 'string' && meta.slot.trim().length > 0;
   }).length;
+}
+
+export type HouseholdProfileFieldFocus =
+  'displayName' | 'householdLocation' | 'goals' | 'sensitiveGroups';
+
+/**
+ * Resolve a `householdProfileUpdate` chip/choice to the concrete household
+ * field the user wants to edit. Accepts machine values and Vietnamese labels
+ * from both PWA chips and Assistant Center choices.
+ */
+export function resolveHouseholdProfileFieldSelection(
+  value: unknown,
+  label?: string,
+  previousOptions: Array<{ value: string; label: string }> = [],
+): HouseholdProfileFieldFocus | undefined {
+  const resolved = resolveChipInput(value, label, previousOptions);
+  const candidates = [resolved.value, resolved.label, value, label];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const raw = candidate.trim();
+    if (!raw) continue;
+    const stripped = stripOptionPrefix(raw);
+    if (/^\d+$/.test(stripped)) continue;
+    const key = normalizeText(stripped)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (!key) continue;
+    if (
+      [
+        'displayname',
+        'display name',
+        'ho ten',
+        'hoten',
+        'ten hien thi',
+        'ten',
+        'name',
+      ].includes(key)
+    ) {
+      return 'displayName';
+    }
+    if (
+      [
+        'householdlocation',
+        'household location',
+        'location',
+        'noi o',
+        'noi o hien tai',
+        'dia ban',
+        'dia ban ho',
+        'provincecode',
+        'communecode',
+        'tinh thanh',
+        'xa phuong',
+      ].includes(key)
+    ) {
+      return 'householdLocation';
+    }
+    if (
+      [
+        'goals',
+        'goal',
+        'householdgoal',
+        'householdgoals',
+        'household goal',
+        'household goals',
+        'muc tieu',
+        'muc tieu ho',
+      ].includes(key)
+    ) {
+      return 'goals';
+    }
+    if (
+      [
+        'sensitivegroups',
+        'sensitivegroup',
+        'sensitive groups',
+        'sensitive group',
+        'householdsensitivegroup',
+        'householdsensitivegroups',
+        'nhom can chu y',
+        'nhom can luu y',
+      ].includes(key)
+    ) {
+      return 'sensitiveGroups';
+    }
+  }
+  return undefined;
 }
 
 export function stripOptionPrefix(value: string): string {

@@ -53,8 +53,10 @@ import {
   isAffirmativeReply,
   parseAppliedAtFromText,
   parseQuantityFromText,
+  removeDraftField,
   SITE_TYPE_LABEL,
   setProfileDraftField,
+  siteDraftForUnit,
 } from './capture-support.js';
 
 function slotEvidence(
@@ -1033,9 +1035,21 @@ export class CaptureDraftBuilder {
     source: 'user_voice' | 'user_text' | 'user_chip',
     rawQuote?: string,
   ): boolean {
-    const unitDraft = drafts.find(
+    const units = drafts.filter(
       (draft) => draft.entityType === 'PRODUCTION_UNIT',
     );
+    const unitDraft =
+      units.find((draft) => {
+        const hasLabel =
+          typeof draft.payload.speciesLabel === 'string' &&
+          draft.payload.speciesLabel.trim().length > 0;
+        const hasId =
+          typeof draft.payload.speciesId === 'string' &&
+          draft.payload.speciesId.trim().length > 0;
+        return (
+          !hasLabel || (draft.payload.catalogStatus !== 'UNVERIFIED' && !hasId)
+        );
+      }) ?? units[0];
     if (!unitDraft) return false;
     const previousId = unitDraft.payload.speciesId;
     const previousLabel = unitDraft.payload.speciesLabel;
@@ -1078,7 +1092,7 @@ export class CaptureDraftBuilder {
       'confirmed',
       { confidence: 1, rawValue },
     );
-    const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
+    const siteDraft = siteDraftForUnit(drafts, unitDraft);
     if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
       const name = `${SITE_TYPE_LABEL[siteDraft.payload.siteType] ?? 'Luống'} ${species.name}`;
       siteDraft.payload.name = name;
@@ -1470,7 +1484,7 @@ export class CaptureDraftBuilder {
         evidencePath = path,
       ): boolean => {
         if (isUpdate && sameHouseholdValue(path, value, existing)) {
-          return false;
+          return removeDraftField(householdDraft, path);
         }
         setProfileDraftField(
           householdDraft,
@@ -1492,7 +1506,15 @@ export class CaptureDraftBuilder {
           sameHouseholdValue('provinceCode', pair.provinceCode, existing) &&
           sameHouseholdValue('communeCode', pair.communeCode, existing)
         ) {
-          return false;
+          const removedProvince = removeDraftField(
+            householdDraft,
+            'provinceCode',
+          );
+          const removedCommune = removeDraftField(
+            householdDraft,
+            'communeCode',
+          );
+          return removedProvince || removedCommune;
         }
         setProfileDraftField(
           householdDraft,
@@ -1817,6 +1839,7 @@ export class CaptureDraftBuilder {
           careDraft,
           unit.id,
           householdId,
+          existing,
         );
       }
     }
@@ -1840,6 +1863,13 @@ export class CaptureDraftBuilder {
     let slot = String(
       resolved.slot ?? (genericSlot ? (askedSlot ?? '') : chip.slot) ?? '',
     ).trim();
+    if (
+      slot.toLowerCase() === 'householdprofileupdate' &&
+      askedSlot &&
+      askedSlot !== 'householdProfileUpdate'
+    ) {
+      slot = askedSlot;
+    }
     let value: unknown = resolved.value;
     const inferredPrefix =
       typeof value === 'string'
@@ -1913,7 +1943,16 @@ export class CaptureDraftBuilder {
           sameHouseholdValue('provinceCode', pair.provinceCode, existing) &&
           sameHouseholdValue('communeCode', pair.communeCode, existing)
         ) {
-          return false;
+          const removedProvince = removeDraftField(
+            householdDraft,
+            'provinceCode',
+          );
+          const removedCommune = removeDraftField(
+            householdDraft,
+            'communeCode',
+          );
+          recomputeMissingRequired(drafts, existing);
+          return removedProvince || removedCommune;
         }
         setProfileDraftField(
           householdDraft,
@@ -1953,7 +1992,9 @@ export class CaptureDraftBuilder {
         householdDraft.payload.intent === 'update_household_profile' &&
         sameHouseholdValue('goals', goals, existing)
       ) {
-        return false;
+        const removed = removeDraftField(householdDraft, 'goals');
+        recomputeMissingRequired(drafts, existing);
+        return removed;
       }
       setProfileDraftField(
         householdDraft,
@@ -1982,7 +2023,9 @@ export class CaptureDraftBuilder {
         householdDraft.payload.intent === 'update_household_profile' &&
         sameHouseholdValue('sensitiveGroups', groups, existing)
       ) {
-        return false;
+        const removed = removeDraftField(householdDraft, 'sensitiveGroups');
+        recomputeMissingRequired(drafts, existing);
+        return removed;
       }
       setProfileDraftField(
         householdDraft,
@@ -2007,7 +2050,9 @@ export class CaptureDraftBuilder {
         householdDraft.payload.intent === 'update_household_profile' &&
         sameHouseholdValue('displayName', name, existing)
       ) {
-        return false;
+        const removed = removeDraftField(householdDraft, 'displayName');
+        recomputeMissingRequired(drafts, existing);
+        return removed;
       }
       setProfileDraftField(
         householdDraft,
@@ -2145,6 +2190,7 @@ export class CaptureDraftBuilder {
           careDraft,
           unit.id,
           householdId,
+          existing,
         );
       }
       const eventDraft = drafts.find(
@@ -2174,7 +2220,7 @@ export class CaptureDraftBuilder {
         const outputType = inferOutputTypeFromDomain(unit.domain);
         if (outputType) eventDraft.payload.outputType = outputType;
       }
-      recomputeMissingRequired(drafts);
+      recomputeMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'product') {
@@ -2205,7 +2251,7 @@ export class CaptureDraftBuilder {
         const outputType = inferProductOutputType(product);
         if (outputType) applicationDraft.payload.outputType = outputType;
       }
-      recomputeMissingRequired(drafts);
+      recomputeMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'appliedat') {
@@ -2224,7 +2270,7 @@ export class CaptureDraftBuilder {
           source: 'user_chip',
           status: 'confirmed',
         });
-        recomputeMissingRequired(drafts);
+        recomputeMissingRequired(drafts, existing);
         return true;
       } catch {
         return false;
@@ -2243,7 +2289,7 @@ export class CaptureDraftBuilder {
         source: 'user_chip',
         status: 'confirmed',
       });
-      recomputeMissingRequired(drafts);
+      recomputeMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'eventtype') {
@@ -2258,7 +2304,7 @@ export class CaptureDraftBuilder {
         source: 'user_chip',
         status: 'confirmed',
       });
-      recomputeMissingRequired(drafts);
+      recomputeMissingRequired(drafts, existing);
       return true;
     }
     return false;
@@ -2269,6 +2315,7 @@ export class CaptureDraftBuilder {
     careDraft: CaptureDraftInput,
     unitId: string,
     householdId: string,
+    existing?: ExistingHouseholdProfile,
   ): Promise<boolean> {
     const rebuilt = await this.carePlanning.buildCaptureDraft({
       householdId,
@@ -2281,7 +2328,7 @@ export class CaptureDraftBuilder {
     careDraft.missingRequired = rebuilt.missingRequired;
     careDraft.missingRecommended = rebuilt.missingRecommended;
     careDraft.warnings = rebuilt.warnings;
-    recomputeMissingRequired(drafts);
+    recomputeMissingRequired(drafts, existing);
     return true;
   }
 }

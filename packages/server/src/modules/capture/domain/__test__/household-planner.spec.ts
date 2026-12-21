@@ -6,6 +6,7 @@ import {
   hasDeferredSlot,
   markSlotDeferred,
   nextHouseholdQuestionSlot,
+  resolveHouseholdProfileFieldSelection,
 } from '../household-planner.js';
 
 function draft(
@@ -108,5 +109,77 @@ describe('household slot planner', () => {
     expect(
       askedSlotFromTurns([{ role: 'ASSISTANT', extractedSlots: {} }]),
     ).toBeUndefined();
+  });
+  it('maps chip values and labels to the pending update field', () => {
+    expect(resolveHouseholdProfileFieldSelection('displayName', 'Họ tên')).toBe(
+      'displayName',
+    );
+    expect(resolveHouseholdProfileFieldSelection('location', 'Nơi ở')).toBe(
+      'householdLocation',
+    );
+    expect(resolveHouseholdProfileFieldSelection('goals', 'Mục tiêu')).toBe(
+      'goals',
+    );
+    expect(
+      resolveHouseholdProfileFieldSelection(
+        'sensitiveGroups',
+        'Nhóm cần chú ý',
+      ),
+    ).toBe('sensitiveGroups');
+    expect(
+      resolveHouseholdProfileFieldSelection('option:1', 'Họ tên', [
+        { value: 'goals', label: 'Mục tiêu' },
+        { value: 'displayName', label: 'Họ tên' },
+      ]),
+    ).toBe('displayName');
+    expect(
+      resolveHouseholdProfileFieldSelection('market_sale', 'Bán ra thị trường'),
+    ).toBeUndefined();
+  });
+
+  it('asks optional slots after scale only when enabled and marks partial location deferred', () => {
+    const drafts = [
+      draft('HOUSEHOLD_PROFILE', {
+        intent: 'onboarding_conversation',
+        displayName: 'Hộ A',
+      }),
+      draft('SITE', { intent: 'create_crop_planting', areaM2: 20 }),
+      draft('PRODUCTION_UNIT', {
+        intent: 'create_crop_planting',
+        speciesLabel: 'Cải ngọt',
+        speciesId: 'CROP_CABBAGE_SWEET',
+        startDate: '2026-12-21',
+      }),
+    ];
+    const existing = {
+      provinceCode: '01',
+      communeCode: '00004',
+      displayName: 'Hộ A',
+      goals: [],
+      sensitiveGroups: [],
+    };
+    expect(nextHouseholdQuestionSlot(drafts, existing, false)).toBeNull();
+    expect(nextHouseholdQuestionSlot(drafts, existing)).toBe('goals');
+    markSlotDeferred(drafts, 'goals', 'Để sau');
+    expect(nextHouseholdQuestionSlot(drafts, existing)).toBe('sensitiveGroups');
+
+    const partial = [
+      draft('HOUSEHOLD_PROFILE', {
+        intent: 'update_household_profile',
+        provinceCode: '01',
+      }),
+    ];
+    expect(markSlotDeferred(partial, 'householdLocation', 'Để sau')).toBe(true);
+    expect(hasDeferredSlot(partial, 'householdLocation')).toBe(true);
+    const locationDeferred = partial[0]?.fieldProvenance.find(
+      (entry) => entry.path === 'householdLocation',
+    );
+    expect(locationDeferred).toMatchObject({
+      source: 'user_skip',
+      status: 'deferred',
+    });
+    expect(
+      partial[0]?.fieldProvenance.find((entry) => entry.path === 'communeCode'),
+    ).toMatchObject({ source: 'user_skip', status: 'deferred' });
   });
 });
