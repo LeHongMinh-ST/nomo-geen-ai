@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/svelte-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
@@ -612,17 +612,77 @@ describe('DiagnosisScreen real backend flow', () => {
 		);
 	});
 
-	it('uses field context copy instead of crop wording for livestock and aquaculture', async () => {
-		(page as unknown as { url: URL }).url = new URL('http://localhost/diagnosis?field=livestock');
-		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
-		expect(await view.findByRole('heading', { name: 'Chụp ảnh vật nuôi' })).toBeTruthy();
-		expect(await view.findByText('Chăn nuôi')).toBeTruthy();
-		view.unmount();
+	it('uses field context copy and field-specific camera guide parts for all three fields', async () => {
+		const fields = [
+			{
+				field: 'crop',
+				heading: 'Chụp ảnh cây trồng',
+				hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+				parts: ['Lá', 'Thân', 'Quả'],
+				badge: 'Trồng trọt',
+			},
+			{
+				field: 'livestock',
+				heading: 'Chụp ảnh vật nuôi',
+				hint: 'Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.',
+				parts: ['Toàn thân', 'Da/lông', 'Vùng bất thường'],
+				badge: 'Chăn nuôi',
+			},
+			{
+				field: 'aquaculture',
+				heading: 'Chụp ảnh thuỷ sản',
+				hint: 'Chụp rõ con cá, tôm hoặc vùng bất thường, tránh loá mặt nước và giữ chắc tay.',
+				parts: ['Toàn con', 'Đầu/mang', 'Vùng bất thường'],
+				badge: 'Thuỷ sản',
+			},
+		];
 
-		(page as unknown as { url: URL }).url = new URL('http://localhost/diagnosis?field=aquaculture');
-		const second = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
-		expect(await second.findByRole('heading', { name: 'Chụp ảnh thuỷ sản' })).toBeTruthy();
-		expect(await second.findByText('Thuỷ sản')).toBeTruthy();
+		for (const item of fields) {
+			(page as unknown as { url: URL }).url = new URL(
+				`http://localhost/diagnosis?field=${item.field}`,
+			);
+			const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+			const overlay = await view.findByRole('region', { name: item.heading });
+			expect(await view.findByText(item.badge)).toBeTruthy();
+			expect(within(overlay).getByText(item.hint)).toBeTruthy();
+			for (const part of item.parts) {
+				expect(within(overlay).getByRole('button', { name: part })).toBeTruthy();
+			}
+			if (item.field !== 'crop') {
+				expect(within(overlay).queryByRole('button', { name: 'Lá' })).toBeNull();
+				expect(within(overlay).queryByRole('button', { name: 'Thân' })).toBeNull();
+				expect(within(overlay).queryByRole('button', { name: 'Quả' })).toBeNull();
+			}
+			view.unmount();
+		}
+	});
+
+	it('clears species when switching to a unit without speciesId', async () => {
+		(page as unknown as { url: URL }).url = new URL(
+			'http://localhost/diagnosis?unitId=unit-1&speciesId=CROP_CABBAGE_SWEET',
+		);
+		apiMock.getFarmProfile.mockResolvedValue(
+			makeProfile([
+				{ id: 'unit-1', speciesId: 'CROP_CABBAGE_SWEET', speciesLabel: 'Cải ngọt' },
+				{ id: 'unit-2', speciesId: null, speciesLabel: 'Đàn chưa rõ loài' },
+			]),
+		);
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase({ unitId: 'unit-2' }));
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		const unitSelect = await view.findByRole('button', { name: /Đơn vị sản xuất/ });
+		await waitFor(() => expect(unitSelect.textContent).toContain('Cải ngọt'));
+		await fireEvent.click(unitSelect);
+		await fireEvent.click(view.getByRole('option', { name: /Đàn chưa rõ loài/ }));
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		await waitFor(() =>
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				unitId: 'unit-2',
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
+		);
 	});
 
 	it.each([

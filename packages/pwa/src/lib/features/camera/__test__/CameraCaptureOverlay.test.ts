@@ -41,6 +41,38 @@ describe('CameraCaptureOverlay', () => {
 		expect(onPlantPartChange).toHaveBeenCalledWith('fruit');
 	});
 
+	it('hiển thị copy và guide parts theo field được truyền vào', async () => {
+		const onPlantPartChange = vi.fn();
+		const { getByText, getByRole, queryByRole } = render(CameraCaptureOverlay, {
+			props: {
+				mode: 'diagnosis',
+				permission: 'ready',
+				title: 'Chụp ảnh vật nuôi',
+				hint: 'Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.',
+				parts: [
+					{ id: 'body', label: 'Toàn thân' },
+					{ id: 'skin', label: 'Da/lông' },
+					{ id: 'lesion', label: 'Vùng bất thường' },
+				],
+				onPlantPartChange,
+			},
+		});
+
+		expect(getByText('Chụp ảnh vật nuôi')).toBeTruthy();
+		expect(
+			getByText('Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.'),
+		).toBeTruthy();
+		expect(getByRole('button', { name: 'Toàn thân' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Da/lông' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Vùng bất thường' })).toBeTruthy();
+		expect(queryByRole('button', { name: 'Lá' })).toBeNull();
+		expect(queryByRole('button', { name: 'Thân' })).toBeNull();
+		expect(queryByRole('button', { name: 'Quả' })).toBeNull();
+
+		await fireEvent.click(getByRole('button', { name: 'Da/lông' }));
+		expect(onPlantPartChange).toHaveBeenCalledWith('skin');
+	});
+
 	it('chế độ đọc nhãn hiển thị 3 vùng chữ và trạng thái nhận diện vùng', async () => {
 		const { getByText, rerender } = render(CameraCaptureOverlay, {
 			props: { mode: 'label', detectedRegions: 3 },

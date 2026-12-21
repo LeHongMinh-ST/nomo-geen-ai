@@ -2,7 +2,15 @@ export type CameraMode = 'diagnosis' | 'label';
 
 export type CameraPermission = 'idle' | 'requesting' | 'ready' | 'denied' | 'error';
 
-export type DiagnosisPlantPart = 'leaf' | 'stem' | 'fruit';
+export type DiagnosisGuidePart =
+	'leaf' | 'stem' | 'fruit' | 'body' | 'skin' | 'lesion' | 'whole' | 'gills';
+
+export type DiagnosisPlantPart = DiagnosisGuidePart;
+
+export interface DiagnosisGuidePartOption {
+	id: DiagnosisGuidePart;
+	label: string;
+}
 
 export type ImageQualityIssue = 'blurry' | 'dark' | 'far';
 

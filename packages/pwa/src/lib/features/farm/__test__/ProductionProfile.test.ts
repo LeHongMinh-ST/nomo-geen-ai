@@ -11,6 +11,8 @@ import {
 	type FarmProfileResponse,
 	type SafetyStatusResponse,
 } from '#lib/kernel/api';
+import { page } from '$app/state';
+import FarmProfileScreen from '../components/FarmProfileScreen.svelte';
 import { buildUnitPatch, healthStatusMeta, unitToForm } from '../profile-model';
 import FarmProfileHarness from './FarmProfileHarness.svelte';
 
@@ -312,6 +314,7 @@ function mockSuccess(profile = makeProfile()): void {
 describe('Hồ sơ sản xuất /farm', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		(page as unknown as { url: URL }).url = new URL('http://localhost/farm');
 		authState.session = {
 			account: {
 				accountId: 'acc-1',
@@ -376,6 +379,29 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(getByRole('button', { name: 'Đánh giá VietGAP nội bộ' })).toBeTruthy();
 		expect(getAllByText('Cải ngọt').length).toBeGreaterThan(0);
 		expect(apiMock.patchFarmProfile).not.toHaveBeenCalled();
+	});
+
+	it('đọc unitId, cuộn tới khối sức khỏe sau lazy load và làm nổi ca của đơn vị', async () => {
+		mockSuccess();
+		(page as unknown as { url: URL }).url = new URL(
+			'http://localhost/farm?unitId=unit-1#farm-health-heading',
+		);
+		const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+		let scrolledElementId = '';
+		HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
+			scrolledElementId = this.id;
+		});
+		try {
+			const { findByRole, findByText } = render(FarmProfileScreen);
+			expect(await findByText('Vườn E2E')).toBeTruthy();
+			const healthHeading = await findByRole('heading', { level: 2, name: 'Sức khỏe' });
+			expect(healthHeading.id).toBe('farm-health-heading');
+			await waitFor(() => expect(scrolledElementId).toBe('farm-health-heading'));
+			const focusedCase = await findByRole('article', { name: 'Ca gần nhất' });
+			expect(focusedCase.getAttribute('aria-current')).toBe('true');
+		} finally {
+			HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+		}
 	});
 
 	it('rỗng từng khối có cấu trúc, không null/vỡ', async () => {

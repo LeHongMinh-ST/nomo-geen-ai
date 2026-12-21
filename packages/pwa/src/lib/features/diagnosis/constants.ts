@@ -1,3 +1,5 @@
+import type { DiagnosisGuidePartOption } from '#lib/features/camera';
+
 /**
  * Copy, routes and labels for the real photo diagnosis flow.
  * UI copy is Vietnamese; identifiers and comments stay English.
@@ -26,6 +28,7 @@ export const diagnosisFieldCopy: Record<
 		cameraTitle: string;
 		cameraHint: string;
 		previewAlt: string;
+		guideParts: readonly DiagnosisGuidePartOption[];
 	}
 > = {
 	crop: {
@@ -38,6 +41,11 @@ export const diagnosisFieldCopy: Record<
 		cameraHint:
 			'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
 		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
+		guideParts: [
+			{ id: 'leaf', label: 'Lá' },
+			{ id: 'stem', label: 'Thân' },
+			{ id: 'fruit', label: 'Quả' },
+		],
 	},
 	livestock: {
 		label: 'Chăn nuôi',
@@ -48,6 +56,11 @@ export const diagnosisFieldCopy: Record<
 		cameraTitle: 'Chụp ảnh vật nuôi',
 		cameraHint: 'Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.',
 		previewAlt: 'Ảnh vật nuôi vừa chụp để chẩn đoán',
+		guideParts: [
+			{ id: 'body', label: 'Toàn thân' },
+			{ id: 'skin', label: 'Da/lông' },
+			{ id: 'lesion', label: 'Vùng bất thường' },
+		],
 	},
 	aquaculture: {
 		label: 'Thuỷ sản',
@@ -58,6 +71,11 @@ export const diagnosisFieldCopy: Record<
 		cameraTitle: 'Chụp ảnh thuỷ sản',
 		cameraHint: 'Chụp rõ con cá, tôm hoặc vùng bất thường, tránh loá mặt nước và giữ chắc tay.',
 		previewAlt: 'Ảnh thuỷ sản vừa chụp để chẩn đoán',
+		guideParts: [
+			{ id: 'whole', label: 'Toàn con' },
+			{ id: 'gills', label: 'Đầu/mang' },
+			{ id: 'lesion', label: 'Vùng bất thường' },
+		],
 	},
 };
 

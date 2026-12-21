@@ -435,11 +435,7 @@
 	function handleUnitChange(value: string): void {
 		selectedUnitId = value;
 		const unit = units.find((item) => item.id === value);
-		if (unit?.speciesId) {
-			selectedSpeciesId = unit.speciesId;
-		} else if (!value) {
-			selectedSpeciesId = '';
-		}
+		selectedSpeciesId = unit?.speciesId ?? '';
 	}
 
 	function handleSpeciesChange(value: string): void {
@@ -1182,6 +1178,10 @@
 					</header>
 					<CameraCaptureOverlay
 						mode="diagnosis"
+						title={fieldCopy.cameraTitle}
+						hint={fieldCopy.cameraHint}
+						previewAlt={fieldCopy.previewAlt}
+						parts={fieldCopy.guideParts}
 						permission={permission}
 						errorMessage={cameraError || undefined}
 						stream={stream}

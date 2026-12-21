@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import type { VietGapUnit } from '#lib/features/safety';
@@ -23,6 +23,7 @@
 		offlineCacheStatus,
 	} from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { page } from '$app/state';
 	import { farmRoutes, productionProfileCopy } from '../constants';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
@@ -34,6 +35,9 @@
 	import UnitEditSheet from './UnitEditSheet.svelte';
 
 	const copy = productionProfileCopy;
+	const requestedUnitId = $derived(page.url.searchParams.get('unitId')?.trim() ?? '');
+	const requestedAnchorId = $derived(page.url.hash.replace(/^#/, '').trim());
+	let lastScrolledKey = '';
 	const householdId = $derived(authState.session?.household.householdId ?? null);
 	const profileCacheKey = $derived(offlineCacheKey(householdId, 'farmProfile'));
 	const profileCache = $derived(offlineCacheStatus(profileCacheKey));
@@ -133,6 +137,25 @@
 		void loadPlans();
 		void loadToday();
 		void loadSafetyStatus();
+	});
+
+	async function scrollToRequestedAnchor(): Promise<void> {
+		if (!profile || profileLoading) return;
+		const targetId = requestedAnchorId || (requestedUnitId ? 'farm-health-heading' : '');
+		if (!targetId) return;
+		const key = `${page.url.pathname}${page.url.search}${page.url.hash}`;
+		if (lastScrolledKey === key) return;
+		await tick();
+		const target = document.getElementById(targetId);
+		if (!target) return;
+		lastScrolledKey = key;
+		if (typeof target.scrollIntoView === 'function') {
+			target.scrollIntoView({ block: 'start' });
+		}
+	}
+
+	$effect(() => {
+		void scrollToRequestedAnchor();
 	});
 
 	function notify(message: string): void {
@@ -274,7 +297,7 @@
 				onRetryPlans={() => void loadPlans()}
 				onRetryToday={() => void loadToday()}
 			/>
-			<HealthProfileSection health={profile.health} />
+			<HealthProfileSection health={profile.health} focusUnitId={requestedUnitId} />
 			<SafetyProfileSection
 				safety={profile.safety}
 				status={safetyStatus}
