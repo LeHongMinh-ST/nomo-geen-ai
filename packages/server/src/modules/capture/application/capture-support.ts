@@ -49,6 +49,8 @@ export const SITE_TYPE_LABEL: Record<string, string> = {
   NHA_MANG: 'Nhà màng',
   RUONG: 'Ruộng',
   VUON: 'Vườn',
+  CHUONG: 'Chuồng',
+  AO: 'Ao',
 };
 
 export const CARE_LABEL: Record<string, string> = {
@@ -66,6 +68,7 @@ export function compactContext(
   if (context.farmId) result.farmId = context.farmId;
   if (context.siteId) result.siteId = context.siteId;
   if (context.unitId) result.unitId = context.unitId;
+  if (context.careTaskId) result.careTaskId = context.careTaskId;
   if (context.screen) result.screen = context.screen;
   if (context.conversationId) result.conversationId = context.conversationId;
   return result;
@@ -385,6 +388,9 @@ export function asStringArray(value: unknown): string[] {
 }
 
 export function detectInputEventType(normalizedText: string): string {
+  if (/\b(tiem phong|tiem vac|vac xin|vaccine)\b/.test(normalizedText)) {
+    return 'vaccination';
+  }
   return /\b(bon phan|phan bon|bon)\b/.test(normalizedText)
     ? 'fertilizing'
     : 'pesticide_application';

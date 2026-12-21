@@ -1,4 +1,9 @@
-import { EventType, FarmType, SiteType } from '@prisma/client';
+import {
+  EventType,
+  FarmType,
+  ProductionDomain,
+  SiteType,
+} from '@prisma/client';
 import { badRequest, conflict } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { validateLocation } from '../../access-household/domain/household.js';
@@ -12,6 +17,12 @@ export const ALLOWED_EVENT_TYPES: Record<string, true> = {
   [EventType.OBSERVATION]: true,
   [EventType.FERTILIZING]: true,
   [EventType.PESTICIDE_APPLICATION]: true,
+  [EventType.FEEDING]: true,
+  [EventType.VACCINATION]: true,
+  [EventType.WEIGHING]: true,
+  [EventType.EGG_COLLECTION]: true,
+  [EventType.WATER_QUALITY_CHECK]: true,
+  [EventType.HARVEST]: true,
 };
 
 export const ALLOWED_SITE_TYPES: Record<string, true> = {
@@ -21,7 +32,33 @@ export const ALLOWED_SITE_TYPES: Record<string, true> = {
   [SiteType.NHA_MANG]: true,
   [SiteType.RUONG]: true,
   [SiteType.VUON]: true,
+  [SiteType.CHUONG]: true,
+  [SiteType.AO]: true,
 };
+
+const PRODUCTION_DOMAINS: Record<string, true> = Object.fromEntries(
+  Object.values(ProductionDomain).map((value) => [value, true]),
+);
+
+export function assertProductionDomain(value: unknown): ProductionDomain {
+  if (typeof value !== 'string' || !PRODUCTION_DOMAINS[value]) {
+    throw badRequest(
+      'INVALID_PRODUCTION_DOMAIN',
+      'Lĩnh vực sản xuất không hợp lệ.',
+    );
+  }
+  return value as ProductionDomain;
+}
+
+export function speciesDomainPrefix(
+  speciesId: string | null | undefined,
+): ProductionDomain | null {
+  if (!speciesId) return null;
+  if (speciesId.startsWith('CROP_')) return 'CROP';
+  if (speciesId.startsWith('LIVESTOCK_')) return 'LIVESTOCK';
+  if (speciesId.startsWith('AQUA_')) return 'AQUA';
+  return null;
+}
 
 export const FARM_PROFILE_FIELDS = [
   'displayName',
@@ -430,6 +467,33 @@ export function normalizeUnitPatch(
       out.plantCount = raw.plantCount;
     }
   }
+  if (Object.hasOwn(raw, 'stockCount')) {
+    if (raw.stockCount === null || raw.stockCount === undefined) {
+      out.stockCount = null;
+    } else if (
+      typeof raw.stockCount !== 'number' ||
+      !Number.isInteger(raw.stockCount) ||
+      raw.stockCount <= 0
+    ) {
+      throw badRequest(
+        'INVALID_STOCK_COUNT',
+        'Số lượng con/đàn phải là số nguyên dương.',
+      );
+    } else {
+      out.stockCount = raw.stockCount;
+    }
+  }
+  if (Object.hasOwn(raw, 'domain')) {
+    out.domain = assertProductionDomain(raw.domain);
+  }
+  if (Object.hasOwn(raw, 'speciesId')) {
+    out.speciesId = normalizeNullableString(
+      raw.speciesId,
+      80,
+      'INVALID_SPECIES_ID',
+      'Mã loài tối đa 80 ký tự.',
+    );
+  }
   if (Object.hasOwn(raw, 'status')) {
     if (typeof raw.status !== 'string' || !UNIT_STATUSES[raw.status]) {
       throw badRequest(
@@ -544,7 +608,8 @@ export function assertEventAllowed(
   }
   const isInputApplication =
     eventType === EventType.FERTILIZING ||
-    eventType === EventType.PESTICIDE_APPLICATION;
+    eventType === EventType.PESTICIDE_APPLICATION ||
+    eventType === EventType.VACCINATION;
   if (isInputApplication) return;
   for (const key of Object.keys(payload)) {
     if (UNSAFE_PAYLOAD_KEYS.includes(key)) {
@@ -557,19 +622,56 @@ export function assertEventAllowed(
 }
 
 export function prepareUnitUpdate(
-  current: { speciesLabel: string },
+  current: {
+    speciesLabel: string;
+    speciesId?: string | null;
+    domain?: ProductionDomain | null;
+  },
   raw: Record<string, unknown>,
 ): Record<string, unknown> {
-  return withCatalogResetForSpeciesChange(current, normalizeUnitPatch(raw));
+  const patch = withCatalogResetForSpeciesChange(
+    current,
+    normalizeUnitPatch(raw),
+  );
+  if (patch.domain !== undefined && patch.speciesId !== undefined) {
+    assertDomainMatchesSpecies(
+      String(patch.domain),
+      patch.speciesId as string | null,
+    );
+  }
+  if (
+    patch.domain !== undefined &&
+    patch.speciesId === undefined &&
+    current.speciesId
+  ) {
+    assertDomainMatchesSpecies(String(patch.domain), current.speciesId);
+  }
+  return patch;
+}
+
+function assertDomainMatchesSpecies(
+  domain: string,
+  speciesId: string | null,
+): void {
+  const speciesDomain = speciesDomainPrefix(speciesId);
+  if (speciesDomain && speciesDomain !== domain) {
+    throw badRequest(
+      'SPECIES_DOMAIN_MISMATCH',
+      'Loài không thuộc lĩnh vực sản xuất đã chọn.',
+      { domain, speciesId },
+    );
+  }
 }
 
 export interface NewProductionUnitInput {
   speciesLabel: string;
   speciesId: string | null;
+  domain: ProductionDomain;
   catalogStatus: 'VERIFIED' | 'UNVERIFIED';
   startDate: Date;
   areaM2: number | null;
   plantCount: number | null;
+  stockCount: number | null;
   variety?: string;
   purpose?: string;
   plantingMethod?: string;
@@ -593,6 +695,18 @@ export function parseNewProductionUnitInput(
     typeof payload.speciesId === 'string' && payload.speciesId.trim()
       ? payload.speciesId.trim()
       : null;
+  const domain =
+    payload.domain === undefined
+      ? 'CROP'
+      : assertProductionDomain(payload.domain);
+  const speciesDomain = speciesDomainPrefix(speciesId);
+  if (speciesDomain && speciesDomain !== domain) {
+    throw badRequest(
+      'SPECIES_DOMAIN_MISMATCH',
+      'Loài không thuộc lĩnh vực sản xuất đã chọn.',
+      { domain, speciesId },
+    );
+  }
   const catalogStatus =
     payload.catalogStatus === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED';
   if (catalogStatus === 'VERIFIED' && !speciesId) {
@@ -623,13 +737,29 @@ export function parseNewProductionUnitInput(
     }
     plantCount = payload.plantCount;
   }
+  let stockCount: number | null = null;
+  if (payload.stockCount !== undefined && payload.stockCount !== null) {
+    if (
+      typeof payload.stockCount !== 'number' ||
+      !Number.isInteger(payload.stockCount) ||
+      payload.stockCount <= 0
+    ) {
+      throw badRequest(
+        'INVALID_STOCK_COUNT',
+        'Số lượng con/đàn phải là số nguyên dương.',
+      );
+    }
+    stockCount = payload.stockCount;
+  }
   return {
     speciesLabel,
     speciesId,
+    domain,
     catalogStatus,
     startDate,
     areaM2,
     plantCount,
+    stockCount,
     ...(typeof payload.variety === 'string'
       ? { variety: payload.variety }
       : {}),

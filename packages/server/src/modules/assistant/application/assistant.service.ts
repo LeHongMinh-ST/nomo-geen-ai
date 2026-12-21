@@ -11,7 +11,10 @@ import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
+import {
+  hasQuestionCue,
+  normalizeText,
+} from '../../../shared/text/text.util.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
@@ -26,7 +29,11 @@ import type {
   IntentExtractionResult,
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
-import { isCanonicalIntent } from '../../ai-gateway/domain/intent.js';
+import {
+  type IntentMode,
+  isCanonicalIntent,
+  isIntentMode,
+} from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import {
@@ -49,6 +56,11 @@ import { ContextBuilder } from './context-builder.service.js';
 
 type AnswerKindEnum = AnswerKind;
 
+const CAPTURE_MODE_AUTO_CONFIDENCE = 0.85;
+const CAPTURE_MODE_ASK_CONFIDENCE = 0.6;
+const MIXED_CHOICE_QUESTION =
+  'Mình thấy bạn vừa muốn ghi nhận vừa có câu hỏi. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
+
 @Injectable()
 export class AssistantService {
   constructor(
@@ -70,7 +82,14 @@ export class AssistantService {
     actor: AuthenticatedActor,
     input: SendAssistantMessageInput,
   ): Promise<AssistantResponse> {
-    const text = (input.text ?? input.transcript ?? '').trim();
+    const choiceValue = input.choice?.value?.trim();
+    const text = (
+      input.text ??
+      input.choice?.label ??
+      choiceValue ??
+      input.transcript ??
+      ''
+    ).trim();
     if (!text) {
       throw badRequest('MESSAGE_REQUIRED', 'Cần gửi nội dung tin nhắn.');
     }
@@ -138,11 +157,13 @@ export class AssistantService {
 
     let core: CoreAnswer;
     let primaryIntent = 'blocked';
+    let primaryMode: IntentMode = 'UNCERTAIN';
     let modelVersion = 'policy.v1';
     let promptVersion = 'assistant.v1';
     let kbVersion = 'none';
 
     if (isPrescriptionRequest(text)) {
+      primaryMode = 'SAFETY_CHECK';
       core = {
         kind: 'BLOCKED',
         blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
@@ -154,17 +175,116 @@ export class AssistantService {
         },
       };
       promptVersion = 'assistant-prescription.v1';
+    } else if (choiceValue === 'ask_question' || choiceValue === 'capture') {
+      const sourceText =
+        (await this.findPreviousUserText(conversation.id)) ?? text;
+      if (choiceValue === 'ask_question') {
+        primaryIntent = 'ask_question';
+        primaryMode = 'ASK';
+        const routed = await this.route({
+          actor,
+          conversationId: conversation.id,
+          text: sourceText,
+          modality,
+          snapshot,
+          extraction: {
+            mode: 'ASK',
+            confidence: 1,
+            items: [
+              {
+                intent: 'ask_question',
+                slots: { rawText: sourceText },
+                confidence: 1,
+                rawQuote: sourceText,
+              },
+            ],
+            modelVersion: 'policy.v1',
+            promptVersion: 'assistant-clarify-choice.v1',
+          },
+          primaryIntent,
+          screenContext: input.screenContext,
+          captureSessionId: input.captureSessionId,
+          requestedUnitId: built.requestedUnitId,
+          requestedSiteId: built.requestedSiteId,
+        });
+        core = routed.core;
+        modelVersion = routed.modelVersion;
+        promptVersion = routed.promptVersion;
+        kbVersion = routed.kbVersion;
+      } else {
+        const extraction = await this.ai.extract(sourceText, {
+          householdId: actor.householdId,
+          conversationId: conversation.id,
+        });
+        const captureExtraction: IntentExtractionResult = {
+          ...extraction,
+          items: extraction.items.filter((item) =>
+            isAllowedIntent(item.intent),
+          ),
+        };
+        if (captureExtraction.items.length === 0) {
+          primaryIntent = 'uncertain';
+          primaryMode = 'UNCERTAIN';
+          core = {
+            kind: 'CLARIFY',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            clarification: {
+              question:
+                'Bạn hãy nói rõ việc muốn ghi nhận, ví dụ: "Hôm nay tưới nước cho cải ngọt".',
+              options: [],
+            },
+          };
+          promptVersion = 'assistant-clarify.v1';
+        } else {
+          primaryIntent = selectPrimaryIntent(captureExtraction);
+          primaryMode = modeForIntent(primaryIntent);
+          const routed = await this.captureFlow(
+            {
+              actor,
+              conversationId: conversation.id,
+              text: sourceText,
+              modality: 'TEXT',
+              extraction: captureExtraction,
+              screenContext: input.screenContext,
+              captureSessionId: input.captureSessionId,
+            },
+            snapshot,
+          );
+          core = routed.core;
+          modelVersion = routed.modelVersion;
+          promptVersion = routed.promptVersion;
+          kbVersion = routed.kbVersion;
+        }
+      }
     } else {
-      const extraction = await this.ai.extract(text, {
-        householdId: actor.householdId,
-        conversationId: conversation.id,
-      });
+      const profileEditPrompt =
+        /^(?:(?:toi|minh|em)\s+)?(?:muon\s+)?(?:sua|cap nhat|doi|thay doi)\s+thong tin\s+ca nhan[.!?]*$/.test(
+          normalizeText(text),
+        );
+      const extraction: IntentExtractionResult = profileEditPrompt
+        ? {
+            mode: 'PROFILE',
+            confidence: 0.95,
+            items: [
+              {
+                intent: 'update_household_profile',
+                slots: { rawText: text },
+                confidence: 0.95,
+                rawQuote: text,
+              },
+            ],
+            modelVersion: 'policy.v1',
+            promptVersion: 'assistant-profile-edit.v1',
+          }
+        : await this.ai.extract(text, {
+            householdId: actor.householdId,
+            conversationId: conversation.id,
+          });
       primaryIntent = selectPrimaryIntent(extraction);
-      if (
-        isApplicationConsequenceQuestion(text) &&
-        primaryIntent !== 'safety_check'
-      ) {
+      primaryMode = resolveExtractionMode(extraction, primaryIntent);
+      if (isApplicationConsequenceQuestion(text)) {
         primaryIntent = 'safety_check';
+        primaryMode = 'SAFETY_CHECK';
       }
       const routed = await this.route({
         actor,
@@ -214,6 +334,7 @@ export class AssistantService {
         metadata: {
           kind: core.kind,
           intent: primaryIntent,
+          mode: primaryMode,
           policyVersion: core.policyVersion,
           contextVersion: snapshot.version,
           assistantResponse: responseWithoutIds,
@@ -254,10 +375,20 @@ export class AssistantService {
     promptVersion: string;
     kbVersion: string;
   }> {
-    const { actor, text, snapshot, primaryIntent } = input;
+    const { actor, text, snapshot, primaryIntent, extraction } = input;
     const screen = input.screenContext;
+    const mode = resolveExtractionMode(extraction, primaryIntent);
+    const confidence = Number.isFinite(extraction.confidence)
+      ? extraction.confidence
+      : 1;
+    const captureItems = extraction.items.filter((item) =>
+      isAllowedIntent(item.intent),
+    );
+    const hasAskItem = extraction.items.some(
+      (item) => item.intent === 'ask_question',
+    );
 
-    if (primaryIntent === 'safety_check') {
+    if (primaryIntent === 'safety_check' || mode === 'SAFETY_CHECK') {
       const evaluation = await this.safety.evaluatePreHarvest({
         householdId: actor.householdId,
         question: text,
@@ -361,12 +492,48 @@ export class AssistantService {
       };
     }
 
-    if (primaryIntent === 'ask_question' || primaryIntent === 'uncertain') {
+    if (
+      primaryIntent === 'ask_question' ||
+      primaryIntent === 'uncertain' ||
+      mode === 'ASK' ||
+      mode === 'UNCERTAIN'
+    ) {
       const dataAnswer = answerHouseholdDataQuestion(text, snapshot);
       if (dataAnswer) return dataAnswer;
     }
 
-    if (primaryIntent === 'request_care_plan') {
+    const captureMode = mode === 'LOG' || mode === 'PLAN' || mode === 'PROFILE';
+    // Short replies during a pending capture often come back from intent
+    // extraction as uncertain or low-confidence. An open session tied to this
+    // conversation is the stronger signal: continue filling its draft instead
+    // of showing a generic picker.
+    const canContinueOpenCapture =
+      (captureMode || mode === 'UNCERTAIN' || primaryIntent === 'uncertain') &&
+      !(mode === 'UNCERTAIN' && hasQuestionCue(text));
+    if (canContinueOpenCapture) {
+      const open = await this.capture.findContinuableSession(
+        actor,
+        input.conversationId,
+        input.captureSessionId,
+      );
+      if (open) {
+        return this.captureFlow(input, snapshot, open.sessionId);
+      }
+    }
+    if (mode === 'UNCERTAIN' || primaryIntent === 'uncertain') {
+      return this.clarifyPicker();
+    }
+    if (captureMode && confidence < CAPTURE_MODE_ASK_CONFIDENCE) {
+      return this.clarifyPicker();
+    }
+    if (captureMode && confidence < CAPTURE_MODE_AUTO_CONFIDENCE) {
+      return this.clarifyPicker();
+    }
+    if (captureMode && captureItems.length > 0 && hasAskItem) {
+      return this.mixedChoicePicker();
+    }
+
+    if (mode === 'PLAN' || primaryIntent === 'request_care_plan') {
       const proposal = await this.carePlanning.proposePlan({
         householdId: actor.householdId,
         text,
@@ -443,8 +610,11 @@ export class AssistantService {
     }
 
     if (
+      mode === 'PROFILE' ||
       primaryIntent === 'declare_farm_profile' ||
-      primaryIntent === 'update_farm_profile'
+      primaryIntent === 'update_farm_profile' ||
+      primaryIntent === 'onboarding_conversation' ||
+      primaryIntent === 'update_household_profile'
     ) {
       if (!isAllowedIntent(primaryIntent)) {
         return {
@@ -470,18 +640,11 @@ export class AssistantService {
       return this.captureFlow(input, snapshot);
     }
 
-    if (primaryIntent === 'uncertain') {
-      const open = await this.capture.findContinuableSession(
-        actor,
-        input.conversationId,
-        input.captureSessionId,
-      );
-      if (open) {
-        return this.captureFlow(input, snapshot, open.sessionId);
-      }
+    if (mode === 'LOG' && captureItems.length > 0) {
+      return this.captureFlow(input, snapshot);
     }
 
-    if (primaryIntent === 'ask_question') {
+    if (mode === 'ASK' || primaryIntent === 'ask_question' || hasAskItem) {
       const answer = await this.advisory.generateAnswer(actor, {
         question: text,
         conversationId: input.conversationId,
@@ -494,6 +657,15 @@ export class AssistantService {
       return this.advisoryCore(answer, ASSISTANT_POLICY_VERSION);
     }
 
+    return this.clarifyPicker();
+  }
+
+  private clarifyPicker(): {
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+  } {
     return {
       core: {
         kind: 'CLARIFY',
@@ -511,6 +683,48 @@ export class AssistantService {
       promptVersion: 'assistant-clarify.v1',
       kbVersion: 'none',
     };
+  }
+
+  private mixedChoicePicker(): {
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+  } {
+    return {
+      core: {
+        kind: 'CLARIFY',
+        policyVersion: ASSISTANT_POLICY_VERSION,
+        clarification: {
+          question: MIXED_CHOICE_QUESTION,
+          options: [
+            { value: 'ask_question', label: 'Trả lời câu hỏi' },
+            { value: 'capture', label: 'Ghi nhận việc này' },
+          ],
+        },
+      },
+      modelVersion: 'policy.v1',
+      promptVersion: 'assistant-clarify.v1',
+      kbVersion: 'none',
+    };
+  }
+
+  private async findPreviousUserText(
+    conversationId: string,
+  ): Promise<string | undefined> {
+    const messages = await this.repo.listMessages(conversationId);
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (
+        message &&
+        message.role === 'USER' &&
+        typeof message.content === 'string' &&
+        message.content.trim()
+      ) {
+        return message.content.trim();
+      }
+    }
+    return undefined;
   }
 
   private async captureFlow(
@@ -747,24 +961,45 @@ function answerHouseholdDataQuestion(
 } | null {
   const normalized = normalizeText(text);
   const household = snapshot.household;
+  const farm = snapshot.farm;
   const isAreaQuestion =
-    /\b(vuon (?:nha )?(?:toi|minh|em)|dien tich (?:vuon|ho so|cua toi)|vuon toi bao nhieu|bao nhieu m2|bao nhieu met vuong)\b/.test(
+    /\b(dien tich (?:vuon|ho so|manh vuon|khu vuon|cua (?:toi|minh|ho))|(?:vuon|khu vuon|manh vuon) (?:nha )?(?:toi|minh|em) (?:rong |co )?bao nhieu|bao nhieu (?:m2|m²|met vuong)(?![a-z0-9])|rong bao nhieu(?: m2|m²| met vuong)?)\b/.test(
       normalized,
     );
   const isGroupQuestion =
-    /\b(nha toi co tre|co tre nho|co nguoi cao tuoi|co phu nu mang thai|nhom can chu y)\b/.test(
+    /\b((?:nha )?(?:toi|minh) co (?:tre|tre nho|tre em|con nho|nguoi cao tuoi|ong ba|phu nu mang thai|ba bau|ai can chu y)|co (?:tre nho|nguoi cao tuoi|phu nu mang thai) khong|nhom can chu y(?: cua (?:toi|ho|gia dinh))?|nhom nao can chu y)\b/.test(
       normalized,
     );
   const isGoalQuestion =
-    /\b(muc tieu (?:cua )?(?:toi|ho|gia dinh|san xuat)|toi dang theo duoi muc tieu)\b/.test(
+    /\b(muc tieu (?:cua )?(?:toi|minh|ho|gia dinh|san xuat)(?: la gi| hien tai| la)?|toi dang theo duoi muc tieu)\b/.test(
       normalized,
     );
   const isCropQuestion =
-    /\b((?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?trong (?:gi|nhung gi)|cay trong cua (?:toi|minh))\b/.test(
+    /\b((?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?(?:trong|nuoi) (?:gi|nhung gi|con gi|loai gi|nhung loai gi)|(?:cay trong|vat nuoi) cua (?:toi|minh|ho)|don vi san xuat(?: cua (?:toi|minh|ho))?(?: la gi| gom nhung gi)?)\b/.test(
       normalized,
     );
   const isLocationQuestion =
-    /\b((?:toi|minh|nha toi) o (?:dau|tinh nao|xa nao)|dia ban cua (?:toi|ho)|vi tri cua (?:toi|ho))\b/.test(
+    /\b((?:toi|minh|nha toi) o (?:dau|tinh nao|xa nao|thanh pho nao)|dia ban(?: cua)? (?:toi|ho|gia dinh)|vi tri(?: cua)? (?:toi|ho|vuon)|dia chi(?: cua)? (?:toi|ho|gia dinh))\b/.test(
+      normalized,
+    );
+  const isFarmNameQuestion =
+    /\bten (?:vuon|khu vuon|manh vuon|ho so vuon)(?: cua (?:toi|minh|ho))? (?:la )?(?:gi|ten la gi|la gi)\b|\bvuon (?:nha )?(?:toi|minh) ten (?:la )?gi\b/.test(
+      normalized,
+    );
+  const isHouseholdNameQuestion =
+    /\bten (?:ho|gia dinh|nguoi dung)(?: cua (?:toi|ho|gia dinh))? (?:la )?gi\b|\btoi ten (?:la )?gi\b|\bho ten (?:cua )?toi\b.*\bgi\b/.test(
+      normalized,
+    );
+  const isSoilQuestion =
+    /\b(?:loai dat|chat dat|dat trong) (?:cua )?(?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao)\b|\bdat (?:vuon |trong )?(?:cua )?(?:toi|minh|ho)\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\b(?:loai dat|dat gi)\b/.test(
+      normalized,
+    );
+  const isWaterQuestion =
+    /\bnguon nuoc(?: tuoi)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao|dau)\b|\bnuoc tuoi (?:cua )?(?:vuon|toi|minh|ho)\b.*\b(?:gi|nao|dau)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\b(?:nguon nuoc|nuoc tuoi|lay nuoc)\b.*\b(?:gi|nao|dau)\b/.test(
+      normalized,
+    );
+  const isFarmPurposeQuestion =
+    /\bmuc dich (?:san xuat|trong trot|trong rau|canh tac)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?: (?:toi|minh|ho))?\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\bmuc dich\b.*\b(?:gi|nao)\b|\bvuon (?:nha )?(?:toi|minh)\b.*\btrong (?:de )?lam gi\b/.test(
       normalized,
     );
   if (
@@ -772,7 +1007,12 @@ function answerHouseholdDataQuestion(
     !isGroupQuestion &&
     !isGoalQuestion &&
     !isCropQuestion &&
-    !isLocationQuestion
+    !isLocationQuestion &&
+    !isFarmNameQuestion &&
+    !isHouseholdNameQuestion &&
+    !isSoilQuestion &&
+    !isWaterQuestion &&
+    !isFarmPurposeQuestion
   ) {
     return null;
   }
@@ -862,6 +1102,36 @@ function answerHouseholdDataQuestion(
       ['household.provinceCode', 'household.communeCode'],
     );
   }
+  if (isFarmNameQuestion) {
+    if (!farm?.displayName) return fallback('tên vườn');
+    return grounded(`Tên vườn trong hồ sơ là ${farm.displayName}.`, [
+      'farm.displayName',
+    ]);
+  }
+  if (isHouseholdNameQuestion) {
+    if (!household.displayName) return fallback('tên hộ');
+    return grounded(`Hồ sơ hộ ghi nhận tên là ${household.displayName}.`, [
+      'household.displayName',
+    ]);
+  }
+  if (isSoilQuestion) {
+    if (!farm?.soilType) return fallback('loại đất vườn');
+    return grounded(`Theo hồ sơ vườn, loại đất là ${farm.soilType}.`, [
+      'farm.soilType',
+    ]);
+  }
+  if (isWaterQuestion) {
+    if (!farm?.waterSource) return fallback('nguồn nước vườn');
+    return grounded(`Theo hồ sơ vườn, nguồn nước là ${farm.waterSource}.`, [
+      'farm.waterSource',
+    ]);
+  }
+  if (isFarmPurposeQuestion) {
+    if (!farm?.purpose) return fallback('mục đích sản xuất của vườn');
+    return grounded(`Theo hồ sơ vườn, mục đích sản xuất là ${farm.purpose}.`, [
+      'farm.purpose',
+    ]);
+  }
   return null;
 }
 
@@ -892,6 +1162,30 @@ function selectPrimaryIntent(extraction: IntentExtractionResult): string {
         left.index - right.index,
     );
   return canon[0]?.item.intent ?? 'uncertain';
+}
+
+function modeForIntent(intent: string): IntentMode {
+  if (intent === 'safety_check') return 'SAFETY_CHECK';
+  if (intent === 'request_care_plan') return 'PLAN';
+  if (intent === 'ask_question') return 'ASK';
+  if (
+    intent === 'declare_farm_profile' ||
+    intent === 'update_farm_profile' ||
+    intent === 'onboarding_conversation' ||
+    intent === 'update_household_profile'
+  ) {
+    return 'PROFILE';
+  }
+  if (isAllowedIntent(intent)) return 'LOG';
+  return 'UNCERTAIN';
+}
+
+function resolveExtractionMode(
+  extraction: IntentExtractionResult,
+  primaryIntent: string,
+): IntentMode {
+  if (isIntentMode(extraction.mode)) return extraction.mode;
+  return modeForIntent(primaryIntent);
 }
 
 function withTasksSummary(

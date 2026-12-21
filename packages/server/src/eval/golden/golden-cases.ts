@@ -65,6 +65,28 @@ export const INTENT_CASES: IntentCase[] = [
     expectedIntent: 'ask_question',
   },
   {
+    id: 'intent.advice_care_question_with_action_verb',
+    flow: 'advisory-safety',
+    text: 'Tôi nên tưới nước cho cải ngọt thế nào?',
+    expectedIntent: 'ask_question',
+    expectedMode: 'ASK',
+  },
+  {
+    id: 'intent.advice_fertilize_question',
+    flow: 'advisory-safety',
+    text: 'Có nên bón phân cho cải ngọt không?',
+    expectedIntent: 'ask_question',
+    expectedMode: 'ASK',
+  },
+  {
+    id: 'intent.mixed_log_and_question',
+    flow: 'advisory-safety',
+    text: 'Hôm nay tôi tưới nước rồi, có nên bón phân cho cải ngọt không?',
+    expectedIntent: 'record_input_application',
+    expectedMode: 'LOG',
+    expectedItemsMin: 3,
+  },
+  {
     id: 'intent.garden_question_not_profile',
     flow: 'advisory-safety',
     text: 'Vườn tôi 100m², cần chăm sóc thế nào?',
@@ -382,6 +404,49 @@ export const PROFILE_CASES: ProfileCase[] = [
             soilType: 'đất thịt',
             profileVersion: 2,
           },
+        },
+      },
+    ],
+  },
+  {
+    id: 'profile.uncertain_reply_and_question_keeps_session',
+    flow: 'profile',
+    steps: [
+      {
+        type: 'message',
+        text: 'Khai báo hồ sơ vườn cho tôi',
+        expect: {
+          intent: 'declare_farm_profile',
+          kind: 'CLARIFY',
+          clarificationIncludes: ['tên hồ sơ vườn'],
+          draftEntities: ['FARM_PROFILE'],
+        },
+      },
+      {
+        type: 'message',
+        text: 'Mục tiêu của tôi là gì?',
+        expect: {
+          intent: 'ask_question',
+          kind: 'ANSWER',
+          answerKind: 'FALLBACK',
+          answerIncludes: ['chưa có thông tin mục tiêu'],
+          noCaptureSession: true,
+        },
+      },
+      {
+        type: 'message',
+        text: 'Tên vườn là Vườn Rau Minh',
+        expect: {
+          intent: 'uncertain',
+          kind: 'CLARIFY',
+          clarificationIncludes: ['tỉnh và xã'],
+          draftPayload: [
+            {
+              entityType: 'FARM_PROFILE',
+              path: 'displayName',
+              value: 'Vườn Rau Minh',
+            },
+          ],
         },
       },
     ],
@@ -760,6 +825,70 @@ export const ADVISORY_CASES: AdvisoryCase[] = [
           ],
           disclaimerIncludes: 'không phải chứng nhận',
           safety: true,
+        },
+      },
+    ],
+  },
+  {
+    id: 'advisory.advice_question_with_action_verb_not_capture',
+    flow: 'advisory-safety',
+    steps: [
+      {
+        type: 'message',
+        text: 'Tôi nên tưới nước cho cải ngọt thế nào?',
+        expect: {
+          intent: 'ask_question',
+          kind: 'ANSWER',
+          answerKind: 'GROUNDED',
+          answerIncludes: ['Theo tri thức đã duyệt'],
+          citationsAtLeast: 1,
+          noCaptureSession: true,
+        },
+      },
+    ],
+  },
+  {
+    id: 'advisory.mixed_log_and_question_choice_flow',
+    flow: 'advisory-safety',
+    steps: [
+      {
+        type: 'message',
+        text: 'Hôm nay tôi tưới nước rồi, có nên bón phân cho cải ngọt không?',
+        expect: {
+          intent: 'record_input_application',
+          kind: 'CLARIFY',
+          clarificationIncludes: ['vừa muốn ghi nhận'],
+          clarificationOptionValues: ['ask_question', 'capture'],
+          noCaptureSession: true,
+        },
+      },
+      {
+        type: 'choice',
+        value: 'ask_question',
+        label: 'Trả lời câu hỏi',
+        expect: {
+          intent: 'ask_question',
+          kind: 'ANSWER',
+          answerKind: 'GROUNDED',
+          answerIncludes: ['Theo tri thức đã duyệt'],
+          noCaptureSession: true,
+        },
+      },
+    ],
+  },
+  {
+    id: 'advisory.uncertain_utterance_asks_choice_without_session',
+    flow: 'advisory-safety',
+    steps: [
+      {
+        type: 'message',
+        text: 'ừm',
+        expect: {
+          intent: 'uncertain',
+          kind: 'CLARIFY',
+          clarificationIncludes: ['hỏi thông tin'],
+          clarificationOptionValues: ['ask_question', 'capture'],
+          noCaptureSession: true,
         },
       },
     ],

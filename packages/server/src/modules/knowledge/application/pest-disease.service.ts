@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { KnowledgeStatus, PestDiseaseProfile } from '@prisma/client';
+import type {
+  KnowledgeStatus,
+  PestDiseaseProfile,
+  ProductionDomain,
+} from '@prisma/client';
 import {
   badRequest,
   forbidden,
@@ -14,6 +18,7 @@ import {
 export interface CreatePestDiseaseProfileInput {
   knowledgeItemId?: string;
   knowledgeVersion?: number;
+  domain?: ProductionDomain;
   speciesIds: string[];
   commonName: string;
   scientificName?: string;
@@ -73,6 +78,7 @@ export class PestDiseaseService {
     }
     return this.repo.createProfile({
       ...input,
+      domain: input.domain ?? 'CROP',
       knowledgeItemId,
       knowledgeVersion: knowledgeVersion ?? null,
       commonName: input.commonName.trim(),

@@ -27,11 +27,19 @@ import {
 
 const OFFLINE_MESSAGE = 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.';
 
+interface AssistantChoice {
+	value: string;
+	label?: string;
+}
+
 interface Attempt {
 	text: string;
 	modality: AssistantModality;
 	clientMessageId?: string;
+	choice?: AssistantChoice;
 }
+
+type DiagnosisPhotoDomain = 'CROP' | 'LIVESTOCK' | 'AQUA';
 
 interface DiagnosisAttempt {
 	photoId: string;
@@ -39,6 +47,7 @@ interface DiagnosisAttempt {
 	file: Blob;
 	filename: string;
 	unitId?: string;
+	domain?: DiagnosisPhotoDomain;
 	originConversationId?: string;
 	mediaId?: string;
 	caseId?: string;
@@ -66,7 +75,12 @@ export interface AiCenterController {
 	sendMessage(text: string, modality?: AssistantModality): Promise<AssistantTurn | null>;
 	chooseClarification(option: { value: string; label: string }): Promise<AssistantTurn | null>;
 	retryLast(): Promise<AssistantTurn | null>;
-	scanPhoto(input: { file: Blob; filename?: string; unitId?: string }): Promise<void>;
+	scanPhoto(input: {
+		file: Blob;
+		filename?: string;
+		unitId?: string;
+		domain?: DiagnosisPhotoDomain;
+	}): Promise<void>;
 	retryDiagnosis(turnId: string): Promise<void>;
 	discardQueuedDiagnosis(turnId: string): Promise<void>;
 	loadHistory(): Promise<void>;
@@ -135,9 +149,11 @@ export function createAiCenterController(
 		text: string,
 		modality: AssistantModality,
 		replay?: Attempt,
+		choice?: AssistantChoice,
 	): Promise<AssistantTurn | null> {
 		const value = text.trim();
 		if (!value || sending || disposed) return null;
+		const selectedChoice = choice ?? replay?.choice;
 		sending = true;
 		error = '';
 		const requestId = ++sendSeq;
@@ -146,7 +162,11 @@ export function createAiCenterController(
 		if (!isOnline()) {
 			turns = priorTurns;
 			error = OFFLINE_MESSAGE;
-			lastAttempt = { text: value, modality };
+			lastAttempt = {
+				text: value,
+				modality,
+				...(selectedChoice ? { choice: selectedChoice } : {}),
+			};
 			sending = false;
 			return null;
 		}
@@ -157,6 +177,7 @@ export function createAiCenterController(
 			text: value,
 			modality,
 			screenContext: { screen: 'ai' },
+			...(selectedChoice ? { choice: selectedChoice } : {}),
 			...(conversationId ? { conversationId } : {}),
 			...(clientMessageId ? { clientMessageId } : {}),
 			...(activeCaptureSessionId ? { captureSessionId: activeCaptureSessionId } : {}),
@@ -185,6 +206,7 @@ export function createAiCenterController(
 				text: value,
 				modality,
 				...(clientMessageId ? { clientMessageId } : {}),
+				...(selectedChoice ? { choice: selectedChoice } : {}),
 			};
 			return null;
 		} finally {
@@ -203,7 +225,10 @@ export function createAiCenterController(
 		value: string;
 		label: string;
 	}): Promise<AssistantTurn | null> {
-		return dispatch(option.label || option.value, 'CHIP');
+		return dispatch(option.label || option.value, 'CHIP', undefined, {
+			value: option.value,
+			label: option.label,
+		});
 	}
 
 	async function retryLast(): Promise<AssistantTurn | null> {
@@ -353,6 +378,7 @@ export function createAiCenterController(
 					file: payload.file,
 					filename: payload.filename,
 					...(payload.unitId ? { unitId: payload.unitId } : {}),
+					...(payload.domain ? { domain: payload.domain } : {}),
 					...(payload.originConversationId
 						? { originConversationId: payload.originConversationId }
 						: {}),
@@ -402,6 +428,7 @@ export function createAiCenterController(
 				file: payload.file,
 				filename: payload.filename,
 				...(payload.unitId ? { unitId: payload.unitId } : {}),
+				...(payload.domain ? { domain: payload.domain } : {}),
 				...(payload.originConversationId
 					? { originConversationId: payload.originConversationId }
 					: {}),
@@ -453,6 +480,7 @@ export function createAiCenterController(
 				...(attempt.mediaId ? { mediaId: attempt.mediaId } : {}),
 				...(attempt.caseId ? { caseId: attempt.caseId } : {}),
 				...(attempt.unitId ? { unitId: attempt.unitId } : {}),
+				...(attempt.domain ? { domain: attempt.domain } : {}),
 				...(attempt.originConversationId
 					? { originConversationId: attempt.originConversationId }
 					: {}),
@@ -508,6 +536,7 @@ export function createAiCenterController(
 			const created = await client.createDiagnosisCase({
 				mediaIds: [mediaId],
 				...(attempt.unitId ? { unitId: attempt.unitId } : {}),
+				...(attempt.domain ? { domain: attempt.domain } : {}),
 				...(attempt.originConversationId
 					? { originConversationId: attempt.originConversationId }
 					: {}),
@@ -537,6 +566,7 @@ export function createAiCenterController(
 		file: Blob;
 		filename?: string;
 		unitId?: string;
+		domain?: DiagnosisPhotoDomain;
 	}): Promise<void> {
 		if (disposed) return;
 		const photoId = createLocalId('photo');
@@ -548,6 +578,7 @@ export function createAiCenterController(
 			file: input.file,
 			filename: input.filename || 'diagnosis-photo.jpg',
 			...(input.unitId ? { unitId: input.unitId } : {}),
+			...(input.domain ? { domain: input.domain } : {}),
 			...(conversationId ? { originConversationId: conversationId } : {}),
 		};
 		diagnosisAttempts.set(turnId, attempt);
@@ -580,7 +611,12 @@ export function createAiCenterController(
 		await submitDiagnosisAttempt(turnId, attempt);
 	}
 
-	function scanPhoto(input: { file: Blob; filename?: string; unitId?: string }): Promise<void> {
+	function scanPhoto(input: {
+		file: Blob;
+		filename?: string;
+		unitId?: string;
+		domain?: DiagnosisPhotoDomain;
+	}): Promise<void> {
 		activeScans += 1;
 		const task = scanQueue
 			.then(

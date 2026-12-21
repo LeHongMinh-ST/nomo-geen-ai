@@ -16,6 +16,8 @@ const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
 const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
 const PROFILE_PEST_ID = '01900000-0000-7000-8000-000000000301';
 const PROFILE_MILDEW_ID = '01900000-0000-7000-8000-000000000302';
+const PROFILE_NEWCASTLE_ID = '01900000-0000-7000-8000-000000000303';
+const PROFILE_WHITE_SPOT_ID = '01900000-0000-7000-8000-000000000304';
 const NEWS_ARTICLE_ID = '01900000-0000-7000-8000-000000000401';
 const PRODUCT_ABAGREEN_ID = '01900000-0000-7000-8000-000000000601';
 const PRODUCT_TOLTRAVET_ID = '01900000-0000-7000-8000-000000000602';
@@ -23,7 +25,10 @@ const TARGET_USE_ABAGREEN_CUCUMBER_ID = '01900000-0000-7000-8000-000000000611';
 const TARGET_USE_ABAGREEN_CABBAGE_ID = '01900000-0000-7000-8000-000000000612';
 const TARGET_USE_TOLTRAVET_MEAT_ID = '01900000-0000-7000-8000-000000000613';
 const TARGET_USE_TOLTRAVET_EGG_ID = '01900000-0000-7000-8000-000000000614';
+const TARGET_USE_TOLTRAVET_AQUA_ID = '01900000-0000-7000-8000-000000000615';
 const STANDARDS_VIETGAP_ID = '01900000-0000-7000-8000-000000000701';
+const STANDARDS_LIVESTOCK_ID = '01900000-0000-7000-8000-000000000702';
+const STANDARDS_AQUA_ID = '01900000-0000-7000-8000-000000000703';
 
 async function seedStaff(
   id: string,
@@ -200,6 +205,74 @@ async function main() {
   });
 
   await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_NEWCASTLE_ID },
+    create: {
+      id: PROFILE_NEWCASTLE_ID,
+      speciesIds: ['LIVESTOCK_CHICKEN', 'LIVESTOCK_DUCK'],
+      domain: 'LIVESTOCK',
+      commonName: 'Bệnh Newcastle',
+      scientificName: 'Newcastle disease virus',
+      symptomTags: ['khó thở', 'vẹo cổ', 'phân xanh trắng', 'bỏ ăn'],
+      severity: 'HIGH',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'BIOSECURITY',
+          instruction: 'Cách ly đàn nghi bệnh và tiêu độc chuồng trại.',
+        },
+        {
+          order: 2,
+          kind: 'VACCINATION',
+          instruction: 'Tham khảo cán bộ thú y về lịch tiêm phòng phù hợp.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ Newcastle mẫu MVP' }],
+      scope: { speciesIds: ['LIVESTOCK_CHICKEN', 'LIVESTOCK_DUCK'] },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.pestDiseaseProfile.upsert({
+    where: { id: PROFILE_WHITE_SPOT_ID },
+    create: {
+      id: PROFILE_WHITE_SPOT_ID,
+      speciesIds: ['AQUA_SHRIMP'],
+      domain: 'AQUA',
+      commonName: 'Bệnh đốm trắng trên tôm',
+      scientificName: 'White spot syndrome virus',
+      symptomTags: ['đốm trắng', 'tôm bỏ ăn', 'chết nhanh'],
+      severity: 'HIGH',
+      spreadRisk: 'HIGH',
+      ipmSteps: [
+        {
+          order: 1,
+          kind: 'BIOSECURITY',
+          instruction: 'Cách ly ao nghi bệnh và hạn chế di chuyển nước.',
+        },
+        {
+          order: 2,
+          kind: 'WATER_MANAGEMENT',
+          instruction: 'Kiểm tra chất lượng nước và tham khảo cán bộ thủy sản.',
+        },
+      ],
+      sources: [{ title: 'Hồ sơ bệnh đốm trắng mẫu MVP' }],
+      scope: { speciesIds: ['AQUA_SHRIMP'] },
+      status: 'APPROVED',
+      version: 1,
+      authorId: editor.id,
+      approvedBy: admin.id,
+      approvedAt: new Date(),
+    },
+    update: {},
+  });
+
+  await prisma.pestDiseaseProfile.upsert({
     where: { id: PROFILE_MILDEW_ID },
     create: {
       id: PROFILE_MILDEW_ID,
@@ -337,6 +410,16 @@ async function main() {
       contraindicated: true,
       note: 'Không dùng cho gà đang đẻ trứng.',
     },
+    {
+      id: TARGET_USE_TOLTRAVET_AQUA_ID,
+      productId: PRODUCT_TOLTRAVET_ID,
+      speciesId: 'AQUA_TILAPIA',
+      targetLabel: 'Cá rô phi',
+      outputType: 'AQUA' as const,
+      withholdDays: 21,
+      contraindicated: false,
+      note: 'Thời gian ngưng thuốc theo nhãn mẫu đã duyệt.',
+    },
   ];
   for (const use of targetUses) {
     await prisma.productTargetUse.upsert({
@@ -436,6 +519,71 @@ async function main() {
       approvedAt: new Date(),
     },
   });
+
+  const domainStandards = [
+    {
+      id: STANDARDS_LIVESTOCK_ID,
+      key: 'VIETGAP_LIVESTOCK_INTERNAL',
+      title: 'Checklist chăn nuôi an toàn nội bộ (tham khảo)',
+    },
+    {
+      id: STANDARDS_AQUA_ID,
+      key: 'VIETGAP_AQUA_INTERNAL',
+      title: 'Checklist thủy sản an toàn nội bộ (tham khảo)',
+    },
+  ] as const;
+  for (const criteria of domainStandards) {
+    await prisma.standardsCriteria.upsert({
+      where: { id: criteria.id },
+      create: {
+        id: criteria.id,
+        key: criteria.key,
+        version: 1,
+        title: criteria.title,
+        description:
+          'Bộ tiêu chí nội bộ tối thiểu để tự rà soát hồ sơ sản xuất. Kết quả chỉ mang tính tham khảo, không phải chứng nhận.',
+        requires: [
+          {
+            key: 'PRODUCTION_SITE',
+            title: 'Có hồ sơ khu vực sản xuất',
+            description: 'Đơn vị sản xuất gắn với khu vực/trang trại đã ghi.',
+            ruleType: 'SITE_RECORD',
+          },
+          {
+            key: 'JOURNAL',
+            title: 'Có nhật ký sản xuất trong vụ',
+            description:
+              'Có ít nhất một sự kiện nhật ký cho phạm vi đang kiểm tra.',
+            ruleType: 'JOURNAL_EVENT',
+          },
+          {
+            key: 'INPUT_SAFETY',
+            title: 'Vật tư/vắc-xin có kiểm tra an toàn',
+            description:
+              'Mọi lần bón/phun/tiêm đã ghi đều có SafetyCheck tương ứng.',
+            ruleType: 'INPUT_SAFETY',
+          },
+          {
+            key: 'HARVEST_WITHHOLD',
+            title: 'Không còn thời gian cách ly/ngưng thuốc hiệu lực',
+            description:
+              'Không có SafetyWindow đang còn hiệu lực tại thời điểm kiểm tra.',
+            ruleType: 'NO_ACTIVE_WITHHOLD',
+          },
+        ],
+        sources: [
+          {
+            title: 'Bộ tiêu chí nội bộ mẫu MVP',
+            publisher: 'NomoGreen',
+          },
+        ],
+        status: 'APPROVED',
+        approvedBy: admin.id,
+        approvedAt: new Date(),
+      },
+      update: {},
+    });
+  }
 
   await prisma.newsArticle.upsert({
     where: { slug: 'du-bao-mua-lon-mien-bac' },

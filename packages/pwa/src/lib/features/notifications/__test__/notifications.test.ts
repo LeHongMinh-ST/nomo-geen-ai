@@ -5,6 +5,7 @@ import {
 	markAsRead,
 	notificationFromApi,
 	notificationsForTab,
+	notificationTarget,
 	readAllNotificationsInState,
 	readNotificationInState,
 	unreadCountForTab,
@@ -58,6 +59,41 @@ describe('notifications model', () => {
 			payloadRefs: { caseId: 'case-123' },
 		});
 		expect(diagnosisWithCase.caseId).toBe('case-123');
+		expect(notificationTarget(diagnosisWithCase)).toBe('/diagnosis?case=case-123');
+
+		const reminder = notificationFromApi({
+			...fixture[0],
+			notificationId: 'noti-care',
+			category: 'CARE_REMINDER',
+			payloadRefs: { careTaskId: 'task-9', unitId: 'unit-1' },
+		});
+		expect(reminder).toMatchObject({
+			category: 'reminder',
+			careTaskId: 'task-9',
+			unitId: 'unit-1',
+		});
+		expect(notificationTarget(reminder)).toBe('/home?taskId=task-9');
+
+		const safety = notificationFromApi({
+			...fixture[0],
+			notificationId: 'noti-safety',
+			category: 'SAFETY_ALERT',
+			payloadRefs: { windowId: 'win-1', unitId: 'unit-2', careTaskId: 'task-10' },
+		});
+		expect(safety).toMatchObject({
+			category: 'safety',
+			icon: 'alert-circle',
+			windowId: 'win-1',
+			unitId: 'unit-2',
+		});
+		expect(notificationTarget(safety)).toBe('/home?taskId=task-10');
+		const windowOnly = notificationFromApi({
+			...fixture[0],
+			notificationId: 'noti-window',
+			category: 'SAFETY_ALERT',
+			payloadRefs: { windowId: 'win-2' },
+		});
+		expect(notificationTarget(windowOnly)).toBe('/farm');
 	});
 
 	it('shows empty state for fresh household and maps tab counts', () => {

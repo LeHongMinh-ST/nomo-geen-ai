@@ -144,7 +144,7 @@ test.describe('Phạm vi UI MVP AI-first', () => {
 		await expect(page.getByRole('button', { name: 'Hỏi AI', exact: true }).first()).toBeVisible();
 		await expect(page.locator('a[href="/voice"]')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Trang chủ' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Hồ sơ vườn' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toBeVisible();
 		await expect(page.locator(deadLinks)).toHaveCount(0);
 		await expect(page.getByText('Tin tức nhà nông')).toHaveCount(0);
 
@@ -271,6 +271,6 @@ test.describe('Design System interactions', () => {
 		await expect(actionSheet).toBeHidden();
 
 		await page.getByRole('button', { name: 'Thử phân loại ý định' }).click();
-		await expect(page.getByRole('dialog')).toContainText('Cô muốn làm gì?');
+		await expect(page.getByRole('dialog')).toContainText('Bạn muốn làm gì?');
 	});
 });

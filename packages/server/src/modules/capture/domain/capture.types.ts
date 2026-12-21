@@ -24,6 +24,7 @@ export type CareEventType = (typeof CARE_EVENT_TYPES)[number];
 export const INPUT_APPLICATION_EVENT_TYPES = [
   'fertilizing',
   'pesticide_application',
+  'vaccination',
 ] as const;
 
 export type InputApplicationEventType =
@@ -40,6 +41,7 @@ export interface CaptureSessionContext {
   farmId?: string;
   siteId?: string;
   unitId?: string;
+  careTaskId?: string;
   screen?: string;
   conversationId?: string;
 }

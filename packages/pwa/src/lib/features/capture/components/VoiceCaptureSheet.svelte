@@ -140,7 +140,7 @@
 			typeof MediaRecorder === 'undefined'
 		) {
 			phase = 'error';
-			localError = 'Thiết bị chưa hỗ trợ ghi âm. Cô có thể dùng nút Gõ tay.';
+			localError = 'Thiết bị chưa hỗ trợ ghi âm. Bạn có thể dùng nút Gõ tay.';
 			return;
 		}
 		phase = 'requesting';
@@ -183,8 +183,8 @@
 			phase = name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error';
 			localError =
 				phase === 'denied'
-					? 'Chưa được cấp quyền mic. Cô bật quyền mic trong cài đặt trình duyệt hoặc dùng Gõ tay.'
-					: 'Không mở được mic. Cô thử lại hoặc dùng nút Gõ tay.';
+					? 'Chưa được cấp quyền mic. Bạn bật quyền mic trong cài đặt trình duyệt hoặc dùng Gõ tay.'
+					: 'Không mở được mic. Bạn thử lại hoặc dùng nút Gõ tay.';
 		}
 	}
 
@@ -256,7 +256,7 @@
 			<InlineBanner
 				tone="warn"
 				title="Chưa có mạng"
-				description="Cô vẫn nói được; bản ghi sẽ chờ chuyển lời khi có mạng và chưa được lưu."
+				description="Bạn vẫn nói được; bản ghi sẽ chờ chuyển lời khi có mạng và chưa được lưu."
 			/>
 		{/if}
 
@@ -303,7 +303,7 @@
 			<InlineBanner
 				tone="warn"
 				title="Em chưa nghe rõ"
-				description="Cô thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em."
+				description="Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em."
 			/>
 		{:else if phase === 'recording'}
 			<div

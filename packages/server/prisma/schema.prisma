@@ -200,6 +200,12 @@ enum EventType {
   OBSERVATION
   FERTILIZING
   PESTICIDE_APPLICATION
+  FEEDING
+  VACCINATION
+  WEIGHING
+  EGG_COLLECTION
+  WATER_QUALITY_CHECK
+  HARVEST
 }
 
 enum OutputType {
@@ -458,6 +464,7 @@ model PestDiseaseProfile {
   knowledgeItemId  String?         @db.Uuid
   knowledgeVersion Int?
   speciesIds       Json            @default("[]")
+  domain           ProductionDomain @default(CROP)
   commonName       String          @db.VarChar(200)
   scientificName   String?         @db.VarChar(200)
   symptomTags      Json            @default("[]")
@@ -953,6 +960,7 @@ model ProductionUnit {
   plantingMethod String?          @db.VarChar(80)
   areaM2         Float?
   plantCount     Int?
+  stockCount     Int?
   status         ProductionStatus @default(ACTIVE)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -1083,6 +1091,7 @@ model CareTemplate {
   name        String             @db.VarChar(200)
   status      CareTemplateStatus @default(DRAFT)
   version     Int                @default(1)
+  domain      ProductionDomain   @default(CROP)
   scope       Json               @default("{}")
   stages      Json               @default("[]")
   approvedBy  String?            @db.Uuid
@@ -1092,6 +1101,7 @@ model CareTemplate {
   updatedAt   DateTime           @updatedAt
 
   @@index([status, version])
+  @@index([status, domain])
 }
 
 model CarePlan {

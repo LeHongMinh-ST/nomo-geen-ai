@@ -1,0 +1,15 @@
+-- AlterEnum
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'FEEDING';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'VACCINATION';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'WEIGHING';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'EGG_COLLECTION';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'WATER_QUALITY_CHECK';
+ALTER TYPE "EventType" ADD VALUE IF NOT EXISTS 'HARVEST';
+
+-- AlterTable
+ALTER TABLE "PestDiseaseProfile" ADD COLUMN "domain" "ProductionDomain" NOT NULL DEFAULT 'CROP';
+ALTER TABLE "ProductionUnit" ADD COLUMN "stockCount" INTEGER;
+ALTER TABLE "CareTemplate" ADD COLUMN "domain" "ProductionDomain" NOT NULL DEFAULT 'CROP';
+
+-- CreateIndex
+CREATE INDEX "CareTemplate_status_domain_idx" ON "CareTemplate"("status", "domain");

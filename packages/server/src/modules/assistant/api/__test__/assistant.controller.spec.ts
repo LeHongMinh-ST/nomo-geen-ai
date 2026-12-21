@@ -85,6 +85,24 @@ describe('AssistantController contract', () => {
     });
     expect(invalidModality.statusCode).toBe(400);
 
+    const choiceResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assistant/messages',
+      payload: {
+        text: 'Hỏi thông tin',
+        modality: 'CHIP',
+        choice: { value: 'ask_question', label: 'Hỏi thông tin' },
+      },
+    });
+    expect(choiceResponse.statusCode).toBe(200);
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ householdId: 'hh-1' }),
+      expect.objectContaining({
+        modality: 'CHIP',
+        choice: { value: 'ask_question', label: 'Hỏi thông tin' },
+      }),
+    );
+
     const document = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().setTitle('test').build(),

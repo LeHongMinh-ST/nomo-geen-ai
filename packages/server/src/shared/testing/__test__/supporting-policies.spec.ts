@@ -155,6 +155,30 @@ describe('Supporting domain policies', () => {
     expect(
       update.items.some((item) => item.intent === 'update_farm_profile'),
     ).toBe(true);
+    const livestock = await provider.extract('Hôm nay tôi nuôi 10 con gà');
+    expect(livestock.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          intent: 'create_crop_planting',
+          slots: expect.objectContaining({
+            stockCount: 10,
+            siteType: 'CHUONG',
+          }),
+        }),
+      ]),
+    );
+    const aqua = await provider.extract('Tôi thả 200 con cá rô phi xuống ao');
+    expect(aqua.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          intent: 'create_crop_planting',
+          slots: expect.objectContaining({
+            stockCount: 200,
+            siteType: 'AO',
+          }),
+        }),
+      ]),
+    );
     const question = await provider.extract(
       'Sâu tơ trên cải ngọt xử lý thế nào?',
     );

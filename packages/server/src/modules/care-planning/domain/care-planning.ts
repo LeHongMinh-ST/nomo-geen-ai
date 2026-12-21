@@ -1,4 +1,4 @@
-import type { EventType } from '@prisma/client';
+import type { EventType, ProductionDomain } from '@prisma/client';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   addDaysToDateString,
@@ -61,9 +61,14 @@ const TASK_EVENT_TYPES: Record<string, EventType> = {
   manual_pest_removal: 'MANUAL_PEST_REMOVAL',
   observation: 'OBSERVATION',
   check: 'OBSERVATION',
-  fertilize: 'OBSERVATION',
-  spray: 'OBSERVATION',
-  harvest: 'OBSERVATION',
+  fertilize: 'FERTILIZING',
+  spray: 'PESTICIDE_APPLICATION',
+  harvest: 'HARVEST',
+  feeding: 'FEEDING',
+  vaccination: 'VACCINATION',
+  weighing: 'WEIGHING',
+  egg_collection: 'EGG_COLLECTION',
+  water_quality_check: 'WATER_QUALITY_CHECK',
 };
 
 const PLANTING_TASK_TYPES: Record<string, true> = {
@@ -102,9 +107,21 @@ export function parseCareTemplate(template: {
 }
 
 export function careTemplateMatchesUnit(
-  template: { name: string; code: string; scope: unknown },
-  unit: { speciesId?: string | null; speciesLabel?: string | null },
+  template: {
+    name: string;
+    code: string;
+    scope: unknown;
+    domain?: ProductionDomain | null;
+  },
+  unit: {
+    speciesId?: string | null;
+    speciesLabel?: string | null;
+    domain?: ProductionDomain | null;
+  },
 ): boolean {
+  if (template.domain && unit.domain && template.domain !== unit.domain) {
+    return false;
+  }
   return templateScopeMatchesUnit(
     {
       name: template.name,

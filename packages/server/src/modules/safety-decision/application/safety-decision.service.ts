@@ -531,7 +531,11 @@ export class SafetyDecisionService {
       unitId: unit?.id,
       ...(unit ? {} : site ? { siteId: site.id } : {}),
     };
-    const criteriaKey = input.criteriaKey?.trim() || DEFAULT_STANDARDS_KEY;
+    const criteriaKey =
+      input.criteriaKey?.trim() ||
+      (unit
+        ? DEFAULT_STANDARDS_KEYS_BY_DOMAIN[unit.domain]
+        : DEFAULT_STANDARDS_KEY);
     const criteria = await this.catalog.findStandardsCriteria(
       criteriaKey,
       input.criteriaVersion,
@@ -564,7 +568,8 @@ export class SafetyDecisionService {
     const inputEventsRaw = events.filter(
       (event) =>
         event.eventType === 'FERTILIZING' ||
-        event.eventType === 'PESTICIDE_APPLICATION',
+        event.eventType === 'PESTICIDE_APPLICATION' ||
+        event.eventType === 'VACCINATION',
     );
     const eventIds = inputEventsRaw.map((event) => event.id);
     const [checksRaw, windowsRaw, scopeChecks] = await Promise.all([
@@ -1221,6 +1226,12 @@ export class SafetyDecisionService {
     return site;
   }
 }
+
+const DEFAULT_STANDARDS_KEYS_BY_DOMAIN = {
+  CROP: DEFAULT_STANDARDS_KEY,
+  LIVESTOCK: 'VIETGAP_LIVESTOCK_INTERNAL',
+  AQUA: 'VIETGAP_AQUA_INTERNAL',
+} as const;
 
 function inferOutputTypeFromDomain(
   domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | undefined,

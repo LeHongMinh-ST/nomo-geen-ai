@@ -173,6 +173,7 @@ export class NotificationsConsumer implements OnModuleInit {
       body,
       payloadRefs: {
         taskId,
+        careTaskId: taskId,
         planId: payload.planId,
         unitId: payload.unitId,
         dueDate,

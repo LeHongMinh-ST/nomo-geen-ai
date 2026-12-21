@@ -37,6 +37,7 @@ export function careTodayQueryOptions(householdId: string | null) {
 		queryKey: homeQueryKeys.careToday(householdId),
 		queryFn: createOfflineCachedQueryFn(householdId, 'careToday', () => api.getCareToday()),
 		networkMode: 'always',
-		refetchOnReconnect: 'always',
+		// HomeCareSection refreshes once after the offline care queue drains.
+		refetchOnReconnect: false,
 	});
 }

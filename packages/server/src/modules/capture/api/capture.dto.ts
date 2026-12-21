@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OutputType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDefined,
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
@@ -28,6 +30,14 @@ export class CreateCaptureSessionDto {
   @IsOptional()
   @IsUUID()
   unitId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Việc chăm sóc safetyRequired cần hoàn thành sau khi ghi nhận bón/phun.',
+  })
+  @IsOptional()
+  @IsUUID()
+  careTaskId?: string;
 
   @ApiPropertyOptional({ example: 'home' })
   @IsOptional()
@@ -87,6 +97,55 @@ export class SubmitCaptureTurnDto {
   @ValidateNested()
   @Type(() => ChipSelectionDto)
   chip?: ChipSelectionDto;
+}
+
+export class RecordCareTaskApplicationDto {
+  @ApiProperty({ example: 'TOLTRAVET_5' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  productKey!: string;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  productVersion?: number;
+
+  @ApiProperty({ example: '2026-12-21' })
+  @IsString()
+  @MinLength(4)
+  @MaxLength(40)
+  appliedAt!: string;
+
+  @ApiPropertyOptional({ example: '20 ml' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  quantity?: string;
+
+  @ApiPropertyOptional({ enum: OutputType })
+  @IsOptional()
+  @IsEnum(OutputType)
+  outputType?: OutputType;
+
+  @ApiPropertyOptional({ example: 'FERTILIZING' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  actionType?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  idempotencyKey?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
 }
 
 export class ConfirmCaptureDto {

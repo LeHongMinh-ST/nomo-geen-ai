@@ -1,3 +1,5 @@
+import type { ProductionDomain } from '@prisma/client';
+
 export interface SeedCareTemplateTask {
   taskType: string;
   offsetDays: number;
@@ -18,6 +20,7 @@ export interface SeedCareTemplate {
   name: string;
   status: 'APPROVED';
   version: number;
+  domain: ProductionDomain;
   scope: {
     speciesIds: string[];
     speciesLabels: string[];
@@ -30,6 +33,8 @@ export interface SeedCareTemplate {
 export const SEED_CARE_TEMPLATE_IDS = {
   rauCai: '01900000-0000-7000-8000-000000000501',
   rauMuong: '01900000-0000-7000-8000-000000000502',
+  gaThit: '01900000-0000-7000-8000-000000000503',
+  caNuocNgot: '01900000-0000-7000-8000-000000000504',
 } as const;
 
 export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
@@ -39,6 +44,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
     name: 'Rau cải',
     status: 'APPROVED',
     version: 1,
+    domain: 'CROP',
     scope: {
       speciesIds: ['CROP_CABBAGE_SWEET', 'CROP_GENERIC_LEAFY'],
       speciesLabels: ['cải ngọt', 'cải xanh', 'cải thìa', 'rau cải'],
@@ -147,6 +153,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
     name: 'Rau muống',
     status: 'APPROVED',
     version: 1,
+    domain: 'CROP',
     scope: {
       speciesIds: ['CROP_WATER_SPINACH'],
       speciesLabels: ['rau muống', 'rau muống nước'],
@@ -243,6 +250,162 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
             title: 'Thu hoạch rau muống',
             instructions:
               'Cần xác nhận an toàn trước khi thu hoạch và sử dụng.',
+            safetyRequired: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: SEED_CARE_TEMPLATE_IDS.gaThit,
+    code: 'care.ga-thit.v1',
+    name: 'Gà thịt',
+    status: 'APPROVED',
+    version: 1,
+    domain: 'LIVESTOCK',
+    scope: {
+      speciesIds: ['LIVESTOCK_CHICKEN', 'LIVESTOCK_DUCK'],
+      speciesLabels: ['gà', 'vịt', 'gà thịt', 'vịt thịt'],
+      regionCodes: [],
+      seasons: [],
+    },
+    stages: [
+      {
+        name: 'Nuôi úm',
+        tasks: [
+          {
+            taskType: 'feeding',
+            offsetDays: 0,
+            dueTime: '06:30',
+            title: 'Cho ăn và uống nước lần đầu',
+            instructions:
+              'Cho gà/vịt ăn thức ăn khởi đầu và uống nước sạch theo nhu cầu.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'check',
+            offsetDays: 1,
+            dueTime: '07:00',
+            title: 'Kiểm tra sức khỏe đàn',
+            instructions:
+              'Quan sát dáng đứng, phân, mức ăn uống; ghi nhận bất thường.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'vaccination',
+            offsetDays: 7,
+            dueTime: '07:00',
+            title: 'Tiêm phòng theo lịch',
+            instructions:
+              'Chỉ thực hiện qua luồng an toàn: ghi nhận vắc-xin đã dùng và thời gian ngưng thuốc nếu có.',
+            safetyRequired: true,
+          },
+        ],
+      },
+      {
+        name: 'Chăm sóc và xuất chuồng',
+        tasks: [
+          {
+            taskType: 'feeding',
+            offsetDays: 14,
+            dueTime: '06:30',
+            title: 'Cho ăn giai đoạn sinh trưởng',
+            instructions:
+              'Tăng lượng thức ăn theo ngày tuổi và theo dõi mức tiêu thụ.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'weighing',
+            offsetDays: 21,
+            dueTime: '07:00',
+            title: 'Cân mẫu đàn',
+            instructions: 'Cân một số cá thể đại diện để theo dõi tăng trọng.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'harvest',
+            offsetDays: 35,
+            dueTime: '06:30',
+            title: 'Xuất chuồng',
+            instructions:
+              'Kiểm tra thời gian ngưng thuốc trước khi xuất chuồng hoặc giết mổ.',
+            safetyRequired: true,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: SEED_CARE_TEMPLATE_IDS.caNuocNgot,
+    code: 'care.ca-nuoc-ngot.v1',
+    name: 'Cá nước ngọt',
+    status: 'APPROVED',
+    version: 1,
+    domain: 'AQUA',
+    scope: {
+      speciesIds: ['AQUA_TILAPIA', 'AQUA_CARP', 'AQUA_SHRIMP'],
+      speciesLabels: ['cá rô phi', 'cá chép', 'tôm', 'tôm sú'],
+      regionCodes: [],
+      seasons: [],
+    },
+    stages: [
+      {
+        name: 'Thả giống',
+        tasks: [
+          {
+            taskType: 'watering',
+            offsetDays: 0,
+            dueTime: '06:30',
+            title: 'Kiểm tra nước trước khi thả giống',
+            instructions:
+              'Ghi nhận nhiệt độ, màu nước và mức oxy trước khi thả.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'feeding',
+            offsetDays: 0,
+            dueTime: '07:00',
+            title: 'Cho ăn lần đầu',
+            instructions: 'Cho ăn lượng nhỏ, quan sát phản ứng bắt mồi.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'water_quality_check',
+            offsetDays: 1,
+            dueTime: '06:30',
+            title: 'Kiểm tra chất lượng nước',
+            instructions:
+              'Kiểm tra oxy, pH và màu nước ao; ghi nhận nếu bất thường.',
+            safetyRequired: false,
+          },
+        ],
+      },
+      {
+        name: 'Nuôi thương phẩm',
+        tasks: [
+          {
+            taskType: 'feeding',
+            offsetDays: 7,
+            dueTime: '06:30',
+            title: 'Cho ăn theo cữ',
+            instructions: 'Chia nhiều cữ, điều chỉnh theo mức ăn còn dư.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'water_quality_check',
+            offsetDays: 14,
+            dueTime: '06:30',
+            title: 'Theo dõi chất lượng nước định kỳ',
+            instructions: 'Ghi nhận oxy, pH và thay nước khi cần.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'harvest',
+            offsetDays: 60,
+            dueTime: '06:30',
+            title: 'Thu hoạch',
+            instructions:
+              'Kiểm tra thời gian cách ly trước khi thu hoạch và vận chuyển.',
             safetyRequired: true,
           },
         ],

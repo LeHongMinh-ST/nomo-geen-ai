@@ -426,7 +426,19 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
       (!hasSpeciesLabel ||
         (payload.catalogStatus !== 'UNVERIFIED' && !hasSpeciesId))
     ) {
-      throw badRequest('SPECIES_REQUIRED', 'Cần loài cây để tạo bản nháp.');
+      throw badRequest(
+        'SPECIES_REQUIRED',
+        'Cần loài cây/vật nuôi để tạo bản nháp.',
+      );
+    }
+    if (
+      payload.domain !== undefined &&
+      !['CROP', 'LIVESTOCK', 'AQUA'].includes(String(payload.domain))
+    ) {
+      throw badRequest(
+        'INVALID_PRODUCTION_DOMAIN',
+        'Lĩnh vực sản xuất không hợp lệ.',
+      );
     }
     if (
       payload.catalogStatus !== undefined &&
@@ -447,6 +459,37 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
         'SPECIES_NOT_VERIFIED',
         'Loài cây chưa có trong danh mục đã duyệt.',
       );
+    }
+    if (
+      typeof payload.stockCount !== 'undefined' &&
+      payload.stockCount !== null &&
+      (typeof payload.stockCount !== 'number' ||
+        !Number.isInteger(payload.stockCount) ||
+        payload.stockCount <= 0)
+    ) {
+      throw badRequest(
+        'INVALID_STOCK_COUNT',
+        'Số lượng con/đàn phải là số nguyên dương.',
+      );
+    }
+    if (
+      typeof payload.speciesId === 'string' &&
+      typeof payload.domain === 'string'
+    ) {
+      const speciesDomain = payload.speciesId.startsWith('LIVESTOCK_')
+        ? 'LIVESTOCK'
+        : payload.speciesId.startsWith('AQUA_')
+          ? 'AQUA'
+          : payload.speciesId.startsWith('CROP_')
+            ? 'CROP'
+            : null;
+      if (speciesDomain && speciesDomain !== payload.domain) {
+        throw badRequest(
+          'SPECIES_DOMAIN_MISMATCH',
+          'Loài không thuộc lĩnh vực sản xuất đã chọn.',
+          { domain: payload.domain, speciesId: payload.speciesId },
+        );
+      }
     }
   }
   if (draft.entityType === 'EVENT_LOG') {

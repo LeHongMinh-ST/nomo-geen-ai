@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { FarmType, SiteType } from '@prisma/client';
+import { FarmType, ProductionDomain, SiteType } from '@prisma/client';
 import {
   IsEnum,
   IsIn,
@@ -127,6 +127,17 @@ export class PatchFarmProfileDto {
 }
 
 export class PatchProductionUnitDto {
+  @ApiPropertyOptional({ enum: ProductionDomain })
+  @IsOptional()
+  @IsEnum(ProductionDomain)
+  domain?: ProductionDomain;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  speciesId?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -167,6 +178,12 @@ export class PatchProductionUnitDto {
   @IsInt()
   @IsPositive()
   plantCount?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  stockCount?: number | null;
 
   @ApiPropertyOptional({ enum: ['ACTIVE', 'HARVESTED', 'CLOSED'] })
   @IsOptional()

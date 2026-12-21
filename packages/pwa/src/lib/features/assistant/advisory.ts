@@ -132,7 +132,7 @@ export function toConversationAnswerData(
 }
 
 export function answerSpeechText(answer: AiAnswerData): string {
-	return [answer.conclusion, ...(answer.details ?? [])].filter(Boolean).join('. ');
+	return [answer.conclusion, ...(answer.details ?? []).slice(0, 3)].filter(Boolean).join('. ');
 }
 
 export function formatConversationTime(iso: string): string {

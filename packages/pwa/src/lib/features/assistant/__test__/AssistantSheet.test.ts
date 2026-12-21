@@ -299,11 +299,13 @@ describe('AssistantSheet', () => {
 		await fireEvent.click(historyItem);
 		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
 
-		await fireEvent.click(getByRole('button', { name: 'Nghe đọc' }));
+		await fireEvent.click(getByRole('button', { name: 'Nghe lại câu trả lời' }));
 		expect(synthesizeSpeech).toHaveBeenCalledWith({
 			text: 'Theo tri thức đã duyệt. Bắt sâu thủ công',
 		});
-		expect(await findByText('Đang đọc…')).toBeTruthy();
+		expect(getByRole('button', { name: 'Dừng đọc câu trả lời' }).getAttribute('aria-pressed')).toBe(
+			'true',
+		);
 		await vi.waitFor(() => expect(audioInstances).toHaveLength(1));
 		expect(audioInstances[0]?.src).toBe(
 			'http://127.0.0.1:3000/api/v1/media-assets/media-1/content?expires=1&token=t',
@@ -330,7 +332,7 @@ describe('AssistantSheet', () => {
 		const historyItem = (await findAllByRole('button', { name: /Hội thoại/ }))[0];
 		if (!historyItem) throw new Error('Missing history item');
 		await fireEvent.click(historyItem);
-		await fireEvent.click(await findByRole('button', { name: 'Nghe đọc' }));
+		await fireEvent.click(await findByRole('button', { name: 'Nghe lại câu trả lời' }));
 
 		expect(await findByText('Chưa đọc được câu trả lời')).toBeTruthy();
 		expect(await findByText('Dịch vụ TTS lỗi')).toBeTruthy();

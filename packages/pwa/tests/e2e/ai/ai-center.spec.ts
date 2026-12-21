@@ -339,7 +339,9 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await expect(page.getByText(question).first()).toBeVisible();
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible({
+			timeout: 20_000,
+		});
 		await expect(page.getByText(/Mã đoạn:/).first()).toBeVisible();
 	});
 

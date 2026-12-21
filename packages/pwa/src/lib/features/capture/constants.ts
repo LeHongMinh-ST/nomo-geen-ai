@@ -17,22 +17,22 @@ export const captureCopy = {
 		unclear: {
 			tone: 'warn',
 			message: 'Em chưa nghe rõ',
-			detail: 'Cô thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em.',
+			detail: 'Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em.',
 		},
 		offline: {
 			tone: 'warn',
 			message: 'Chưa lưu — đang chờ mạng',
-			detail: 'Bản ghi sẽ được chuyển lời khi có mạng và chưa được lưu cho tới khi cô xác nhận.',
+			detail: 'Bản ghi sẽ được chuyển lời khi có mạng và chưa được lưu cho tới khi bạn xác nhận.',
 		},
 		transcribed: {
 			tone: 'info',
 			message: 'Đã chuyển lời',
-			detail: 'Mời cô xem lại nội dung và xác nhận trước khi lưu.',
+			detail: 'Mời bạn xem lại nội dung và xác nhận trước khi lưu.',
 		},
 		saved: {
 			tone: 'safe',
 			message: 'Đã lưu',
-			detail: 'Bản ghi đã được lưu sau khi cô xác nhận.',
+			detail: 'Bản ghi đã được lưu sau khi bạn xác nhận.',
 		},
 		failed: {
 			tone: 'danger',
@@ -58,7 +58,7 @@ export const captureCopy = {
 		missingTitle: 'Còn thiếu thông tin bắt buộc',
 		unverifiedTitle: 'Loài chưa được xác minh',
 		staleTitle: 'Bản nháp đã thay đổi ở nơi khác',
-		staleDetail: 'Bản nháp mới hơn đã có trên máy chủ. Cô xem lại bản mới nhất trước khi lưu.',
+		staleDetail: 'Bản nháp mới hơn đã có trên máy chủ. Bạn xem lại bản mới nhất trước khi lưu.',
 		reload: 'Xem bản mới nhất',
 		voiceEdit: 'Nói để sửa',
 		dependentReset: 'Đã bỏ gợi ý cũ cho các mục phụ thuộc.',

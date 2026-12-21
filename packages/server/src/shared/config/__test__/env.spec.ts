@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
 import { loadAiRoutingConfig } from '../../../modules/ai-gateway/infrastructure/config/ai-routing.config.js';
+import { OpenAiCompatibleProvider } from '../../../modules/ai-gateway/infrastructure/openai-compatible.provider.js';
 import { validateEnv } from '../env.js';
 
 describe('validateEnv strict booleans (#71)', () => {
@@ -16,6 +17,40 @@ describe('validateEnv strict booleans (#71)', () => {
   it('accepts deepseek as a remote AI provider', () => {
     expect(validateEnv({ AI_PROVIDER: 'deepseek' }).AI_PROVIDER).toBe(
       'deepseek',
+    );
+  });
+
+  it('keeps dynamic provider and TTS voice env keys for ConfigService', () => {
+    const env = validateEnv({
+      AI_ROUTING_JSON: JSON.stringify({
+        providers: [
+          {
+            id: 'vieneu-tts',
+            kind: 'openai-compatible',
+            baseUrlEnv: 'VIENEU_BASE_URL',
+            apiKeyEnv: 'VIENEU_API_KEY',
+            model: 'vieneu-v4',
+            capabilities: ['tts.synthesize'],
+          },
+        ],
+        routes: { 'speech.tts': { primary: 'vieneu-tts' } },
+      }),
+      VIENEU_BASE_URL: 'https://api.vieneu.io/api/v1',
+      VIENEU_API_KEY: 'vn_sk_test',
+      AI_TTS_VOICE_BAC: 'ban-mai',
+    });
+    const config = new ConfigService(env);
+    expect(config.get<string>('VIENEU_BASE_URL')).toBe(
+      'https://api.vieneu.io/api/v1',
+    );
+    expect(config.get<string>('AI_TTS_VOICE_BAC')).toBe('ban-mai');
+    const routing = loadAiRoutingConfig(config);
+    const profile = routing.providers.find(
+      (provider) => provider.id === 'vieneu-tts',
+    );
+    expect(profile).toBeTruthy();
+    expect(new OpenAiCompatibleProvider(config, profile)).toBeInstanceOf(
+      OpenAiCompatibleProvider,
     );
   });
 

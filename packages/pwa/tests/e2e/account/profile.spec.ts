@@ -5,18 +5,20 @@ import { API_BASE_URL, CSRF_COOKIE_NAME, isApiResponse, REFRESH_COOKIE_NAME } fr
 const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
-	test('bottom nav Hồ sơ vườn mở hub và các lối vào thật', async ({ page }) => {
+	test('bottom nav Hồ sơ sản xuất mở /farm, quay lại vào hub tài khoản', async ({ page }) => {
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
-		await expect(page).toHaveURL(/\/profile$/);
+		await page.getByRole('button', { name: 'Hồ sơ sản xuất' }).click();
+		await expect(page).toHaveURL(/\/farm$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
 
+		await page.getByRole('button', { name: 'Quay lại' }).click();
+		await expect(page).toHaveURL(/\/profile$/);
 		await expect(page.getByText('Nguyễn Thị Lan').first()).toBeVisible();
-		await expect(page.getByText('Khu vườn của bạn')).toBeVisible();
-		await expect(page.getByText('Kế hoạch sản xuất')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Tài khoản của tôi' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Sửa thông tin cá nhân' })).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Cài đặt/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Hỗ trợ/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+		for (const label of ['Hồ sơ sản xuất', 'Thông tin cá nhân', 'Cài đặt', 'Hỗ trợ', 'Đăng xuất']) {
+			await expect(page.getByRole('button', { name: new RegExp(`^${label}`) })).toBeVisible();
+		}
 
 		await page.getByRole('button', { name: /^Cài đặt/ }).click();
 		await expect(page).toHaveURL(/\/profile\/settings$/);
@@ -107,6 +109,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 			isApiResponse(response, '/auth/logout', 'POST'),
 		);
 		await page.getByRole('button', { name: 'Đăng xuất' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Đăng xuất' }).click();
 		expect((await logoutResponse).status()).toBe(204);
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(

@@ -17,3 +17,22 @@ export type CanonicalIntent = (typeof CANONICAL_INTENTS)[number];
 export function isCanonicalIntent(value: string): value is CanonicalIntent {
   return (CANONICAL_INTENTS as readonly string[]).includes(value);
 }
+
+/** Row-level routing mode: separates logging/planning/profile from Q&A. */
+export const INTENT_MODES = [
+  'LOG',
+  'ASK',
+  'SAFETY_CHECK',
+  'PLAN',
+  'PROFILE',
+  'UNCERTAIN',
+] as const;
+
+export type IntentMode = (typeof INTENT_MODES)[number];
+
+export function isIntentMode(value: unknown): value is IntentMode {
+  return (
+    typeof value === 'string' &&
+    (INTENT_MODES as readonly string[]).includes(value)
+  );
+}

@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import {
   DIAGNOSIS_HEALTH_READ_PORT,
   type DiagnosisHealthReadPort,
 } from '../../diagnosis/domain/diagnosis-health.port.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import type {
   CommitBundleInput,
   CreatedRef,
@@ -16,6 +18,8 @@ export class FarmRecordsService {
     private readonly repo: PrismaFarmRecordsRepository,
     @Inject(DIAGNOSIS_HEALTH_READ_PORT)
     private readonly diagnosisHealth: DiagnosisHealthReadPort,
+    private readonly carePlanning: CarePlanningService,
+    private readonly safety: SafetyDecisionService,
   ) {}
 
   commitCaptureBundle(
@@ -26,11 +30,27 @@ export class FarmRecordsService {
   }
 
   async getProfile(householdId: string) {
-    const [profile, health] = await Promise.all([
+    const [profile, health, plans, safetyStatus] = await Promise.all([
       this.repo.getProfile(householdId),
       this.diagnosisHealth.getHouseholdHealth(householdId),
+      this.carePlanning.listPlans(householdId),
+      this.safety.getStatus({ householdId }, {}),
     ]);
-    return { ...profile, health };
+    const activePlans = plans.items.filter((plan) => plan.status === 'ACTIVE');
+    return {
+      ...profile,
+      plan: {
+        available: true,
+        items: activePlans,
+      },
+      safety: {
+        available: true,
+        profile: profile.safety.profile,
+        status: safetyStatus,
+        items: safetyStatus.windows,
+      },
+      health,
+    };
   }
 
   patchProfile(

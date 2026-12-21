@@ -19,7 +19,7 @@
 		loading = false,
 		searchable = false,
 		emptyTitle = 'Chưa có lịch sử hỏi đáp',
-		emptyDescription = 'Những câu cô hỏi Trợ lý AI sẽ được lưu tại đây.',
+		emptyDescription = 'Những câu bạn hỏi Trợ lý AI sẽ được lưu tại đây.',
 		onselect,
 		class: className = ''
 	}: Props = $props();

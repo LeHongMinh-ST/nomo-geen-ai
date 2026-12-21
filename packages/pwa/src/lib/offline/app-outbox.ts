@@ -141,6 +141,8 @@ async function handleDiagnosisPhoto(
 		const created = await client.createDiagnosisCase({
 			mediaIds: [mediaId],
 			...(payload.unitId ? { unitId: payload.unitId } : {}),
+			...(payload.speciesId ? { speciesId: payload.speciesId } : {}),
+			...(payload.domain ? { domain: payload.domain } : {}),
 			...(originConversationId ? { originConversationId } : {}),
 			idempotencyKey: item.idempotencyKey,
 		});

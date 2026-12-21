@@ -21,11 +21,11 @@ export const aiCenterCopy = {
 	retry: 'Thử lại',
 	emptyTitle: 'Bắt đầu trò chuyện',
 	emptyDescription:
-		'Nói hoặc gõ việc cô muốn làm: khai báo hồ sơ vườn, ghi nhật ký chăm sóc hoặc hỏi kiến thức nông nghiệp.',
+		'Nói hoặc gõ việc bạn muốn làm: khai báo hồ sơ vườn, ghi nhật ký chăm sóc hoặc hỏi kiến thức nông nghiệp.',
 	greetingTitle: 'Trợ lý NomoGreen',
-	greeting: 'Xin chào cô! Em là trợ lý NomoGreen. Cô nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
+	greeting: 'Xin chào! Em là trợ lý NomoGreen. Bạn nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
 	greetingSpeech:
-		'Xin chào cô! Em là trợ lý NomoGreen. Cô nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
+		'Xin chào! Em là trợ lý NomoGreen. Bạn nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
 	starterTitle: 'Thử một câu:',
 	starterQuestions: [
 		{
@@ -49,7 +49,7 @@ export const aiCenterCopy = {
 	mic: {
 		startLabel: 'Nói bằng giọng nói',
 		stopLabel: 'Dừng ghi âm và gửi',
-		recording: 'Đang nghe cô nói…',
+		recording: 'Đang nghe bạn nói…',
 		recordingHint: 'Bấm nút mic hoặc nút Dừng để gửi câu nói.',
 		transcribing: 'Đang chuyển lời…',
 		requesting: 'Đang mở mic…',
@@ -80,9 +80,9 @@ export const aiCenterCopy = {
 	proposal: {
 		contextLabel: 'Đề xuất từ trợ lý',
 		unsaved: 'Chưa lưu',
-		unsavedHint: 'Bản nháp chưa được lưu vào cơ sở dữ liệu cho tới khi cô xác nhận.',
+		unsavedHint: 'Bản nháp chưa được lưu vào cơ sở dữ liệu cho tới khi bạn xác nhận.',
 		saved: 'Đã lưu',
-		savedHint: 'Dữ liệu đã được lưu sau khi cô xác nhận.',
+		savedHint: 'Dữ liệu đã được lưu sau khi bạn xác nhận.',
 		cancelled: 'Đã hủy',
 		cancelledHint: 'Bản nháp đã hủy và chưa lưu vào cơ sở dữ liệu.',
 		loading: 'Đang tải bản nháp…',
@@ -95,7 +95,7 @@ export const aiCenterCopy = {
 		title: 'Lịch sử hội thoại',
 		subtitle: 'Các hội thoại đã lưu trên máy chủ',
 		emptyTitle: 'Chưa có hội thoại',
-		emptyDescription: 'Hội thoại đầu tiên của cô sẽ xuất hiện tại đây.',
+		emptyDescription: 'Hội thoại đầu tiên của bạn sẽ xuất hiện tại đây.',
 		loadError: 'Không tải được lịch sử hội thoại.',
 		detailError: 'Không tải được hội thoại.',
 		conversationFallbackTitle: 'Hội thoại',

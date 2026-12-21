@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HistoryScreen } from '#lib/features/home';
+	import { DiagnosisScreen } from '#lib/features/diagnosis';
 </script>
 
-<HistoryScreen />
+<DiagnosisScreen />

@@ -40,6 +40,12 @@ const EVENT_TYPE_MAP: Record<string, string> = {
   observation: 'OBSERVATION',
   fertilizing: 'FERTILIZING',
   pesticide_application: 'PESTICIDE_APPLICATION',
+  feeding: 'FEEDING',
+  vaccination: 'VACCINATION',
+  weighing: 'WEIGHING',
+  egg_collection: 'EGG_COLLECTION',
+  water_quality_check: 'WATER_QUALITY_CHECK',
+  harvest: 'HARVEST',
 };
 
 @Injectable()
@@ -446,7 +452,7 @@ export class PrismaFarmRecordsRepository {
       data: {
         id: uuidv7(),
         siteId,
-        domain: 'CROP',
+        domain: parsed.domain,
         speciesId: parsed.speciesId,
         speciesLabel: parsed.speciesLabel,
         catalogStatus: parsed.catalogStatus,
@@ -456,6 +462,7 @@ export class PrismaFarmRecordsRepository {
         plantingMethod: parsed.plantingMethod,
         areaM2: parsed.areaM2,
         plantCount: parsed.plantCount,
+        stockCount: parsed.stockCount,
       },
     });
     return {

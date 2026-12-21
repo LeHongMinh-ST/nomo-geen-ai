@@ -26,6 +26,7 @@ export class CareReminderScheduler
   private readonly logger = new Logger(CareReminderScheduler.name);
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private pending = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -52,6 +53,7 @@ export class CareReminderScheduler
 
   async tick() {
     if (this.running) {
+      this.pending = true;
       return { scanned: 0, markedOverdue: 0, emitted: 0, skipped: 0 };
     }
     this.running = true;
@@ -64,6 +66,10 @@ export class CareReminderScheduler
       return { scanned: 0, markedOverdue: 0, emitted: 0, skipped: 0 };
     } finally {
       this.running = false;
+      if (this.pending) {
+        this.pending = false;
+        void this.tick();
+      }
     }
   }
 

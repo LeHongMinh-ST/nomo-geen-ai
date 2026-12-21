@@ -96,6 +96,8 @@ Ngưỡng đề xuất (tất cả `[cần chốt]`):
 
 **Khớp thực thể hiện có (chống trùng):** so khớp tên/khu vực/loài/thời gian trước khi tạo mới; nếu độ khớp vượt ngưỡng `M_dup` `[cần chốt]` (ví dụ 0,85) → hỏi “dùng bản ghi hiện có hay tạo mới?”, không tự gộp và không tự tạo bản ghi trùng. Từ chung trong `LOCAL_NAME` (`is_generic=true`) luôn trả danh sách ứng viên, không tự chọn top-1.
 
+> **Đã áp dụng cho phân loại ý định (2026-12-21):** `IntentExtractionResult` trả thêm `mode` (`LOG | ASK | SAFETY_CHECK | PLAN | PROFILE | UNCERTAIN`) và `confidence`; `AssistantService.route` dùng `T_auto = 0.85`, `T_ask = 0.60` cho nhóm mode ghi dữ liệu (`LOG`/`PLAN`/`PROFILE`) — dưới `T_auto` trả CLARIFY 2 chip (`ask_question`/`capture`) và chưa tạo `CaptureSession`/draft. Rule tất định tách câu hỏi/xin lời khuyên (`nên`, `có nên`, `thế nào`, `?`) khỏi hành động đã xảy ra (`đã`, `vừa`, `rồi`, `hôm qua`); câu trộn cả hai trả đủ item và hỏi chip chọn ưu tiên. Chip clarify gửi kèm `choice: { value, label }` để phân nhánh tất định.
+
 ### 2.2 Ưu tiên câu hỏi, tiêu chí dừng & đo mức ít nhập liệu
 
 Mỗi slot thiếu có trọng số `w_s` (an toàn/bắt buộc cao hơn tùy chọn), độ chưa chắc và chi phí trả lời. Chọn câu hỏi kế tiếp theo điểm ưu tiên:
@@ -528,7 +530,7 @@ stateDiagram-v2
 1. Pre-normalize: chuẩn hóa unicode, viết tắt phổ biến, số/ngày/đơn vị/tiền, từ phủ định; detect ngôn ngữ không phải tiếng Việt → gợi ý chọn tiếng Việt/hỏi lại (không commit).
 2. Deterministic parsers: số từ, ngày tương đối, thời lượng/liều/đơn vị, câu phủ định/khẳng định; trả `raw_span` + normalized values. Parser chạy trước để LLM chỉ cần hiểu ngữ nghĩa mơ hồ; sau đó parser validate/ghi đè nếu LLM trả số không khớp raw.
 3. Dictionary resolver: tra loài/vật tư/địa danh/alias; xử lý `is_generic`; tính candidates + score; trường an toàn (sản phẩm/hoạt chất) chỉ khớp exact hoặc từ ảnh nhãn được xác nhận, không fuzzy from speech.
-4. LLM extractor (structured output): nhận transcript + context ngữ cảnh tối thiểu (vùng, danh sách intent, tên slot, có thể top ứng viên từ điển, không nhồi toàn bộ KB); trả JSON schema gồm intent_candidates, items, slots, raw_quote, confidence, needs_clarification; `temperature` thấp/0 nếu hỗ trợ; bắt buộc schema validation; nếu JSON lỗi → retry 1 lần với prompt ngắn hơn → fallback parser/rule + hỏi lại.
+4. LLM extractor (structured output): nhận transcript + context ngữ cảnh tối thiểu (vùng, danh sách intent, tên slot, có thể top ứng viên từ điển, không nhồi toàn bộ KB); trả JSON schema gồm mode (LOG/ASK/SAFETY_CHECK/PLAN/PROFILE/UNCERTAIN), confidence, items, slots, raw_quote; `temperature` thấp/0 nếu hỗ trợ; bắt buộc schema validation; nếu JSON lỗi → retry 1 lần với prompt ngắn hơn → fallback parser/rule + hỏi lại. Câu hỏi/xin lời khuyên (`nên`, `có nên`, `thế nào`, `?`, `không?`) → mode `ASK`, kể cả khi chứa từ `tưới/bón/phun/trồng`; hành động đã xảy ra (`đã`, `vừa`, `hôm qua`, `rồi`) hoặc mệnh lệnh ghi nhận → `LOG`/`PLAN`/`PROFILE`; câu trộn cả hai trả đủ item hành động + `ask_question`.
 5. Merge & score: áp dụng precedence nguồn/validator; hiệu chỉnh confidence trên tập test; slot `safety_critical` chỉ đánh dấu missing/needs-confirm, không auto-fill từ LLM.
 6. Dialogue Manager chọn câu hỏi template/chip; template câu hỏi có thể tham số hóa (slot, tên ứng viên) nhưng **không** để LLM tự thêm tên thuốc/liều/ngày; câu hỏi + chip + thông báo lỗi duyệt như nội dung KB.
 

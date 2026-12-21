@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Prisma, PrismaClient, ReferenceKind } from '@prisma/client';
 import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
+import { SPECIES_SEED } from '../src/modules/knowledge/domain/species-catalog.js';
 import { normalizeText } from '../src/shared/text/text.util.js';
 
 interface MasterReferenceEntry {
@@ -39,45 +40,14 @@ export interface MasterSeedSummary {
 
 const LEGACY_COMMUNE_CODES = ['00001', '26734'];
 
-const SEED_SPECIES: MasterReferenceEntry[] = [
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CABBAGE_SWEET',
-    name: 'Cải ngọt',
-    aliases: ['cải ngọt', 'cải xanh', 'cải thìa'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_TOMATO',
-    name: 'Cà chua',
-    aliases: ['cà chua', 'cà chua bi'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_WATER_SPINACH',
-    name: 'Rau muống',
-    aliases: ['rau muống', 'rau muống nước'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CUCUMBER',
-    name: 'Dưa leo',
-    aliases: ['dưa leo', 'dưa chuột'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CHILI',
-    name: 'Ớt',
-    aliases: ['ớt', 'ớt cay'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_GENERIC_LEAFY',
-    name: 'Rau cải',
-    aliases: ['rau cải', 'rau xanh'],
-    isGeneric: true,
-  },
-];
+const SEED_SPECIES: MasterReferenceEntry[] = SPECIES_SEED.map((entry) => ({
+  kind: 'SPECIES' as const,
+  code: entry.code,
+  name: entry.name,
+  aliases: entry.aliases,
+  isGeneric: entry.isGeneric ?? false,
+  metadata: { domain: entry.domain },
+}));
 
 const UNIT_PREFIX = /^(Thành phố|Tỉnh|Phường|Xã|Thị trấn|Đặc khu)\s+/i;
 
@@ -232,6 +202,7 @@ async function seedCareTemplates(
         name: template.name,
         status: template.status,
         version: template.version,
+        domain: template.domain,
         scope: json(template.scope),
         stages: json(template.stages),
         approvedBy: approverId,
@@ -241,6 +212,7 @@ async function seedCareTemplates(
         name: template.name,
         status: template.status,
         version: template.version,
+        domain: template.domain,
         scope: json(template.scope),
         stages: json(template.stages),
         ...(approverId ? { approvedBy: approverId } : {}),

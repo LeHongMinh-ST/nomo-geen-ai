@@ -91,10 +91,6 @@ describeDb('Capture farm profile + memory integration', () => {
     accountIds = [];
     householdIds = [];
     extractMock = vi.fn();
-    records = new FarmRecordsService(
-      new PrismaFarmRecordsRepository(prisma),
-      new PrismaDiagnosisHealthReader(prisma),
-    );
     const households = new HouseholdService(new PrismaAccessRepository(prisma));
     const knowledgeRepo = new PrismaKnowledgeRepository(prisma);
     const productCatalog = new ProductCatalogService(knowledgeRepo);
@@ -102,6 +98,12 @@ describeDb('Capture farm profile + memory integration', () => {
       new PrismaSafetyRepository(prisma),
       productCatalog,
       { now: () => new Date('2026-12-18T03:00:00.000Z') },
+    );
+    records = new FarmRecordsService(
+      new PrismaFarmRecordsRepository(prisma),
+      new PrismaDiagnosisHealthReader(prisma),
+      {} as never,
+      safetyService,
     );
     capture = new CaptureService(
       new PrismaCaptureRepository(prisma),

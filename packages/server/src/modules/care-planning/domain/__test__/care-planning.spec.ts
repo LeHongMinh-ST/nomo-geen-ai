@@ -65,24 +65,33 @@ describe('Vietnam time helpers', () => {
 });
 
 describe('CarePlanning domain', () => {
-  it('seeds two APPROVED templates with safety-required tasks', () => {
-    expect(SEED_CARE_TEMPLATES).toHaveLength(2);
+  it('seeds APPROVED templates for all three domains with safety-required tasks', () => {
+    expect(SEED_CARE_TEMPLATES).toHaveLength(4);
     const codes = SEED_CARE_TEMPLATES.map((template) => template.code).sort();
-    expect(codes).toEqual(['care.rau-cai.v1', 'care.rau-muong.v1']);
+    expect(codes).toEqual([
+      'care.ca-nuoc-ngot.v1',
+      'care.ga-thit.v1',
+      'care.rau-cai.v1',
+      'care.rau-muong.v1',
+    ]);
     for (const template of SEED_CARE_TEMPLATES) {
       expect(template.status).toBe('APPROVED');
+      expect(['CROP', 'LIVESTOCK', 'AQUA']).toContain(template.domain);
       const tasks = template.stages.flatMap((stage) => stage.tasks);
-      expect(tasks.some((task) => task.taskType === 'planting')).toBe(true);
-      expect(tasks.some((task) => task.taskType === 'watering')).toBe(true);
-      expect(tasks.some((task) => task.taskType === 'check')).toBe(true);
-      expect(
-        tasks
-          .filter((task) =>
-            ['fertilize', 'spray', 'harvest'].includes(task.taskType),
-          )
-          .every((task) => task.safetyRequired),
-      ).toBe(true);
+      expect(tasks.length).toBeGreaterThan(0);
       expect(tasks.some((task) => task.safetyRequired)).toBe(true);
+      if (template.domain === 'CROP') {
+        expect(tasks.some((task) => task.taskType === 'planting')).toBe(true);
+        expect(tasks.some((task) => task.taskType === 'watering')).toBe(true);
+        expect(tasks.some((task) => task.taskType === 'check')).toBe(true);
+        expect(
+          tasks
+            .filter((task) =>
+              ['fertilize', 'spray', 'harvest'].includes(task.taskType),
+            )
+            .every((task) => task.safetyRequired),
+        ).toBe(true);
+      }
     }
   });
 
@@ -202,7 +211,14 @@ describe('CarePlanning domain', () => {
     expect(eventTypeForCareTask('watering')).toBe('WATERING');
     expect(eventTypeForCareTask('planting')).toBe('PLANTING');
     expect(eventTypeForCareTask('check')).toBe('OBSERVATION');
-    expect(eventTypeForCareTask('harvest')).toBe('OBSERVATION');
+    expect(eventTypeForCareTask('harvest')).toBe('HARVEST');
+    expect(eventTypeForCareTask('feeding')).toBe('FEEDING');
+    expect(eventTypeForCareTask('vaccination')).toBe('VACCINATION');
+    expect(eventTypeForCareTask('weighing')).toBe('WEIGHING');
+    expect(eventTypeForCareTask('egg_collection')).toBe('EGG_COLLECTION');
+    expect(eventTypeForCareTask('water_quality_check')).toBe(
+      'WATER_QUALITY_CHECK',
+    );
   });
 });
 

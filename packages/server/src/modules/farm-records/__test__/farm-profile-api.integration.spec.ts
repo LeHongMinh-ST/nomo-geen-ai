@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -21,8 +22,10 @@ import { HouseholdController } from '../../access-household/api/household.contro
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../../access-household/domain/household.js';
 import { PrismaAccessRepository } from '../../access-household/infrastructure/prisma-access.repository.js';
+import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { DIAGNOSIS_HEALTH_READ_PORT } from '../../diagnosis/domain/diagnosis-health.port.js';
 import { PrismaDiagnosisHealthReader } from '../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { FarmRecordsController } from '../api/farm-records.controller.js';
 import { FarmRecordsService } from '../application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-records.repository.js';
@@ -97,6 +100,25 @@ describeDb('FarmRecords profile API integration', () => {
         {
           provide: DIAGNOSIS_HEALTH_READ_PORT,
           useClass: PrismaDiagnosisHealthReader,
+        },
+        {
+          provide: CarePlanningService,
+          useValue: { listPlans: vi.fn().mockResolvedValue({ items: [] }) },
+        },
+        {
+          provide: SafetyDecisionService,
+          useValue: {
+            getStatus: vi.fn().mockResolvedValue({
+              verdict: 'A',
+              dataCompleteness: 0,
+              reasonCodes: [],
+              windows: [],
+              warnings: [],
+              evidenceRefs: [],
+              policyVersion: 'test',
+              rulePackVersion: 'test',
+            }),
+          },
         },
       ],
     }).compile();
@@ -264,7 +286,7 @@ describeDb('FarmRecords profile API integration', () => {
     });
     expect(body.care).toHaveLength(1);
     expect(body.care[0]).toMatchObject({ id: eventA, eventType: 'WATERING' });
-    expect(body.plan).toEqual({ available: false, items: [] });
+    expect(body.plan).toEqual({ available: true, items: [] });
     expect(body.health).toMatchObject({
       available: true,
       summary: {
@@ -285,8 +307,18 @@ describeDb('FarmRecords profile API integration', () => {
       cases: [],
     });
     expect(body.safety).toEqual({
-      available: false,
+      available: true,
       profile: null,
+      status: {
+        verdict: 'A',
+        dataCompleteness: 0,
+        reasonCodes: [],
+        windows: [],
+        warnings: [],
+        evidenceRefs: [],
+        policyVersion: 'test',
+        rulePackVersion: 'test',
+      },
       items: [],
     });
 
@@ -300,7 +332,7 @@ describeDb('FarmRecords profile API integration', () => {
       farm: null,
       sites: [],
       care: [],
-      plan: { available: false, items: [] },
+      plan: { available: true, items: [] },
       health: {
         available: true,
         summary: {
@@ -313,7 +345,7 @@ describeDb('FarmRecords profile API integration', () => {
         },
         cases: [],
       },
-      safety: { available: false, profile: null, items: [] },
+      safety: { available: true, profile: null, items: [] },
     });
   });
 

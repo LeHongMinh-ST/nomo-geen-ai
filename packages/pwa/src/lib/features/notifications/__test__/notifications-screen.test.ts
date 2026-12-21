@@ -103,14 +103,14 @@ describe('NotificationsScreen server data', () => {
 
 	it('renders empty state for a fresh household and disables actions', async () => {
 		apiMock.listNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
-		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+		const { findByText, getByRole, queryByRole } = render(NotificationsScreenHarness, {
 			props: { client: createTestClient() },
 		});
 		expect(await findByText('Chưa có thông báo')).toBeTruthy();
 		expect((getByRole('button', { name: 'Đánh dấu đã đọc' }) as HTMLButtonElement).disabled).toBe(
 			true,
 		);
-		expect((getByRole('button', { name: 'Xóa tất cả' }) as HTMLButtonElement).disabled).toBe(true);
+		expect(queryByRole('button', { name: 'Xóa tất cả' })).toBeNull();
 	});
 
 	it('calls PATCH on single read and updates cached unread count', async () => {

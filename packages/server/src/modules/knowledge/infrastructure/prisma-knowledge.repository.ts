@@ -159,6 +159,7 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
         id: uuidv7(),
         knowledgeItemId: input.knowledgeItemId ?? null,
         knowledgeVersion: input.knowledgeVersion ?? null,
+        domain: input.domain ?? 'CROP',
         speciesIds: json(input.speciesIds),
         commonName: input.commonName,
         scientificName: input.scientificName ?? null,
@@ -342,6 +343,7 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
   listApprovedProducts() {
     return this.prisma.product.findMany({
       where: { status: 'APPROVED' },
+      include: { targetUses: true },
       orderBy: [{ productKey: 'asc' }, { version: 'desc' }],
     });
   }

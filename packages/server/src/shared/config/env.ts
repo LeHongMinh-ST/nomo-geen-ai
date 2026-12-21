@@ -22,7 +22,7 @@ function booleanFromString(defaultValue?: boolean) {
   );
 }
 
-export const envSchema = z.object({
+const baseEnvSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
@@ -100,6 +100,10 @@ export const envSchema = z.object({
   OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(8),
 });
+
+// Keep unknown keys: AI_ROUTING_JSON references provider env names dynamically
+// (baseUrlEnv/apiKeyEnv) and speech reads optional AI_TTS_VOICE_* keys.
+export const envSchema = baseEnvSchema.passthrough();
 
 export type AppEnv = z.infer<typeof envSchema>;
 

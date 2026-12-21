@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OutputType } from '@prisma/client';
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -90,6 +92,15 @@ export class CompleteCareTaskDto {
   @MinLength(8)
   @MaxLength(160)
   idempotencyKey?: string;
+
+  @ApiPropertyOptional({
+    enum: OutputType,
+    description:
+      'Loại sản phẩm thu hoạch cho task an toàn (bắt buộc với một số đơn vị chăn nuôi).',
+  })
+  @IsOptional()
+  @IsEnum(OutputType)
+  outputType?: OutputType;
 }
 
 export class SkipCareTaskDto {

@@ -18,6 +18,11 @@ export interface AssistantScreenContext {
   speciesId?: string;
 }
 
+export interface AssistantChoiceInput {
+  value: string;
+  label?: string;
+}
+
 export interface SendAssistantMessageInput {
   conversationId?: string;
   captureSessionId?: string;
@@ -26,6 +31,7 @@ export interface SendAssistantMessageInput {
   transcript?: string;
   modality?: AssistantModality;
   screenContext?: AssistantScreenContext;
+  choice?: AssistantChoiceInput;
 }
 
 export type AssistantAnswerKind =

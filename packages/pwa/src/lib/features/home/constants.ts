@@ -66,7 +66,7 @@ export const locationCatalog = {
 export const homeCopy = {
 	title: 'Trang chủ — NomoGreen AI',
 	metaDescription:
-		'Thời tiết, nhắc chăm sóc và trợ lý AI. NomoGreen đồng hành cùng cô trong việc trồng trọt, chăn nuôi.',
+		'Thời tiết, nhắc chăm sóc và trợ lý AI. NomoGreen đồng hành cùng bạn trong việc trồng trọt, chăn nuôi.',
 	greeting: 'Chào buổi sáng,',
 	locationFallback: 'Địa bàn của hộ',
 	notificationsLabel: 'Thông báo',

@@ -2,8 +2,8 @@ import type { IconName } from '#lib/icons/paths';
 import type { NotificationApiItem, NotificationsResponse } from '#lib/kernel/api';
 import { formatTimeLabel } from '#lib/utils/time';
 
-export type NotificationCategory = 'weather' | 'qa' | 'news' | 'reminder';
-export type NotificationTab = 'all' | 'weather' | 'qa';
+export type NotificationCategory = 'weather' | 'qa' | 'news' | 'reminder' | 'safety';
+export type NotificationTab = 'all' | 'weather' | 'qa' | 'reminder' | 'safety';
 
 export interface NotificationEntry {
 	id: string;
@@ -13,8 +13,31 @@ export interface NotificationEntry {
 	body: string;
 	timeLabel: string;
 	unread: boolean;
+	priority?: string;
 	/** Target diagnosis case for DIAGNOSIS_RESULT notifications. */
 	caseId: string | null;
+	careTaskId?: string | null;
+	unitId?: string | null;
+	planId?: string | null;
+	checkId?: string | null;
+	windowId?: string | null;
+}
+
+/** Canonical product route for a notification tap, or null when it has no target. */
+export function notificationTarget(item: NotificationEntry): string | null {
+	if (item.caseId) {
+		return `/diagnosis?case=${encodeURIComponent(item.caseId)}`;
+	}
+	if (item.careTaskId) {
+		return `/home?taskId=${encodeURIComponent(item.careTaskId)}`;
+	}
+	if (item.unitId) {
+		return `/farm?unitId=${encodeURIComponent(item.unitId)}`;
+	}
+	if (item.windowId || item.checkId || item.planId) {
+		return '/farm';
+	}
+	return null;
 }
 
 export function notificationsForTab(
@@ -49,13 +72,17 @@ export function notificationFromApi(
 		WEATHER_ALERT: { category: 'weather', icon: 'mua' },
 		DIAGNOSIS_RESULT: { category: 'qa', icon: 'chat' },
 		CAPTURE_SAVED: { category: 'reminder', icon: 'nhat-ky' },
+		CARE_REMINDER: { category: 'reminder', icon: 'nhat-ky' },
+		SAFETY_ALERT: { category: 'safety', icon: 'alert-circle' },
 		SYSTEM: { category: 'news', icon: 'thong-bao' },
 	};
 	const preset = presets[category] ?? { category: 'news', icon: 'thong-bao' };
-	const caseId =
-		category === 'DIAGNOSIS_RESULT' && typeof item.payloadRefs?.caseId === 'string'
-			? item.payloadRefs.caseId
-			: null;
+	const refs = item.payloadRefs ?? {};
+	const refText = (key: string): string | null => {
+		const value = refs[key];
+		return typeof value === 'string' && value.trim() ? value.trim() : null;
+	};
+	const caseId = category === 'DIAGNOSIS_RESULT' ? refText('caseId') : null;
 	return {
 		id: item.notificationId,
 		category: preset.category,
@@ -64,7 +91,16 @@ export function notificationFromApi(
 		body: item.body,
 		timeLabel: formatTimeLabel(item.createdAt, now),
 		unread: !item.readAt,
+		priority: item.priority,
 		caseId,
+		careTaskId:
+			category === 'CARE_REMINDER' || category === 'SAFETY_ALERT'
+				? (refText('careTaskId') ?? refText('taskId'))
+				: null,
+		unitId: refText('unitId'),
+		planId: refText('planId'),
+		checkId: refText('checkId'),
+		windowId: refText('windowId'),
 	};
 }
 

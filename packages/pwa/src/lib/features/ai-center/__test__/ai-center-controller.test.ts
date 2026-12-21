@@ -137,6 +137,7 @@ describe('AI Center controller', () => {
 			modality: 'CHIP',
 			conversationId: 'conv-1',
 			captureSessionId: 'cap-1',
+			choice: { value: 'species:cabbage', label: 'Cải ngọt' },
 		});
 		expect(typeof choiceBody?.clientMessageId).toBe('string');
 	});

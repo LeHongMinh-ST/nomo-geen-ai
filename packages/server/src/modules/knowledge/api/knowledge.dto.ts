@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   KnowledgeKind,
   KnowledgeStatus,
+  ProductionDomain,
   ReferenceKind,
   UnansweredStatus,
 } from '@prisma/client';
@@ -235,6 +236,15 @@ export class CreatePestDiseaseProfileDto {
   @IsInt()
   @Min(1)
   knowledgeVersion?: number;
+
+  @ApiPropertyOptional({
+    enum: ProductionDomain,
+    default: 'CROP',
+    description: 'Lĩnh vực sản xuất của hồ sơ bệnh.',
+  })
+  @IsOptional()
+  @IsEnum(ProductionDomain)
+  domain?: ProductionDomain;
 
   @ApiProperty({ type: [String] })
   @IsArray()

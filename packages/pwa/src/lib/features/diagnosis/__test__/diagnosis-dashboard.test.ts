@@ -5,6 +5,7 @@ import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
 import type { DiagnosisCaseResponse, MediaAssetResponse } from '#lib/kernel/api';
 import { appOutbox } from '#lib/offline';
+import { page } from '$app/state';
 import DiagnosisScreenHarness from './DiagnosisScreenHarness.svelte';
 
 const mediaMock = vi.hoisted(() => ({
@@ -22,6 +23,8 @@ const apiMock = vi.hoisted(() => ({
 	listDiagnosisCases: vi.fn(),
 	getDiagnosisCase: vi.fn(),
 	submitDiagnosisFeedback: vi.fn(),
+	selectDiagnosisCandidate: vi.fn(),
+	getFarmProfile: vi.fn(),
 }));
 
 vi.mock('#lib/kernel/api', async (importOriginal) => {
@@ -115,8 +118,11 @@ async function chooseGalleryImage(filename = 'leaf.jpg'): Promise<File> {
 describe('DiagnosisScreen real backend flow', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
+		page.url = new URL('http://localhost/diagnosis');
+		page.state = {};
 		mediaMock.previewUrlForBlob.mockReturnValue('blob:preview');
 		apiMock.listDiagnosisCases.mockResolvedValue([]);
+		apiMock.getFarmProfile.mockResolvedValue({ sites: [] });
 		authState.session = {
 			account: {
 				accountId: 'acc-test',
@@ -155,7 +161,10 @@ describe('DiagnosisScreen real backend flow', () => {
 
 		uploadGate.resolve(mediaAsset);
 		await waitFor(() =>
-			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({ mediaIds: ['media-1'] }),
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
 		);
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 	});
@@ -177,11 +186,11 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
 
 		expect(
-			await view.findByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'),
+			await view.findByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…'),
 		).toBeTruthy();
 		expect(await view.findByText('Tin cậy 86%')).toBeTruthy();
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
-		expect(await view.findByText('Đốm vòng')).toBeTruthy();
+		expect((await view.findAllByText('Đốm vòng')).length).toBeGreaterThan(0);
 		expect(
 			await view.findByText('Nguồn: hồ sơ profile-1 · phiên bản 2 · nguồn profile-1'),
 		).toBeTruthy();
@@ -215,7 +224,7 @@ describe('DiagnosisScreen real backend flow', () => {
 
 		expect(await view.findByText('Không tải được kết quả chẩn đoán')).toBeTruthy();
 		expect(await view.findByText('Mất kết nối phân tích')).toBeTruthy();
-		expect(view.queryByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…')).toBeNull();
+		expect(view.queryByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…')).toBeNull();
 
 		allowResult = true;
 		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
@@ -246,7 +255,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(await view.findByRole('button', { name: /AI đang phân tích ảnh/ }));
 		await waitFor(() => expect(apiMock.getDiagnosisCase).toHaveBeenCalledWith('case-2'));
 		expect(
-			await view.findByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'),
+			await view.findByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…'),
 		).toBeTruthy();
 		expect(view.queryByRole('img', { name: 'Ảnh cây vừa chụp để chẩn đoán' })).toBeNull();
 	});
@@ -328,6 +337,77 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(view.getByRole('button', { name: 'Gửi phản hồi' }));
 		expect(await view.findByText('Đã gửi phản hồi')).toBeTruthy();
 		expect(apiMock.submitDiagnosisFeedback).toHaveBeenCalledTimes(2);
+	});
+
+	it('submits selected unit/species/domain context and idempotency key for a single farm unit', async () => {
+		apiMock.getFarmProfile.mockResolvedValue({
+			sites: [
+				{
+					id: 'site-1',
+					name: 'Chuồng A',
+					units: [
+						{
+							id: 'unit-1',
+							speciesId: 'LIVESTOCK_CHICKEN',
+							speciesLabel: 'Gà',
+							domain: 'LIVESTOCK',
+						},
+					],
+				},
+			],
+		});
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({ subjectDomain: 'LIVESTOCK', unitId: 'unit-1', speciesId: 'LIVESTOCK_CHICKEN' }),
+		);
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		await chooseGalleryImage();
+		await view.findByText('Gắn với đơn vị sản xuất (tuỳ chọn)');
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+
+		await waitFor(() =>
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+				unitId: 'unit-1',
+				speciesId: 'LIVESTOCK_CHICKEN',
+				domain: 'LIVESTOCK',
+			}),
+		);
+		expect(
+			(await view.findByRole('link', { name: 'Xem trong Hồ sơ sản xuất' })).getAttribute('href'),
+		).toBe('/farm');
+	});
+
+	it('persists candidate selection with real API and reflects PATCH errors', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase());
+		apiMock.selectDiagnosisCandidate
+			.mockRejectedValueOnce(new Error('Không lưu được lựa chọn'))
+			.mockResolvedValueOnce(makeCase({ selectedCandidateId: 'cand-2' }));
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient() },
+		});
+
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		const title = await view.findByRole('heading', { name: 'Chọn kết quả đúng' });
+		expect(title).toBeTruthy();
+		const option = view.getByRole('button', { name: /Đốm vòng/ });
+		await fireEvent.click(option);
+		await waitFor(() =>
+			expect(apiMock.selectDiagnosisCandidate).toHaveBeenCalledWith('case-1', 'cand-2'),
+		);
+		expect(await view.findByText('Không lưu được lựa chọn')).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: /Đốm vòng/ }));
+		await waitFor(() =>
+			expect(view.getByRole('button', { name: /Đốm vòng/ }).getAttribute('aria-pressed')).toBe(
+				'true',
+			),
+		);
 	});
 
 	it('shows upload/create API errors with retry and reuses the uploaded media', async () => {

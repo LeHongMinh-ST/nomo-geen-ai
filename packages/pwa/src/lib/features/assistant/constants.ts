@@ -61,7 +61,7 @@ export const advisoryCopy = {
 	},
 	history: {
 		title: 'Lịch sử hỏi đáp',
-		subtitle: 'Các câu cô đã hỏi NomoGreen',
+		subtitle: 'Các câu bạn đã hỏi NomoGreen',
 		backLabel: 'Quay lại trợ lý',
 		backToHistory: 'Quay lại lịch sử',
 		loadError: 'Không tải được lịch sử hỏi đáp.',
@@ -74,7 +74,7 @@ export const advisoryCopy = {
 		closingConversation: 'Đang đóng…',
 		closeError: 'Chưa đóng được hội thoại.',
 		emptyTitle: 'Chưa có lịch sử hỏi đáp',
-		emptyDescription: 'Những câu cô hỏi Trợ lý AI sẽ được lưu tại đây.',
+		emptyDescription: 'Những câu bạn hỏi Trợ lý AI sẽ được lưu tại đây.',
 		chunkLabel: 'Mã đoạn',
 	},
 } as const;

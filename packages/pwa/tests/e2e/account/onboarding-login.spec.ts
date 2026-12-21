@@ -169,8 +169,8 @@ test.describe('Màn đăng nhập', () => {
 		expect((await householdResponse).ok()).toBe(true);
 
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByText('Chào buổi sáng,')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Chụp ảnh' })).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Quét ảnh' })).toBeVisible();
 
 		const { refreshCookie } = await expectSessionCookies(page, context);
 		await expectNoSecretsInStorage(page, [
@@ -192,7 +192,7 @@ test.describe('Màn đăng nhập', () => {
 		expect((await restoreMe).status()).toBe(200);
 		expect((await restoreHousehold).status()).toBe(200);
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByText('Chào buổi sáng,')).toBeVisible();
+		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
 		const rotated = (await context.cookies(API_COOKIE_URL)).find(
 			(cookie) => cookie.name === REFRESH_COOKIE_NAME,
@@ -338,7 +338,7 @@ test.describe('Màn đăng ký', () => {
 		expect((await householdPromise).ok()).toBe(true);
 
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('button', { name: 'Chụp ảnh' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Quét ảnh' })).toBeVisible();
 		const { refreshCookie } = await expectSessionCookies(page, context);
 		await expectNoSecretsInStorage(page, [
 			refreshCookie?.value ?? 'unlikely-refresh-token',

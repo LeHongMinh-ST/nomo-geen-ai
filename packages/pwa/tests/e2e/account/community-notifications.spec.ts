@@ -7,7 +7,7 @@ test.describe('Thông báo và header sticky', () => {
 
 		await expect(page).toHaveURL(/\/notifications$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeVisible();
-		await expect(page.getByRole('tab', { name: /Mới nhất/ })).toHaveAttribute(
+		await expect(page.getByRole('tab', { name: /Tất cả/ })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
@@ -22,15 +22,17 @@ test.describe('Thông báo và header sticky', () => {
 			'aria-selected',
 			'true',
 		);
-		await page.getByRole('tab', { name: 'Mới nhất' }).click();
-		await expect(page.getByRole('tab', { name: /Mới nhất/ })).toHaveAttribute(
+		await page.getByRole('tab', { name: 'Tất cả' }).click();
+		await expect(page.getByRole('tab', { name: /Tất cả/ })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
 
 		await page.getByRole('button', { name: 'Quay lại' }).click();
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { level: 1, name: /Chào buổi (sáng|chiều|tối)/ }),
+		).toBeVisible();
 	});
 
 	test('chuyển tab thông báo có hiệu ứng lướt', async ({ page }) => {
@@ -46,7 +48,7 @@ test.describe('Thông báo và header sticky', () => {
 			.poll(() => indicator.evaluate((el) => el.style.transform))
 			.not.toBe(initialIndicator);
 
-		await page.getByRole('tab', { name: 'Mới nhất' }).click();
+		await page.getByRole('tab', { name: 'Tất cả' }).click();
 		await expect(page.getByRole('tabpanel').locator(':scope > div')).toHaveClass(
 			/animate-tab-in-prev/,
 		);

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ErrorState, PageHeader, Skeleton, Toast } from '#lib/components';
+	import { ErrorState, PageHeader, PrimaryBottomNav, Skeleton, Toast } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import type { VietGapUnit } from '#lib/features/safety';
 	import {
@@ -85,6 +85,7 @@
 			profile = await fetchWithOfflineCache(householdId, 'farmProfile', () =>
 				api.getFarmProfile(),
 			);
+			adoptAggregateProfile(profile);
 		} catch (error) {
 			profileError = apiErrorMessage(error);
 		} finally {
@@ -128,11 +129,31 @@
 		}
 	}
 
-	onMount(() => {
-		void loadProfile();
-		void loadPlans();
+	function adoptAggregateProfile(next: FarmProfileResponse): void {
+		if (next.plan.available) {
+			plans = { items: next.plan.items };
+			plansLoading = false;
+			plansError = null;
+		}
+		if (next.safety.available && next.safety.status) {
+			safetyStatus = next.safety.status;
+			safetyLoading = false;
+			safetyError = null;
+		}
+	}
+
+	async function loadInitial(): Promise<void> {
+		await loadProfile();
+		const loaded = profile;
+		if (loaded?.plan.available) adoptAggregateProfile(loaded);
+		else void loadPlans();
+		if (loaded?.safety.available && loaded.safety.status) adoptAggregateProfile(loaded);
+		else void loadSafetyStatus();
 		void loadToday();
-		void loadSafetyStatus();
+	}
+
+	onMount(() => {
+		void loadInitial();
 	});
 
 	function notify(message: string): void {
@@ -252,7 +273,7 @@
 				title={copy.errorTitle}
 				description={profileError || copy.errorDetail}
 				actionLabel={'Thử lại'}
-				onAction={() => void loadProfile()}
+				onAction={() => void loadInitial()}
 			/>
 		{:else if profile}
 			<GardenProfileSection farm={profile.farm} onEdit={openProfile} />
@@ -316,5 +337,6 @@
 			{/if}
 		{/if}
 	</main>
+	<PrimaryBottomNav active="farm" />
 	<Toast bind:open={toastOpen} message={toastMessage} />
 </div>

@@ -186,10 +186,6 @@ function createHarness(prisma: PrismaService): Harness {
     safety as unknown as SafetyDecisionPort,
   );
   const captureRepo = new PrismaCaptureRepository(prisma);
-  const records = new FarmRecordsService(
-    new PrismaFarmRecordsRepository(prisma),
-    new PrismaDiagnosisHealthReader(prisma),
-  );
   const outbox = {
     add: vi.fn(async () => undefined),
   } as unknown as OutboxService;
@@ -205,6 +201,12 @@ function createHarness(prisma: PrismaService): Harness {
     new PrismaSafetyRepository(prisma),
     productCatalog,
     TEST_CLOCK,
+  );
+  const records = new FarmRecordsService(
+    new PrismaFarmRecordsRepository(prisma),
+    new PrismaDiagnosisHealthReader(prisma),
+    carePlanningService,
+    safetyService,
   );
   const capture = new CaptureService(
     captureRepo,

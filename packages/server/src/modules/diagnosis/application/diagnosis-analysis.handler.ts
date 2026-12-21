@@ -75,11 +75,22 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
         typeof subjectRef.speciesId === 'string'
           ? subjectRef.speciesId
           : undefined;
-      const profiles = await this.knowledge.listApprovedProfiles();
+      const allProfiles = await this.knowledge.listApprovedProfiles();
+      const domainProfiles = allProfiles.filter(
+        (profile) =>
+          !profile.domain || profile.domain === diagnosisCase.subjectDomain,
+      );
+      const profiles = speciesId
+        ? domainProfiles.filter((profile) => {
+            const ids = asStringArray(profile.speciesIds);
+            return ids.length === 0 || ids.includes(speciesId);
+          })
+        : domainProfiles;
       const vision = await this.vision.analyze(
         {
           images,
           speciesId,
+          domain: diagnosisCase.subjectDomain,
           catalog: profiles.map((profile) => ({
             profileId: profile.id,
             label: profile.commonName,

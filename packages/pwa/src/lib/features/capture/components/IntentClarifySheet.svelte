@@ -12,7 +12,7 @@
 
 	let {
 		open = $bindable(false),
-		question = 'Cô muốn hỏi tư vấn hay ghi vào trang trại ạ?',
+		question = 'Bạn muốn hỏi tư vấn hay ghi vào trang trại ạ?',
 		onChoose,
 		oncancel
 	}: Props = $props();
@@ -23,7 +23,7 @@
 	}
 </script>
 
-<BottomSheet bind:open title="Cô muốn làm gì?" description={question}>
+<BottomSheet bind:open title="Bạn muốn làm gì?" description={question}>
 	<div class="mt-2 flex flex-col gap-2.5">
 		<Button variant="primary" size="l" full onclick={() => choose('record')}>
 			<Icon name="nhat-ky" size={22} strokeWidth={1.75} />

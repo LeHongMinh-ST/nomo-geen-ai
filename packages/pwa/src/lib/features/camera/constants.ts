@@ -29,9 +29,9 @@ export const cameraCopy = {
 		requestingDetail: 'Vui lòng chờ trong giây lát.',
 		deniedTitle: 'Chưa được cấp quyền camera',
 		deniedDetail:
-			'Cô bật quyền camera trong cài đặt trình duyệt rồi thử lại, hoặc chọn ảnh từ thư viện.',
+			'Bạn bật quyền camera trong cài đặt trình duyệt rồi thử lại, hoặc chọn ảnh từ thư viện.',
 		errorTitle: 'Không mở được camera',
-		errorDetail: 'Cô thử lại hoặc chọn ảnh từ thư viện.',
+		errorDetail: 'Bạn thử lại hoặc chọn ảnh từ thư viện.',
 		flashOn: 'Tắt đèn flash',
 		flashOff: 'Bật đèn flash',
 		flashLabel: 'Flash',
@@ -74,7 +74,7 @@ export const cameraCopy = {
 		cancelling: 'Đang hủy…',
 		networkErrorTitle: 'Mất kết nối khi phân tích',
 		networkErrorDetail:
-			'Ảnh chưa được phân tích. Cô có thể lưu ảnh vào hàng đợi để thử lại khi có mạng.',
+			'Ảnh chưa được phân tích. Bạn có thể lưu ảnh vào hàng đợi để thử lại khi có mạng.',
 		offlineTitle: 'Chưa có mạng',
 		offlineDetail: 'Ảnh sẽ được lưu vào hàng đợi và phân tích khi có mạng.',
 		queue: 'Lưu vào hàng đợi',
@@ -97,7 +97,7 @@ export const cameraCopy = {
 		symptomsTitle: 'Dấu hiệu AI nhận thấy',
 		lowConfidenceTitle: 'AI chưa chắc chắn',
 		lowConfidenceDetail:
-			'Kết quả chỉ mang tính tham khảo. Cô nên chụp lại ảnh rõ hơn hoặc hỏi chuyên gia.',
+			'Kết quả chỉ mang tính tham khảo. Bạn nên chụp lại ảnh rõ hơn hoặc hỏi chuyên gia.',
 		possibilitiesTitle: 'Kết quả khác có thể',
 		possibilitiesEmpty: 'Không có kết quả khác.',
 		possibilityConfidence: (percent: number) => `${percent}%`,
@@ -125,7 +125,7 @@ export const cameraCopy = {
 		emptyTitle: 'Chưa có kết quả chẩn đoán',
 		emptyDetail: 'Chụp ảnh lá, thân hoặc quả để AI gợi ý biện pháp.',
 		errorTitle: 'Chưa có kết quả chẩn đoán',
-		errorDetail: 'Cô kiểm tra kết nối rồi thử lại.',
+		errorDetail: 'Bạn kiểm tra kết nối rồi thử lại.',
 		savedTitle: 'Đã ghi kết quả vào nhật ký',
 		savedDetail: 'Kết quả chẩn đoán đã được ghi nhận.',
 		undo: 'Hoàn tác',
@@ -145,7 +145,7 @@ export const cameraCopy = {
 		addToFarm: 'Thêm vào trang trại',
 		adding: 'Đang thêm…',
 		addedTitle: 'Đã thêm vào trang trại',
-		addedDetail: 'Cô có thể xem và cập nhật lại trong Trang trại.',
+		addedDetail: 'Bạn có thể xem và cập nhật lại trong Trang trại.',
 		undo: 'Hoàn tác',
 		retake: 'Chụp lại ảnh',
 		retry: 'Thử lại',
@@ -153,7 +153,7 @@ export const cameraCopy = {
 		emptyTitle: 'Chưa có kết quả nhận diện',
 		emptyDetail: 'Chụp ảnh cây hoặc lá để AI gợi ý loài và cách chăm sóc.',
 		errorTitle: 'Chưa nhận diện được cây',
-		errorDetail: 'Cô kiểm tra kết nối rồi thử lại.',
+		errorDetail: 'Bạn kiểm tra kết nối rồi thử lại.',
 		disclaimer:
 			'Kết quả nhận diện loài chỉ mang tính tham khảo, nên hỏi thêm cán bộ khuyến nông khi cần.',
 		imageAlt: 'Ảnh cây vừa chụp',
@@ -191,7 +191,7 @@ export const cameraCopy = {
 		emptyTitle: 'Chưa có kết quả đọc nhãn',
 		emptyDetail: 'Chụp nhãn vật tư để AI đọc tên, hoạt chất, liều dùng và thời gian cách ly.',
 		errorTitle: 'Chưa đọc được nhãn',
-		errorDetail: 'Cô kiểm tra kết nối rồi thử lại hoặc chụp lại nhãn.',
+		errorDetail: 'Bạn kiểm tra kết nối rồi thử lại hoặc chụp lại nhãn.',
 		disclaimer:
 			'Thông tin đọc từ nhãn bằng AI chỉ mang tính tham khảo. Luôn đối chiếu nhãn thật trước khi dùng.',
 		maxLevelB: 'Tối đa mức B',
@@ -211,13 +211,13 @@ export const cameraCopy = {
 			noticeLabel: 'Cảnh báo dữ liệu nhãn',
 			unclearTitle: 'Không đọc rõ nhãn',
 			unclearDetail:
-				'Kết quả kiểm tra tối đa mức B. Cô vui lòng chụp lại hoặc nhập tay thông tin trên nhãn để bổ sung.',
+				'Kết quả kiểm tra tối đa mức B. Bạn vui lòng chụp lại hoặc nhập tay thông tin trên nhãn để bổ sung.',
 			noCatalogTitle: 'Sản phẩm chưa có trong CSDL',
 			noCatalogDetail:
 				'Kết quả kiểm tra tối đa mức B. Chưa đối chiếu được sản phẩm với CSDL nên không được kết luận ở mức A.',
 			lowConfidenceTitle: 'AI đọc chưa chắc chắn',
 			lowConfidenceDetail:
-				'Kết quả kiểm tra tối đa mức B. Cô vui lòng kiểm tra lại thông tin trên nhãn hoặc nhập tay.',
+				'Kết quả kiểm tra tối đa mức B. Bạn vui lòng kiểm tra lại thông tin trên nhãn hoặc nhập tay.',
 		},
 	},
 } as const;

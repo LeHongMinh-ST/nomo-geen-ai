@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/ai/embedding.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import type { AiCallContext } from './ai-routing.types.js';
+import type { IntentMode } from './intent.js';
 
 export type {
   EmbeddingDescriptor,
@@ -57,6 +58,8 @@ export interface ExtractedIntent {
 }
 
 export interface IntentExtractionResult extends ModelMeta {
+  mode: IntentMode;
+  confidence: number;
   items: ExtractedIntent[];
 }
 
@@ -83,6 +86,7 @@ export interface VisionImageInput {
 export interface VisionAnalysisInput {
   images: VisionImageInput[];
   speciesId?: string;
+  domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
   catalog?: VisionCatalogEntry[];
 }
 

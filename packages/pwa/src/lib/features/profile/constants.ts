@@ -32,7 +32,7 @@ export const profileCopy = {
 	},
 	logout: {
 		title: 'Đăng xuất?',
-		description: 'Cô sẽ cần đăng nhập lại để tiếp tục dùng NomoGreen.',
+		description: 'Bạn sẽ cần đăng nhập lại để tiếp tục dùng NomoGreen.',
 		confirmLabel: 'Đăng xuất',
 		cancelLabel: 'Ở lại',
 	},

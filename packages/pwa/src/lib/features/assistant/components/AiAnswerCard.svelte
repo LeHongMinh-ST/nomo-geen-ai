@@ -92,7 +92,7 @@
 		{#if fallbackQuestions.length}
 			<SuggestedQuestionChips
 				questions={fallbackQuestions}
-				title="Cô thử hỏi một trong các câu sau:"
+				title="Bạn thử hỏi một trong các câu sau:"
 				onselect={onFallbackSelect}
 			/>
 		{/if}
@@ -109,9 +109,6 @@
 					>
 						{answerKindLabel}
 					</span>
-				{/if}
-				{#if data.question}
-					<p class="m-0 type-caption text-ink-2">{data.question}</p>
 				{/if}
 				<p class="m-0 text-17 leading-6 font-semibold text-ink">{data.conclusion}</p>
 			</div>
@@ -173,12 +170,13 @@
 				{#if onReadAloud}
 					<button
 						type="button"
-						class="inline-flex min-h-11 items-center gap-1 rounded-pill border border-mint-200 bg-mint-50 px-3 text-13 font-medium text-green-700 active:bg-mint-100"
+						class="flex size-9 shrink-0 items-center justify-center rounded-pill border border-mint-200 bg-mint-50 text-green-700 active:bg-mint-100"
+						aria-label={speaking ? 'Dừng đọc câu trả lời' : 'Nghe lại câu trả lời'}
 						aria-pressed={speaking}
+						title={speaking ? 'Dừng đọc câu trả lời' : 'Nghe lại câu trả lời'}
 						onclick={onReadAloud}
 					>
-						<Icon name="giong-noi" size={16} strokeWidth={1.75} />
-						{speaking ? 'Đang đọc…' : 'Nghe đọc'}
+						<Icon name="loa" size={16} strokeWidth={1.85} />
 					</button>
 				{/if}
 				<div class="flex flex-1 items-center justify-end gap-2">

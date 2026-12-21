@@ -45,6 +45,7 @@ export interface UpdateKnowledgeItemInput {
 export interface CreateProfileInput {
   knowledgeItemId?: string | null;
   knowledgeVersion?: number | null;
+  domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
   speciesIds: string[];
   commonName: string;
   scientificName?: string;
@@ -120,7 +121,7 @@ export interface KnowledgeRepository {
     productKey: string,
     version?: number,
   ): Promise<ProductWithUses | null>;
-  listApprovedProducts(): Promise<Product[]>;
+  listApprovedProducts(): Promise<ProductWithUses[]>;
   findProductById(id: string): Promise<ProductWithUses | null>;
   findStandardsCriteria(
     key: string,

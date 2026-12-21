@@ -46,6 +46,20 @@ export class AssistantScreenContextDto {
   speciesId?: string;
 }
 
+export class AssistantChoiceDto {
+  @ApiProperty({ example: 'ask_question' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  value!: string;
+
+  @ApiPropertyOptional({ example: 'Hỏi thông tin' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  label?: string;
+}
+
 export class SendAssistantMessageDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -92,6 +106,12 @@ export class SendAssistantMessageDto {
   @ValidateNested()
   @Type(() => AssistantScreenContextDto)
   screenContext?: AssistantScreenContextDto;
+
+  @ApiPropertyOptional({ type: AssistantChoiceDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssistantChoiceDto)
+  choice?: AssistantChoiceDto;
 }
 
 export class AssistantAnswerDto implements AssistantAnswer {

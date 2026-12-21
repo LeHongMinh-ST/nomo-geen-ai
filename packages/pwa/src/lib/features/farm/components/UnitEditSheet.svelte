@@ -34,12 +34,15 @@
 	const copy = productionProfileCopy.forms;
 	let values = $state<UnitFormValues>({
 		speciesLabel: '',
+		speciesId: '',
+		domain: 'CROP',
 		variety: '',
 		purpose: '',
 		plantingMethod: '',
 		startDate: '',
 		areaM2: '',
 		plantCount: '',
+		stockCount: '',
 		status: 'ACTIVE',
 	});
 	let errors = $state<FormErrors<UnitFormValues>>({});
@@ -66,12 +69,25 @@
 		{#if errorMessage}
 			<InlineBanner tone="danger" title={copy.saveErrorTitle} description={errorMessage} />
 		{/if}
+		<SelectCombobox
+			label={copy.fields.domain}
+			options={profileFormOptions.unitDomain}
+			bind:value={values.domain}
+			error={errors.domain}
+			searchable={false}
+		/>
 		<TextField
 			label={copy.fields.speciesLabel}
 			bind:value={values.speciesLabel}
 			error={errors.speciesLabel}
 			maxlength={160}
 			required
+		/>
+		<TextField
+			label={copy.fields.speciesId}
+			bind:value={values.speciesId}
+			error={errors.speciesId}
+			maxlength={80}
 		/>
 		<TextField
 			label={copy.fields.variety}
@@ -85,12 +101,14 @@
 			error={errors.purpose}
 			maxlength={80}
 		/>
-		<TextField
-			label={copy.fields.plantingMethod}
-			bind:value={values.plantingMethod}
-			error={errors.plantingMethod}
-			maxlength={80}
-		/>
+		{#if values.domain === 'CROP'}
+			<TextField
+				label={copy.fields.plantingMethod}
+				bind:value={values.plantingMethod}
+				error={errors.plantingMethod}
+				maxlength={80}
+			/>
+		{/if}
 		<DateTimePicker
 			label={copy.fields.startDate}
 			bind:value={values.startDate}
@@ -104,12 +122,21 @@
 			error={errors.areaM2}
 			inputmode="decimal"
 		/>
-		<TextField
-			label={copy.fields.plantCount}
-			bind:value={values.plantCount}
-			error={errors.plantCount}
-			inputmode="numeric"
-		/>
+		{#if values.domain === 'CROP'}
+			<TextField
+				label={copy.fields.plantCount}
+				bind:value={values.plantCount}
+				error={errors.plantCount}
+				inputmode="numeric"
+			/>
+		{:else}
+			<TextField
+				label={copy.fields.stockCount}
+				bind:value={values.stockCount}
+				error={errors.stockCount}
+				inputmode="numeric"
+			/>
+		{/if}
 		<SelectCombobox
 			label={copy.fields.status}
 			options={profileFormOptions.unitStatus}

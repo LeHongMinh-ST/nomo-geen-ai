@@ -67,7 +67,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		await expect(
 			page.getByRole('heading', {
 				level: 1,
-				name: new RegExp(`Chào buổi sáng.*${escapeRegExp(displayName)}`),
+				name: new RegExp(`Chào buổi (?:sáng|chiều|tối).*${escapeRegExp(displayName)}`),
 			}),
 		).toBeVisible();
 		await expect(page.getByText('Ba Đình, Hà Nội').first()).toBeVisible();
@@ -284,6 +284,17 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			provinceCode: '48',
 			communeCode: '20242',
 		});
+		await ingestWeather(request, {
+			provinceCode: '48',
+			communeCode: '20242',
+			source: 'e2e-home-switch-b',
+			current: {
+				temperature_2m: 26.8,
+				relative_humidity_2m: 70,
+				precipitation: 0,
+				wind_speed_10m: 3.5,
+			},
+		});
 
 		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
 			data: {
@@ -372,7 +383,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 		const bNotifications = page.waitForResponse((response) =>
 			isApiResponse(response, '/notifications', 'GET'),
 		);
-		await page.getByRole('textbox', { name: 'Tài khoản', exact: true }).fill(bEmail);
+		await page.getByRole('textbox', { name: 'Số điện thoại', exact: true }).fill(bEmail);
 		await page.getByLabel('Mật khẩu', { exact: true }).fill('MatKhau123');
 		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 		await expect(page).toHaveURL(/\/home$/);

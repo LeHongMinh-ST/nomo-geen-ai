@@ -28,9 +28,11 @@ export const notificationsCopy = {
 } as const;
 
 export const notificationTabs: { value: NotificationTab; label: string }[] = [
-	{ value: 'all', label: 'Mới nhất' },
+	{ value: 'all', label: 'Tất cả' },
 	{ value: 'weather', label: 'Thời tiết' },
 	{ value: 'qa', label: 'Hỏi đáp' },
+	{ value: 'reminder', label: 'Nhắc việc' },
+	{ value: 'safety', label: 'An toàn' },
 ];
 
 export const notificationComponentsCopy = {

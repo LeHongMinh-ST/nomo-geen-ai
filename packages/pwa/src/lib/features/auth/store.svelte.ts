@@ -68,8 +68,12 @@ function sameScope(left: AuthSession, right: AuthSession): boolean {
 }
 
 function persist(session: AuthSession | null): void {
-	// Any session boundary (login/logout/401/restore) invalidates household-scoped server state.
-	clearQueryCache();
+	const previous = authState.session;
+	// Clear household-scoped cache only on a real session boundary, not on a
+	// same-household online revalidation that must keep active queries alive.
+	if (!(previous && session && sameScope(previous, session))) {
+		clearQueryCache();
+	}
 	authState.session = session;
 	cacheSession(session);
 	if (!session) clearAccessToken();

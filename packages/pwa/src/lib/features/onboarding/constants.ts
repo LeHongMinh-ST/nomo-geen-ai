@@ -77,7 +77,7 @@ export const onboardingFlowCopy = {
 		demoNote: 'Bản minh họa: không gửi SMS thật.',
 	},
 	startChoice: {
-		title: 'Cô muốn bắt đầu thế nào?',
+		title: 'Bạn muốn bắt đầu thế nào?',
 		subtitle: 'Có thể khai báo sau, dùng ngay các tiện ích cơ bản không cần chờ.',
 		options: {
 			use_now: {
@@ -93,7 +93,7 @@ export const onboardingFlowCopy = {
 		},
 	},
 	location: {
-		title: 'Trang trại của cô ở đâu?',
+		title: 'Trang trại của bạn ở đâu?',
 		subtitle: 'Chỉ cần Tỉnh/Thành phố và Xã/Phường. Không lưu địa chỉ chi tiết.',
 		provinceLabel: 'Tỉnh/Thành phố',
 		communeLabel: 'Xã/Phường',
@@ -102,9 +102,9 @@ export const onboardingFlowCopy = {
 		useGps: 'Dùng vị trí hiện tại',
 		requestingGps: 'Đang lấy vị trí…',
 		retryGps: 'Thử lại vị trí',
-		gpsDenied: 'Chưa có quyền vị trí. Cô có thể chọn Tỉnh/Xã thủ công.',
-		gpsError: 'Không lấy được vị trí. Cô có thể chọn Tỉnh/Xã thủ công.',
-		gpsUnsupported: 'Thiết bị không hỗ trợ định vị. Cô có thể chọn Tỉnh/Xã thủ công.',
+		gpsDenied: 'Chưa có quyền vị trí. Bạn có thể chọn Tỉnh/Xã thủ công.',
+		gpsError: 'Không lấy được vị trí. Bạn có thể chọn Tỉnh/Xã thủ công.',
+		gpsUnsupported: 'Thiết bị không hỗ trợ định vị. Bạn có thể chọn Tỉnh/Xã thủ công.',
 		gpsGranted: 'Đã lấy vị trí hiện tại (tọa độ đã làm tròn).',
 		gpsNote: 'Tọa độ chỉ lưu ở dạng làm tròn 2 chữ số thập phân.',
 		roundedLabel: (lat: string, lng: string) => `Tọa độ làm tròn: ${lat}, ${lng}`,
@@ -139,7 +139,7 @@ export const onboardingFlowCopy = {
 		customRequired: 'Vui lòng nhập tên cây hoặc con vật.',
 		retryLabel: 'Thử lại',
 		skip: 'Để sau',
-		empty: 'Chưa có gợi ý phù hợp. Cô có thể nhập tên khác.',
+		empty: 'Chưa có gợi ý phù hợp. Bạn có thể nhập tên khác.',
 		selectedLabel: (count: number) => `Đã chọn ${count} loại`,
 		loading: 'Đang tải danh sách theo vùng…',
 		required: 'Vui lòng chọn ít nhất một cây/con để tiếp tục.',
@@ -219,7 +219,7 @@ export const onboardingFlowCopy = {
 		subtitle: 'Lịch chăm sóc 30 ngày đầu đã được tạo cho các đơn vị có quy trình mẫu đã duyệt.',
 		locationFallback: 'Chưa chọn vị trí',
 		tasksTitle: 'Việc AI đã tạo trong 30 ngày đầu',
-		tasksEmpty: 'Chưa có lịch mẫu — cô có thể bổ sung khi dùng Trang trại.',
+		tasksEmpty: 'Chưa có lịch mẫu — bạn có thể bổ sung khi dùng Trang trại.',
 		viewSchedule: 'Xem lịch chăm sóc',
 		goHome: 'Về Trang chủ',
 		loading: 'Đang hoàn tất khai báo…',

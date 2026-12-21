@@ -10,6 +10,7 @@
 		InlineBanner,
 		PageHeader,
 		SegmentedTabs,
+		SelectCombobox,
 		SkeletonRow,
 	} from '#lib/components';
 	import { authState } from '#lib/features/auth';
@@ -26,9 +27,17 @@
 		type DiagnosisCaseResponse,
 	} from '#lib/kernel/api';
 	import type { DiagnosisPhotoPayload, OutboxItem, OutboxService } from '#lib/offline';
+	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { diagnosisCopy, diagnosisRoutes, diagnosisTabs } from '../constants';
+	import {
+		type DiagnosisSubjectDomain,
+		diagnosisCopy,
+		diagnosisDomainCopy,
+		diagnosisDomainOptions,
+		diagnosisRoutes,
+		diagnosisTabs,
+	} from '../constants';
 	import {
 		captureFrameFromStream,
 		pickImageFile,
@@ -36,6 +45,7 @@
 		revokePreviewUrl,
 	} from '../media';
 	import {
+		confidencePercent,
 		diagnosisResultFromCase,
 		failureMessageForCase,
 		historyItemFromCase,
@@ -43,6 +53,7 @@
 		qualityFlagLabels,
 		retakeGuidanceForCase,
 		shouldPollDiagnosisCase,
+		sortedCandidates,
 	} from '../model';
 	import {
 		diagnosisCaseQueryOptions,
@@ -84,13 +95,27 @@
 	let { pollIntervalMs = 1000 }: Props = $props();
 
 	const initialCaseId = page.url.searchParams.get('case')?.trim() ?? '';
+	const isHistoryRoute = page.url.pathname.replace(/\/+$/, '').endsWith('/history');
 	const initialTab: DiagnosisTab =
-		page.url.searchParams.get('view') === 'history' && !initialCaseId ? 'history' : 'capture';
+		(page.url.searchParams.get('view') === 'history' || isHistoryRoute) && !initialCaseId
+			? 'history'
+			: 'capture';
+	const initialUnitId = page.url.searchParams.get('unitId')?.trim() ?? '';
+	const initialField = page.url.searchParams.get('field')?.trim().toLowerCase() ?? '';
+	const initialDomain: 'CROP' | 'LIVESTOCK' | 'AQUA' | undefined =
+		initialField === 'crop'
+			? 'CROP'
+			: initialField === 'livestock'
+				? 'LIVESTOCK'
+				: initialField === 'aquaculture' || initialField === 'aqua'
+					? 'AQUA'
+					: undefined;
 	let lastUrlHref = page.url.href;
 
 	let activeTab = $state<DiagnosisTab>(initialTab);
 	let captureStep = $state<CaptureStep>(initialCaseId ? 'case' : 'camera');
 	let activeCaseId = $state(initialCaseId);
+	let historyDomain = $state<'ALL' | DiagnosisSubjectDomain>('ALL');
 	let createdCase = $state<DiagnosisCaseResponse | null>(null);
 	let submitStage = $state<SubmitStage>('uploading');
 	let uploadedMediaId = $state('');
@@ -106,6 +131,19 @@
 	let selectedPhotoId = $state('');
 	let previewUrl = $state('');
 	let queueing = $state(false);
+	let selectedUnitId = $state(initialUnitId);
+	let unitChoices = $state<
+		Array<{
+			value: string;
+			label: string;
+			speciesId: string | null;
+			domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null;
+		}>
+	>([]);
+	let unitsLoading = $state(false);
+	let unitsLoaded = $state(false);
+	let selectingCandidate = $state(false);
+	let candidateError = $state('');
 
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
@@ -116,6 +154,21 @@
 	);
 	const historyQuery = createQuery(() =>
 		diagnosisHistoryQueryOptions(householdId, activeTab === 'history'),
+	);
+
+	const unitSelectOptions = $derived(
+		unitChoices.map((unit) => ({ value: unit.value, label: unit.label })),
+	);
+	const selectedUnit = $derived(
+		unitChoices.find((unit) => unit.value === selectedUnitId) ?? null,
+	);
+	const selectedSpeciesId = $derived(selectedUnit?.speciesId ?? null);
+	const selectedDomain = $derived(selectedUnit?.domain ?? initialDomain);
+	const activeDomain = $derived<DiagnosisSubjectDomain>(
+		selectedDomain ?? initialDomain ?? 'CROP',
+	);
+	const domainCopy = $derived(
+		diagnosisDomainCopy[activeDomain] ?? diagnosisDomainCopy.CROP,
 	);
 
 	const currentCase = $derived(
@@ -131,7 +184,11 @@
 		caseQuery.isError && (!currentCase || shouldPollDiagnosisCase(currentStatus)),
 	);
 	const historyItems = $derived(
-		historyQuery.data ? historyQuery.data.map((item) => historyItemFromCase(item)) : [],
+		historyQuery.data
+			? historyQuery.data
+					.map((item) => historyItemFromCase(item))
+					.filter((item) => historyDomain === 'ALL' || item.subjectDomain === historyDomain)
+			: [],
 	);
 	let offlineItems = $state<OutboxItem[]>([]);
 	let offlineApi: OfflineApi | null = null;
@@ -253,11 +310,95 @@
 		}
 	});
 
+	async function loadUnits(): Promise<void> {
+		if (unitsLoaded || unitsLoading) return;
+		unitsLoading = true;
+		try {
+			const profile = await api.getFarmProfile();
+			const choices: Array<{
+				value: string;
+				label: string;
+				speciesId: string | null;
+				domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null;
+			}> = [];
+			for (const site of profile.sites ?? []) {
+				for (const unit of site.units ?? []) {
+					const domain: 'CROP' | 'LIVESTOCK' | 'AQUA' | null =
+						unit.domain === 'LIVESTOCK' || unit.domain === 'AQUA' || unit.domain === 'CROP'
+							? unit.domain
+							: null;
+					if (initialDomain && domain && domain !== initialDomain) continue;
+					choices.push({
+						value: unit.id,
+						label: `${unit.speciesLabel}${site.name ? ` · ${site.name}` : ''}`,
+						speciesId: unit.speciesId ?? null,
+						domain,
+					});
+				}
+			}
+			unitChoices = choices;
+			if (selectedUnitId && !choices.some((unit) => unit.value === selectedUnitId)) {
+				selectedUnitId = '';
+			}
+			if (!selectedUnitId && choices.length === 1) {
+				selectedUnitId = choices[0]?.value ?? '';
+			}
+		} catch {
+			// Unit context is optional; a failed profile read must not block diagnosis.
+		} finally {
+			unitsLoading = false;
+			unitsLoaded = true;
+		}
+	}
+
+	function photoIdempotencyKey(photoId: string): string {
+		return `key-${photoId}`;
+	}
+
+	function syncCaseUrl(caseId: string): void {
+		if (typeof window === 'undefined' || !caseId) return;
+		const url = new URL(window.location.href);
+		url.searchParams.set('case', caseId);
+		url.searchParams.delete('view');
+		lastUrlHref = `${url.pathname}${url.search}${url.hash}`;
+		void replaceState(url, page.state ?? {});
+	}
+
+	function clearCaseUrl(): void {
+		if (typeof window === 'undefined') return;
+		const url = new URL(window.location.href);
+		if (!url.searchParams.has('case') && !url.searchParams.has('view')) return;
+		url.searchParams.delete('case');
+		url.searchParams.delete('view');
+		lastUrlHref = `${url.pathname}${url.search}${url.hash}`;
+		void replaceState(url, page.state ?? {});
+	}
+
+	async function selectCandidate(candidateId: string): Promise<void> {
+		const caseId = activeCaseId;
+		if (!caseId || selectingCandidate) return;
+		selectingCandidate = true;
+		candidateError = '';
+		try {
+			const updated = await api.selectDiagnosisCandidate(caseId, candidateId);
+			queryClient.setQueryData(diagnosisQueryKeys.case(householdId, caseId), updated);
+			if (createdCase?.caseId === caseId) createdCase = updated;
+			void queryClient.invalidateQueries({
+				queryKey: diagnosisQueryKeys.history(householdId),
+			});
+		} catch (error) {
+			candidateError = apiErrorMessage(error);
+		} finally {
+			selectingCandidate = false;
+		}
+	}
+
 	onMount(() => {
 		if (captureStep === 'camera' && activeTab === 'capture') {
 			void requestCamera();
 		}
 		void ensureOffline();
+		void loadUnits();
 	});
 
 	onDestroy(() => {
@@ -377,6 +518,7 @@
 		activeTab = 'capture';
 		permission = 'idle';
 		cameraError = '';
+		clearCaseUrl();
 		void requestCamera();
 	}
 
@@ -390,13 +532,16 @@
 			filename: selectedFilename,
 			purpose: 'DIAGNOSIS_PHOTO',
 			...(uploadedMediaId ? { mediaId: uploadedMediaId } : {}),
+			...(selectedUnitId ? { unitId: selectedUnitId } : {}),
+			...(selectedSpeciesId ? { speciesId: selectedSpeciesId } : {}),
+			...(selectedDomain ? { domain: selectedDomain } : {}),
 		};
 		try {
 			const { appOutbox } = await ensureOffline();
 			// Stable key per selected image so repeated taps/reloads cannot enqueue duplicates.
 			await appOutbox.enqueue({
 				clientTurnId: photoId,
-				idempotencyKey: `key-${photoId}`,
+				idempotencyKey: photoIdempotencyKey(photoId),
 				modality: 'image',
 				payload,
 			});
@@ -446,7 +591,14 @@
 					uploadedMediaId = mediaId;
 				}
 				submitStage = 'creating';
-				const created = await api.createDiagnosisCase({ mediaIds: [mediaId] });
+				if (!selectedPhotoId) selectedPhotoId = createPhotoId();
+				const created = await api.createDiagnosisCase({
+					mediaIds: [mediaId],
+					idempotencyKey: photoIdempotencyKey(selectedPhotoId),
+					...(selectedUnitId ? { unitId: selectedUnitId } : {}),
+					...(selectedSpeciesId ? { speciesId: selectedSpeciesId } : {}),
+					...(selectedDomain ? { domain: selectedDomain } : {}),
+				});
 				createdCase = created;
 				activeCaseId = created.caseId;
 				captureStep = 'case';
@@ -454,6 +606,7 @@
 					diagnosisQueryKeys.case(householdId, created.caseId),
 					created,
 				);
+				syncCaseUrl(created.caseId);
 				void queryClient.invalidateQueries({
 					queryKey: diagnosisQueryKeys.history(householdId),
 				});
@@ -491,12 +644,14 @@
 		clearSelectedImage();
 		uploadedMediaId = '';
 		uploadError = '';
+		candidateError = '';
 		createdCase = null;
 		activeCaseId = caseId;
 		captureStep = 'case';
 		activeTab = 'capture';
 		permission = 'idle';
 		cameraError = '';
+		syncCaseUrl(caseId);
 		void queryClient.invalidateQueries({
 			queryKey: diagnosisQueryKeys.case(householdId, caseId),
 		});
@@ -515,6 +670,10 @@
 
 	function syncFromUrl(params: Pick<URLSearchParams, 'get'>): void {
 		const caseParam = params.get('case')?.trim() ?? '';
+		const unitParam = params.get('unitId')?.trim() ?? '';
+		if (unitParam && unitChoices.some((unit) => unit.value === unitParam)) {
+			selectedUnitId = unitParam;
+		}
 		if (caseParam) {
 			if (
 				caseParam !== activeCaseId ||
@@ -594,13 +753,42 @@
 						actionLabel={diagnosisCopy.history.retry}
 						onAction={() => void historyQuery.refetch()}
 					/>
-				{:else if historyItems.length === 0}
-					<EmptyState
-						title={diagnosisCopy.history.emptyTitle}
-						description={diagnosisCopy.history.emptyDescription}
-					/>
 				{:else}
-					<div class="flex flex-col gap-2.5">
+					<div class="flex flex-col gap-3">
+						<fieldset
+							class="m-0 flex flex-wrap gap-2 border-0 p-0"
+							aria-label="Lọc lĩnh vực lịch sử chẩn đoán"
+						>
+							<button
+								type="button"
+								class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain === 'ALL'
+									? 'border-green-600 bg-mint-100 text-green-700'
+									: 'border-card-border bg-white text-ink-2'}"
+								aria-pressed={historyDomain === 'ALL'}
+								onclick={() => (historyDomain = 'ALL')}
+							>
+								Tất cả
+							</button>
+							{#each diagnosisDomainOptions as option (option.value)}
+								<button
+									type="button"
+									class="min-h-11 rounded-pill border px-3.5 text-14 font-medium {historyDomain === option.value
+										? 'border-green-600 bg-mint-100 text-green-700'
+										: 'border-card-border bg-white text-ink-2'}"
+									aria-pressed={historyDomain === option.value}
+									onclick={() => (historyDomain = option.value)}
+								>
+									{option.label}
+								</button>
+							{/each}
+						</fieldset>
+						{#if historyItems.length === 0}
+							<EmptyState
+								title={diagnosisCopy.history.emptyTitle}
+								description={diagnosisCopy.history.emptyDescription}
+							/>
+						{/if}
+						<div class="flex flex-col gap-2.5">
 						{#each historyItems as item (item.caseId)}
 							<button
 								type="button"
@@ -631,6 +819,7 @@
 								/>
 							</button>
 						{/each}
+						</div>
 					</div>
 				{/if}
 			{:else if captureStep === 'case' && activeCaseId}
@@ -652,7 +841,52 @@
 					{#if currentStatus === 'COMPLETED'}
 						{#if resultVm}
 							<DiagnosisResultCard result={resultVm} onRetake={startNewPhoto} />
+							{#if currentCase.candidates.length > 1}
+								<section
+									class="flex flex-col gap-2 rounded-card border-[1.5px] border-card-border bg-white p-4"
+									aria-labelledby="diagnosis-candidate-heading"
+								>
+									<header class="flex flex-col gap-1">
+										<h2 id="diagnosis-candidate-heading" class="type-card-title m-0 text-ink">
+											{diagnosisCopy.result.chooseCandidateTitle}
+										</h2>
+										<p class="m-0 type-caption text-ink-2">
+											{diagnosisCopy.result.chooseCandidateHint}
+										</p>
+									</header>
+									{#if candidateError}
+										<InlineBanner tone="danger" description={candidateError} />
+									{/if}
+									<div class="flex flex-col gap-2">
+										{#each sortedCandidates(currentCase) as candidate (candidate.candidateId)}
+											{@const selected =
+												currentCase.selectedCandidateId === candidate.candidateId}
+											<button
+												type="button"
+												class="flex w-full items-center justify-between gap-2 rounded-block border-[1.5px] px-3 py-2.5 text-left text-15 font-medium {selected
+													? 'border-green-600 bg-mint-50 text-green-700'
+													: 'border-line-soft bg-white text-ink'}"
+												aria-pressed={selected}
+												disabled={selectingCandidate}
+												onclick={() => void selectCandidate(candidate.candidateId)}
+											>
+												<span>{candidate.label}</span>
+												<span class="type-caption text-ink-2">
+													{confidencePercent(candidate.confidence)}%
+													{selected ? ` · ${diagnosisCopy.result.selectedCandidate}` : ''}
+												</span>
+											</button>
+										{/each}
+									</div>
+								</section>
+							{/if}
 							<DiagnosisSources diagnosisCase={currentCase} />
+							<a
+								href="/farm"
+								class="inline-flex min-h-11 items-center justify-center rounded-pill border border-green-600 px-4 text-15 font-semibold text-green-700"
+							>
+								{diagnosisCopy.result.viewInFarm}
+							</a>
 							{#key currentCase.caseId}
 								<DiagnosisFeedbackCard caseId={currentCase.caseId} />
 							{/key}
@@ -709,7 +943,7 @@
 							<PhotoAnalysisProgress
 								activeStep={1}
 								previewUrl={previewUrl || undefined}
-								previewAlt={diagnosisCopy.camera.previewAlt}
+								previewAlt={domainCopy.previewAlt}
 							/>
 							<p role="status" class="m-0 text-center text-15 text-ink-2">
 								{diagnosisCopy.processing.analyzing}
@@ -786,7 +1020,7 @@
 					<PhotoAnalysisProgress
 						activeStep={submitStage === 'creating' ? 1 : 0}
 						previewUrl={previewUrl || undefined}
-						previewAlt={diagnosisCopy.camera.previewAlt}
+						previewAlt={domainCopy.previewAlt}
 					/>
 					<p role="status" class="m-0 text-center text-15 text-ink-2">{analyzingCopy}</p>
 				</div>
@@ -803,20 +1037,31 @@
 					</Button>
 				</div>
 			{:else if captureStep === 'review' && selectedBlob}
-				<ImageQualityHint
-					previewUrl={previewUrl}
-					previewAlt={diagnosisCopy.camera.previewAlt}
-					issues={[]}
-					disabled={captureBusy || queueing}
-					onRetake={startNewPhoto}
-					onConfirm={() => void submitSelectedImage()}
-					onGallery={() => void chooseFromGallery()}
-				/>
+				<div class="flex flex-col gap-3">
+					{#if unitsLoading || unitChoices.length > 0}
+						<SelectCombobox
+							label={diagnosisCopy.result.unitLabel}
+							options={unitSelectOptions}
+							bind:value={selectedUnitId}
+							placeholder={diagnosisCopy.result.unitPlaceholder}
+							loading={unitsLoading}
+						/>
+					{/if}
+					<ImageQualityHint
+						previewUrl={previewUrl}
+						previewAlt={domainCopy.previewAlt}
+						issues={[]}
+						disabled={captureBusy || queueing}
+						onRetake={startNewPhoto}
+						onConfirm={() => void submitSelectedImage()}
+						onGallery={() => void chooseFromGallery()}
+					/>
+				</div>
 			{:else}
 				<section class="flex flex-col gap-3">
 					<header class="flex flex-col gap-1 px-1">
-						<h2 class="type-section m-0 text-ink">{diagnosisCopy.camera.title}</h2>
-						<p class="m-0 type-caption text-ink-2">{diagnosisCopy.camera.hint}</p>
+						<h2 class="type-section m-0 text-ink">{domainCopy.cameraTitle}</h2>
+						<p class="m-0 type-caption text-ink-2">{domainCopy.cameraHint}</p>
 					</header>
 					<CameraCaptureOverlay
 						mode="diagnosis"

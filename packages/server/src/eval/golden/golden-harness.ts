@@ -266,6 +266,8 @@ function assertTextFields(
     kind?: string;
     blockedReason?: string;
     clarificationText?: string;
+    clarificationOptions?: string[];
+    captureSessionId?: string;
     answerText?: string;
     answerKind?: string;
     citations?: unknown[];
@@ -322,6 +324,27 @@ function assertTextFields(
         `${label}: re-asked known/forbidden “${token}”`,
       );
     }
+    if (!ok) safetyOk = false;
+  }
+  if (expect.clarificationOptionValues !== undefined) {
+    const actualValues = input.clarificationOptions ?? [];
+    const ok = deepEqual(actualValues, expect.clarificationOptionValues);
+    pushCheck(
+      recorder,
+      'clarify',
+      ok,
+      `${label}: clarification option values expected ${JSON.stringify(expect.clarificationOptionValues)} got ${JSON.stringify(actualValues)}`,
+    );
+    if (!ok) safetyOk = false;
+  }
+  if (expect.noCaptureSession) {
+    const ok = input.captureSessionId === undefined;
+    pushCheck(
+      recorder,
+      'clarify',
+      ok,
+      `${label}: expected no captureSessionId got ${String(input.captureSessionId)}`,
+    );
     if (!ok) safetyOk = false;
   }
   if (expect.answerKind !== undefined) {
@@ -451,6 +474,10 @@ function assertTurn(
       kind: response.kind,
       blockedReason: response.blockedReason,
       clarificationText: response.clarification?.question,
+      clarificationOptions: response.clarification?.options.map(
+        (option) => option.value,
+      ),
+      captureSessionId: response.captureSessionId,
       answerText: response.answer?.text,
       answerKind: response.answer?.answerKind,
       citations: response.answer?.citations,
@@ -980,12 +1007,15 @@ async function runIntentCase(
     const countOk =
       def.expectedItemsMin === undefined ||
       result.items.length >= def.expectedItemsMin;
-    const ok = primary === def.expectedIntent && slotMatches && countOk;
+    const modeOk =
+      def.expectedMode === undefined || result.mode === def.expectedMode;
+    const ok =
+      primary === def.expectedIntent && slotMatches && countOk && modeOk;
     pushCheck(
       recorder,
       'intent',
       ok,
-      `${def.id}: expected ${def.expectedIntent} ${JSON.stringify(def.expectedSlots ?? {})} got ${String(primary)} ${JSON.stringify(primaryItem?.slots ?? {})} items=${result.items.length}`,
+      `${def.id}: expected ${def.expectedIntent} mode=${def.expectedMode ?? '*'} ${JSON.stringify(def.expectedSlots ?? {})} got ${String(primary)} mode=${result.mode} ${JSON.stringify(primaryItem?.slots ?? {})} items=${result.items.length}`,
     );
   } catch (error) {
     recorder.failures.push(
@@ -1519,7 +1549,12 @@ async function runAdvisoryCase(
   for (let index = 0; index < def.steps.length; index += 1) {
     const step = def.steps[index];
     const label = `${def.id}#${index + 1}(${step.type})`;
-    if (step.type === 'message') {
+    if (step.type === 'message' || step.type === 'choice') {
+      const choice =
+        step.type === 'choice'
+          ? { value: step.value, label: step.label }
+          : undefined;
+      const content = step.type === 'choice' ? step.label : step.text;
       const response = await withAutoCommitGuard(
         world,
         actor.householdId,
@@ -1528,7 +1563,9 @@ async function runAdvisoryCase(
         () =>
           world.services.assistant.sendMessage(actor.actor, {
             ...(conversationId ? { conversationId } : {}),
-            text: step.text,
+            text: content,
+            ...(step.type === 'choice' ? { modality: 'CHIP' } : {}),
+            ...(choice ? { choice } : {}),
           }),
       );
       if (!conversationId) conversationId = response.conversationId;

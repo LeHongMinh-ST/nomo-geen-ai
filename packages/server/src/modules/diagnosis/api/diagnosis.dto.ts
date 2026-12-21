@@ -28,6 +28,15 @@ export class CreateDiagnosisCaseDto {
   speciesId?: string;
 
   @ApiPropertyOptional({
+    enum: DiagnosisDomain,
+    description:
+      'Lĩnh vực chẩn đoán; nếu gửi cùng unit phải khớp domain của unit.',
+  })
+  @IsOptional()
+  @IsEnum(DiagnosisDomain)
+  domain?: DiagnosisDomain;
+
+  @ApiPropertyOptional({
     description:
       'Đơn vị sản xuất thuộc hộ; nếu bỏ trống site/species sẽ được suy ra từ unit.',
   })

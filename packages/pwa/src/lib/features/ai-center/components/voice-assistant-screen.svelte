@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BasicInput, BottomSheet, Button, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
-	import { AiAnswerCard, ChatHistoryList } from '#lib/features/assistant';
+	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
+	import { AiAnswerCard, type AiAnswerData, answerSpeechText, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup } from '#lib/features/capture';
 	import {
 		diagnosisCopy,
+		diagnosisDomainCopy,
 		pickCapturedImageFile,
 		pickImageFile,
 		previewUrlForBlob,
@@ -20,6 +21,7 @@
 	import { page } from '$app/state';
 	import { aiCenterCopy, aiCenterRoutes } from '../ai-center-constants';
 	import { createAiCenterController } from '../ai-center-controller.svelte';
+	import { answerRevealTotal, visibleAnswerData } from '../answer-reveal';
 	import {
 		type AssistantTurn,
 		blockedDescription,
@@ -40,7 +42,12 @@
 	const controller = createAiCenterController(apiClient, {
 		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
 	});
+	const readAloud = createReadAloud(() => apiClient);
+	const greetingId = 'greeting';
 	let preferBrowserSpeech = $state(false);
+	let answerReveal = $state<{ turnId: string; total: number; visible: number } | null>(null);
+	let revealWaitTimer: ReturnType<typeof setTimeout> | null = null;
+	let revealTypeTimer: ReturnType<typeof setTimeout> | null = null;
 	const voiceInput = createVoiceInput({
 		transcribe: (blob) => apiClient.transcribeAudio(blob),
 		onInterim: (transcript) => {
@@ -68,6 +75,18 @@
 	let photoUnitId = $state('');
 	let photoUnits = $state<Array<{ value: string; label: string }>>([]);
 	let photoUnitsLoading = $state(false);
+	const photoDomain = (() => {
+		const field = (page.url.searchParams.get('field') ?? '').trim().toLowerCase();
+		if (field === 'livestock' || field === 'chan-nuoi') return 'LIVESTOCK' as const;
+		if (field === 'aqua' || field === 'aquaculture' || field === 'thuy-san') {
+			return 'AQUA' as const;
+		}
+		if (field === 'crop' || field === 'trong-trot') return 'CROP' as const;
+		return undefined;
+	})();
+	const photoDomainCopy = $derived(
+		diagnosisDomainCopy[photoDomain ?? 'CROP'] ?? diagnosisDomainCopy.CROP,
+	);
 	let scrollEl = $state<HTMLElement | null>(null);
 	let online = $state(isNavigatorOnline());
 	let toastOpen = $state(false);
@@ -110,7 +129,56 @@
 	$effect(() => {
 		void controller.turns.length;
 		void controller.sending;
+		void answerReveal?.visible;
 		if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+	});
+
+	$effect(() => {
+		const reveal = answerReveal;
+		if (!reveal || reveal.visible >= reveal.total) return;
+		const active = readAloud.activeId === reveal.turnId;
+		const status = readAloud.status;
+		const progress = readAloud.progress;
+		if (active && status === 'playing') {
+			if (progress > 0) {
+				if (revealWaitTimer) {
+					clearTimeout(revealWaitTimer);
+					revealWaitTimer = null;
+				}
+				const target = Math.min(reveal.total, Math.ceil(reveal.total * progress));
+				if (target > reveal.visible) answerReveal = { ...reveal, visible: target };
+				return;
+			}
+			if (!revealWaitTimer && !revealTypeTimer) {
+				revealWaitTimer = setTimeout(() => {
+					revealWaitTimer = null;
+					const current = answerReveal;
+					if (
+						current &&
+						current.turnId === reveal.turnId &&
+						current.visible < current.total &&
+						readAloud.activeId === reveal.turnId &&
+						readAloud.status === 'playing' &&
+						readAloud.progress === 0
+					) {
+						revealRemainingAnimated(reveal.turnId);
+					}
+				}, 800);
+			}
+			return;
+		}
+		if (!active && status === 'idle') {
+			if (readAloud.error) {
+				if (revealWaitTimer) {
+					clearTimeout(revealWaitTimer);
+					revealWaitTimer = null;
+				}
+				revealRemainingAnimated(reveal.turnId);
+			} else if (reveal.visible < reveal.total) {
+				clearRevealTimers();
+				answerReveal = { ...reveal, visible: reveal.total };
+			}
+		}
 	});
 
 	onMount(() => {
@@ -137,15 +205,86 @@
 		} else if (page.url.searchParams.get('history') === '1') {
 			openHistory();
 		}
+		if (
+			!initial &&
+			stage === 'listening' &&
+			page.url.searchParams.get('capture') !== '1' &&
+			page.url.searchParams.get('history') !== '1'
+		) {
+			void readAloud.say(greetingId, aiCenterCopy.greetingSpeech);
+		}
 	});
 
 	onDestroy(() => {
 		window.removeEventListener('online', handleOnline);
 		window.removeEventListener('offline', handleOffline);
+		stopAnswerReveal();
+		readAloud.stop();
 		voiceInput.cancel();
 		revokePreviewUrl(photoPreviewUrl);
 		controller.dispose();
 	});
+
+	function readGreeting(): void {
+		void readAloud.toggle(greetingId, aiCenterCopy.greetingSpeech);
+	}
+
+	function clearRevealTimers(): void {
+		if (revealWaitTimer) {
+			clearTimeout(revealWaitTimer);
+			revealWaitTimer = null;
+		}
+		if (revealTypeTimer) {
+			clearTimeout(revealTypeTimer);
+			revealTypeTimer = null;
+		}
+	}
+
+	function stopAnswerReveal(): void {
+		clearRevealTimers();
+		answerReveal = null;
+	}
+
+	function revealRemainingAnimated(turnId: string): void {
+		if (revealTypeTimer) return;
+		const step = (): void => {
+			revealTypeTimer = null;
+			const current = answerReveal;
+			if (!current || current.turnId !== turnId || current.visible >= current.total) return;
+			const increment = Math.max(1, Math.ceil(current.total / 60));
+			const nextVisible = Math.min(current.total, current.visible + increment);
+			answerReveal = { ...current, visible: nextVisible };
+			if (nextVisible < current.total) revealTypeTimer = setTimeout(step, 24);
+		};
+		step();
+	}
+
+	function startAnswerNarration(turn: AssistantTurn | null): void {
+		stopAnswerReveal();
+		if (turn?.kind !== 'ANSWER' || !turn.answer) return;
+		const speech = answerSpeechText(turn.answer);
+		if (!speech.trim()) return;
+		const total = answerRevealTotal(turn.answer);
+		if (total > 0) answerReveal = { turnId: turn.id, total, visible: 0 };
+		void readAloud.say(turn.id, speech);
+	}
+
+	function answerCardData(turn: AssistantTurn): AiAnswerData | undefined {
+		if (!turn.answer) return undefined;
+		const reveal = answerReveal;
+		if (!reveal || reveal.turnId !== turn.id) return turn.answer;
+		return visibleAnswerData(turn.answer, reveal.visible);
+	}
+
+	function toggleAnswerRead(turn: AssistantTurn): void {
+		if (!turn.answer) return;
+		const reveal = answerReveal;
+		if (reveal && reveal.turnId === turn.id && reveal.visible < reveal.total) {
+			clearRevealTimers();
+			answerReveal = { ...reveal, visible: reveal.total };
+		}
+		void readAloud.toggle(turn.id, answerSpeechText(turn.answer));
+	}
 
 	async function sendText(
 		value: string,
@@ -157,8 +296,11 @@
 		draft = '';
 		typing = false;
 		voiceInput.clearError();
+		readAloud.stop();
+		stopAnswerReveal();
 		stage = 'answer';
-		await controller.sendMessage(text, modality);
+		const turn = await controller.sendMessage(text, modality);
+		startAnswerNarration(turn);
 	}
 
 	function submitTyped(): void {
@@ -182,6 +324,7 @@
 	function startTyping(): void {
 		typing = true;
 		draft = question;
+		readAloud.stop();
 		voiceInput.cancel();
 	}
 
@@ -196,6 +339,7 @@
 		}
 		if (voiceInput.status === 'transcribing') return;
 		voiceInput.clearError();
+		readAloud.stop();
 		void voiceInput.start();
 	}
 
@@ -206,12 +350,15 @@
 		}
 		if (voiceInput.status === 'transcribing') return;
 		voiceInput.clearError();
+		readAloud.stop();
 		void voiceInput.start();
 	}
 
 	function startNewConversation(): void {
 		voiceInput.cancel();
 		voiceInput.clearError();
+		stopAnswerReveal();
+		readAloud.stop();
 		controller.startNewConversation();
 		question = '';
 		draft = '';
@@ -255,6 +402,8 @@
 	async function selectConversation(item: { id: string }): Promise<void> {
 		failedConversationId = null;
 		openingId = item.id;
+		stopAnswerReveal();
+		readAloud.stop();
 		voiceInput.cancel();
 		const opened = await controller.openConversation(item.id);
 		openingId = null;
@@ -287,10 +436,12 @@
 		try {
 			const profile = await apiClient.getFarmProfile();
 			photoUnits = profile.sites.flatMap((site) =>
-				(site.units ?? []).map((unit) => ({
-					value: unit.id,
-					label: site.name ? `${unit.speciesLabel} · ${site.name}` : unit.speciesLabel,
-				})),
+				(site.units ?? [])
+					.filter((unit) => !photoDomain || unit.domain === photoDomain)
+					.map((unit) => ({
+						value: unit.id,
+						label: site.name ? `${unit.speciesLabel} · ${site.name}` : unit.speciesLabel,
+					})),
 			);
 		} catch {
 			photoUnits = [];
@@ -327,7 +478,12 @@
 		photoOpen = false;
 		resetPhotoDraft();
 		stage = 'answer';
-		await controller.scanPhoto({ file, filename, ...(unitId ? { unitId } : {}) });
+		await controller.scanPhoto({
+			file,
+			filename,
+			...(unitId ? { unitId } : {}),
+			...(photoDomain ? { domain: photoDomain } : {}),
+		});
 	}
 
 	function openCaseDetail(caseId: string): void {
@@ -363,12 +519,27 @@
 			</div>
 
 			<div
-				class="mx-auto mt-5 w-full max-w-[340px] rounded-[20px] border border-[rgb(227,236,223)] bg-white px-4 py-3 text-[rgb(31,42,31)] shadow-[rgba(30,60,30,0.06)_0_6px_20px]"
+				class="mt-5 w-full rounded-[20px] border border-[rgb(227,236,223)] bg-white px-4 py-3 text-[rgb(31,42,31)] shadow-[rgba(30,60,30,0.06)_0_6px_20px]"
 			>
-				<div class="mb-0.5 text-13 font-semibold text-[rgb(74,92,71)]">
-					{aiCenterCopy.greetingTitle}
+				<div class="flex items-center justify-between gap-2">
+					<div class="text-13 font-semibold text-[rgb(74,92,71)]">
+						{aiCenterCopy.greetingTitle}
+					</div>
+					<button
+						type="button"
+						class="flex size-9 shrink-0 items-center justify-center rounded-pill border border-mint-200 bg-mint-50 text-green-700 active:bg-mint-100"
+						aria-label={readAloud.speaking(greetingId) ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+						aria-pressed={readAloud.speaking(greetingId)}
+						title={readAloud.speaking(greetingId) ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+						onclick={readGreeting}
+					>
+						<Icon name="loa" size={16} strokeWidth={1.85} />
+					</button>
 				</div>
-				<p class="m-0 text-15 leading-[1.45]">{aiCenterCopy.greeting}</p>
+				<p class="m-0 mt-0.5 text-15 leading-[1.45]">{aiCenterCopy.greeting}</p>
+				{#if readAloud.error}
+					<p class="m-0 mt-2 text-13 text-red-ink">{readAloud.error}</p>
+				{/if}
 			</div>
 
 			<div
@@ -432,7 +603,7 @@
 				{:else}
 					<div class="mt-2 text-17 leading-[1.4] text-[rgb(74,92,71)]">
 						{voiceInput.status === 'recording'
-							? 'Đang nghe cô nói…'
+							? 'Đang nghe bạn nói…'
 							: voiceInput.status === 'requesting'
 								? 'Đang mở mic…'
 								: voiceInput.status === 'transcribing'
@@ -602,7 +773,9 @@
 						/>
 					{:else if turn.kind === 'ANSWER' && turn.answer}
 						<AiAnswerCard
-							data={turn.answer}
+							data={answerCardData(turn)}
+							speaking={readAloud.speaking(turn.id)}
+							onReadAloud={() => toggleAnswerRead(turn)}
 							onFeedback={turn.answerId
 								? (value) => submitFeedback(turn, value)
 								: undefined}
@@ -802,14 +975,24 @@
 
 <BottomSheet
 	bind:open={photoOpen}
-	title={photoCopy.sheetTitle}
-	description={photoCopy.sheetDescription}
+	title={photoDomain === 'LIVESTOCK'
+		? 'Chẩn đoán ảnh vật nuôi'
+		: photoDomain === 'AQUA'
+			? 'Chẩn đoán ảnh thủy sản'
+			: photoDomain === 'CROP'
+				? 'Chẩn đoán ảnh cây trồng'
+				: photoCopy.sheetTitle}
+	description={photoDomain === 'LIVESTOCK'
+		? 'Gửi ảnh vật nuôi để trợ lý chẩn đoán ngay trong hội thoại này.'
+		: photoDomain === 'AQUA'
+			? 'Gửi ảnh cá/tôm để trợ lý chẩn đoán ngay trong hội thoại này.'
+			: photoCopy.sheetDescription}
 >
 	<div class="mt-1 flex flex-col gap-3 overflow-y-auto">
 		{#if photoFile}
 			<img
 				src={photoPreviewUrl}
-				alt={photoCopy.previewAlt}
+				alt={photoDomain ? photoDomainCopy.previewAlt : photoCopy.previewAlt}
 				class="h-44 w-full rounded-thumb-lg object-cover"
 			/>
 			<div class="flex flex-wrap gap-2">

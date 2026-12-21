@@ -60,7 +60,9 @@ describe('FarmRecords domain policies', () => {
       type: 'VUON',
       areaM2: 80,
     });
-    expect(() => normalizeSitePatch({ type: 'CHUONG' })).toThrow(
+    expect(normalizeSitePatch({ type: 'CHUONG' })).toEqual({ type: 'CHUONG' });
+    expect(normalizeSitePatch({ type: 'AO' })).toEqual({ type: 'AO' });
+    expect(() => normalizeSitePatch({ type: 'UNKNOWN' })).toThrow(
       /chưa được hỗ trợ/,
     );
     expect(() => normalizeSitePatch({ areaM2: -1 })).toThrow(/lớn hơn 0/);

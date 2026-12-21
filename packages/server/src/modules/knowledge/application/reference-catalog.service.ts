@@ -1,16 +1,22 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
-import type { ReferenceEntry, ReferenceKind } from '@prisma/client';
+import type {
+  ProductionDomain,
+  ReferenceEntry,
+  ReferenceKind,
+} from '@prisma/client';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
 } from '../domain/knowledge.repository.js';
+import { SPECIES_SEED } from '../domain/species-catalog.js';
 
 export interface SpeciesCandidate {
   speciesId: string;
   name: string;
   isGeneric: boolean;
   matchedAlias: string;
+  domain?: ProductionDomain;
 }
 
 export interface LocationCoordinates {
@@ -48,43 +54,14 @@ interface ReferenceSeed {
 }
 
 const DEFAULT_CATALOG: ReferenceSeed[] = [
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CABBAGE_SWEET',
-    name: 'Cải ngọt',
-    aliases: ['cải ngọt', 'cải xanh', 'cải thìa', 'cải bẹ xanh'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_TOMATO',
-    name: 'Cà chua',
-    aliases: ['cà chua', 'cà chua bi'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_WATER_SPINACH',
-    name: 'Rau muống',
-    aliases: ['rau muống', 'rau muống nước'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CUCUMBER',
-    name: 'Dưa leo',
-    aliases: ['dưa leo', 'dưa chuột'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_CHILI',
-    name: 'Ớt',
-    aliases: ['ớt', 'ớt cay'],
-  },
-  {
-    kind: 'SPECIES',
-    code: 'CROP_GENERIC_LEAFY',
-    name: 'Rau cải',
-    aliases: ['rau cải', 'rau xanh'],
-    isGeneric: true,
-  },
+  ...SPECIES_SEED.map((entry) => ({
+    kind: 'SPECIES' as const,
+    code: entry.code,
+    name: entry.name,
+    aliases: entry.aliases,
+    isGeneric: entry.isGeneric ?? false,
+    metadata: { domain: entry.domain },
+  })),
   {
     kind: 'PROVINCE',
     code: '01',
@@ -212,12 +189,13 @@ export class ReferenceCatalogService implements OnModuleInit {
     for (const entry of entries) {
       for (const alias of [entry.name, ...aliasesOf(entry)]) {
         const normalizedAlias = normalizeText(alias);
-        if (normalizedAlias.length < 3) continue;
-        if (
-          normalizedText.includes(` ${normalizedAlias} `) ||
-          normalizedText.includes(` ${normalizedAlias}`) ||
-          normalizedText.includes(`${normalizedAlias} `)
-        ) {
+        if (normalizedAlias.length < 2) continue;
+        const exactWord = normalizedText.includes(` ${normalizedAlias} `);
+        const longerPrefix =
+          normalizedAlias.length >= 3 &&
+          (normalizedText.includes(` ${normalizedAlias}`) ||
+            normalizedText.includes(`${normalizedAlias} `));
+        if (exactWord || longerPrefix) {
           matches.push({ entry, alias, length: normalizedAlias.length });
         }
       }
@@ -234,6 +212,7 @@ export class ReferenceCatalogService implements OnModuleInit {
           name: match.entry.name,
           isGeneric: match.entry.isGeneric,
           matchedAlias: match.alias,
+          ...speciesDomain(match.entry),
         });
       }
     }
@@ -273,6 +252,7 @@ export class ReferenceCatalogService implements OnModuleInit {
       name: entry.name,
       isGeneric: entry.isGeneric,
       matchedAlias: entry.name,
+      ...speciesDomain(entry),
     }));
   }
 
@@ -293,15 +273,23 @@ export class ReferenceCatalogService implements OnModuleInit {
     });
   }
 
-  async listSpecies(isGeneric = false): Promise<SpeciesCandidate[]> {
+  async listSpecies(
+    isGeneric = false,
+    domain?: ProductionDomain,
+  ): Promise<SpeciesCandidate[]> {
     const entries = await this.repo.listReferenceEntries('SPECIES', true);
     return entries
       .filter((entry) => entry.isGeneric === isGeneric)
+      .filter((entry) => {
+        if (!domain) return true;
+        return speciesDomain(entry).domain === domain;
+      })
       .map((entry) => ({
         speciesId: entry.code ?? entry.id,
         name: entry.name,
         isGeneric: entry.isGeneric,
         matchedAlias: entry.name,
+        ...speciesDomain(entry),
       }));
   }
 
@@ -482,6 +470,20 @@ function speciesTokens(value: string): string[] {
   return normalizeText(value)
     .split(/[^a-z0-9]+/g)
     .filter((token) => token.length >= 3 && !SPECIES_STOP_TOKENS[token]);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function speciesDomain(entry: ReferenceEntry): { domain?: ProductionDomain } {
+  const metadata = asRecord(entry.metadata);
+  const domain = metadata.domain;
+  return domain === 'CROP' || domain === 'LIVESTOCK' || domain === 'AQUA'
+    ? { domain }
+    : {};
 }
 
 function aliasesOf(entry: ReferenceEntry): string[] {

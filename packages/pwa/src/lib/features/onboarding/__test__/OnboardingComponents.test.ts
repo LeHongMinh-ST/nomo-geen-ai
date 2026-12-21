@@ -177,7 +177,7 @@ describe('LocationPicker', () => {
 				onRequestGps,
 			},
 		});
-		expect(getByText('Trang trại của cô ở đâu?')).toBeTruthy();
+		expect(getByText('Trang trại của bạn ở đâu?')).toBeTruthy();
 		expect(queryByText(/Quận|Huyện/)).toBeNull();
 
 		await fireEvent.click(getByRole('button', { name: /Tỉnh\/Thành phố/ }));
@@ -266,7 +266,7 @@ describe('ProductionTypeSelector & SpeciesPicker', () => {
 		await fireEvent.input(getByLabelText('Tìm cây trồng, vật nuôi'), {
 			target: { value: 'cà chua' },
 		});
-		expect(getByText('Chưa có gợi ý phù hợp. Cô có thể nhập tên khác.')).toBeTruthy();
+		expect(getByText('Chưa có gợi ý phù hợp. Bạn có thể nhập tên khác.')).toBeTruthy();
 		await fireEvent.click(getByRole('button', { name: 'Thêm tên khác' }));
 		expect(getByText('Vui lòng nhập tên cây hoặc con vật.')).toBeTruthy();
 		await fireEvent.input(getByLabelText('Cây/con khác'), { target: { value: 'Cải rổ' } });

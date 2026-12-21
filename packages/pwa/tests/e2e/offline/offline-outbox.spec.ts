@@ -169,6 +169,7 @@ test.describe('Offline outbox cho hội thoại /voice', () => {
 		await page.getByRole('button', { name: 'Hồ sơ' }).click();
 		await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible({ timeout: 10_000 });
 		await page.getByRole('button', { name: 'Đăng xuất' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Đăng xuất' }).click();
 		await expect(page).toHaveURL(/\/login$/, { timeout: 10_000 });
 		await expect
 			.poll(async () => (await readStoredOutbox(page)).length, { timeout: 10_000 })

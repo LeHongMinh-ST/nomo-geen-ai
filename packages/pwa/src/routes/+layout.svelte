@@ -5,6 +5,7 @@
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
 	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
+	import QueryProvider from '#lib/query/query-provider.svelte';
 	import { dev } from '$app/env';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
@@ -52,4 +53,6 @@
 {#if OfflineShell}
 	<OfflineShell />
 {/if}
-{@render children()}
+<QueryProvider>
+	{@render children()}
+</QueryProvider>

@@ -26,6 +26,8 @@ export interface DiagnosisPhotoPayload {
 	mediaId?: string;
 	caseId?: string;
 	unitId?: string;
+	speciesId?: string;
+	domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
 	originConversationId?: string;
 	/** AI Center scans create a conversation first when none exists yet. */
 	linkConversation?: boolean;

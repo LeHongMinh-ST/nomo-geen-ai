@@ -47,9 +47,10 @@ test.describe('Home dashboard', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		expect((await weatherResponse).ok()).toBe(true);
-		await expect(page.getByText('Thời tiết', { exact: true })).toBeVisible();
+		await expect(page.getByText('Thời tiết hôm nay', { exact: true })).toBeVisible();
 		await expect(page.getByText(/Độ ẩm/).first()).toBeVisible();
-		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toBeVisible();
+		await expect(page.getByText('Nhắc chăm sóc', { exact: true })).toBeVisible();
+		await expect(page.getByText('Hỏi NomoGreen AI', { exact: true })).toBeVisible();
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
@@ -159,7 +160,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		await openVoiceAssistant(page);
 		await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
 		await page.getByRole('button', { name: 'Bắt đầu nói' }).first().click();
-		await expect(page.getByText('Đang nghe cô nói…')).toBeVisible();
+		await expect(page.getByText('Đang nghe bạn nói…')).toBeVisible();
 		await page.waitForTimeout(400);
 
 		const uploadPromise = page.waitForResponse(

@@ -3,7 +3,7 @@
 	import NgIcon from './NgIcon.svelte';
 
 	interface Props {
-		active?: 'home' | 'profile';
+		active?: 'home' | 'farm' | 'profile';
 	}
 
 	let { active = 'home' }: Props = $props();
@@ -48,18 +48,18 @@
 	<button
 		type="button"
 		class="ng-btn"
-		aria-label="Hồ sơ vườn"
-		onclick={() => go('/profile')}
+		aria-label="Hồ sơ sản xuất"
+		onclick={() => go('/farm')}
 		style="display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;font-size:13px;font-weight:500;{active ===
-		'profile'
+		'farm'
 			? 'color:rgb(63,125,58);'
 			: 'color:rgb(74,92,71);'}"
 	>
 		<NgIcon
 			name="folder"
 			size={26}
-			stroke={active === 'profile' ? '#3F7D3A' : '#4A5C47'}
+			stroke={active === 'farm' ? '#3F7D3A' : '#4A5C47'}
 		/>
-		Hồ sơ vườn
+		Hồ sơ sản xuất
 	</button>
 </div>

@@ -108,12 +108,12 @@ async function toWavBlob(blob: Blob): Promise<Blob> {
 }
 
 export const voiceInputCopy = {
-	unavailable: 'Thiết bị chưa hỗ trợ ghi âm. Cô có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	denied: 'Chưa được cấp quyền mic. Cô có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	openFailed: 'Không mở được mic. Cô có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	offline: 'Chưa có mạng để chuyển lời. Cô có thể gõ chữ hoặc thử lại khi có mạng.',
-	empty: 'Em chưa nghe rõ. Cô thử nói lại hoặc gõ chữ giúp em.',
-	asrFailed: 'Chưa chuyển lời được. Cô có thể gõ chữ hoặc thử lại.',
+	unavailable: 'Thiết bị chưa hỗ trợ ghi âm. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
+	denied: 'Chưa được cấp quyền mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
+	openFailed: 'Không mở được mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
+	offline: 'Chưa có mạng để chuyển lời. Bạn có thể gõ chữ hoặc thử lại khi có mạng.',
+	empty: 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp em.',
+	asrFailed: 'Chưa chuyển lời được. Bạn có thể gõ chữ hoặc thử lại.',
 } as const;
 
 /**

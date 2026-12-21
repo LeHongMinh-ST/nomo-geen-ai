@@ -14,6 +14,7 @@ import { KnowledgeEmbeddingStatusService } from '../../application/knowledge-emb
 import { KnowledgeImportService } from '../../application/knowledge-import.service.js';
 import { KnowledgeReindexService } from '../../application/knowledge-reindex.service.js';
 import { PestDiseaseService } from '../../application/pest-disease.service.js';
+import { ProductCatalogService } from '../../application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../../application/unanswered-question.service.js';
 import { KNOWLEDGE_SEARCH_PORT } from '../../domain/knowledge-search.port.js';
@@ -51,6 +52,7 @@ describe('KnowledgeController GET /knowledge/embeddings/status', () => {
         { provide: KnowledgeChunkService, useValue: {} },
         { provide: PestDiseaseService, useValue: {} },
         { provide: ReferenceCatalogService, useValue: {} },
+        { provide: ProductCatalogService, useValue: {} },
         { provide: UnansweredQuestionService, useValue: {} },
         { provide: KnowledgeImportService, useValue: {} },
         {

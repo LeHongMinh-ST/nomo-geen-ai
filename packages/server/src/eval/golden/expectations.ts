@@ -3,6 +3,9 @@ export type GoldenFlow =
 
 export type AssistantKindValue = 'ANSWER' | 'CLARIFY' | 'PROPOSAL' | 'BLOCKED';
 
+export type IntentModeValue =
+  'LOG' | 'ASK' | 'SAFETY_CHECK' | 'PLAN' | 'PROFILE' | 'UNCERTAIN';
+
 export type AnswerKindValue = 'GROUNDED' | 'FALLBACK' | 'ESCALATE' | 'REFUSED';
 
 export type BusinessCountKey =
@@ -35,6 +38,8 @@ export interface TurnExpectation {
   blockedReason?: string;
   clarificationIncludes?: string[];
   clarificationExcludes?: string[];
+  clarificationOptionValues?: string[];
+  noCaptureSession?: boolean;
   answerKind?: AnswerKindValue;
   answerIncludes?: string[];
   answerExcludes?: string[];
@@ -58,6 +63,7 @@ export interface IntentCase {
   flow: GoldenFlow;
   text: string;
   expectedIntent: string;
+  expectedMode?: IntentModeValue;
   expectedSlots?: Record<string, unknown>;
   expectedItemsMin?: number;
 }
@@ -209,6 +215,12 @@ export interface AdvisoryCase {
   };
   steps: Array<
     | { type: 'message'; text: string; expect: TurnExpectation }
+    | {
+        type: 'choice';
+        value: string;
+        label: string;
+        expect: TurnExpectation;
+      }
     | { type: 'vietgap'; expect: VietGapExpectation }
   >;
 }

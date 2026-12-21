@@ -8,7 +8,11 @@ import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
+import {
+  hasCompletedActionCue,
+  hasQuestionCue,
+  normalizeText,
+} from '../../../shared/text/text.util.js';
 import type {
   AiProvider,
   AsrResult,
@@ -22,6 +26,48 @@ import type {
   VisionAnalysisResult,
 } from '../domain/ai.ports.js';
 import type { ProviderProfile } from '../domain/ai-routing.types.js';
+import type { IntentMode } from '../domain/intent.js';
+
+const INTENT_MODE_BY_INTENT: Record<string, IntentMode> = {
+  safety_check: 'SAFETY_CHECK',
+  ask_question: 'ASK',
+  request_care_plan: 'PLAN',
+  declare_farm_profile: 'PROFILE',
+  update_farm_profile: 'PROFILE',
+  onboarding_conversation: 'PROFILE',
+  update_household_profile: 'PROFILE',
+  create_crop_planting: 'LOG',
+  log_care_event: 'LOG',
+  record_input_application: 'LOG',
+};
+
+function resolveIntentMode(items: ExtractedIntent[]): {
+  mode: IntentMode;
+  confidence: number;
+} {
+  const safety = items.find((item) => item.intent === 'safety_check');
+  if (safety) return { mode: 'SAFETY_CHECK', confidence: safety.confidence };
+  const action = items
+    .filter((item) => {
+      const mode = INTENT_MODE_BY_INTENT[item.intent];
+      return mode !== undefined && mode !== 'ASK';
+    })
+    .sort((left, right) => right.confidence - left.confidence);
+  const topAction = action[0];
+  if (topAction) {
+    return {
+      mode: INTENT_MODE_BY_INTENT[topAction.intent] as IntentMode,
+      confidence: topAction.confidence,
+    };
+  }
+  const ask = items.find((item) => item.intent === 'ask_question');
+  if (ask) return { mode: 'ASK', confidence: ask.confidence };
+  const confidence = items.reduce(
+    (max, item) => Math.max(max, item.confidence),
+    0,
+  );
+  return { mode: 'UNCERTAIN', confidence: confidence || 0.3 };
+}
 
 @Injectable()
 export class LocalAiProvider implements AiProvider {
@@ -59,6 +105,15 @@ export class LocalAiProvider implements AiProvider {
   async extract(text: string): Promise<IntentExtractionResult> {
     const normalized = normalizeText(text);
     const items: ExtractedIntent[] = [];
+    const questionCue = hasQuestionCue(text);
+    const completedCue = hasCompletedActionCue(text);
+    const asksAdvice = questionCue && !completedCue;
+    const result = (): IntentExtractionResult => ({
+      items,
+      ...resolveIntentMode(items),
+      modelVersion: this.modelVersion(),
+      promptVersion: 'local-intent.v4',
+    });
 
     const safetyCheck =
       isApplicationConsequenceQuestion(text) ||
@@ -75,7 +130,7 @@ export class LocalAiProvider implements AiProvider {
     const prescription = isPrescriptionRequest(text);
     const applicationPattern =
       /\b(phun thuoc|thuoc tru|thuoc bao ve|bon phan|tiem vac|vac xin|khang sinh|hoa chat|phun|bon)\b/;
-    if (!safetyCheck && applicationPattern.test(normalized)) {
+    if (!safetyCheck && !asksAdvice && applicationPattern.test(normalized)) {
       items.push({
         intent: 'record_input_application',
         slots: {
@@ -92,11 +147,7 @@ export class LocalAiProvider implements AiProvider {
         normalized,
       ) || /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized);
     const hasSelfUseCue = /\b(?:tu cung tu cap|gia dinh an)\b/.test(normalized);
-    const isQuestionLike =
-      /\?/.test(text) ||
-      /\b(the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau)\b/.test(
-        normalized,
-      );
+    const isQuestionLike = questionCue;
     const hasGardenWord = /\b(?:vuon|khu vuon|manh vuon)\b/.test(normalized);
     const hasExplicitProfileAction =
       /\b(?:khai bao|cap nhat|sua|dieu chinh)\b/.test(normalized) &&
@@ -219,11 +270,7 @@ export class LocalAiProvider implements AiProvider {
         confidence: onboardingCue ? 0.93 : 0.9,
         rawQuote: text,
       });
-      return {
-        items,
-        modelVersion: this.modelVersion(),
-        promptVersion: 'local-intent.v3',
-      };
+      return result();
     }
 
     const planRequest =
@@ -242,7 +289,16 @@ export class LocalAiProvider implements AiProvider {
         confidence: 0.92,
         rawQuote: text,
       });
-    } else if (!profileTrigger && /\btrong\b/.test(normalized)) {
+    } else if (
+      !profileTrigger &&
+      !asksAdvice &&
+      (/\btrong\b/.test(normalized) ||
+        (/\b(?:nuoi|tha)\b/.test(normalized) &&
+          /\b(?:ga|vit|lon|heo|bo|ca|tom)\b/.test(normalized)))
+    ) {
+      const animalCue =
+        /\b(?:nuoi|tha)\b/.test(normalized) &&
+        /\b(?:ga|vit|lon|heo|bo|ca|tom)\b/.test(normalized);
       const slots: Record<string, unknown> = { rawText: text };
       const area = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(
         text,
@@ -250,17 +306,31 @@ export class LocalAiProvider implements AiProvider {
       if (area?.[1]) {
         slots.areaM2 = Number(area[1].replace(',', '.'));
       }
+      const count =
+        /\b(\d+)\s*(?:con|dan)\b/.exec(normalized) ??
+        /\b(\d+)\s+(?:ga|vit|lon|heo|bo|ca|tom)\b/.exec(normalized);
+      if (count?.[1]) {
+        const parsed = Number(count[1]);
+        if (Number.isInteger(parsed) && parsed > 0) slots.stockCount = parsed;
+      }
+      const isAqua = animalCue && /\b(?:ca|tom|ao)\b/.test(normalized);
+      const isLivestock =
+        animalCue && /\b(?:ga|vit|lon|heo|bo|chuong|dan)\b/.test(normalized);
       const siteType = /(nha mang|nhà màng)/i.test(text)
         ? 'NHA_MANG'
-        : /(luong|luống)/i.test(text)
-          ? 'LUONG'
-          : /(chau|chậu)/i.test(text)
-            ? 'CHAU'
-            : /(gian|giàn)/i.test(text)
-              ? 'GIAN'
-              : /(ruong|ruộng)/i.test(text)
-                ? 'RUONG'
-                : undefined;
+        : /(chuong|chuồng)/i.test(text) || isLivestock
+          ? 'CHUONG'
+          : /(ao|ao nuoc|ao nước)/i.test(text) || isAqua
+            ? 'AO'
+            : /(luong|luống)/i.test(text)
+              ? 'LUONG'
+              : /(chau|chậu)/i.test(text)
+                ? 'CHAU'
+                : /(gian|giàn)/i.test(text)
+                  ? 'GIAN'
+                  : /(ruong|ruộng)/i.test(text)
+                    ? 'RUONG'
+                    : undefined;
       if (siteType) slots.siteType = siteType;
       items.push({
         intent: 'create_crop_planting',
@@ -277,7 +347,7 @@ export class LocalAiProvider implements AiProvider {
       [/\bbat sau\b/, 'manual_pest_removal'],
       [/\b(quan sat|ghi chu)\b/, 'observation'],
     ];
-    if (!profileTrigger) {
+    if (!profileTrigger && !asksAdvice) {
       for (const [pattern, eventType] of careRules) {
         if (pattern.test(normalized)) {
           items.push({
@@ -290,17 +360,22 @@ export class LocalAiProvider implements AiProvider {
       }
     }
 
-    if (
-      items.length === 0 &&
-      (/\?/.test(text) ||
-        /\b(the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau)\b/.test(
-          normalized,
-        ))
-    ) {
+    const hasLogItem = items.some(
+      (item) => INTENT_MODE_BY_INTENT[item.intent] === 'LOG',
+    );
+    if (questionCue && hasLogItem) {
       items.push({
         intent: 'ask_question',
         slots: { rawText: text },
-        confidence: 0.7,
+        confidence: 0.82,
+        rawQuote: text,
+      });
+    }
+    if (items.length === 0 && questionCue) {
+      items.push({
+        intent: 'ask_question',
+        slots: { rawText: text },
+        confidence: 0.82,
         rawQuote: text,
       });
     }
@@ -313,11 +388,7 @@ export class LocalAiProvider implements AiProvider {
       });
     }
 
-    return {
-      items,
-      modelVersion: this.modelVersion(),
-      promptVersion: 'local-intent.v3',
-    };
+    return result();
   }
 
   async analyze(input: VisionAnalysisInput): Promise<VisionAnalysisResult> {

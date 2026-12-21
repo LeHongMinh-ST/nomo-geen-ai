@@ -162,7 +162,7 @@
 			<InlineBanner
 				tone="warn"
 				title="Loài chưa được xác minh"
-				description="Chưa có quy trình và khuyến nghị hóa chất cho loại này. Cô có thể hỏi khuyến nông hoặc chuyên gia."
+				description="Chưa có quy trình và khuyến nghị hóa chất cho loại này. Bạn có thể hỏi khuyến nông hoặc chuyên gia."
 			/>
 		{/if}
 		{#each warnings as warning (warning)}

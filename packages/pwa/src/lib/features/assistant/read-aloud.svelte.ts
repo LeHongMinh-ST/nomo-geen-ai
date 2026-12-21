@@ -10,6 +10,7 @@ export interface ReadAloudController {
 	readonly activeId: string | null;
 	readonly status: ReadAloudStatus;
 	readonly error: string;
+	readonly progress: number;
 	speaking(id?: string): boolean;
 	toggle(id: string, text: string): Promise<void>;
 	/** Start reading a piece of content regardless of whether it is already active. */
@@ -112,17 +113,51 @@ export function createReadAloud(
 	let activeId = $state<string | null>(null);
 	let status = $state<ReadAloudStatus>('idle');
 	let error = $state('');
+	let progress = $state(0);
 	let audio: HTMLAudioElement | null = null;
+	let progressFrame: number | null = null;
 	let requestSeq = 0;
 	let ttsStatus: SpeechTtsStatusResponse | null = null;
 	let ttsStatusLoaded = false;
 
+	function stopProgressFrame(): void {
+		if (progressFrame !== null && typeof cancelAnimationFrame === 'function') {
+			cancelAnimationFrame(progressFrame);
+		}
+		progressFrame = null;
+	}
+
+	function updateAudioProgress(player: HTMLAudioElement, requestId: number): void {
+		if (audio !== player || requestId !== requestSeq) return;
+		const duration = player.duration;
+		if (Number.isFinite(duration) && duration > 0) {
+			progress = Math.min(1, player.currentTime / duration);
+		}
+	}
+
+	function startProgressFrame(player: HTMLAudioElement, requestId: number): void {
+		if (progressFrame !== null || typeof requestAnimationFrame !== 'function') return;
+		if (!Number.isFinite(player.duration) || player.duration <= 0) return;
+		const tick = (): void => {
+			progressFrame = null;
+			if (audio !== player || requestId !== requestSeq) return;
+			updateAudioProgress(player, requestId);
+			if (audio === player && requestId === requestSeq) {
+				progressFrame = requestAnimationFrame(tick);
+			}
+		};
+		progressFrame = requestAnimationFrame(tick);
+	}
+
 	function releaseAudio(): void {
+		stopProgressFrame();
 		if (!audio) return;
 		const current = audio;
 		audio = null;
 		current.onended = null;
 		current.onerror = null;
+		current.onloadedmetadata = null;
+		current.ontimeupdate = null;
 		current.pause();
 	}
 
@@ -141,6 +176,7 @@ export function createReadAloud(
 		stopBrowserSpeech();
 		activeId = null;
 		status = 'idle';
+		progress = 0;
 	}
 
 	function stop(): void {
@@ -247,6 +283,10 @@ export function createReadAloud(
 			utterance.lang = 'vi-VN';
 		}
 		utterance.rate = 1;
+		utterance.onboundary = (event) => {
+			if (requestId !== requestSeq || activeId !== id) return;
+			progress = Math.min(1, event.charIndex / Math.max(1, content.length));
+		};
 		utterance.onend = () => {
 			if (requestId !== requestSeq || activeId !== id) return;
 			finish();
@@ -277,6 +317,7 @@ export function createReadAloud(
 		}
 		activeId = id;
 		status = 'loading';
+		progress = 0;
 		try {
 			const client = await resolveClient();
 			const useBrowser = browserSpeechScope() && (await prefersBrowserSpeech(client));
@@ -293,6 +334,11 @@ export function createReadAloud(
 			if (requestId !== requestSeq) return;
 			const player = new Audio(resolveSpeechAudioUrl(result.audio.url));
 			audio = player;
+			player.onloadedmetadata = () => {
+				updateAudioProgress(player, requestId);
+				startProgressFrame(player, requestId);
+			};
+			player.ontimeupdate = () => updateAudioProgress(player, requestId);
 			player.onended = () => {
 				if (audio !== player) return;
 				finish();
@@ -305,6 +351,7 @@ export function createReadAloud(
 			status = 'playing';
 			try {
 				await player.play();
+				startProgressFrame(player, requestId);
 			} catch {
 				if (requestId !== requestSeq) return;
 				finish();
@@ -334,6 +381,9 @@ export function createReadAloud(
 		},
 		get error() {
 			return error;
+		},
+		get progress() {
+			return progress;
 		},
 		speaking(id?: string) {
 			if (status === 'idle') return false;

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   DiagnosisCandidate,
   DiagnosisCase,
+  DiagnosisDomain,
   DiagnosisFeedback,
   DiagnosisRating,
 } from '@prisma/client';
@@ -27,6 +28,7 @@ import {
 export interface CreateDiagnosisCaseDto {
   mediaIds: string[];
   speciesId?: string;
+  domain?: DiagnosisDomain;
   unitId?: string;
   siteId?: string;
   originConversationId?: string;
@@ -44,6 +46,7 @@ interface ResolvedFingerprintInput {
   unitId: string | null;
   siteId: string | null;
   speciesId: string | null;
+  subjectDomain: DiagnosisDomain;
   originConversationId: string | null;
 }
 
@@ -82,12 +85,31 @@ export class DiagnosisService {
         input.originConversationId,
       );
     }
+    if (input.domain && unit && unit.domain !== input.domain) {
+      throw badRequest(
+        'DIAGNOSIS_DOMAIN_MISMATCH',
+        'Lĩnh vực chẩn đoán không khớp lĩnh vực của đơn vị sản xuất.',
+        { domain: input.domain, unitDomain: unit.domain },
+      );
+    }
+    const speciesId = input.speciesId ?? unit?.speciesId ?? null;
+    const speciesDomain = domainFromSpeciesId(speciesId);
+    if (input.domain && speciesDomain && input.domain !== speciesDomain) {
+      throw badRequest(
+        'DIAGNOSIS_DOMAIN_MISMATCH',
+        'Lĩnh vực chẩn đoán không khớp loài đã chọn.',
+        { domain: input.domain, speciesDomain, speciesId },
+      );
+    }
+    const subjectDomain: DiagnosisDomain =
+      input.domain ?? unit?.domain ?? speciesDomain ?? 'CROP';
 
     const resolved: ResolvedFingerprintInput = {
       mediaIds: input.mediaIds,
       unitId: input.unitId ?? null,
       siteId: input.siteId ?? unit?.siteId ?? null,
-      speciesId: input.speciesId ?? unit?.speciesId ?? null,
+      speciesId,
+      subjectDomain,
       originConversationId: input.originConversationId ?? null,
     };
     const expectedFingerprint = fingerprintOf(resolved);
@@ -121,7 +143,7 @@ export class DiagnosisService {
       siteId: resolved.siteId,
       originConversationId: resolved.originConversationId,
       idempotencyKey,
-      subjectDomain: 'CROP' as const,
+      subjectDomain,
       subjectRef,
       mediaIds: input.mediaIds,
       quality: { ...quality },
@@ -242,7 +264,7 @@ export class DiagnosisService {
         id: unitId,
         site: { farm: { householdId } },
       },
-      select: { id: true, siteId: true, speciesId: true },
+      select: { id: true, siteId: true, speciesId: true, domain: true },
     });
     if (!unit) {
       throw notFound(
@@ -356,12 +378,23 @@ function resolveIdempotencyKey(input: CreateDiagnosisCaseDto): string | null {
   return explicit ?? alias ?? null;
 }
 
+function domainFromSpeciesId(
+  speciesId: string | null | undefined,
+): DiagnosisDomain | null {
+  if (!speciesId) return null;
+  if (speciesId.startsWith('LIVESTOCK_')) return 'LIVESTOCK';
+  if (speciesId.startsWith('AQUA_')) return 'AQUA';
+  if (speciesId.startsWith('CROP_')) return 'CROP';
+  return null;
+}
+
 function fingerprintOf(input: ResolvedFingerprintInput): string {
   return JSON.stringify({
     mediaIds: input.mediaIds,
     unitId: input.unitId,
     siteId: input.siteId,
     speciesId: input.speciesId,
+    subjectDomain: input.subjectDomain,
     originConversationId: input.originConversationId,
   });
 }
@@ -375,6 +408,7 @@ function replayOrConflict(
     unitId: existing.unitId ?? null,
     siteId: existing.siteId ?? null,
     speciesId: speciesIdOfSubjectRef(existing.subjectRef),
+    subjectDomain: existing.subjectDomain,
     originConversationId: existing.originConversationId ?? null,
   });
   if (existingFingerprint !== expectedFingerprint) {

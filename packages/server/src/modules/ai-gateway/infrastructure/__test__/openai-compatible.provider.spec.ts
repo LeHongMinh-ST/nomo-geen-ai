@@ -124,6 +124,8 @@ describe('OpenAiCompatibleProvider', () => {
             {
               message: {
                 content: JSON.stringify({
+                  mode: 'LOG',
+                  confidence: 0.9,
                   items: [
                     {
                       intent: 'record_input_application',
@@ -142,6 +144,8 @@ describe('OpenAiCompatibleProvider', () => {
     const provider = makeProvider();
     const result = await provider.extract('Phun thuốc trừ sâu cho cải');
     expect(result.items[0]?.intent).toBe('record_input_application');
+    expect(result.mode).toBe('LOG');
+    expect(result.confidence).toBe(0.9);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const firstBody = JSON.parse(
       String(fetchMock.mock.calls[0]?.[1]?.body),
@@ -161,6 +165,63 @@ describe('OpenAiCompatibleProvider', () => {
       expect(systemPrompt).toContain(intent);
     }
     expect(systemPrompt).toContain('ConfirmCapture');
+    for (const mode of [
+      'LOG',
+      'ASK',
+      'SAFETY_CHECK',
+      'PLAN',
+      'PROFILE',
+      'UNCERTAIN',
+    ]) {
+      expect(systemPrompt).toContain(mode);
+    }
+    expect(systemPrompt).toContain('"mode":string');
+  });
+
+  it('repairs once when intent output misses mode or confidence', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        fakeResponse({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    { intent: 'ask_question', slots: {}, confidence: 0.9 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        fakeResponse({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  mode: 'ASK',
+                  confidence: 0.9,
+                  items: [
+                    { intent: 'ask_question', slots: {}, confidence: 0.9 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = makeProvider();
+    const result = await provider.extract('Sâu tơ xử lý thế nào?');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.mode).toBe('ASK');
+    expect(result.confidence).toBe(0.9);
   });
 
   it('passes bounded household context to the advisory prompt', async () => {

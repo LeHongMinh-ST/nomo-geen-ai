@@ -43,12 +43,15 @@ export interface ProfileFormValues {
 
 export interface UnitFormValues {
 	speciesLabel: string;
+	speciesId: string;
+	domain: string;
 	variety: string;
 	purpose: string;
 	plantingMethod: string;
 	startDate: string;
 	areaM2: string;
 	plantCount: string;
+	stockCount: string;
 	status: string;
 }
 
@@ -66,6 +69,10 @@ export interface FormPatchResult<TValues, TPayload> {
 	payload: TPayload | null;
 }
 
+const unitDomainOptions: SelectOption[] = Object.entries(
+	productionProfileCopy.forms.unitDomainLabels,
+).map(([value, label]) => ({ value, label }));
+
 const unitStatusOptions: SelectOption[] = [
 	{ value: 'ACTIVE', label: productionProfileCopy.forms.unitStatusLabels.ACTIVE },
 	{ value: 'HARVESTED', label: productionProfileCopy.forms.unitStatusLabels.HARVESTED },
@@ -81,6 +88,7 @@ const siteStatusOptions: SelectOption[] = Object.entries(
 ).map(([value, label]) => ({ value, label }));
 
 export const profileFormOptions = {
+	unitDomain: unitDomainOptions,
 	unitStatus: unitStatusOptions,
 	siteType: siteTypeOptions,
 	siteStatus: siteStatusOptions,
@@ -102,6 +110,8 @@ export function profileToForm(farm: FarmProfileFarm): ProfileFormValues {
 export function unitToForm(unit: FarmProfileUnit): UnitFormValues {
 	return {
 		speciesLabel: unit.speciesLabel,
+		speciesId: unit.speciesId ?? '',
+		domain: unit.domain || 'CROP',
 		variety: unit.variety ?? '',
 		purpose: unit.purpose ?? '',
 		plantingMethod: unit.plantingMethod ?? '',
@@ -109,6 +119,8 @@ export function unitToForm(unit: FarmProfileUnit): UnitFormValues {
 		areaM2: unit.areaM2 !== null && unit.areaM2 !== undefined ? String(unit.areaM2) : '',
 		plantCount:
 			unit.plantCount !== null && unit.plantCount !== undefined ? String(unit.plantCount) : '',
+		stockCount:
+			unit.stockCount !== null && unit.stockCount !== undefined ? String(unit.stockCount) : '',
 		status: unit.status,
 	};
 }
@@ -249,7 +261,11 @@ export function buildUnitPatch(
 	const errors: FormErrors<UnitFormValues> = {};
 	const initial = unitToForm(unit);
 	checkRequired(values.speciesLabel, 'speciesLabel', errors, 160);
+	checkOptionalLength(values.speciesId, 'speciesId', errors, 80);
 	checkOptionalLength(values.variety, 'variety', errors, 160);
+	if (!['CROP', 'LIVESTOCK', 'AQUA'].includes(values.domain)) {
+		errors.domain = productionProfileCopy.forms.validation.required;
+	}
 	checkOptionalLength(values.purpose, 'purpose', errors, 80);
 	checkOptionalLength(values.plantingMethod, 'plantingMethod', errors, 80);
 	if (isBlank(values.startDate)) {
@@ -261,6 +277,8 @@ export function buildUnitPatch(
 	if (area.error) errors.areaM2 = area.error;
 	const plantCount = parseOptionalPositiveInteger(values.plantCount);
 	if (plantCount.error) errors.plantCount = plantCount.error;
+	const stockCount = parseOptionalPositiveInteger(values.stockCount);
+	if (stockCount.error) errors.stockCount = stockCount.error;
 	if (!['ACTIVE', 'HARVESTED', 'CLOSED'].includes(values.status)) {
 		errors.status = productionProfileCopy.forms.validation.required;
 	}
@@ -269,6 +287,9 @@ export function buildUnitPatch(
 	const patch: PatchProductionUnitRequest = {};
 	const speciesLabel = values.speciesLabel.trim();
 	if (speciesLabel !== unit.speciesLabel) patch.speciesLabel = speciesLabel;
+	const speciesId = nullableText(values.speciesId);
+	if (speciesId !== unit.speciesId) patch.speciesId = speciesId;
+	if (values.domain !== unit.domain) patch.domain = values.domain;
 	const variety = nullableText(values.variety);
 	if (variety !== unit.variety) patch.variety = variety;
 	const purpose = nullableText(values.purpose);
@@ -277,7 +298,11 @@ export function buildUnitPatch(
 	if (plantingMethod !== unit.plantingMethod) patch.plantingMethod = plantingMethod;
 	if (values.startDate !== initial.startDate) patch.startDate = dateToIso(values.startDate);
 	if (area.value !== unit.areaM2) patch.areaM2 = area.value;
-	if (plantCount.value !== unit.plantCount) patch.plantCount = plantCount.value;
+	if (values.domain === 'CROP') {
+		if (plantCount.value !== unit.plantCount) patch.plantCount = plantCount.value;
+	} else if (stockCount.value !== (unit.stockCount ?? null)) {
+		patch.stockCount = stockCount.value;
+	}
 	if (values.status !== unit.status) patch.status = values.status;
 	return { errors: {}, payload: Object.keys(patch).length > 0 ? patch : null };
 }
@@ -443,9 +468,14 @@ export function unitToProductionUnitData(
 						: productionProfileCopy.garden.notUpdated,
 			},
 			{
-				label: 'Số lượng',
+				label: unit.domain === 'CROP' ? 'Số lượng cây/con' : 'Số lượng con',
 				value:
-					unit.plantCount !== null ? `${unit.plantCount}` : productionProfileCopy.garden.notUpdated,
+					(unit.domain === 'CROP' ? unit.plantCount : (unit.stockCount ?? unit.plantCount)) !==
+						null &&
+					(unit.domain === 'CROP' ? unit.plantCount : (unit.stockCount ?? unit.plantCount)) !==
+						undefined
+						? `${unit.domain === 'CROP' ? unit.plantCount : (unit.stockCount ?? unit.plantCount)}`
+						: productionProfileCopy.garden.notUpdated,
 			},
 			{ label: 'Bắt đầu', value: formatDateLabel(unit.startDate) },
 		],

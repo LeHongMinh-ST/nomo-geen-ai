@@ -18,6 +18,7 @@ import { KnowledgeEmbeddingStatusService } from '../application/knowledge-embedd
 import { KnowledgeImportService } from '../application/knowledge-import.service.js';
 import { KnowledgeReindexService } from '../application/knowledge-reindex.service.js';
 import { PestDiseaseService } from '../application/pest-disease.service.js';
+import { ProductCatalogService } from '../application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../application/unanswered-question.service.js';
 import {
@@ -47,6 +48,7 @@ export class KnowledgeController {
     private readonly chunks: KnowledgeChunkService,
     private readonly profiles: PestDiseaseService,
     private readonly catalog: ReferenceCatalogService,
+    private readonly products: ProductCatalogService,
     private readonly unanswered: UnansweredQuestionService,
     private readonly imports: KnowledgeImportService,
     private readonly embeddingStatus: KnowledgeEmbeddingStatusService,
@@ -209,6 +211,27 @@ export class KnowledgeController {
   @Get('reference/species/resolve')
   resolveSpecies(@Query('text') text: string) {
     return this.catalog.resolveSpeciesText(text ?? '');
+  }
+
+  @Get('products')
+  async listApprovedProducts() {
+    const products = await this.products.listApprovedProducts();
+    return products.map((product) => ({
+      productKey: product.productKey,
+      productVersion: product.version,
+      name: product.name,
+      activeIngredient: product.activeIngredient,
+      productGroup: product.productGroup,
+      targetUses: product.targetUses.map((use) => ({
+        id: use.id,
+        speciesId: use.speciesId,
+        targetLabel: use.targetLabel,
+        outputType: use.outputType,
+        withholdDays: use.withholdDays,
+        contraindicated: use.contraindicated,
+        note: use.note,
+      })),
+    }));
   }
 
   @Roles('EDITOR', 'ADMIN')

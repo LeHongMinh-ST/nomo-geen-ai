@@ -5,7 +5,7 @@ import type {
 	DiagnosisQualityApi,
 } from '#lib/kernel/api';
 import { formatTimeLabel } from '#lib/utils/time';
-import { diagnosisCopy, diagnosisErrorMessages } from './constants';
+import { diagnosisCopy, diagnosisDomainCopy, diagnosisErrorMessages } from './constants';
 
 export type DiagnosisTone = 'safe' | 'warn' | 'danger' | 'info';
 
@@ -13,6 +13,7 @@ export interface DiagnosisHistoryItem {
 	caseId: string;
 	status: string;
 	statusLabel: string;
+	subjectDomain: string;
 	title: string;
 	subtitle: string;
 	timeLabel: string;
@@ -109,7 +110,12 @@ export function diagnosisResultFromCase(
 
 export function retakeGuidanceForCase(diagnosisCase: DiagnosisCaseResponse): string {
 	const guidance = diagnosisCase.quality?.retakeGuidance?.trim();
-	return guidance ? guidance : diagnosisCopy.retake.guidanceDefault;
+	if (guidance) return guidance;
+	const domain = String(diagnosisCase.subjectDomain ?? 'CROP').toUpperCase();
+	if (domain === 'LIVESTOCK' || domain === 'AQUA') {
+		return diagnosisDomainCopy[domain].retakeDefault;
+	}
+	return diagnosisDomainCopy.CROP.retakeDefault;
 }
 
 export function qualityFlagLabels(quality: DiagnosisQualityApi | null): string[] {
@@ -138,6 +144,7 @@ export function historyItemFromCase(
 			caseId: diagnosisCase.caseId,
 			status,
 			statusLabel,
+			subjectDomain: diagnosisCase.subjectDomain,
 			title: top.label || 'Chưa rõ tên',
 			subtitle: `Tin cậy ${confidencePercent(top.confidence)}%`,
 			timeLabel,
@@ -150,6 +157,7 @@ export function historyItemFromCase(
 			caseId: diagnosisCase.caseId,
 			status,
 			statusLabel,
+			subjectDomain: diagnosisCase.subjectDomain,
 			title: diagnosisCopy.retake.title,
 			subtitle: diagnosisCopy.history.summary.retake,
 			timeLabel,
@@ -162,6 +170,7 @@ export function historyItemFromCase(
 			caseId: diagnosisCase.caseId,
 			status,
 			statusLabel,
+			subjectDomain: diagnosisCase.subjectDomain,
 			title: diagnosisCopy.failed.title,
 			subtitle: diagnosisCopy.history.summary.failed,
 			timeLabel,
@@ -173,6 +182,7 @@ export function historyItemFromCase(
 		caseId: diagnosisCase.caseId,
 		status,
 		statusLabel,
+		subjectDomain: diagnosisCase.subjectDomain,
 		title: statusLabel,
 		subtitle: diagnosisCopy.history.summary.analyzing,
 		timeLabel,

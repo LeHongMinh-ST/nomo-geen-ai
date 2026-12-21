@@ -8,6 +8,7 @@
 	width: 100%;
 	max-width: 430px;
 	height: 844px;
+	min-height: 100dvh;
 	margin-inline: auto;
 	overflow: hidden;
 	background: #f4f8f1;
@@ -37,12 +38,12 @@
 	display: flex;
 	flex-direction: column;
 	height: auto;
-	min-height: 844px;
+	min-height: 100dvh;
 }
 
 /* Assistant conversation: keep the top bar and composer fixed while messages scroll. */
 .ng-frame--fixed {
-	height: 844px;
+	height: 100dvh;
 	max-height: 100dvh;
 	min-height: 0;
 }

@@ -172,7 +172,7 @@
 			const result = await client.transcribeAudio(blob);
 			const transcript = result.transcript.trim();
 			if (!transcript) {
-				voiceEditError = 'Em chưa nghe rõ. Cô thử nói lại hoặc gõ tay giúp em.';
+				voiceEditError = 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ tay giúp em.';
 				return;
 			}
 			await store.correctField({
@@ -257,7 +257,7 @@
 <BottomSheet
 	bind:open={fieldPickerOpen}
 	title="Chọn thông tin cần sửa"
-	description="Chọn trường cô muốn sửa trong bản nháp."
+	description="Chọn trường bạn muốn sửa trong bản nháp."
 >
 	<div class="mt-2 flex flex-col gap-2">
 		{#each fieldTargets as target (target.path)}

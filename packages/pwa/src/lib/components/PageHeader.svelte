@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { IconName } from '#lib/icons/paths';
-	import { goBack as navigateBack } from '#lib/kernel/navigation/app-navigation';
+	import { goBackTo, goBack as navigateBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
 
@@ -35,7 +35,8 @@
 
 	function goBack() {
 		if (onBack) onBack();
-		else navigateBack(backHref ?? '/home');
+		else if (backHref) goBackTo(backHref);
+		else navigateBack('/home');
 	}
 
 	const hasAction = $derived(Boolean(actionIcon || actionLabel));

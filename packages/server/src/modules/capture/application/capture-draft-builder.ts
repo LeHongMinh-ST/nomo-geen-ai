@@ -94,6 +94,11 @@ export class CaptureDraftBuilder {
     const textOutputType = inferOutputTypeFromText(ctx.text);
     const outputType = domainOutputType ?? productOutputType ?? textOutputType;
     const quantity = parseQuantityFromText(normalized);
+    const careTaskId =
+      typeof ctx.sessionContext.careTaskId === 'string' &&
+      ctx.sessionContext.careTaskId.trim()
+        ? ctx.sessionContext.careTaskId.trim()
+        : undefined;
     const provenance: FieldProvenance[] = [
       {
         path: 'eventType',
@@ -221,6 +226,7 @@ export class CaptureDraftBuilder {
           : {}),
         ...(outputType ? { outputType } : {}),
         ...(quantity ? { quantity } : {}),
+        ...(careTaskId ? { careTaskId } : {}),
         note: ctx.text,
         body,
       },
@@ -281,10 +287,21 @@ export class CaptureDraftBuilder {
       const speciesLabel = catalogSpecies?.name ?? rawLabel;
       const speciesId = catalogSpecies?.speciesId ?? (rawLabel ? '' : rawId);
       const catalogStatus = speciesCatalogStatus(Boolean(catalogSpecies));
+      const domain = catalogSpecies?.domain ?? 'CROP';
       const areaRaw = slots.areaM2;
       const areaM2 = typeof areaRaw === 'number' ? areaRaw : undefined;
+      const stockCountRaw = slots.stockCount ?? slots.headCount;
+      const stockCount =
+        typeof stockCountRaw === 'number' &&
+        Number.isInteger(stockCountRaw) &&
+        stockCountRaw > 0
+          ? stockCountRaw
+          : undefined;
       const siteTypeRaw = slots.siteType;
-      const siteType = typeof siteTypeRaw === 'string' ? siteTypeRaw : 'LUONG';
+      const defaultSiteType =
+        domain === 'LIVESTOCK' ? 'CHUONG' : domain === 'AQUA' ? 'AO' : 'LUONG';
+      const siteType =
+        typeof siteTypeRaw === 'string' ? siteTypeRaw : defaultSiteType;
       const now = new Date().toISOString();
       const siteName = `${SITE_TYPE_LABEL[siteType] ?? 'Luống'} ${speciesLabel || 'mới'}`;
       const provenance: FieldProvenance[] = [
@@ -317,6 +334,15 @@ export class CaptureDraftBuilder {
           confidence: ctx.confidence,
         });
       }
+      if (stockCount !== undefined) {
+        provenance.push({
+          path: 'stockCount',
+          value: stockCount,
+          source: ctx.source,
+          status: 'approx',
+          confidence: ctx.confidence,
+        });
+      }
       if (speciesLabel) {
         if (speciesId) {
           provenance.push({
@@ -335,6 +361,12 @@ export class CaptureDraftBuilder {
           confidence: ctx.confidence,
         });
       }
+      provenance.push({
+        path: 'domain',
+        value: domain,
+        source: catalogSpecies ? 'context' : 'default',
+        status: 'auto',
+      });
       const drafts: CaptureDraftInput[] = [
         {
           operation: 'CREATE',
@@ -368,10 +400,18 @@ export class CaptureDraftBuilder {
                   catalogStatus,
                 }
               : {}),
+            domain,
+            ...(stockCount !== undefined ? { stockCount } : {}),
             startDate: now,
           },
           fieldProvenance: provenance.filter((entry) =>
-            ['speciesId', 'speciesLabel', 'startDate'].includes(entry.path),
+            [
+              'speciesId',
+              'speciesLabel',
+              'domain',
+              'stockCount',
+              'startDate',
+            ].includes(entry.path),
           ),
           missingRequired: speciesLabel ? [] : ['species'],
           missingRecommended: [],

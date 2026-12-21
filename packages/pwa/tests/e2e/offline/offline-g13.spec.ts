@@ -204,7 +204,9 @@ test.describe('Offline G-13: cache đọc Home/hồ sơ và queue việc chăm s
 
 		await context.setOffline(true);
 		await page.reload();
-		await expect(page.getByRole('heading', { level: 1, name: /Chào buổi sáng/ })).toBeVisible({
+		await expect(
+			page.getByRole('heading', { level: 1, name: /Chào buổi (sáng|chiều|tối)/ }),
+		).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByText(displayName).first()).toBeVisible();
