@@ -4,6 +4,12 @@ import {
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import {
+  type KnowledgeScope,
+  type KnowledgeSource,
+  scopeCommuneCodes as knowledgeScopeCommuneCodes,
+  scopeProvinceCodes as knowledgeScopeProvinceCodes,
+} from '../../knowledge/domain/knowledge.js';
 
 export type QuestionRoute = 'QUESTION' | 'SAFETY_CHECK' | 'ACTION' | 'SAFETY';
 
@@ -24,6 +30,8 @@ export interface KnowledgeCitation {
   version: number;
   title: string;
   chunkId?: string;
+  kind?: string;
+  sources?: KnowledgeSource[];
   scope?: Record<string, unknown>;
   updatedAt?: string;
 }
@@ -36,6 +44,8 @@ export interface RetrievedKnowledge {
   excerpt: string;
   kind: string;
   chunkId?: string;
+  status?: string;
+  sources?: KnowledgeSource[];
   scope?: Record<string, unknown>;
   updatedAt?: string;
 }
@@ -58,6 +68,7 @@ export function validateGroundedAnswer(input: {
     citedChunkIds?: string[];
   };
   retrieved: RetrievedKnowledge[];
+  location?: { regionCode?: string; communeCode?: string };
 }): {
   conclusion: string;
   steps: string[];
@@ -66,6 +77,14 @@ export function validateGroundedAnswer(input: {
   const retrievedById = new Map<string, RetrievedKnowledge>();
   const retrievedByChunkId = new Map<string, RetrievedKnowledge>();
   for (const item of input.retrieved) {
+    if (item.status && item.status !== 'APPROVED') continue;
+    if (
+      input.location &&
+      item.scope &&
+      !scopeMatchesLocation(item.scope as KnowledgeScope, input.location)
+    ) {
+      continue;
+    }
     if (!retrievedById.has(item.id)) retrievedById.set(item.id, item);
     if (item.chunkId) retrievedByChunkId.set(item.chunkId, item);
   }
@@ -104,6 +123,25 @@ export function validateGroundedAnswer(input: {
   };
 }
 
+function scopeMatchesLocation(
+  scope: KnowledgeScope,
+  location: { regionCode?: string; communeCode?: string },
+): boolean {
+  const provinceCodes = knowledgeScopeProvinceCodes(scope);
+  if (provinceCodes.length > 0) {
+    if (!location.regionCode || !provinceCodes.includes(location.regionCode)) {
+      return false;
+    }
+  }
+  const communeCodes = knowledgeScopeCommuneCodes(scope);
+  if (communeCodes.length > 0) {
+    if (!location.communeCode || !communeCodes.includes(location.communeCode)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function citationFor(
   item: RetrievedKnowledge,
   chunkId?: string,
@@ -113,9 +151,50 @@ function citationFor(
     version: item.version,
     title: item.title,
     ...(chunkId ? { chunkId } : {}),
+    ...(item.kind ? { kind: item.kind } : {}),
+    ...(item.sources?.length ? { sources: item.sources } : {}),
     ...(item.scope ? { scope: item.scope } : {}),
     ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
   };
+}
+
+function scopeStringCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((code) => (typeof code === 'string' ? code.trim() : ''))
+    .filter((code) => code.length > 0);
+}
+
+function rawProvinceCodes(scope: Record<string, unknown>): string[] {
+  const preferred = scopeStringCodes(scope.provinceCodes);
+  return preferred.length > 0 ? preferred : scopeStringCodes(scope.regionCodes);
+}
+
+export function isNationalScope(scope?: Record<string, unknown>): boolean {
+  if (!scope) return false;
+  if (scope.all === true) return true;
+  return (
+    scopeStringCodes(scope.communeCodes).length === 0 &&
+    rawProvinceCodes(scope).length === 0
+  );
+}
+
+/** Human-readable scope label naming the data level: xã/tỉnh/toàn quốc. */
+export function describeKnowledgeScope(
+  scope?: Record<string, unknown>,
+): string {
+  if (!scope) return 'phạm vi đã duyệt';
+  const communes = scopeStringCodes(scope.communeCodes);
+  const provinces = rawProvinceCodes(scope);
+  const species = scopeStringCodes(scope.speciesIds);
+  const parts: string[] = [];
+  if (scope.all === true || (communes.length === 0 && provinces.length === 0)) {
+    parts.push('toàn quốc');
+  }
+  if (communes.length > 0) parts.push(`cấp xã (${communes.join(', ')})`);
+  if (provinces.length > 0) parts.push(`cấp tỉnh (${provinces.join(', ')})`);
+  if (species.length > 0) parts.push(`loài (${species.join(', ')})`);
+  return parts.length > 0 ? parts.join(', ') : 'phạm vi đã duyệt';
 }
 
 export function answerKindForRoute(route: QuestionRoute): AnswerKind {

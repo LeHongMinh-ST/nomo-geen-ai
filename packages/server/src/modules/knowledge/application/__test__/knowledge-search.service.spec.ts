@@ -314,4 +314,126 @@ describe('KnowledgeSearchService', () => {
     expect(result.chunks[0]?.scope).toEqual({ regionCodes: ['01'] });
     expect(result.chunks[0]?.updatedAt).toBe('2026-12-19T00:00:00.000Z');
   });
+
+  it('ranks commune > province > national and filters out other regions', async () => {
+    const national = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000301',
+      title: 'Phòng trừ sâu tơ toàn quốc',
+      scope: { all: true },
+      version: 1,
+      updatedAt: new Date('2026-12-18T00:00:00.000Z'),
+    } as unknown as KnowledgeItem;
+    const province = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000302',
+      title: 'Phòng trừ sâu tơ tỉnh Hà Nội',
+      scope: { regionCodes: ['01'] },
+      version: 1,
+      updatedAt: new Date('2026-12-19T00:00:00.000Z'),
+    } as unknown as KnowledgeItem;
+    const commune = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000303',
+      title: 'Phòng trừ sâu tơ xã Ba Đình',
+      scope: { communeCodes: ['00004'], regionCodes: ['01'] },
+      version: 1,
+      updatedAt: new Date('2026-12-20T00:00:00.000Z'),
+    } as unknown as KnowledgeItem;
+    const otherProvince = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000304',
+      title: 'Phòng trừ sâu tơ Hồ Chí Minh',
+      scope: { regionCodes: ['79'] },
+      version: 1,
+    } as unknown as KnowledgeItem;
+    const otherCommune = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000305',
+      title: 'Phòng trừ sâu tơ xã khác',
+      scope: { communeCodes: ['00005'], regionCodes: ['01'] },
+      version: 1,
+    } as unknown as KnowledgeItem;
+    const itemIds = new Set([
+      national.id,
+      province.id,
+      commune.id,
+      otherProvince.id,
+      otherCommune.id,
+    ]);
+    const lexicalSearch = vi.fn(async (input: { knowledgeItemIds: string[] }) =>
+      input.knowledgeItemIds.map((id, index) => ({
+        chunkId: `chunk-${id}`,
+        knowledgeItemId: id,
+        knowledgeVersion: 1,
+        content: `Nội dung ${id}`,
+        metadata: {},
+        lexicalScore: 0.8 - index * 0.01,
+      })),
+    );
+    const service = makeSearch({
+      items: [national, province, commune, otherProvince, otherCommune],
+      embedding: {
+        embed: vi.fn(async () => {
+          throw Object.assign(new Error('no provider'), {
+            code: 'EMBEDDING_ROUTE_NOT_CONFIGURED',
+          });
+        }),
+      },
+      index: { lexicalSearch },
+    });
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+      regionCode: '01',
+      communeCode: '00004',
+    });
+    const passedIds = lexicalSearch.mock.calls[0]?.[0]?.knowledgeItemIds ?? [];
+    expect(new Set(passedIds)).toEqual(
+      new Set([national.id, province.id, commune.id]),
+    );
+    expect(result.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      commune.id,
+      province.id,
+      national.id,
+    ]);
+    expect(result.chunks[0]?.sources).toEqual([{ title: 'Nguồn đã duyệt' }]);
+    expect(result.chunks[0]?.kind).toBe('PEST_DISEASE');
+    expect(result.chunks[0]?.status).toBe('APPROVED');
+    expect(itemIds.has(result.chunks[0]?.knowledgeItemId ?? '')).toBe(true);
+  });
+
+  it('ranks a species-limited item before an unrestricted item in fallback search', async () => {
+    const speciesOnly = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000311',
+      scope: { speciesIds: ['CROP_CABBAGE_SWEET'] },
+    } as unknown as KnowledgeItem;
+    const general = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000312',
+      scope: { all: true },
+    } as unknown as KnowledgeItem;
+    const service = makeSearch({
+      items: [general, speciesOnly],
+      embedding: {
+        embed: vi.fn().mockRejectedValue(new Error('embedding offline')),
+      },
+      index: {
+        vectorSearch: vi.fn().mockRejectedValue(new Error('vector offline')),
+        lexicalSearch: vi.fn().mockRejectedValue(new Error('index offline')),
+      },
+    });
+
+    const result = await service.search({
+      question: 'Phòng trừ sâu tơ trên cải ngọt',
+      regionCode: '01',
+      speciesId: 'CROP_CABBAGE_SWEET',
+    });
+
+    expect(result.retrievalMode).toBe('fallback');
+    expect(result.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      speciesOnly.id,
+      general.id,
+    ]);
+  });
 });

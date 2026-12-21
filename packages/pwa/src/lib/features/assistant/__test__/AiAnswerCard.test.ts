@@ -130,6 +130,38 @@ describe('AiAnswerCard', () => {
 		expect(getByRole('button', { name: 'Hữu ích' }).getAttribute('aria-pressed')).toBe('false');
 	});
 
+	it('gửi cả phản hồi Hữu ích và Không đúng, hiển thị phạm vi vùng + ngày cập nhật', async () => {
+		const onFeedback = vi.fn();
+		const { getByRole, getByText, findByText } = render(AiAnswerCard, {
+			props: {
+				data: {
+					answerKind: 'GROUNDED',
+					conclusion: 'Theo tri thức đã duyệt.',
+					sources: [
+						{
+							title: 'Phòng trừ sâu tơ tại xã Ba Đình',
+							subtitle: 'Phiên bản 2 · Cấp xã 00004 · Cấp tỉnh 01 · Cập nhật 20/12/2026',
+							chunkId: 'chunk-commune',
+						},
+					],
+				},
+				onFeedback,
+			},
+		});
+
+		expect(getByText('Phòng trừ sâu tơ tại xã Ba Đình')).toBeTruthy();
+		expect(
+			getByText('Phiên bản 2 · Cấp xã 00004 · Cấp tỉnh 01 · Cập nhật 20/12/2026'),
+		).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: 'Hữu ích' }));
+		expect(onFeedback).toHaveBeenLastCalledWith('useful');
+		expect(await findByText('Đã ghi nhận phản hồi: Hữu ích')).toBeTruthy();
+
+		await fireEvent.click(getByRole('button', { name: 'Không đúng' }));
+		expect(onFeedback).toHaveBeenLastCalledWith('not-useful');
+		expect(await findByText('Đã ghi nhận phản hồi: Không đúng')).toBeTruthy();
+	});
+
 	it('vô hiệu hoá feedback và không báo thành công khi không có handler', async () => {
 		const { getByRole, queryByText } = render(AiAnswerCard, {
 			props: { data },

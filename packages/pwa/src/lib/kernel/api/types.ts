@@ -554,11 +554,20 @@ export interface NotificationRecord {
 export type AdvisoryAnswerKind = 'GROUNDED' | 'FALLBACK' | 'ESCALATE' | 'REFUSED';
 export type AdvisoryFeedbackRating = 'USEFUL' | 'NOT_USEFUL';
 
+export interface AdvisoryCitationSource {
+	title: string;
+	url?: string;
+	publisher?: string;
+	accessedAt?: string;
+}
+
 export interface AdvisoryCitation {
 	knowledgeItemId: string;
 	version: number;
 	title: string;
 	chunkId?: string;
+	kind?: string;
+	sources?: AdvisoryCitationSource[];
 	scope?: Record<string, unknown>;
 	updatedAt?: string;
 }

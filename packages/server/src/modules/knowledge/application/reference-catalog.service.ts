@@ -32,6 +32,11 @@ export interface LocationResolution {
   ambiguous: boolean;
 }
 
+export interface ProvinceMention {
+  provinceCode: string;
+  provinceName: string;
+}
+
 interface ReferenceSeed {
   kind: ReferenceKind;
   code: string;
@@ -273,9 +278,9 @@ export class ReferenceCatalogService implements OnModuleInit {
 
   async resolveAlias(query: string): Promise<ReferenceEntry[]> {
     const entries = await this.repo.listReferenceEntries(undefined, true);
-    const normalized = normalizeText(query);
+    const normalized = normalizeLocationName(query);
     return entries.filter((entry) => {
-      if (normalizeText(entry.name) === normalized) return true;
+      if (normalizeLocationName(entry.name) === normalized) return true;
       if (
         entry.code &&
         entry.code.toLowerCase() === query.trim().toLowerCase()
@@ -283,7 +288,7 @@ export class ReferenceCatalogService implements OnModuleInit {
         return true;
       }
       return aliasesOf(entry).some(
-        (alias) => normalizeText(alias) === normalized,
+        (alias) => normalizeLocationName(alias) === normalized,
       );
     });
   }
@@ -298,6 +303,36 @@ export class ReferenceCatalogService implements OnModuleInit {
         isGeneric: entry.isGeneric,
         matchedAlias: entry.name,
       }));
+  }
+
+  /** Provinces explicitly named in free text (names, aliases or codes). */
+  async resolveProvinceMentions(text: string): Promise<ProvinceMention[]> {
+    const normalizedText = ` ${normalizeText(text)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()} `;
+    if (!normalizedText.trim()) return [];
+    const provinces = await this.repo.listReferenceEntries('PROVINCE', true);
+    const mentions = new Map<string, ProvinceMention>();
+    for (const entry of provinces) {
+      if (!entry.code) continue;
+      const matched =
+        locationNames(entry).some((name) => {
+          const normalizedName = normalizeLocationName(name);
+          return (
+            normalizedName.length >= 2 &&
+            normalizedText.includes(` ${normalizedName} `)
+          );
+        }) || normalizedText.includes(` ${normalizeLocationName(entry.code)} `);
+      if (!matched) continue;
+      const provinceCode = entry.code.toUpperCase();
+      if (!mentions.has(provinceCode)) {
+        mentions.set(provinceCode, {
+          provinceCode,
+          provinceName: entry.name,
+        });
+      }
+    }
+    return [...mentions.values()];
   }
 
   /**
@@ -317,14 +352,15 @@ export class ReferenceCatalogService implements OnModuleInit {
     const communes = entries.filter((entry) => entry.kind === 'COMMUNE');
     const matchText = (entry: ReferenceEntry): boolean =>
       locationNames(entry).some((name) => {
-        const normalizedName = normalizeText(name);
+        const normalizedName = normalizeLocationName(name);
         return (
           normalizedName.length >= 2 &&
           normalizedText.includes(` ${normalizedName} `)
         );
       }) ||
       Boolean(
-        entry.code && normalizedText.includes(` ${normalizeText(entry.code)} `),
+        entry.code &&
+          normalizedText.includes(` ${normalizeLocationName(entry.code)} `),
       );
     const matchedProvinces = provinces.filter((entry) => matchText(entry));
     const provinceByCode = new Map(
@@ -398,6 +434,12 @@ export class ReferenceCatalogService implements OnModuleInit {
     );
     return coordinatesOf(province);
   }
+}
+
+function normalizeLocationName(value: string): string {
+  return normalizeText(value)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 function locationNames(entry: ReferenceEntry): string[] {

@@ -14,6 +14,7 @@ import {
   chatTextOfContent,
   isKnowledgeItemEffective,
   type KnowledgeScope,
+  type KnowledgeSource,
   relevanceScore,
   scopeMatches,
   scopeSpecificity,
@@ -64,6 +65,7 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       return scopeMatches(item.scope as KnowledgeScope, {
         speciesId: query.speciesId,
         regionCode: query.regionCode,
+        communeCode: query.communeCode,
         question: query.question,
       });
     });
@@ -199,9 +201,11 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     for (const { hit, score, vectorScore, lexicalScore } of fused.values()) {
       const item = byId.get(hit.knowledgeItemId);
       if (!item || item.version !== hit.knowledgeVersion) continue;
-      const specificity = specificityByItem.get(item.id) ?? 100;
-      // Prefer narrower scope only when the lexical match is comparable.
-      const regionBoost = specificity < 100 ? 0.0004 * (lexicalScore ?? 0) : 0;
+      const specificity = specificityByItem.get(item.id) ?? 40;
+      const regionBoost = regionPriorityBoost(
+        specificity,
+        lexicalScore ?? vectorScore ?? 0,
+      );
       candidates.push({
         chunk: {
           chunkId: hit.chunkId,
@@ -211,6 +215,8 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
           summary: item.summary,
           excerpt: hit.content,
           kind: item.kind,
+          status: item.status,
+          sources: asSources(item.sources),
           scope: asScope(item.scope),
           updatedAt: isoDate(item.updatedAt),
           metadata: hit.metadata,
@@ -246,13 +252,33 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
           documents: candidates.map((candidate) => candidate.chunk.excerpt),
           topK: limit,
         });
-        const reordered: RankedCandidate[] = [];
-        for (const index of reranked.indices) {
-          const candidate = candidates[index];
-          if (candidate) reordered.push(candidate);
-        }
-        if (reordered.length > 0) {
-          candidates = reordered;
+        const scored = reranked.indices
+          .map((index) => {
+            const candidate = candidates[index];
+            if (!candidate) return null;
+            const specificity =
+              specificityByItem.get(candidate.chunk.knowledgeItemId) ?? 40;
+            return {
+              candidate,
+              relevance:
+                (reranked.scores?.[index] ?? 0) +
+                regionPriorityBoost(
+                  specificity,
+                  candidate.chunk.lexicalScore ??
+                    candidate.chunk.vectorScore ??
+                    0,
+                ),
+            };
+          })
+          .filter(
+            (
+              entry,
+            ): entry is { candidate: RankedCandidate; relevance: number } =>
+              entry !== null,
+          );
+        if (scored.length > 0) {
+          scored.sort((left, right) => right.relevance - left.relevance);
+          candidates = scored.map((entry) => entry.candidate);
           rerankApplied = true;
         }
       } catch {
@@ -332,6 +358,8 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       summary: item.summary,
       excerpt: `${item.summary}\n${chatTextOfContent(item.content)}`.trim(),
       kind: item.kind,
+      status: item.status,
+      sources: asSources(item.sources),
       scope: asScope(item.scope),
       updatedAt: isoDate(item.updatedAt),
       score,
@@ -365,6 +393,43 @@ function asScope(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
+}
+
+/**
+ * Small additive boost so narrower region scope breaks near-ties in lexical
+ * relevance (commune > province > national) without overriding a clearly
+ * better match. Region is a tie-breaker, not a replacement for relevance.
+ */
+function regionPriorityBoost(
+  specificity: number,
+  lexicalScore: number,
+): number {
+  // Specificity bands: commune -5..0, province 15..20, national 35..40.
+  const tier = specificity < 10 ? 2 : specificity < 30 ? 1 : 0;
+  return tier * 0.0004 * lexicalScore;
+}
+
+function asSources(value: unknown): KnowledgeSource[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const sources: KnowledgeSource[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const record = entry as Record<string, unknown>;
+    if (typeof record.title !== 'string' || !record.title.trim()) continue;
+    sources.push({
+      title: record.title.trim(),
+      ...(typeof record.url === 'string' ? { url: record.url } : {}),
+      ...(typeof record.publisher === 'string'
+        ? { publisher: record.publisher }
+        : {}),
+      ...(typeof record.accessedAt === 'string'
+        ? { accessedAt: record.accessedAt }
+        : {}),
+    });
+  }
+  return sources.length > 0 ? sources : undefined;
 }
 
 function isoDate(value: unknown): string | undefined {
