@@ -38,7 +38,9 @@ const household = {
 describe('HouseholdController contract', () => {
   it('documents extended profile fields and keeps PATCH validation/whitelist', async () => {
     const households = {
-      getHousehold: vi.fn().mockResolvedValue({ household, consents: [] }),
+      getHouseholdForActor: vi
+        .fn()
+        .mockResolvedValue({ household, consents: [] }),
       updateHousehold: vi.fn().mockResolvedValue(household),
     };
     const moduleRef = await Test.createTestingModule({
@@ -76,7 +78,12 @@ describe('HouseholdController contract', () => {
         sensitiveGroups: ['children'],
       },
     });
-    expect(households.getHousehold).toHaveBeenCalledWith('hh-1');
+    expect(households.getHouseholdForActor).toHaveBeenCalledWith({
+      accountId: 'acc-1',
+      householdId: 'hh-1',
+      role: 'USER',
+      sessionId: 'sess-1',
+    });
 
     const patch = await app.inject({
       method: 'PATCH',
@@ -92,13 +99,27 @@ describe('HouseholdController contract', () => {
       patch: { goals: ['market_sale'], sensitiveGroups: ['pregnant'] },
     });
 
-    const unknownField = await app.inject({
-      method: 'PATCH',
-      url: '/api/v1/households/me',
-      payload: { districtCode: '01001' },
-    });
-    expect(unknownField.statusCode).toBe(400);
-    expect(unknownField.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    for (const payload of [
+      { districtCode: '01001' },
+      { districtName: 'Đông Anh' },
+      { address: 'Số 12 ngõ 34 đường Nguyễn Trãi' },
+      { latitude: 21.028511, longitude: 105.804817 },
+      {
+        provinceCode: '01',
+        communeCode: '00004',
+        gps: { lat: 21.03, lon: 105.8 },
+      },
+    ]) {
+      const forbiddenField = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/households/me',
+        payload,
+      });
+      expect(forbiddenField.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(forbiddenField.json()).toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+    }
     expect(households.updateHousehold).toHaveBeenCalledTimes(1);
 
     const document = SwaggerModule.createDocument(

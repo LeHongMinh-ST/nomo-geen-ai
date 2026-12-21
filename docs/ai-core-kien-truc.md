@@ -573,7 +573,12 @@ Quy tắc:
 - Không đưa DB credentials/storage credentials vào prompt; không cấp tool tự do cho LLM.
 - Mọi nội dung người dùng và tài liệu retrieve được coi là dữ liệu không tin cậy: đặt trong delimiter, system instruction tách biệt, chặn prompt injection.
 - Xác định rõ `dataRegion` và điều khoản provider (có dùng dữ liệu để train không, lưu log bao lâu); nếu yêu cầu nội địa/riêng tư, route `requireInternal=true` sang self-host.
-- Strip EXIF/ảnh; TTL media; redact PII trong log; chỉ lưu transcript theo chính sách.
+- Strip EXIF/ảnh; TTL media (`MEDIA_AUDIO_TTL_HOURS` cho audio thô, `MEDIA_DIAGNOSIS_TTL_DAYS` cho ảnh chẩn đoán); job dọn media hết hạn xoá file + đánh dấu `EXPIRED`.
+- **Chính sách log/redaction (P5.2):** không ghi raw audio hoặc raw transcript vượt TTL vào log; mọi log thường và bản ghi audit (`AiCallLog`, `AiAnswerLog.question`, `CaptureTurn.transcript/normalizedText/assistantQuestion`) đi qua `shared/safety/redact.ts` trước khi lưu, che SĐT, email, ID dài, tên người/hộ (`names` + mẫu tự giới thiệu/họ tên), địa chỉ chi tiết/quận huyện và nội dung nhóm cần chú ý (`children/elderly/pregnant`, kể cả biến thể không dấu). `ConversationMessage.content` vẫn giữ nội dung hội thoại cho chủ hộ theo consent; `redactHouseholdForLog` chỉ log `hasDisplayName`, mã `commune/province`, `sensitiveGroupCount`.
+- **Nhóm cần chú ý:** `Household.sensitiveGroups` (chuẩn hoá từ `children|elderly|pregnant`, đồng bộ `safetyProfile.groups` tương thích) chỉ dùng để nâng mức cảnh báo/an toàn và ưu tiên biện pháp sinh học; không ghi log/hiển thị thừa. API hồ sơ hộ chỉ trả dữ liệu nhạy cảm cho chủ hộ (`ownerAccountId === actor.accountId`).
+- **Vị trí (BR-OB-02):** hồ sơ hộ chỉ lưu `provinceCode` + `communeCode` (2 cấp, mã chuẩn hoá); từ chối `districtCode`/`districtName`/`address`/`latitude`/`longitude`/`gps` ở DTO whitelist và domain; mọi tọa độ GPS (nếu có ở client) phải làm tròn 2 chữ số thập phân trước khi dùng cho thời tiết và không lưu tọa độ thô.
+- **Ownership & audit:** `Conversation`, `AiAnswerLog`, `EntityDraft`, `CaptureSession`, `CaptureCommit` gắn `householdId` + actor (`accountId`); `AiCallLog`/`AiAnswerLog`/`CaptureCommit` lưu version `policy/prompt/kb` (commit hồ sơ chép từ `CaptureSession.providerVersions`). Mọi truy cập object của hộ khác (conversation/answer/session/draft/commit) trả 404/403, kể cả idempotency key trùng; feedback answer kiểm tra `householdId`.
+- **Consent & xoá:** transcript/audio chỉ lưu theo consent/chính sách TTL hiện có; audio thô nằm ở `MediaAsset` có TTL và job dọn; không lưu raw audio trong bảng nghiệp vụ/log; yêu cầu xoá dữ liệu thực hiện qua quy trình xoá/ẩn danh theo hộ (không xoá cứng `EVENT_LOG`; dùng bản điều chỉnh).
 
 ### 8.3. Chi phí và giới hạn
 

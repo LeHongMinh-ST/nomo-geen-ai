@@ -77,6 +77,8 @@ export interface AiCallContext {
   householdId?: string;
   conversationId?: string;
   diagnosisCaseId?: string;
+  policyVersion?: string;
+  kbVersion?: string;
 }
 
 export interface AiCallUsage {

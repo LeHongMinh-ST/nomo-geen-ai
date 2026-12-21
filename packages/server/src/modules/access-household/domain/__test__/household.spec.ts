@@ -38,15 +38,23 @@ describe('household profile domain validation', () => {
         communeCode: 'x',
       }),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_LOCATION' }));
-    expect(() =>
-      normalizeHouseholdProfilePatch({
-        provinceCode: '01',
-        communeCode: '00004',
-        districtCode: '01001',
-      }),
-    ).toThrowError(
-      expect.objectContaining({ code: 'INVALID_HOUSEHOLD_PROFILE_FIELD' }),
-    );
+    for (const forbidden of [
+      { districtCode: '01001' },
+      { districtName: 'Đông Anh' },
+      { address: 'Số 12 ngõ 34 đường Nguyễn Trãi' },
+      { latitude: 21.028511, longitude: 105.804817 },
+      { gps: { lat: 21.03, lon: 105.8 } },
+    ]) {
+      expect(() =>
+        normalizeHouseholdProfilePatch({
+          provinceCode: '01',
+          communeCode: '00004',
+          ...forbidden,
+        }),
+      ).toThrowError(
+        expect.objectContaining({ code: 'INVALID_HOUSEHOLD_PROFILE_FIELD' }),
+      );
+    }
     expect(() => normalizeHouseholdProfilePatch({})).toThrowError(
       expect.objectContaining({ code: 'HOUSEHOLD_PROFILE_EMPTY' }),
     );

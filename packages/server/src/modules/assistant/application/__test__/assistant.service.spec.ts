@@ -417,6 +417,11 @@ describe('AssistantService mode routing', () => {
           ]),
         }),
         skipUserTurn: true,
+        auditVersions: expect.objectContaining({
+          policyVersion: 'assistant.mvp1.1',
+          promptVersion: 'assistant-capture.v1',
+          kbVersion: 'none',
+        }),
       },
     );
     const submitted = h.capture.submitTurn.mock.calls[0]?.[3]?.preExtracted as
@@ -491,7 +496,15 @@ describe('AssistantService mode routing', () => {
       ACTOR,
       'cap-open',
       { text: 'cải ngọt', modality: 'TEXT' },
-      { preExtracted: expect.any(Object), skipUserTurn: true },
+      {
+        preExtracted: expect.any(Object),
+        skipUserTurn: true,
+        auditVersions: expect.objectContaining({
+          policyVersion: 'assistant.mvp1.1',
+          promptVersion: 'assistant-capture.v1',
+          kbVersion: 'none',
+        }),
+      },
     );
 
     const questionHarness = createHarness();
@@ -544,7 +557,15 @@ describe('AssistantService mode routing', () => {
       ACTOR,
       'cap-open',
       { text: 'Hà Nội, Ba Đình', modality: 'TEXT' },
-      { preExtracted: expect.any(Object), skipUserTurn: true },
+      {
+        preExtracted: expect.any(Object),
+        skipUserTurn: true,
+        auditVersions: expect.objectContaining({
+          policyVersion: 'assistant.mvp1.1',
+          promptVersion: 'assistant-capture.v1',
+          kbVersion: 'none',
+        }),
+      },
     );
   });
 
@@ -567,6 +588,11 @@ describe('AssistantService mode routing', () => {
           ],
         }),
         skipUserTurn: true,
+        auditVersions: expect.objectContaining({
+          policyVersion: 'assistant.mvp1.1',
+          promptVersion: 'assistant-capture.v1',
+          kbVersion: 'none',
+        }),
       },
     );
   });

@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConsentType } from '@prisma/client';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
+import {
+  badRequest,
+  forbidden,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import {
   ACCESS_REPOSITORY,
   type AccessRepository,
@@ -31,6 +36,18 @@ export class HouseholdService {
     const household = await this.requireHousehold(householdId);
     const consents = await this.repo.listConsents(householdId);
     return { household, consents };
+  }
+
+  /** Sensitive household profile (groups/safetyProfile) is owner-only. */
+  async getHouseholdForActor(actor: AuthenticatedActor) {
+    const result = await this.getHousehold(actor.householdId);
+    if (result.household.ownerAccountId !== actor.accountId) {
+      throw forbidden(
+        'HOUSEHOLD_FORBIDDEN',
+        'Chỉ chủ hộ được xem thông tin hồ sơ hộ.',
+      );
+    }
+    return result;
   }
 
   async updateHousehold(householdId: string, update: HouseholdUpdate) {

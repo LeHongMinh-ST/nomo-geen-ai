@@ -14,7 +14,9 @@ export const ADVISORY_REPOSITORY = Symbol('ADVISORY_REPOSITORY');
 export interface AppendExchangeInput {
   conversationId: string;
   householdId: string;
+  accountId?: string;
   question: string;
+  redactNames?: string[];
   modality: MessageModality;
   answerText: string;
   answerKind: AnswerKind;
@@ -22,6 +24,7 @@ export interface AppendExchangeInput {
   kbVersion: string;
   modelVersion: string;
   promptVersion: string;
+  policyVersion?: string;
   clientMessageId?: string;
   metadata?: Record<string, unknown>;
 }
@@ -29,7 +32,9 @@ export interface AppendExchangeInput {
 export interface AppendTurnInput {
   conversationId: string;
   householdId: string;
+  accountId?: string;
   question: string;
+  redactNames?: string[];
   modality: MessageModality;
   clientMessageId?: string;
   answerText: string;
@@ -38,6 +43,7 @@ export interface AppendTurnInput {
   kbVersion: string;
   modelVersion: string;
   promptVersion: string;
+  policyVersion?: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -51,6 +57,7 @@ export interface AdvisoryRepository {
   createConversation(
     householdId: string,
     context: Record<string, unknown>,
+    accountId?: string,
   ): Promise<Conversation>;
   findConversationById(id: string): Promise<Conversation | null>;
   listConversations(householdId: string): Promise<Conversation[]>;

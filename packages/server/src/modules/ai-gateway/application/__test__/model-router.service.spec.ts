@@ -87,7 +87,11 @@ describe('ModelRouterService', () => {
 
     const result = await router.execute({
       useCase: 'assistant.answer',
-      context: { householdId: 'household-1' },
+      context: {
+        householdId: 'household-1',
+        policyVersion: 'assistant.mvp1.1',
+        kbVersion: 'kb-eval@1',
+      },
       invoke: (adapter) => {
         if (!adapter.generateAnswer) throw new Error('missing method');
         return adapter.generateAnswer({
@@ -117,6 +121,8 @@ describe('ModelRouterService', () => {
       model: 'fallback-real',
       inputTokens: 10,
       outputTokens: 5,
+      policyVersion: 'assistant.mvp1.1',
+      kbVersion: 'kb-eval@1',
     });
     expect(record.mock.calls[0]?.[0]?.requestId).toBe(
       record.mock.calls[1]?.[0]?.requestId,

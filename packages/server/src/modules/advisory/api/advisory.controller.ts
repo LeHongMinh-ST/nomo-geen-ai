@@ -43,7 +43,7 @@ export class AdvisoryController {
 
   @Post('conversations')
   create(@CurrentAccount() actor: AuthenticatedActor) {
-    return this.advisory.createConversation(actor.householdId);
+    return this.advisory.createConversation(actor);
   }
 
   @Get('conversations/:id')

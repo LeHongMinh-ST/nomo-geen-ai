@@ -29,6 +29,7 @@ export interface CaptureRepository {
       discardReason?: string | null;
       lastActivityAt?: Date;
       expiresAt?: Date;
+      providerVersions?: Record<string, unknown>;
     },
   ): Promise<CaptureSession>;
   listTurns(sessionId: string): Promise<CaptureTurn[]>;
@@ -46,6 +47,7 @@ export interface CaptureRepository {
     normalizedText?: string;
     extractedSlots?: unknown;
     assistantQuestion?: string;
+    redactNames?: Array<string | null | undefined>;
   }): Promise<CaptureTurn>;
   listDrafts(sessionId: string): Promise<EntityDraft[]>;
   replaceDrafts(

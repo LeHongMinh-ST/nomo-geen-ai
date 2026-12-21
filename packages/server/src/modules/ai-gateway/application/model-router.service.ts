@@ -27,6 +27,8 @@ export interface RouterExecutionOptions<T> {
     model?: string;
     modelVersion?: string;
     promptVersion?: string;
+    policyVersion?: string;
+    kbVersion?: string;
     usage?: AiCallUsage;
   };
 }
@@ -141,6 +143,9 @@ export class ModelRouterService {
             provider: profile.id,
             model: meta?.model ?? meta?.modelVersion ?? profile.model,
             promptVersion: meta?.promptVersion ?? route.promptVersion,
+            policyVersion:
+              meta?.policyVersion ?? options.context?.policyVersion,
+            kbVersion: meta?.kbVersion ?? options.context?.kbVersion,
             householdId: options.context?.householdId,
             conversationId: options.context?.conversationId,
             diagnosisCaseId: options.context?.diagnosisCaseId,
@@ -162,6 +167,8 @@ export class ModelRouterService {
             provider: profile.id,
             model: profile.model,
             promptVersion: route.promptVersion,
+            policyVersion: options.context?.policyVersion,
+            kbVersion: options.context?.kbVersion,
             householdId: options.context?.householdId,
             conversationId: options.context?.conversationId,
             diagnosisCaseId: options.context?.diagnosisCaseId,

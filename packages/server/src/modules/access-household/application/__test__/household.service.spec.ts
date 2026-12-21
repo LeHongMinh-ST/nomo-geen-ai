@@ -5,6 +5,13 @@ import type {
 } from '../../domain/household.js';
 import { HouseholdService } from '../household.service.js';
 
+const ownerActor = {
+  accountId: 'account-1',
+  householdId: 'household-1',
+  role: 'USER' as const,
+  sessionId: 'session-1',
+};
+
 const household = {
   id: 'household-1',
   ownerAccountId: 'account-1',
@@ -30,6 +37,7 @@ const household = {
 function makeService() {
   const repo = {
     findHouseholdById: vi.fn().mockResolvedValue(household),
+    listConsents: vi.fn().mockResolvedValue([]),
     updateHouseholdProfile: vi.fn().mockResolvedValue(household),
     updateHouseholdLocation: vi.fn().mockResolvedValue(household),
     updateHouseholdDetails: vi.fn().mockResolvedValue(household),
@@ -40,6 +48,17 @@ function makeService() {
 }
 
 describe('HouseholdService profile updates', () => {
+  it('returns sensitive household profile only to the owner account', async () => {
+    const { service } = makeService();
+    const own = await service.getHouseholdForActor(ownerActor);
+    expect(own.household.id).toBe('household-1');
+    expect(own.household.sensitiveGroups).toEqual([]);
+
+    await expect(
+      service.getHouseholdForActor({ ...ownerActor, accountId: 'account-2' }),
+    ).rejects.toMatchObject({ code: 'HOUSEHOLD_FORBIDDEN', httpStatus: 403 });
+  });
+
   it('normalizes canonical goals/sensitiveGroups before writing the household', async () => {
     const { repo, service } = makeService();
 

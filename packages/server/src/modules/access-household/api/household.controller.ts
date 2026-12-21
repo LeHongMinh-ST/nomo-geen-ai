@@ -39,7 +39,7 @@ export class HouseholdController {
   @Get()
   @ApiOkResponse({ type: HouseholdResponseDto })
   get(@CurrentAccount() actor: AuthenticatedActor) {
-    return this.households.getHousehold(actor.householdId);
+    return this.households.getHouseholdForActor(actor);
   }
 
   @Patch()

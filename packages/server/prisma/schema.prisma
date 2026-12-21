@@ -706,6 +706,7 @@ model SafetyCheck {
 model Conversation {
   id          String             @id @default(uuid(7)) @db.Uuid
   householdId String             @db.Uuid
+  accountId   String?            @db.Uuid
   context     Json               @default("{}")
   status      ConversationStatus @default(ACTIVE)
   createdAt   DateTime           @default(now())
@@ -738,11 +739,13 @@ model AiAnswerLog {
   id             String     @id @default(uuid(7)) @db.Uuid
   conversationId String     @db.Uuid
   householdId    String     @db.Uuid
+  accountId      String?    @db.Uuid
   question       String     @db.Text
   citations      Json       @default("[]")
   answerKind     AnswerKind
   modelVersion   String     @db.VarChar(120)
   promptVersion  String     @db.VarChar(80)
+  policyVersion  String?    @db.VarChar(80)
   kbVersion      String     @db.VarChar(120)
   createdAt      DateTime   @default(now())
 
@@ -760,6 +763,8 @@ model AiCallLog {
   householdId     String?  @db.Uuid
   conversationId  String?  @db.Uuid
   diagnosisCaseId String?  @db.Uuid
+  policyVersion   String?  @db.VarChar(80)
+  kbVersion       String?  @db.VarChar(120)
   status          String   @db.VarChar(30)
   errorCode       String?  @db.VarChar(80)
   latencyMs       Int
@@ -904,6 +909,8 @@ model CaptureTurn {
 model EntityDraft {
   id                 String            @id @default(uuid(7)) @db.Uuid
   sessionId          String            @db.Uuid
+  householdId        String?           @db.Uuid
+  accountId          String?           @db.Uuid
   operation          CaptureOperation  @default(CREATE)
   entityType         CaptureEntityType
   targetId           String?           @db.Uuid
@@ -926,6 +933,7 @@ model CaptureCommit {
   id               String              @id @default(uuid(7)) @db.Uuid
   sessionId        String              @db.Uuid
   householdId      String              @db.Uuid
+  accountId        String?             @db.Uuid
   draftVersion     Int
   idempotencyKey   String              @unique @db.VarChar(160)
   status           CaptureCommitStatus
@@ -933,6 +941,9 @@ model CaptureCommit {
   rulePackVersion  String?             @db.VarChar(40)
   validatorVersion String              @db.VarChar(40)
   schemaVersion    Int                 @default(1)
+  policyVersion    String?             @db.VarChar(80)
+  promptVersion    String?             @db.VarChar(80)
+  kbVersion        String?             @db.VarChar(120)
   errorCode        String?             @db.VarChar(80)
   createdAt        DateTime            @default(now())
   committedAt      DateTime?
