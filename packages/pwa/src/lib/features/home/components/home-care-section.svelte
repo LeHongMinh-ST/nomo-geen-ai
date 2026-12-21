@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import {
 		BottomSheet,
@@ -19,6 +19,7 @@
 	import type { CareTaskPayload } from '#lib/offline/outbox-payloads';
 	import { offlineCacheKey, offlineCacheStatus } from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { resolve } from '$app/paths';
 	import { homeCopy, homeRoutes } from '../constants';
 	import {
 		type CareTaskView,
@@ -26,10 +27,11 @@
 		careTodayViewModel,
 		formatCareDate,
 	} from '../model';
-	import { careTodayQueryOptions } from '../queries';
+	import { careTodayQueryOptions, homeQueryKeys } from '../queries';
 
 	interface Props {
 		householdId: string | null;
+		taskId?: string | null;
 		onNotify?: (message: string) => void;
 	}
 
@@ -53,8 +55,9 @@
 		return outboxPromise;
 	}
 
-	let { householdId, onNotify }: Props = $props();
+	let { householdId, taskId = null, onNotify }: Props = $props();
 
+	const queryClient = useQueryClient();
 	const careQuery = createQuery(() => careTodayQueryOptions(householdId));
 	const view = $derived(careQuery.data ? careTodayViewModel(careQuery.data) : null);
 	const visibleGroups = $derived(view ? view.groups.filter((group) => group.tasks.length > 0) : []);
@@ -88,6 +91,7 @@
 	);
 
 	let hadActiveCareQueue = $state(false);
+	let openedDeepLinkTaskId = $state<string | null>(null);
 
 	$effect(() => {
 		if (activeQueuedCare.length > 0) {
@@ -151,6 +155,21 @@
 		failedAction = null;
 		detailOpen = true;
 	}
+
+	$effect(() => {
+		const id = taskId?.trim();
+		if (!id || openedDeepLinkTaskId === id) return;
+		const match = view?.tasksById[id];
+		if (!match) return;
+		openedDeepLinkTaskId = id;
+		openTask(match);
+	});
+
+	const missingDeepLinkTask = $derived.by(() => {
+		const id = taskId?.trim();
+		if (!id || !careQuery.isSuccess || !view) return false;
+		return !view.tasksById[id];
+	});
 
 	function canUseApi(): boolean {
 		return !offline && (typeof navigator === 'undefined' || navigator.onLine);
@@ -218,7 +237,7 @@
 				return;
 			}
 			await api.completeCareTask(task.id, { idempotencyKey });
-			await careQuery.refetch();
+			await queryClient.invalidateQueries({ queryKey: homeQueryKeys.careToday(householdId) });
 			detailOpen = false;
 			selectedTask = null;
 			onNotify?.(homeCopy.careToastComplete(task.title));
@@ -245,8 +264,11 @@
 				onNotify?.(homeCopy.careQueuedToastSkip(task.title));
 				return;
 			}
-			await api.skipCareTask(task.id, reason ? { reason } : {});
-			await careQuery.refetch();
+			await api.skipCareTask(task.id, {
+				...(reason ? { reason } : {}),
+				idempotencyKey: buildIdempotencyKey('skip', task),
+			});
+			await queryClient.invalidateQueries({ queryKey: homeQueryKeys.careToday(householdId) });
 			detailOpen = false;
 			selectedTask = null;
 			onNotify?.(homeCopy.careToastSkip(task.title));
@@ -292,8 +314,9 @@
 				dueDate: datePart,
 				dueTime: timePart || null,
 				expectedVersion: task.version,
+				idempotencyKey: buildIdempotencyKey('reschedule', task, { datePart, timePart }),
 			});
-			await careQuery.refetch();
+			await queryClient.invalidateQueries({ queryKey: homeQueryKeys.careToday(householdId) });
 			detailOpen = false;
 			selectedTask = null;
 			onNotify?.(homeCopy.careToastReschedule(task.title));
@@ -330,6 +353,14 @@
 		<OfflineDataBanner
 			label={homeCopy.offlineCacheLabels.care}
 			updatedAt={careCache.updatedAt}
+		/>
+	{/if}
+
+	{#if missingDeepLinkTask}
+		<InlineBanner
+			tone="warn"
+			title={homeCopy.careTaskNotFoundTitle}
+			description={homeCopy.careTaskNotFoundDescription}
 		/>
 	{/if}
 
@@ -422,7 +453,7 @@
 					description={homeCopy.careSafetyDescription}
 				>
 					<ButtonLink
-						href={homeRoutes.ai}
+						href={resolve(homeRoutes.voice)}
 						variant="tonal-green"
 						size="m"
 						class="mt-1 self-start no-underline"

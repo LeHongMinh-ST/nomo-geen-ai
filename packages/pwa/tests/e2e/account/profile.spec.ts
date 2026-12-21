@@ -5,20 +5,49 @@ import { API_BASE_URL, CSRF_COOKIE_NAME, isApiResponse, REFRESH_COOKIE_NAME } fr
 const API_COOKIE_URL = `${new URL(API_BASE_URL).origin}/api/v1/auth`;
 
 test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
-	test('bottom nav Hồ sơ vườn mở hub và các lối vào thật', async ({ page }) => {
+	test('bottom nav Hồ sơ sản xuất mở /farm, avatar mở hub /profile và các lối vào thật', async ({
+		page,
+	}) => {
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
+		await page.getByRole('button', { name: 'Hồ sơ sản xuất' }).click();
+		await expect(page).toHaveURL(/\/farm$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toHaveAttribute(
+			'aria-current',
+			'page',
+		);
+
+		await page.getByRole('button', { name: 'Trang chủ' }).click();
+		await expect(page).toHaveURL(/\/home$/);
+		await page.getByRole('link', { name: 'Hồ sơ cá nhân' }).click();
 		await expect(page).toHaveURL(/\/profile$/);
 
-		await expect(page.getByText('Nguyễn Thị Lan').first()).toBeVisible();
-		await expect(page.getByText('Khu vườn của bạn')).toBeVisible();
-		await expect(page.getByText('Kế hoạch sản xuất')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Sửa thông tin cá nhân' })).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Cài đặt/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /^Hỗ trợ/ })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Nguyễn Thị Lan' })).toBeVisible();
+		await expect(page.getByText('Khu vườn của bạn')).toHaveCount(0);
+		await expect(page.getByText('Kế hoạch sản xuất')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Thông tin cá nhân' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Hồ sơ sản xuất' })).toHaveAttribute(
+			'href',
+			'/farm',
+		);
+		await expect(page.getByRole('link', { name: 'Lịch sử hỏi đáp' })).toHaveAttribute(
+			'href',
+			'/voice?history=1',
+		);
+		await expect(page.getByRole('link', { name: 'Cài đặt' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Hỗ trợ' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
 
-		await page.getByRole('button', { name: /^Cài đặt/ }).click();
+		await page.getByRole('link', { name: 'Hồ sơ sản xuất' }).click();
+		await expect(page).toHaveURL(/\/farm$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toHaveAttribute(
+			'aria-current',
+			'page',
+		);
+
+		await page.goto('/profile');
+		await page.getByRole('link', { name: 'Cài đặt' }).click();
 		await expect(page).toHaveURL(/\/profile\/settings$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
 	});
@@ -27,7 +56,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		page,
 	}) => {
 		await page.goto('/profile');
-		await page.getByRole('button', { name: 'Sửa thông tin cá nhân' }).click();
+		await page.getByRole('link', { name: 'Thông tin cá nhân' }).click();
 		await expect(page).toHaveURL(/\/profile\/info$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông tin cá nhân' })).toBeVisible();
 
@@ -44,9 +73,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 	});
 
-	test('Cài đặt lưu chữ to và thông báo qua reload, không còn điều khiển đọc to', async ({
-		page,
-	}) => {
+	test('Cài đặt lưu chữ to và thông báo qua reload, có điều khiển đọc to', async ({ page }) => {
 		await page.goto('/profile/settings');
 		await expect(page.getByRole('heading', { level: 1, name: 'Cài đặt' })).toBeVisible();
 
@@ -54,7 +81,10 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		const notifications = page.getByRole('switch', { name: /Thông báo/ });
 		await expect(largeText).toHaveAttribute('aria-checked', 'false');
 		await expect(notifications).toHaveAttribute('aria-checked', 'true');
-		await expect(page.getByRole('switch', { name: /Đọc to câu trả lời/ })).toHaveCount(0);
+		await expect(page.getByRole('switch', { name: /Đọc to câu trả lời/ })).toHaveAttribute(
+			'aria-checked',
+			'true',
+		);
 		await expect(page.getByRole('button', { name: /Giọng đọc Việt Nam/ })).toHaveCount(0);
 
 		const largeTextPatch = page.waitForResponse((response) =>
@@ -91,7 +121,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 
 	test('Hỗ trợ gọi tổng đài và phiên bản', async ({ page }) => {
 		await page.goto('/profile');
-		await page.getByRole('button', { name: /^Hỗ trợ/ }).click();
+		await page.getByRole('link', { name: 'Hỗ trợ' }).click();
 		await expect(page).toHaveURL(/\/profile\/support$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Hỗ trợ' })).toBeVisible();
 
@@ -103,10 +133,13 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 
 	test('Đăng xuất hỏi xác nhận, xoá cookie và quay về đăng nhập', async ({ page, context }) => {
 		await page.goto('/profile');
+		await page.getByRole('button', { name: 'Đăng xuất' }).click();
+		const dialog = page.getByRole('alertdialog');
+		await expect(dialog).toBeVisible();
 		const logoutResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/auth/logout', 'POST'),
 		);
-		await page.getByRole('button', { name: 'Đăng xuất' }).click();
+		await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
 		expect((await logoutResponse).status()).toBe(204);
 		await expect(page).toHaveURL(/\/login$/);
 		await expect(

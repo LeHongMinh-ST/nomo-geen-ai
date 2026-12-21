@@ -689,7 +689,7 @@ export const farmCopy = {
 
 export const farmRoutes = {
 	farm: '/farm',
-	profile: '/profile',
+	home: '/home',
 } as const;
 
 export const productionProfileCopy = {

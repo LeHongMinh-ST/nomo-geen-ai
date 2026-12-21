@@ -47,9 +47,10 @@ test.describe('Home dashboard', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 		expect((await weatherResponse).ok()).toBe(true);
-		await expect(page.getByText('Thời tiết', { exact: true })).toBeVisible();
+		await expect(page.getByText('Thời tiết hôm nay')).toBeVisible();
 		await expect(page.getByText(/Độ ẩm/).first()).toBeVisible();
-		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Hỏi NomoGreen AI' })).toBeVisible();
+		await expect(page.getByText('Quét sâu bệnh', { exact: true })).toHaveCount(0);
 		await expect(page.getByText('Nắng nhẹ · Độ ẩm 75%')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
@@ -58,12 +59,12 @@ test.describe('Home dashboard', () => {
 		await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
 	});
 
-	test('nút Xem 7 ngày › mở trang thời tiết 7 ngày', async ({ page }) => {
+	test('link Xem 7 ngày mở trang thời tiết 7 ngày', async ({ page }) => {
 		await page.goto('/home');
 		const weatherPageResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('link', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
@@ -127,7 +128,7 @@ test.describe('Home dashboard', () => {
 			}),
 		);
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('link', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
@@ -232,7 +233,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		expect(first.response.status()).toBe(200);
 		expect(first.body.kind).toBe('CLARIFY');
 		const options = (first.body.clarification?.options ?? []).map((option) => option.label);
-		expect(options).toHaveLength(5);
+		expect(options).toHaveLength(4);
 		await expect(page.getByText('Trợ lý cần hỏi thêm')).toBeVisible();
 		for (const label of options) {
 			await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();

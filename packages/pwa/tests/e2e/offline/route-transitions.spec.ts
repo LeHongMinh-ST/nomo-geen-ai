@@ -35,7 +35,7 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('link', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);
@@ -76,9 +76,13 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
-		await expect(page).toHaveURL(/\/profile$/);
-		await expect(page.getByText('Khu vườn của bạn')).toBeVisible();
+		await page.getByRole('button', { name: 'Hồ sơ sản xuất' }).click();
+		await expect(page).toHaveURL(/\/farm$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hồ sơ sản xuất' })).toHaveAttribute(
+			'aria-current',
+			'page',
+		);
 
 		await page.getByRole('button', { name: 'Trang chủ' }).click();
 		await expect(page).toHaveURL(/\/home$/);

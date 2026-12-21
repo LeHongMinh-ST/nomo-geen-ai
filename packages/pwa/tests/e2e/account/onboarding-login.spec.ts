@@ -170,7 +170,7 @@ test.describe('Màn đăng nhập', () => {
 
 		await expect(page).toHaveURL(/\/home$/);
 		await expect(page.getByText('Chào buổi sáng,')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Chụp ảnh' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Quét ảnh' })).toBeVisible();
 
 		const { refreshCookie } = await expectSessionCookies(page, context);
 		await expectNoSecretsInStorage(page, [
@@ -338,7 +338,7 @@ test.describe('Màn đăng ký', () => {
 		expect((await householdPromise).ok()).toBe(true);
 
 		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByRole('button', { name: 'Chụp ảnh' })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Quét ảnh' })).toBeVisible();
 		const { refreshCookie } = await expectSessionCookies(page, context);
 		await expectNoSecretsInStorage(page, [
 			refreshCookie?.value ?? 'unlikely-refresh-token',

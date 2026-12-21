@@ -199,7 +199,7 @@ test.describe('Chẩn đoán ảnh canonical /diagnosis (mobile 430×900)', () =
 		const { unitId } = await seedHouseholdUnit(request, token);
 
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Chụp ảnh', exact: true }).click();
+		await page.getByRole('link', { name: 'Quét ảnh', exact: true }).click();
 		await expect(page).toHaveURL(/\/diagnosis\?field=crop$/);
 		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();

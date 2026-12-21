@@ -26,6 +26,7 @@ export function weatherQueryOptions(householdId: string | null) {
 		queryFn: createOfflineCachedQueryFn(householdId, 'weather', () => api.currentWeather()),
 		networkMode: 'always',
 		refetchOnReconnect: 'always',
+		refetchInterval: 60 * 60 * 1000,
 	});
 }
 

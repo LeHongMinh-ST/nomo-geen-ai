@@ -10,8 +10,8 @@ export const profileRoutes = {
 	settings: '/profile/settings',
 	support: '/profile/support',
 	home: '/home',
-	ai: '/voice',
 	voice: '/voice',
+	voiceHistory: '/voice?history=1',
 	login: '/login',
 } as const;
 
@@ -21,10 +21,11 @@ export const profileCopy = {
 	logoAlt: 'NomoGreen',
 	tagline: 'Sổ tay trồng trọt, chăn nuôi',
 	summaryHint: 'Xem thông tin cá nhân',
+	infoLinkLabel: 'Thông tin cá nhân',
 	managementSection: 'Quản lý cá nhân',
 	supportSection: 'Cài đặt & hỗ trợ',
 	menu: {
-		garden: 'Vườn nhà tôi',
+		garden: 'Hồ sơ sản xuất',
 		history: 'Lịch sử hỏi đáp',
 		settings: 'Cài đặt',
 		support: 'Hỗ trợ',

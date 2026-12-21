@@ -1,14 +1,6 @@
 <script lang="ts">
-	import {
-		BottomNav,
-		ConfirmDialog,
-		HeaderLandscape,
-		Icon,
-		Logo,
-		type NavValue,
-	} from '#lib/components';
+	import { BottomNav, ConfirmDialog, HeaderLandscape, Icon, Logo } from '#lib/components';
 	import { authState, logout as logoutSession } from '#lib/features/auth';
-	import { navigatePrimaryPage } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { profileCopy, profileRoutes } from '../constants';
@@ -18,18 +10,6 @@
 
 	const userName = $derived(authState.session?.household.displayName ?? '');
 	const avatarInitial = $derived(userName.trim().charAt(0).toUpperCase() || '');
-
-	function handleNavigate(value: NavValue): void {
-		if (value === 'trang-chu') {
-			navigatePrimaryPage(resolve(profileRoutes.home));
-			return;
-		}
-		if (value === 'ai') {
-			navigatePrimaryPage(profileRoutes.ai);
-			return;
-		}
-		window.scrollTo({ top: 0 });
-	}
 
 	async function logout(): Promise<void> {
 		logoutOpen = false;
@@ -56,6 +36,7 @@
 			<div class="absolute right-4 bottom-0 left-4">
 				<a
 					href={profileRoutes.info}
+					aria-label={profileCopy.infoLinkLabel}
 					class="flex min-h-[84px] items-center gap-3 rounded-[22px] border border-card-border-soft bg-white px-4 py-3 shadow-lift-1 transition-transform active:scale-[0.99]"
 				>
 					<span
@@ -91,7 +72,7 @@
 					<ProfileMenuRow
 						icon="history"
 						label={profileCopy.menu.history}
-						href={profileRoutes.ai}
+						href={profileRoutes.voiceHistory}
 					/>
 				</div>
 			</section>
@@ -129,7 +110,7 @@
 		</div>
 	</main>
 
-	<BottomNav fixed active="ca-nhan" onNavigate={handleNavigate} />
+	<BottomNav fixed />
 
 	<ConfirmDialog
 		bind:open={logoutOpen}
