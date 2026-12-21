@@ -2,6 +2,7 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
 import {
   extractHouseholdSlots,
@@ -287,22 +288,18 @@ export class CaptureDraftBuilder {
       ];
     }
     if (ctx.intent === 'create_crop_planting') {
-      const candidates = await this.catalog.resolveSpeciesText(ctx.text);
-      let catalogSpecies =
-        candidates.length === 1 && !candidates[0].isGeneric
-          ? candidates[0]
-          : null;
       const rawLabel =
         typeof slots.speciesLabel === 'string' ? slots.speciesLabel.trim() : '';
       const rawId =
         typeof slots.speciesId === 'string' ? slots.speciesId.trim() : '';
-      if (!catalogSpecies && rawLabel) {
-        const labelMatches = await this.catalog.resolveSpeciesText(rawLabel);
-        catalogSpecies =
-          labelMatches.length === 1 && !labelMatches[0].isGeneric
-            ? labelMatches[0]
-            : null;
-      }
+      const itemText = ctx.item.rawQuote?.trim() || ctx.text;
+      const speciesMatches = await this.catalog.resolveSpeciesText(
+        rawLabel || itemText,
+      );
+      const catalogSpecies =
+        speciesMatches.length === 1 && !speciesMatches[0].isGeneric
+          ? speciesMatches[0]
+          : null;
       const speciesLabel = catalogSpecies?.name ?? rawLabel;
       const speciesId = catalogSpecies?.speciesId ?? rawId;
       const catalogStatus = speciesCatalogStatus(Boolean(catalogSpecies));
@@ -348,6 +345,9 @@ export class CaptureDraftBuilder {
         ? new Date(`${startDateSlot}T00:00:00.000Z`).toISOString()
         : now;
       const siteName = `${SITE_TYPE_LABEL[siteType] ?? 'Luống'} ${speciesLabel || 'mới'}`;
+      const refSuffix = uuidv7();
+      const siteLocalRef = `site-${refSuffix}`;
+      const unitLocalRef = `unit-${refSuffix}`;
       const siteTypeEvidence = slotEvidence(ctx.item, 'siteType');
       const startEvidence = slotEvidence(
         ctx.item,
@@ -364,7 +364,7 @@ export class CaptureDraftBuilder {
           ...(typeof siteTypeRaw === 'string'
             ? {
                 confidence: siteTypeEvidence.confidence ?? ctx.confidence,
-                rawValue: siteTypeEvidence.rawValue ?? ctx.text,
+                rawValue: siteTypeEvidence.rawValue ?? itemText,
               }
             : {}),
         },
@@ -377,7 +377,7 @@ export class CaptureDraftBuilder {
           ...(startDateSlot
             ? {
                 confidence: startEvidence.confidence ?? ctx.confidence,
-                rawValue: startEvidence.rawValue ?? ctx.text,
+                rawValue: startEvidence.rawValue ?? itemText,
               }
             : {}),
         },
@@ -396,7 +396,7 @@ export class CaptureDraftBuilder {
           source: ctx.source,
           status: 'approx',
           confidence: evidence.confidence ?? ctx.confidence,
-          rawValue: evidence.rawValue ?? ctx.text,
+          rawValue: evidence.rawValue ?? itemText,
         });
       }
       if (stockCount !== undefined) {
@@ -407,7 +407,7 @@ export class CaptureDraftBuilder {
           source: ctx.source,
           status: 'approx',
           confidence: evidence.confidence ?? ctx.confidence,
-          rawValue: evidence.rawValue ?? ctx.text,
+          rawValue: evidence.rawValue ?? itemText,
         });
       }
       if (speciesLabel) {
@@ -418,7 +418,7 @@ export class CaptureDraftBuilder {
             source: ctx.source,
             status: 'auto',
             confidence: speciesEvidence.confidence ?? ctx.confidence,
-            rawValue: speciesEvidence.rawValue ?? (rawLabel || ctx.text),
+            rawValue: speciesEvidence.rawValue ?? (rawLabel || itemText),
           });
         }
         provenance.push({
@@ -427,7 +427,7 @@ export class CaptureDraftBuilder {
           source: ctx.source,
           status: 'auto',
           confidence: speciesEvidence.confidence ?? ctx.confidence,
-          rawValue: speciesEvidence.rawValue ?? (rawLabel || ctx.text),
+          rawValue: speciesEvidence.rawValue ?? (rawLabel || itemText),
         });
       }
       provenance.push({
@@ -452,7 +452,7 @@ export class CaptureDraftBuilder {
           entityType: 'SITE',
           payload: {
             intent: 'create_crop_planting',
-            localRef: 'site',
+            localRef: siteLocalRef,
             siteType,
             name: siteName,
             ...(areaM2 !== undefined ? { areaM2 } : {}),
@@ -470,8 +470,8 @@ export class CaptureDraftBuilder {
           entityType: 'PRODUCTION_UNIT',
           payload: {
             intent: 'create_crop_planting',
-            localRef: 'unit',
-            siteRef: 'site',
+            localRef: unitLocalRef,
+            siteRef: siteLocalRef,
             ...(speciesLabel
               ? {
                   ...(speciesId ? { speciesId } : {}),
@@ -504,11 +504,11 @@ export class CaptureDraftBuilder {
             intent: 'create_crop_planting',
             domain,
             eventType: domain === 'CROP' ? 'planting' : 'observation',
-            siteRef: 'site',
-            unitRef: 'unit',
+            siteRef: siteLocalRef,
+            unitRef: unitLocalRef,
             occurredAt: now,
-            note: ctx.text,
-            body: { note: ctx.text },
+            note: itemText,
+            body: { note: itemText },
           },
           fieldProvenance: [
             {
@@ -519,7 +519,7 @@ export class CaptureDraftBuilder {
             },
             {
               path: 'note',
-              value: ctx.text,
+              value: itemText,
               source: ctx.source,
               status: 'auto',
             },

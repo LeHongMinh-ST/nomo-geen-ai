@@ -332,6 +332,19 @@ describe('LocalAiProvider intent extraction (P2.1 #57)', () => {
     });
     expect(primary?.slotProvenance?.communeText?.rawQuote).toBe('Ba Đình');
 
+    const commaAnchored =
+      'Khai báo sản xuất: tôi trồng cải ngọt, Hà Nội, Ba Đình';
+    expect(extractLocationTexts(commaAnchored).slots).toEqual({
+      provinceText: 'Hà Nội',
+      communeText: 'Ba Đình',
+    });
+    const commaResult = await provider().extract(commaAnchored);
+    expect(commaResult.items[0]?.slots).toMatchObject({
+      provinceText: 'Hà Nội',
+      communeText: 'Ba Đình',
+      speciesLabel: 'cải ngọt',
+    });
+
     const mismatch = 'Hà Nội, Bến Tre';
     expect(extractLocationTexts(mismatch).slots).toEqual({
       provinceText: 'Hà Nội',

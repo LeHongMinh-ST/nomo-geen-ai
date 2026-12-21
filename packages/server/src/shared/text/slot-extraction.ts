@@ -503,11 +503,22 @@ export function extractLocationTexts(text: string): ExtractedSlotSet {
   if (tokens.length === 0) return { slots, quotes };
 
   const cueEnd = findLocationCueEnd(aligned);
-  let cursor = 0;
+  let cursor = -1;
   if (cueEnd !== null) {
     cursor = tokens.findIndex((token) => token.start >= cueEnd);
-    if (cursor < 0) return { slots, quotes };
+  } else if (locationMentionAt(aligned, tokens, 0)) {
+    cursor = 0;
+  } else {
+    for (const match of aligned.normalized.matchAll(/,/g)) {
+      const commaEnd = (match.index ?? 0) + match[0].length;
+      const candidate = tokens.findIndex((token) => token.start >= commaEnd);
+      if (candidate >= 0 && locationMentionAt(aligned, tokens, candidate)) {
+        cursor = candidate;
+        break;
+      }
+    }
   }
+  if (cursor < 0) return { slots, quotes };
   const mentions: LocationMention[] = [];
   while (cursor < tokens.length) {
     const token = tokens[cursor];
