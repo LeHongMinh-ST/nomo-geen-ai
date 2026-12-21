@@ -103,9 +103,10 @@ export const diagnosisCopy = {
 	camera: {
 		title: 'Chụp ảnh cây trồng',
 		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
-		unavailable: 'Thiết bị chưa hỗ trợ camera. Cô có thể chọn ảnh có sẵn trong thư viện.',
-		denied: 'Chưa được cấp quyền camera. Cô bật quyền camera hoặc chọn ảnh từ thư viện.',
-		captureFailed: 'Chưa chụp được ảnh. Cô thử lại hoặc chọn ảnh từ thư viện.',
+		unavailable: 'Thiết bị chưa hỗ trợ camera. Bạn có thể chọn ảnh có sẵn trong thư viện.',
+		denied:
+			'Chưa được cấp quyền camera. Bạn bật quyền camera trong trình duyệt hoặc chọn ảnh từ thư viện.',
+		captureFailed: 'Chưa chụp được ảnh. Bạn thử lại hoặc chọn ảnh từ thư viện.',
 		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
 		photoFilename: 'diagnosis-photo.jpg',
 	},

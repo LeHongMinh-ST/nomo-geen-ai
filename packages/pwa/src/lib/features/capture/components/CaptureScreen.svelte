@@ -63,11 +63,57 @@
 	}
 
 	function stopCamera(): void {
-		for (const track of stream?.getTracks() ?? []) track.stop();
+		const media = stream;
 		stream = null;
+		for (const track of media?.getTracks() ?? []) track.stop();
+	}
+
+	function mediaErrorName(error: unknown): string {
+		if (!error || typeof error !== 'object' || !('name' in error)) return '';
+		return typeof error.name === 'string' ? error.name : '';
+	}
+
+	function playPreview(): void {
+		const element = videoElement;
+		if (!element) return;
+		try {
+			const result = element.play?.();
+			if (result && typeof result.catch === 'function') void result.catch(() => undefined);
+		} catch {
+			// The video can still start via autoplay after metadata is ready.
+		}
+	}
+
+	async function requestUserMedia(): Promise<MediaStream> {
+		const mediaDevices = navigator.mediaDevices;
+		try {
+			return await mediaDevices.getUserMedia({
+				video: { facingMode: { ideal: 'environment' } },
+				audio: false,
+			});
+		} catch (error) {
+			const name = mediaErrorName(error);
+			if (name !== 'OverconstrainedError' && name !== 'TypeError') throw error;
+			return mediaDevices.getUserMedia({ video: true, audio: false });
+		}
+	}
+
+	function watchTrackEnd(media: MediaStream): void {
+		for (const track of media.getVideoTracks?.() ?? []) {
+			track.addEventListener(
+				'ended',
+				() => {
+					if (disposed || stream !== media) return;
+					stopCamera();
+					cameraMessage = diagnosisCopy.camera.unavailable;
+				},
+				{ once: true },
+			);
+		}
 	}
 
 	async function openCamera(): Promise<void> {
+		if (disposed || cameraOpening) return;
 		if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
 			cameraMessage = diagnosisCopy.camera.unavailable;
 			return;
@@ -76,20 +122,18 @@
 		cameraOpening = true;
 		cameraMessage = 'Đang mở camera…';
 		try {
-			const media = await navigator.mediaDevices.getUserMedia({
-				video: { facingMode: { ideal: 'environment' } },
-				audio: false,
-			});
+			const media = await requestUserMedia();
 			if (disposed || requestId !== cameraRequest) {
 				for (const track of media.getTracks()) track.stop();
 				return;
 			}
 			stopCamera();
 			stream = media;
+			watchTrackEnd(media);
 			cameraMessage = '';
 		} catch (error) {
 			if (disposed || requestId !== cameraRequest) return;
-			const name = error instanceof Error ? error.name : '';
+			const name = mediaErrorName(error);
 			cameraMessage =
 				name === 'NotAllowedError' || name === 'SecurityError'
 					? diagnosisCopy.camera.denied
@@ -161,14 +205,42 @@
 		const media = stream;
 		if (!element) return;
 		element.srcObject = media;
-		if (media) void element.play().catch(() => undefined);
+		if (media) playPreview();
 		return () => {
 			element.srcObject = null;
 		};
 	});
 
 	onMount(() => {
+		let cancelled = false;
+		let permissionStatus: PermissionStatus | null = null;
+		const retryWhenAllowed = () => {
+			if (!cancelled && !disposed && !stream && !cameraOpening) void openCamera();
+		};
+		const onPermissionChange = () => {
+			if (permissionStatus?.state === 'granted') retryWhenAllowed();
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'visible') retryWhenAllowed();
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		if (navigator.permissions?.query) {
+			void navigator.permissions
+				.query({ name: 'camera' as PermissionName })
+				.then((status) => {
+					if (cancelled) return;
+					permissionStatus = status;
+					status.addEventListener?.('change', onPermissionChange);
+					onPermissionChange();
+				})
+				.catch(() => undefined);
+		}
 		void openCamera();
+		return () => {
+			cancelled = true;
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			permissionStatus?.removeEventListener?.('change', onPermissionChange);
+		};
 	});
 
 	onDestroy(() => {
@@ -189,6 +261,8 @@
 			autoplay
 			muted
 			playsinline
+			onloadedmetadata={playPreview}
+			oncanplay={playPreview}
 			aria-label={preview.ariaLabel}
 			style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"
 		></video>
@@ -286,7 +360,7 @@
 		</p>
 	{/if}
 
-	{#if !stream && !cameraOpening && cameraMessage !== diagnosisCopy.camera.unavailable}
+	{#if !stream && !cameraOpening}
 		<button
 			type="button"
 			class="ng-btn"
