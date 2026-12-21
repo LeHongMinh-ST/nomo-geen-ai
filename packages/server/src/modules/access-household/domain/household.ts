@@ -8,6 +8,7 @@ import type {
 } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import {
+  HOUSEHOLD_PROFILE_ERRORS,
   HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_META_KEYS,
   type HouseholdGoal,
@@ -32,12 +33,11 @@ function normalizeHouseholdGoals(raw: unknown): HouseholdGoal[] {
   if (!result.ok) {
     const { error } = result;
     if (error.reason === 'too_many') {
-      throw badRequest(
-        'TOO_MANY_HOUSEHOLD_GOALS',
-        'Mục tiêu hộ vượt quá giới hạn.',
-      );
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.tooManyGoals;
+      throw badRequest(code, message);
     }
-    throw badRequest('INVALID_HOUSEHOLD_GOAL', 'Mục tiêu hộ không hợp lệ.', {
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidGoal;
+    throw badRequest(code, message, {
       ...(error.value !== undefined ? { value: error.value } : {}),
       ...(error.allowed ? { allowed: error.allowed } : {}),
     });
@@ -49,14 +49,11 @@ function normalizeSensitiveGroups(raw: unknown): SensitiveGroup[] {
   const result = parseSensitiveGroupList(raw);
   if (!result.ok) {
     const { error } = result;
-    throw badRequest(
-      'INVALID_SENSITIVE_GROUP',
-      'Nhóm người cần chú ý không hợp lệ.',
-      {
-        ...(error.value !== undefined ? { value: error.value } : {}),
-        ...(error.allowed ? { allowed: error.allowed } : {}),
-      },
-    );
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidSensitiveGroup;
+    throw badRequest(code, message, {
+      ...(error.value !== undefined ? { value: error.value } : {}),
+      ...(error.allowed ? { allowed: error.allowed } : {}),
+    });
   }
   return result.values;
 }
@@ -73,24 +70,23 @@ export function normalizeHouseholdProfilePatch(
   ]);
   for (const key of Object.keys(raw)) {
     if (!allowed.has(key)) {
-      throw badRequest(
-        'INVALID_HOUSEHOLD_PROFILE_FIELD',
-        'Trường hồ sơ hộ không hợp lệ (chỉ lưu tỉnh/xã, không lưu quận/huyện hay tọa độ thô).',
-        { field: key },
-      );
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
+      throw badRequest(code, message, { field: key });
     }
   }
   const patch: HouseholdProfilePatch = {};
   if (Object.hasOwn(raw, 'displayName')) {
     if (typeof raw.displayName !== 'string') {
-      throw badRequest('INVALID_DISPLAY_NAME', 'Tên hiển thị không hợp lệ.');
+      const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidDisplayNameType;
+      throw badRequest(code, message);
     }
     patch.displayName = assertDisplayName(raw.displayName);
   }
   const hasProvince = Object.hasOwn(raw, 'provinceCode');
   const hasCommune = Object.hasOwn(raw, 'communeCode');
   if (hasProvince !== hasCommune) {
-    throw badRequest('INVALID_LOCATION', 'Cần gửi đủ mã tỉnh và mã xã.');
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationPairRequired;
+    throw badRequest(code, message);
   }
   if (hasProvince && hasCommune) {
     const location = validateLocation(
@@ -107,10 +103,8 @@ export function normalizeHouseholdProfilePatch(
     patch.sensitiveGroups = normalizeSensitiveGroups(raw.sensitiveGroups);
   }
   if (Object.keys(patch).length === 0) {
-    throw badRequest(
-      'HOUSEHOLD_PROFILE_EMPTY',
-      'Cần ít nhất một trường hồ sơ để cập nhật.',
-    );
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.emptyProfile;
+    throw badRequest(code, message);
   }
   return patch;
 }
@@ -201,7 +195,8 @@ export function validateLocation(
   const province = provinceCode.trim().toUpperCase();
   const commune = communeCode.trim().toUpperCase();
   if (!LOCATION_CODE.test(province) || !LOCATION_CODE.test(commune)) {
-    throw badRequest('INVALID_LOCATION', 'Mã tỉnh/xã không hợp lệ.');
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.locationCodeInvalid;
+    throw badRequest(code, message);
   }
   return { provinceCode: province, communeCode: commune };
 }
@@ -235,10 +230,8 @@ export function normalizeHouseholdPreferences(
 function assertDisplayName(value: string): string {
   const name = value.trim();
   if (name.length < 1 || name.length > 160) {
-    throw badRequest(
-      'INVALID_DISPLAY_NAME',
-      'Tên hiển thị cần từ 1 đến 160 ký tự.',
-    );
+    const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidDisplayNameLength;
+    throw badRequest(code, message);
   }
   return name;
 }

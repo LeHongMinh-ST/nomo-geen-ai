@@ -4,10 +4,9 @@ import type {
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
 import {
+  describeHouseholdProfilePayload,
   HOUSEHOLD_GOAL_CODES,
-  householdGoalLabel,
   SENSITIVE_GROUP_CODES,
-  sensitiveGroupLabel,
 } from '../../../shared/household-profile.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
@@ -109,35 +108,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
-      const details: string[] = [];
-      if (
-        typeof payload.displayName === 'string' &&
-        payload.displayName.trim()
-      ) {
-        details.push(`họ tên ${payload.displayName.trim()}`);
-      }
-      if (
-        typeof payload.provinceCode === 'string' &&
-        typeof payload.communeCode === 'string'
-      ) {
-        details.push(`địa bàn ${payload.provinceCode}/${payload.communeCode}`);
-      }
-      if (Array.isArray(payload.goals) && payload.goals.length > 0) {
-        details.push(
-          `mục tiêu ${payload.goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}`,
-        );
-      }
-      if (
-        Array.isArray(payload.sensitiveGroups) &&
-        payload.sensitiveGroups.length > 0
-      ) {
-        details.push(
-          `nhóm cần chú ý ${payload.sensitiveGroups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}`,
-        );
-      }
-      lines.push(
-        `Cập nhật hồ sơ hộ${details.length ? `: ${details.join(', ')}` : ''}.`,
-      );
+      lines.push(describeHouseholdProfilePayload(payload));
     } else if (draft.entityType === 'FARM_PROFILE') {
       const name =
         typeof payload.displayName === 'string' ? payload.displayName : 'Vườn';
