@@ -26,6 +26,7 @@ export interface DiagnosisPhotoPayload {
 	mediaId?: string;
 	caseId?: string;
 	unitId?: string;
+	speciesId?: string;
 	originConversationId?: string;
 	/** AI Center scans create a conversation first when none exists yet. */
 	linkConversation?: boolean;

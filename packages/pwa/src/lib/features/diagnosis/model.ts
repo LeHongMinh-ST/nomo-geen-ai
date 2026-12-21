@@ -5,7 +5,7 @@ import type {
 	DiagnosisQualityApi,
 } from '#lib/kernel/api';
 import { formatTimeLabel } from '#lib/utils/time';
-import { diagnosisCopy, diagnosisErrorMessages } from './constants';
+import { type DiagnosisField, diagnosisCopy, diagnosisErrorMessages } from './constants';
 
 export type DiagnosisTone = 'safe' | 'warn' | 'danger' | 'info';
 
@@ -20,6 +20,39 @@ export interface DiagnosisHistoryItem {
 }
 
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'NEEDS_RETAKE', 'FAILED']);
+const FIELD_ALIASES: Record<string, DiagnosisField> = {
+	crop: 'crop',
+	'crop-plant': 'crop',
+	'trong-trot': 'crop',
+	'cay-trong': 'crop',
+	livestock: 'livestock',
+	'chan-nuoi': 'livestock',
+	aqua: 'aquaculture',
+	aquaculture: 'aquaculture',
+	'thuy-san': 'aquaculture',
+	thuysan: 'aquaculture',
+};
+const DOMAIN_FIELDS: Record<string, DiagnosisField> = {
+	CROP: 'crop',
+	LIVESTOCK: 'livestock',
+	AQUA: 'aquaculture',
+};
+
+/** Normalize `?field=` or a unit domain onto the three-domain UI context. */
+export function normalizeDiagnosisField(value: string | null | undefined): DiagnosisField | null {
+	const normalized = (value ?? '').trim().toLowerCase();
+	return FIELD_ALIASES[normalized] ?? null;
+}
+
+export function diagnosisFieldForDomain(domain: string | null | undefined): DiagnosisField | null {
+	return DOMAIN_FIELDS[(domain ?? '').trim().toUpperCase()] ?? null;
+}
+
+export function diagnosisProcessingMessage(status: string | null | undefined): string {
+	const normalized = (status ?? '').toUpperCase();
+	const messages: Record<string, string> = diagnosisCopy.processing.statuses;
+	return messages[normalized] ?? diagnosisCopy.processing.analyzing;
+}
 
 export function isTerminalDiagnosisStatus(status: string | null | undefined): boolean {
 	return Boolean(status && TERMINAL_STATUSES.has(status.toUpperCase()));
@@ -89,20 +122,25 @@ export function diagnosisResultFromCase(
 	diagnosisCase: DiagnosisCaseResponse,
 ): DiagnosisResult | null {
 	const candidates = sortedCandidates(diagnosisCase);
-	const top = candidates[0];
-	if (!top) return null;
+	const selected = diagnosisCase.selectedCandidateId
+		? candidates.find((candidate) => candidate.candidateId === diagnosisCase.selectedCandidateId)
+		: undefined;
+	const primary = selected ?? candidates[0];
+	if (!primary) return null;
 	return {
-		name: top.label || 'Chưa rõ tên',
-		confidence: confidencePercent(top.confidence),
-		severity: mapDiagnosisSeverity(top.severity),
-		symptoms: top.observedSymptoms ?? [],
+		name: primary.label || 'Chưa rõ tên',
+		confidence: confidencePercent(primary.confidence),
+		severity: mapDiagnosisSeverity(primary.severity),
+		symptoms: primary.observedSymptoms ?? [],
 		measures: [],
-		possibilities: candidates.slice(1).map((candidate) => ({
-			id: candidate.candidateId,
-			name: candidate.label || 'Chưa rõ tên',
-			confidence: confidencePercent(candidate.confidence),
-			note: candidateSourceLabel(candidate),
-		})),
+		possibilities: candidates
+			.filter((candidate) => candidate.candidateId !== primary.candidateId)
+			.map((candidate) => ({
+				id: candidate.candidateId,
+				name: candidate.label || 'Chưa rõ tên',
+				confidence: confidencePercent(candidate.confidence),
+				note: candidateSourceLabel(candidate),
+			})),
 		disclaimer: diagnosisCase.disclaimer || undefined,
 	};
 }
@@ -142,6 +180,18 @@ export function historyItemFromCase(
 			subtitle: `Tin cậy ${confidencePercent(top.confidence)}%`,
 			timeLabel,
 			tone: 'safe',
+		};
+	}
+
+	if (status === 'COMPLETED') {
+		return {
+			caseId: diagnosisCase.caseId,
+			status,
+			statusLabel,
+			title: statusLabel,
+			subtitle: diagnosisCopy.history.summary.completedEmpty,
+			timeLabel,
+			tone: 'info',
 		};
 	}
 

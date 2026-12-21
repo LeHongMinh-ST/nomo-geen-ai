@@ -1,10 +1,16 @@
 import { QueryClient } from '@tanstack/svelte-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
-import type { DiagnosisCaseResponse, MediaAssetResponse } from '#lib/kernel/api';
+import {
+	ApiError,
+	type DiagnosisCaseResponse,
+	type FarmProfileResponse,
+	type MediaAssetResponse,
+} from '#lib/kernel/api';
 import { appOutbox } from '#lib/offline';
+import { page } from '$app/state';
 import DiagnosisScreenHarness from './DiagnosisScreenHarness.svelte';
 
 const mediaMock = vi.hoisted(() => ({
@@ -12,6 +18,7 @@ const mediaMock = vi.hoisted(() => ({
 	captureFrameFromStream: vi.fn(),
 	previewUrlForBlob: vi.fn(() => 'blob:preview'),
 	revokePreviewUrl: vi.fn(),
+	validateDiagnosisImage: vi.fn(),
 }));
 
 vi.mock('../media', () => mediaMock);
@@ -21,7 +28,9 @@ const apiMock = vi.hoisted(() => ({
 	createDiagnosisCase: vi.fn(),
 	listDiagnosisCases: vi.fn(),
 	getDiagnosisCase: vi.fn(),
+	selectDiagnosisCandidate: vi.fn(),
 	submitDiagnosisFeedback: vi.fn(),
+	getFarmProfile: vi.fn(),
 }));
 
 vi.mock('#lib/kernel/api', async (importOriginal) => {
@@ -30,6 +39,28 @@ vi.mock('#lib/kernel/api', async (importOriginal) => {
 });
 
 const householdId = 'hh-test';
+
+const emptyProfile: FarmProfileResponse = {
+	farm: null,
+	sites: [],
+	care: [],
+	plan: { available: false, items: [] },
+	safety: { available: false, profile: null, items: [] },
+	health: {
+		available: true,
+		summary: {
+			totalCases: 0,
+			recentCaseCount: 0,
+			latestCaseId: null,
+			latestStatus: null,
+			latestAt: null,
+			statusCounts: {},
+			riskLevel: 'NONE',
+			warnings: [],
+		},
+		cases: [],
+	},
+};
 
 const mediaAsset: MediaAssetResponse = {
 	mediaId: 'media-1',
@@ -93,6 +124,49 @@ function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCase
 	};
 }
 
+function makeProfile(
+	units: Array<{
+		id: string;
+		domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
+		speciesId: string | null;
+		speciesLabel: string;
+	}>,
+): FarmProfileResponse {
+	return {
+		...emptyProfile,
+		sites: [
+			{
+				id: 'site-1',
+				farmId: 'farm-1',
+				type: 'LUONG',
+				name: 'Luống 1',
+				areaM2: null,
+				areaPrecision: 'exact',
+				status: 'ACTIVE',
+				createdAt: '2026-12-17T03:00:00.000Z',
+				updatedAt: '2026-12-17T03:00:00.000Z',
+				units: units.map((unit) => ({
+					id: unit.id,
+					siteId: 'site-1',
+					domain: unit.domain ?? 'CROP',
+					speciesId: unit.speciesId,
+					speciesLabel: unit.speciesLabel,
+					catalogStatus: unit.speciesId ? 'VERIFIED' : 'UNVERIFIED',
+					variety: null,
+					purpose: null,
+					startDate: '2026-12-01T00:00:00.000Z',
+					plantingMethod: null,
+					areaM2: null,
+					plantCount: null,
+					status: 'ACTIVE',
+					createdAt: '2026-12-17T03:00:00.000Z',
+					updatedAt: '2026-12-17T03:00:00.000Z',
+				})),
+			},
+		],
+	};
+}
+
 function createTestClient(): QueryClient {
 	return new QueryClient({
 		defaultOptions: {
@@ -116,7 +190,10 @@ describe('DiagnosisScreen real backend flow', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		mediaMock.previewUrlForBlob.mockReturnValue('blob:preview');
+		mediaMock.validateDiagnosisImage.mockResolvedValue(null);
 		apiMock.listDiagnosisCases.mockResolvedValue([]);
+		apiMock.getFarmProfile.mockResolvedValue(emptyProfile);
+		(page as unknown as { url: URL }).url = new URL('http://localhost/diagnosis');
 		authState.session = {
 			account: {
 				accountId: 'acc-test',
@@ -157,7 +234,10 @@ describe('DiagnosisScreen real backend flow', () => {
 
 		uploadGate.resolve(mediaAsset);
 		await waitFor(() =>
-			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({ mediaIds: ['media-1'] }),
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
 		);
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 	});
@@ -470,6 +550,357 @@ describe('DiagnosisScreen real backend flow', () => {
 
 			await waitFor(() => expect(apiMock.createDiagnosisCase).toHaveBeenCalledTimes(1));
 			expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+		} finally {
+			onLineSpy.mockRestore();
+			await appOutbox.clear();
+		}
+	});
+
+	it('prefills unit/species from query and forwards unit, species, originConversationId and stable key', async () => {
+		(page as unknown as { url: URL }).url = new URL(
+			'http://localhost/diagnosis?unitId=unit-1&speciesId=CROP_CABBAGE_SWEET&originConversationId=conv-1&field=crop',
+		);
+		apiMock.getFarmProfile.mockResolvedValue(
+			makeProfile([
+				{ id: 'unit-1', speciesId: 'CROP_CABBAGE_SWEET', speciesLabel: 'Cải ngọt' },
+				{ id: 'unit-2', speciesId: 'CROP_TOMATO', speciesLabel: 'Cà chua' },
+			]),
+		);
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({
+				unitId: 'unit-1',
+				speciesId: 'CROP_CABBAGE_SWEET',
+				originConversationId: 'conv-1',
+			}),
+		);
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await waitFor(() => expect(apiMock.getFarmProfile).toHaveBeenCalledTimes(1));
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		await waitFor(() =>
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				unitId: 'unit-1',
+				speciesId: 'CROP_CABBAGE_SWEET',
+				originConversationId: 'conv-1',
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
+		);
+	});
+
+	it('prefills the only household unit when no unit query was provided and allows clearing it', async () => {
+		apiMock.getFarmProfile.mockResolvedValue(
+			makeProfile([{ id: 'unit-only', speciesId: 'CROP_CABBAGE_SWEET', speciesLabel: 'Cải ngọt' }]),
+		);
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({ unitId: 'unit-only', speciesId: 'CROP_CABBAGE_SWEET' }),
+		);
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		const unitSelect = await view.findByRole('button', { name: /Đơn vị sản xuất/ });
+		await waitFor(() => expect(unitSelect.textContent).toContain('Cải ngọt'));
+		await fireEvent.click(unitSelect);
+		await fireEvent.click(view.getByRole('option', { name: 'Không gắn đơn vị' }));
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		await waitFor(() =>
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
+		);
+	});
+
+	it('uses field context copy and field-specific camera guide parts for all three fields', async () => {
+		const fields = [
+			{
+				field: 'crop',
+				heading: 'Chụp ảnh cây trồng',
+				hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+				parts: ['Lá', 'Thân', 'Quả'],
+				badge: 'Trồng trọt',
+			},
+			{
+				field: 'livestock',
+				heading: 'Chụp ảnh vật nuôi',
+				hint: 'Chụp toàn thân con vật hoặc vùng da, lông khác thường, đủ sáng và giữ chắc tay.',
+				parts: ['Toàn thân', 'Da/lông', 'Vùng bất thường'],
+				badge: 'Chăn nuôi',
+			},
+			{
+				field: 'aquaculture',
+				heading: 'Chụp ảnh thuỷ sản',
+				hint: 'Chụp rõ con cá, tôm hoặc vùng bất thường, tránh loá mặt nước và giữ chắc tay.',
+				parts: ['Toàn con', 'Đầu/mang', 'Vùng bất thường'],
+				badge: 'Thuỷ sản',
+			},
+		];
+
+		for (const item of fields) {
+			(page as unknown as { url: URL }).url = new URL(
+				`http://localhost/diagnosis?field=${item.field}`,
+			);
+			const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+			const overlay = await view.findByRole('region', { name: item.heading });
+			expect(await view.findByText(item.badge)).toBeTruthy();
+			expect(within(overlay).getByText(item.hint)).toBeTruthy();
+			for (const part of item.parts) {
+				expect(within(overlay).getByRole('button', { name: part })).toBeTruthy();
+			}
+			if (item.field !== 'crop') {
+				expect(within(overlay).queryByRole('button', { name: 'Lá' })).toBeNull();
+				expect(within(overlay).queryByRole('button', { name: 'Thân' })).toBeNull();
+				expect(within(overlay).queryByRole('button', { name: 'Quả' })).toBeNull();
+			}
+			view.unmount();
+		}
+	});
+
+	it('clears species when switching to a unit without speciesId', async () => {
+		(page as unknown as { url: URL }).url = new URL(
+			'http://localhost/diagnosis?unitId=unit-1&speciesId=CROP_CABBAGE_SWEET',
+		);
+		apiMock.getFarmProfile.mockResolvedValue(
+			makeProfile([
+				{ id: 'unit-1', speciesId: 'CROP_CABBAGE_SWEET', speciesLabel: 'Cải ngọt' },
+				{ id: 'unit-2', speciesId: null, speciesLabel: 'Đàn chưa rõ loài' },
+			]),
+		);
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase({ unitId: 'unit-2' }));
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		const unitSelect = await view.findByRole('button', { name: /Đơn vị sản xuất/ });
+		await waitFor(() => expect(unitSelect.textContent).toContain('Cải ngọt'));
+		await fireEvent.click(unitSelect);
+		await fireEvent.click(view.getByRole('option', { name: /Đàn chưa rõ loài/ }));
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		await waitFor(() =>
+			expect(apiMock.createDiagnosisCase).toHaveBeenCalledWith({
+				mediaIds: ['media-1'],
+				unitId: 'unit-2',
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+			}),
+		);
+	});
+
+	it.each([
+		['QUEUED', 'Ảnh đang chờ máy chủ phân tích…'],
+		['DRAFT', 'Đang chuẩn bị phân tích ảnh…'],
+		['QUALITY_CHECK', 'Đang kiểm tra chất lượng ảnh…'],
+		['ANALYZING', 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'],
+	])('renders %s processing state with its status message', async (status, message) => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({ status, candidates: [], completedAt: null, errorCode: null }),
+		);
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		expect(await view.findByText(message)).toBeTruthy();
+	});
+
+	it('shows clear fallback and disclaimer for COMPLETED without candidates, and FAILED keeps disclaimer', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValueOnce(
+			makeCase({ status: 'COMPLETED', candidates: [], selectedCandidateId: null }),
+		);
+		apiMock.getDiagnosisCase.mockResolvedValue(
+			makeCase({ status: 'COMPLETED', candidates: [], selectedCandidateId: null }),
+		);
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		expect(await view.findByText('Chưa có ứng viên chẩn đoán')).toBeTruthy();
+		expect(
+			await view.findByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
+		).toBeTruthy();
+		view.unmount();
+
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({
+				status: 'FAILED',
+				candidates: [],
+				errorCode: 'AI_PROVIDER_FAILED',
+				completedAt: null,
+			}),
+		);
+		apiMock.getDiagnosisCase.mockResolvedValue(
+			makeCase({
+				status: 'FAILED',
+				candidates: [],
+				errorCode: 'AI_PROVIDER_FAILED',
+				completedAt: null,
+			}),
+		);
+		const failed = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		await fireEvent.click(failed.getByRole('button', { name: 'Dùng ảnh này' }));
+		expect(await failed.findByText('Chưa phân tích được ảnh')).toBeTruthy();
+		expect(
+			await failed.findByText('Dịch vụ AI đang lỗi. Cô thử lại sau hoặc chụp ảnh mới nhé.'),
+		).toBeTruthy();
+		expect(failed.queryByText('Sâu tơ')).toBeNull();
+	});
+
+	it('selects a candidate through PATCH, shows retry on API error and updates the result view', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase({ selectedCandidateId: null }));
+		apiMock.selectDiagnosisCandidate
+			.mockRejectedValueOnce(new ApiError('HTTP_500', 'Máy chủ đang bận', 500))
+			.mockResolvedValueOnce(makeCase({ selectedCandidateId: 'cand-2' }));
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		expect(await view.findByRole('heading', { name: 'Nguồn kết quả' })).toBeTruthy();
+
+		const selectButtons = await view.findAllByRole('button', { name: 'Chọn kết quả này' });
+		const secondCandidateButton = selectButtons[1];
+		if (!secondCandidateButton) throw new Error('Missing second candidate selection button');
+		await fireEvent.click(secondCandidateButton);
+		expect(await view.findByText('Chưa lưu được lựa chọn ứng viên')).toBeTruthy();
+		expect(await view.findByText('Máy chủ đang bận')).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
+		await waitFor(() =>
+			expect(apiMock.selectDiagnosisCandidate).toHaveBeenCalledWith('case-1', 'cand-2'),
+		);
+		expect((await view.findAllByText('Đang chọn kết quả này')).length).toBeGreaterThanOrEqual(2);
+		expect(await view.findByText('Tin cậy 41%')).toBeTruthy();
+	});
+
+	it('reuses uploaded mediaId and the same idempotencyKey when create fails with 409', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase
+			.mockRejectedValueOnce(
+				new ApiError(
+					'IDEMPOTENCY_KEY_CONFLICT',
+					'Yêu cầu đã thay đổi so với lần gửi trước. Vui lòng chụp ảnh mới.',
+					409,
+				),
+			)
+			.mockResolvedValueOnce(makeCase());
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		expect(await view.findByText('Chưa gửi được ảnh chẩn đoán')).toBeTruthy();
+		expect(
+			await view.findByText('Yêu cầu đã thay đổi so với lần gửi trước. Vui lòng chụp ảnh mới.'),
+		).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
+		await waitFor(() => expect(apiMock.createDiagnosisCase).toHaveBeenCalledTimes(2));
+		expect(apiMock.uploadMediaAsset).toHaveBeenCalledTimes(1);
+		const first = apiMock.createDiagnosisCase.mock.calls[0]?.[0];
+		const second = apiMock.createDiagnosisCase.mock.calls[1]?.[0];
+		expect(first).toMatchObject({ mediaIds: ['media-1'], idempotencyKey: expect.any(String) });
+		expect(second).toEqual(first);
+		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+	});
+
+	it('prevents double-tap online submission from uploading or creating twice', async () => {
+		const uploadGate = Promise.withResolvers<MediaAssetResponse>();
+		apiMock.uploadMediaAsset.mockReturnValue(uploadGate.promise);
+		apiMock.createDiagnosisCase.mockResolvedValue(makeCase());
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await chooseGalleryImage();
+		const button = view.getByRole('button', { name: 'Dùng ảnh này' });
+		const first = fireEvent.click(button);
+		const second = fireEvent.click(button);
+		await Promise.all([first, second]);
+		uploadGate.resolve(mediaAsset);
+		await waitFor(() => expect(apiMock.createDiagnosisCase).toHaveBeenCalledTimes(1));
+		expect(apiMock.uploadMediaAsset).toHaveBeenCalledTimes(1);
+		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+	});
+
+	it('validates media client-side before upload and shows the validation error', async () => {
+		mediaMock.validateDiagnosisImage.mockResolvedValueOnce('too-large');
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'huge.png', {
+			type: 'image/png',
+		});
+		mediaMock.pickImageFile.mockResolvedValueOnce(file);
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		await fireEvent.click(view.getByRole('button', { name: 'Chọn ảnh từ thư viện' }));
+		expect(
+			await view.findByText('Ảnh vượt quá dung lượng 5MB. Cô chọn ảnh nhỏ hơn hoặc chụp lại nhé.'),
+		).toBeTruthy();
+		expect(view.queryByRole('button', { name: 'Dùng ảnh này' })).toBeNull();
+		expect(apiMock.uploadMediaAsset).not.toHaveBeenCalled();
+		expect(apiMock.createDiagnosisCase).not.toHaveBeenCalled();
+	});
+
+	it('loads a deep-linked ?case= directly and shows a clear 404 error without polling loops', async () => {
+		(page as unknown as { url: URL }).url = new URL('http://localhost/diagnosis?case=case-1');
+		apiMock.getDiagnosisCase.mockResolvedValue(makeCase());
+		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
+		expect(
+			await view.findByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
+		).toBeTruthy();
+		view.unmount();
+
+		(page as unknown as { url: URL }).url = new URL('http://localhost/diagnosis?case=missing');
+		apiMock.getDiagnosisCase.mockRejectedValue(
+			new ApiError('DIAGNOSIS_CASE_NOT_FOUND', 'Không tìm thấy ca chẩn đoán.', 404),
+		);
+		const missing = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+		expect(await missing.findByText('Không tải được kết quả chẩn đoán')).toBeTruthy();
+		expect(await missing.findByText('Không tìm thấy ca chẩn đoán.')).toBeTruthy();
+		expect(await missing.findByRole('button', { name: 'Thử lại' })).toBeTruthy();
+		expect(await missing.findByRole('button', { name: 'Chụp ảnh mới' })).toBeTruthy();
+		await waitFor(() => expect(apiMock.getDiagnosisCase.mock.calls.length).toBeLessThanOrEqual(2));
+		expect(apiMock.getDiagnosisCase).toHaveBeenCalledWith('missing');
+	});
+
+	it('links to farm health and invalidates history/farm queries after completion', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({ status: 'COMPLETED', unitId: 'unit-1' }),
+		);
+		const client = createTestClient();
+		const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+		const view = render(DiagnosisScreenHarness, { props: { client } });
+		await chooseGalleryImage();
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+		const farmLink = await view.findByRole('link', { name: 'Xem trong Hồ sơ sản xuất' });
+		expect(farmLink.getAttribute('href')).toBe('/farm?unitId=unit-1#farm-health-heading');
+		await waitFor(() =>
+			expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['diagnosis', 'hh-test', 'history'] }),
+		);
+		expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['farmProfile', 'hh-test'] });
+	});
+
+	it('queues offline with unit/species context and supports discarding the queued photo', async () => {
+		const onLineSpy = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+		await appOutbox.clear();
+		try {
+			apiMock.getFarmProfile.mockResolvedValue(
+				makeProfile([
+					{ id: 'unit-only', speciesId: 'CROP_CABBAGE_SWEET', speciesLabel: 'Cải ngọt' },
+				]),
+			);
+			const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
+			await waitFor(() =>
+				expect(view.getByRole('button', { name: /Đơn vị sản xuất/ }).textContent).toContain(
+					'Cải ngọt',
+				),
+			);
+			await chooseGalleryImage();
+			await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+			expect(await view.findByText('Chưa gửi ảnh — đang chờ mạng')).toBeTruthy();
+			await waitFor(() => expect(appOutbox.list()).toHaveLength(1));
+			expect(appOutbox.list()[0]).toMatchObject({
+				idempotencyKey: expect.stringMatching(/^key-photo-/),
+				payload: {
+					kind: 'diagnosis_photo',
+					unitId: 'unit-only',
+					speciesId: 'CROP_CABBAGE_SWEET',
+				},
+			});
+			await fireEvent.click(view.getByRole('button', { name: 'Hủy' }));
+			await waitFor(() => expect(appOutbox.list()).toHaveLength(0));
+			expect(await view.findByText('Không có ảnh nào đang chờ đồng bộ.')).toBeTruthy();
 		} finally {
 			onLineSpy.mockRestore();
 			await appOutbox.clear();

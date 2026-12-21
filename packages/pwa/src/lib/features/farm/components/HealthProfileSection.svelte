@@ -18,9 +18,10 @@
 
 	interface Props {
 		health?: DiagnosisHealthView;
+		focusUnitId?: string;
 	}
 
-	let { health }: Props = $props();
+	let { health, focusUnitId = '' }: Props = $props();
 
 	const copy = productionProfileCopy.health;
 
@@ -34,6 +35,13 @@
 	);
 	const confidenceScore = $derived(healthConfidenceScore(health));
 	const risk = $derived(healthRiskMeta(health?.summary.riskLevel ?? 'NONE'));
+	const visibleCases = $derived.by(() => {
+		const cases = health?.cases ?? [];
+		if (!focusUnitId) return cases;
+		return [...cases].sort(
+			(a, b) => Number(b.unitId === focusUnitId) - Number(a.unitId === focusUnitId),
+		);
+	});
 
 	function formatConfidence(value: number | null | undefined): string {
 		if (typeof value !== 'number') return productionProfileCopy.garden.notUpdated;
@@ -115,15 +123,19 @@
 				</div>
 			{/if}
 
-			{#if health.cases.length === 0}
+			{#if visibleCases.length === 0}
 				<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
 			{:else}
 				<div class="flex flex-col gap-3">
-					{#each health.cases as healthCase, index (healthCase.caseId)}
+					{#each visibleCases as healthCase, index (healthCase.caseId)}
 						{@const status = healthStatusMeta(healthCase.status)}
+						{@const isFocused = Boolean(focusUnitId && healthCase.unitId === focusUnitId)}
 						<article
-							class="flex flex-col gap-2 rounded-block border border-line-soft bg-surface-tint p-3"
+							class="flex flex-col gap-2 rounded-block border p-3 {isFocused
+								? 'border-green-action bg-mint-50'
+								: 'border-line-soft bg-surface-tint'}"
 							aria-label={caseTitle(healthCase, index)}
+							aria-current={isFocused ? 'true' : undefined}
 						>
 							<header class="flex flex-wrap items-center gap-2">
 								<h4 class="m-0 flex-1 text-15 font-semibold text-ink">

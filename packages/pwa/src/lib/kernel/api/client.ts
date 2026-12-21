@@ -132,6 +132,10 @@ export interface ApiClient {
 	createDiagnosisCase(body: CreateDiagnosisCaseRequest): Promise<DiagnosisCaseResponse>;
 	listDiagnosisCases(): Promise<DiagnosisCaseResponse[]>;
 	getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse>;
+	selectDiagnosisCandidate(
+		caseId: string,
+		selectedCandidateId: string,
+	): Promise<DiagnosisCaseResponse>;
 	submitDiagnosisFeedback(
 		caseId: string,
 		body: DiagnosisFeedbackRequest,
@@ -554,6 +558,17 @@ export function createApiClient({
 		},
 		getDiagnosisCase(caseId: string): Promise<DiagnosisCaseResponse> {
 			return unwrap(client.GET('/diagnosis/cases/{id}', { params: { path: { id: caseId } } }));
+		},
+		selectDiagnosisCandidate(
+			caseId: string,
+			selectedCandidateId: string,
+		): Promise<DiagnosisCaseResponse> {
+			return unwrap(
+				client.PATCH('/diagnosis/cases/{id}/selected-candidate', {
+					params: { path: { id: caseId } },
+					body: { selectedCandidateId },
+				}),
+			);
 		},
 		submitDiagnosisFeedback(
 			caseId: string,

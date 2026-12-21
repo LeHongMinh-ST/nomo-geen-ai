@@ -11,6 +11,11 @@ export {
 	toHouseholdProfile,
 } from './client';
 export { CSRF_COOKIE_NAME, getCsrfToken } from './csrf';
+export {
+	type DiagnosisSubmissionInput,
+	type DiagnosisSubmissionResult,
+	uploadAndCreateDiagnosisCase,
+} from './diagnosis-flow';
 export { ApiError, apiErrorMessage, toApiError } from './errors';
 export { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
 export type {

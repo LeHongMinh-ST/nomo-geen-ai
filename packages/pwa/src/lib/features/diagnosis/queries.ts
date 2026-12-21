@@ -30,6 +30,8 @@ export function diagnosisCaseQueryOptions(
 		enabled: caseId.length > 0,
 		refetchOnWindowFocus: true,
 		refetchInterval: (query) => {
+			// Stop automatic polling after a failed poll; the UI offers an explicit retry.
+			if (query.state.status === 'error') return false;
 			const data = query.state.data as DiagnosisCaseResponse | undefined;
 			return shouldPollDiagnosisCase(data?.status) ? pollIntervalMs : false;
 		},

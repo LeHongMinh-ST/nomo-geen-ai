@@ -3,7 +3,6 @@
  * External code imports only from this file, never from internal paths.
  */
 export { default as HomeScreen } from './components/home-screen.svelte';
-export { default as MockHistoryScreen } from './components/MockHistoryScreen.svelte';
 export { default as MockHomeScreen } from './components/MockHomeScreen.svelte';
 export { default as MockWeatherScreen } from './components/MockWeatherScreen.svelte';
 export * from './constants';

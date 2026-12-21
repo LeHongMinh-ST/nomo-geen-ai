@@ -92,6 +92,14 @@ describe('API client diagnosis endpoints', () => {
 				seen.push({ method: request.method, path: url.pathname });
 				return jsonResponse({ ...diagnosisCase, status: 'COMPLETED' });
 			}
+			if (
+				request.method === 'PATCH' &&
+				url.pathname === '/api/v1/diagnosis/cases/case-1/selected-candidate'
+			) {
+				const body = await request.json();
+				seen.push({ method: request.method, path: url.pathname, body });
+				return jsonResponse({ ...diagnosisCase, selectedCandidateId: 'cand-2' });
+			}
 			if (request.method === 'POST' && url.pathname === '/api/v1/diagnosis/cases/case-1/feedback') {
 				const body = await request.json();
 				seen.push({ method: request.method, path: url.pathname, body });
@@ -126,6 +134,7 @@ describe('API client diagnosis endpoints', () => {
 		await client.createAdvisoryConversation();
 		await client.listDiagnosisCases();
 		await client.getDiagnosisCase('case-1');
+		await client.selectDiagnosisCandidate('case-1', 'cand-2');
 		await client.submitDiagnosisFeedback('case-1', {
 			rating: 'HELPFUL',
 			actualResult: 'Sâu tơ',
@@ -146,6 +155,11 @@ describe('API client diagnosis endpoints', () => {
 			{ method: 'POST', path: '/api/v1/advisory/conversations' },
 			{ method: 'GET', path: '/api/v1/diagnosis/cases' },
 			{ method: 'GET', path: '/api/v1/diagnosis/cases/case-1' },
+			{
+				method: 'PATCH',
+				path: '/api/v1/diagnosis/cases/case-1/selected-candidate',
+				body: { selectedCandidateId: 'cand-2' },
+			},
 			{
 				method: 'POST',
 				path: '/api/v1/diagnosis/cases/case-1/feedback',

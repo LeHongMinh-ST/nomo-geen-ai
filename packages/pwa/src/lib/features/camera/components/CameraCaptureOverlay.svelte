@@ -3,7 +3,12 @@
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import { cn } from '#lib/utils/cn';
 	import { cameraCopy } from '../constants';
-	import type { CameraMode, CameraPermission, DiagnosisPlantPart } from '../types';
+	import type {
+		CameraMode,
+		CameraPermission,
+		DiagnosisGuidePart,
+		DiagnosisGuidePartOption,
+	} from '../types';
 
 	interface Props {
 		mode?: CameraMode;
@@ -12,8 +17,11 @@
 		stream?: MediaStream | null;
 		previewUrl?: string;
 		previewAlt?: string;
+		title?: string;
+		hint?: string;
+		parts?: readonly DiagnosisGuidePartOption[];
 		flash?: boolean;
-		plantPart?: DiagnosisPlantPart;
+		plantPart?: DiagnosisGuidePart;
 		detectedRegions?: number;
 		busy?: boolean;
 		disabled?: boolean;
@@ -23,7 +31,7 @@
 		onRequestPermission?: () => void;
 		onRetry?: () => void;
 		onClose?: () => void;
-		onPlantPartChange?: (part: DiagnosisPlantPart) => void;
+		onPlantPartChange?: (part: DiagnosisGuidePart) => void;
 		class?: string;
 	}
 
@@ -34,8 +42,11 @@
 		stream = null,
 		previewUrl,
 		previewAlt,
+		title: titleOverride,
+		hint: hintOverride,
+		parts: partsOverride,
 		flash = $bindable(false),
-		plantPart = $bindable<DiagnosisPlantPart>('leaf'),
+		plantPart = $bindable<DiagnosisGuidePart>('leaf'),
 		detectedRegions = 0,
 		busy = false,
 		disabled = false,
@@ -54,13 +65,22 @@
 	const isReady = $derived(permission === 'ready');
 	const controlsDisabled = $derived(disabled || busy);
 	const captureDisabled = $derived(controlsDisabled || !isReady);
-	const title = $derived(
-		mode === 'label' ? cameraCopy.camera.labelTitle : cameraCopy.camera.diagnosisTitle
+	const resolvedTitle = $derived(
+		mode === 'label'
+			? cameraCopy.camera.labelTitle
+			: (titleOverride ?? cameraCopy.camera.diagnosisTitle)
 	);
-	const hint = $derived(
-		mode === 'label' ? cameraCopy.camera.labelHint : cameraCopy.camera.diagnosisHint
+	const resolvedHint = $derived(
+		mode === 'label' ? cameraCopy.camera.labelHint : (hintOverride ?? cameraCopy.camera.diagnosisHint)
 	);
-	const plantParts = $derived<DiagnosisPlantPart[]>(['leaf', 'stem', 'fruit']);
+	const defaultPlantParts: DiagnosisGuidePartOption[] = [
+		{ id: 'leaf', label: cameraCopy.camera.parts.leaf },
+		{ id: 'stem', label: cameraCopy.camera.parts.stem },
+		{ id: 'fruit', label: cameraCopy.camera.parts.fruit },
+	];
+	const plantParts = $derived<DiagnosisGuidePartOption[]>(
+		partsOverride && partsOverride.length > 0 ? [...partsOverride] : defaultPlantParts
+	);
 	const regionCount = $derived(Math.max(0, Math.min(3, detectedRegions)));
 	const regionStatus = $derived(
 		regionCount >= 3
@@ -77,13 +97,19 @@
 		};
 	});
 
+	$effect(() => {
+		if (plantParts.length > 0 && !plantParts.some((part) => part.id === plantPart)) {
+			plantPart = plantParts[0].id;
+		}
+	});
+
 	function toggleFlash() {
 		if (controlsDisabled || !isReady) return;
 		flash = !flash;
 		onToggleFlash?.(flash);
 	}
 
-	function selectPart(next: DiagnosisPlantPart) {
+	function selectPart(next: DiagnosisGuidePart) {
 		if (controlsDisabled) return;
 		plantPart = next;
 		onPlantPartChange?.(next);
@@ -91,7 +117,7 @@
 </script>
 
 <section
-	aria-label={title}
+	aria-label={resolvedTitle}
 	class={cn(
 		'relative flex min-h-[420px] flex-col overflow-hidden rounded-card border border-white/10 bg-black text-white',
 		className
@@ -160,7 +186,7 @@
 					<Icon name="flash" size={17} strokeWidth={1.9} />
 					<span>{cameraCopy.camera.flashLabel}</span>
 				</button>
-				<p class="m-0 max-w-[230px] text-right text-13 leading-[18px] text-white/90">{hint}</p>
+				<p class="m-0 max-w-[230px] text-right text-13 leading-[18px] text-white/90">{resolvedHint}</p>
 			</div>
 		</div>
 
@@ -168,22 +194,27 @@
 		<div class="pointer-events-none absolute inset-x-5 top-20 bottom-20">
 			<div class="relative size-full rounded-card border-2 border-dashed border-white/75">
 				{#if mode === 'diagnosis'}
-					{@const partLabels = cameraCopy.camera.parts}
-					<span
-						class="absolute top-2 left-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
-					>
-						{partLabels.leaf}
-					</span>
-					<span
-						class="absolute top-2 right-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
-					>
-						{partLabels.stem}
-					</span>
-					<span
-						class="absolute bottom-2 left-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
-					>
-						{partLabels.fruit}
-					</span>
+					{#if plantParts[0]}
+						<span
+							class="absolute top-2 left-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
+						>
+							{plantParts[0].label}
+						</span>
+					{/if}
+					{#if plantParts[1]}
+						<span
+							class="absolute top-2 right-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
+						>
+							{plantParts[1].label}
+						</span>
+					{/if}
+					{#if plantParts[2]}
+						<span
+							class="absolute bottom-2 left-2 rounded-pill bg-black/45 px-2.5 py-1 text-12 font-medium text-white"
+						>
+							{plantParts[2].label}
+						</span>
+					{/if}
 				{:else}
 					<div class="flex size-full flex-col justify-between gap-2 p-2.5">
 						{#each cameraCopy.camera.regionLabels as label, index (label)}
@@ -209,7 +240,7 @@
 		<!-- Mode label / status -->
 		<div class="absolute inset-x-0 top-16 flex justify-center px-4">
 			<span class="rounded-pill bg-black/40 px-3 py-1 text-13 font-medium text-white backdrop-blur-sm">
-				{title}
+				{resolvedTitle}
 			</span>
 		</div>
 
@@ -274,20 +305,20 @@
 
 	{#if mode === 'diagnosis'}
 		<div class="flex flex-wrap gap-2 bg-black/85 px-3 pt-3">
-			{#each plantParts as part (part)}
+			{#each plantParts as part (part.id)}
 				<button
 					type="button"
-					aria-pressed={plantPart === part}
+					aria-pressed={plantPart === part.id}
 					disabled={controlsDisabled}
 					class={cn(
 						'min-h-11 rounded-pill border px-4 text-15 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-						plantPart === part
+						plantPart === part.id
 							? 'border-white bg-white text-ink'
 							: 'border-white/35 bg-black/35 text-white'
 					)}
-					onclick={() => selectPart(part)}
+					onclick={() => selectPart(part.id)}
 				>
-					{cameraCopy.camera.parts[part]}
+					{part.label}
 				</button>
 			{/each}
 		</div>
