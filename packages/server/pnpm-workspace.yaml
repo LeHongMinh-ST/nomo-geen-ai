@@ -4,5 +4,6 @@ allowBuilds:
   "@scarf/scarf": true
   bcrypt: true
   esbuild: true
+  onnxruntime-node: true
   prisma: true
 engineStrict: true

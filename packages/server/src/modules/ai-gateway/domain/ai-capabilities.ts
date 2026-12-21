@@ -41,6 +41,7 @@ export const PROVIDER_KINDS = [
   'deepseek',
   'voyage',
   'local-reranker',
+  'onnx',
 ] as const;
 
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
