@@ -721,4 +721,74 @@ describeDb('FarmRecords profile API integration', () => {
       safetyProfile: null,
     });
   });
+
+  it('GET/PATCH /households/me persists canonical goals/sensitiveGroups and safety reader follows them', async () => {
+    const legacy = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me/safety-profile',
+      headers: headers(householdA, accountA),
+      payload: {
+        safetyProfile: { groups: ['elderly'], note: 'legacy payload' },
+      },
+    });
+    expect(legacy.statusCode).toBe(200);
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: {
+        goals: ['market_sale', 'safe_produce'],
+        sensitiveGroups: ['children', 'pregnant'],
+      },
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json()).toMatchObject({
+      goals: ['market_sale', 'safe_produce'],
+      sensitiveGroups: ['children', 'pregnant'],
+    });
+
+    const household = await app.inject({
+      method: 'GET',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+    });
+    expect(household.json().household).toMatchObject({
+      goals: ['market_sale', 'safe_produce'],
+      sensitiveGroups: ['children', 'pregnant'],
+    });
+
+    const profile = await app.inject({
+      method: 'GET',
+      url: '/api/v1/farm-records/profile',
+      headers: headers(householdA, accountA),
+    });
+    expect(profile.json().safety.profile).toEqual({
+      groups: ['children', 'pregnant'],
+      note: 'legacy payload',
+    });
+
+    const invalidGoal = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { goals: ['organic'] },
+    });
+    expect(invalidGoal.statusCode).toBe(400);
+    expect(invalidGoal.json()).toMatchObject({
+      code: 'INVALID_HOUSEHOLD_GOAL',
+    });
+
+    const invalidField = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/households/me',
+      headers: headers(householdA, accountA),
+      payload: { districtCode: '01001' },
+    });
+    expect(invalidField.statusCode).toBe(400);
+    expect(invalidField.json()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: [expect.objectContaining({ field: 'districtCode' })],
+    });
+  });
 });

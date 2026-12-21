@@ -1,4 +1,5 @@
 import type { UnitOption } from '#lib/components';
+import { SENSITIVE_GROUP_LABELS } from '#lib/kernel/household-profile';
 import type { ActionTypeOption, HarvestPurpose, HarvestQuality, SymptomQuestion } from './types';
 
 /**
@@ -151,7 +152,7 @@ export const safetyCopy = {
 			adults: 'Người lớn dùng được từ',
 			sensitive: 'Trẻ nhỏ / nhóm nhạy cảm dùng từ',
 		},
-		defaultSensitiveGroups: ['Trẻ nhỏ', 'Người cao tuổi', 'Phụ nữ mang thai'],
+		defaultSensitiveGroups: Object.values(SENSITIVE_GROUP_LABELS),
 		remind: 'Nhắc khi hết cách ly',
 		remindLivestock: 'Nhắc khi hết ngưng thuốc',
 		reminded: 'Đã đặt nhắc khi hết cách ly',

@@ -4,16 +4,16 @@ import type {
 } from '../../../shared/context/capture-draft.js';
 import { FIELD_SOURCES } from '../../../shared/context/capture-draft.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
+import {
+  HOUSEHOLD_PROFILE_FIELDS,
+  HOUSEHOLD_PROFILE_META_KEYS,
+} from '../../../shared/household-profile.js';
 import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import {
   isValidDateString,
   isValidTimeString,
 } from '../../../shared/time/vietnam-time.js';
-import {
-  HOUSEHOLD_PROFILE_FIELDS,
-  HOUSEHOLD_PROFILE_META_KEYS,
-  normalizeHouseholdProfilePatch,
-} from '../../access-household/domain/household.js';
+import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 import {
   assertFarmLocation,
   FARM_PROFILE_FIELDS,

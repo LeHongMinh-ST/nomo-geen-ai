@@ -7,93 +7,58 @@ import type {
   Household,
 } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
+import {
+  HOUSEHOLD_PROFILE_FIELDS,
+  HOUSEHOLD_PROFILE_META_KEYS,
+  type HouseholdGoal,
+  parseHouseholdGoalList,
+  parseSensitiveGroupList,
+  type SensitiveGroup,
+} from '../../../shared/household-profile.js';
 
 export const TEXT_SCALES = ['normal', 'large'] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
-
-/** Canonical household profile codes shared by onboarding/update capture and API. */
-export const HOUSEHOLD_GOALS = [
-  'family_food',
-  'market_sale',
-  'safe_produce',
-  'cost_saving',
-] as const;
-export type HouseholdGoal = (typeof HOUSEHOLD_GOALS)[number];
-
-export const SENSITIVE_GROUPS = ['children', 'elderly', 'pregnant'] as const;
-export type SensitiveGroup = (typeof SENSITIVE_GROUPS)[number];
-
-export const HOUSEHOLD_PROFILE_MAX_GOALS = 4;
-
-export const HOUSEHOLD_PROFILE_FIELDS = [
-  'displayName',
-  'provinceCode',
-  'communeCode',
-  'goals',
-  'sensitiveGroups',
-] as const;
-
-export const HOUSEHOLD_PROFILE_META_KEYS: Record<string, true> = {
-  intent: true,
-  rawText: true,
-  targetId: true,
-  baseVersion: true,
-};
 
 export interface HouseholdProfilePatch {
   displayName?: string;
   provinceCode?: string;
   communeCode?: string;
-  goals?: string[];
-  sensitiveGroups?: string[];
+  goals?: HouseholdGoal[];
+  sensitiveGroups?: SensitiveGroup[];
 }
 
-function normalizeCodeList(
-  raw: unknown,
-  allowed: readonly string[],
-  code: string,
-  message: string,
-): string[] {
-  if (!Array.isArray(raw)) {
-    throw badRequest(code, message);
-  }
-  const result: string[] = [];
-  for (const item of raw) {
-    if (typeof item !== 'string') {
-      throw badRequest(code, message);
+function normalizeHouseholdGoals(raw: unknown): HouseholdGoal[] {
+  const result = parseHouseholdGoalList(raw);
+  if (!result.ok) {
+    const { error } = result;
+    if (error.reason === 'too_many') {
+      throw badRequest(
+        'TOO_MANY_HOUSEHOLD_GOALS',
+        'Mục tiêu hộ vượt quá giới hạn.',
+      );
     }
-    const normalized = item.trim().toLowerCase();
-    if (!allowed.includes(normalized)) {
-      throw badRequest(code, message, { value: item, allowed });
-    }
-    if (!result.includes(normalized)) result.push(normalized);
+    throw badRequest('INVALID_HOUSEHOLD_GOAL', 'Mục tiêu hộ không hợp lệ.', {
+      ...(error.value !== undefined ? { value: error.value } : {}),
+      ...(error.allowed ? { allowed: error.allowed } : {}),
+    });
   }
-  return result;
+  return result.values;
 }
 
-function normalizeHouseholdGoals(raw: unknown): string[] {
-  const goals = normalizeCodeList(
-    raw,
-    HOUSEHOLD_GOALS,
-    'INVALID_HOUSEHOLD_GOAL',
-    'Mục tiêu hộ không hợp lệ.',
-  );
-  if (goals.length > HOUSEHOLD_PROFILE_MAX_GOALS) {
+function normalizeSensitiveGroups(raw: unknown): SensitiveGroup[] {
+  const result = parseSensitiveGroupList(raw);
+  if (!result.ok) {
+    const { error } = result;
     throw badRequest(
-      'TOO_MANY_HOUSEHOLD_GOALS',
-      'Mục tiêu hộ vượt quá giới hạn.',
+      'INVALID_SENSITIVE_GROUP',
+      'Nhóm người cần chú ý không hợp lệ.',
+      {
+        ...(error.value !== undefined ? { value: error.value } : {}),
+        ...(error.allowed ? { allowed: error.allowed } : {}),
+      },
     );
   }
-  return goals;
-}
-
-function normalizeSensitiveGroups(raw: unknown): string[] {
-  return normalizeCodeList(
-    raw,
-    SENSITIVE_GROUPS,
-    'INVALID_SENSITIVE_GROUP',
-    'Nhóm người cần chú ý không hợp lệ.',
-  );
+  return result.values;
 }
 
 export function normalizeHouseholdProfilePatch(

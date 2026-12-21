@@ -1,8 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConsentType } from '@prisma/client';
 import {
-  ArrayMaxSize,
-  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -14,10 +12,9 @@ import {
 } from 'class-validator';
 import {
   HOUSEHOLD_GOALS,
-  HOUSEHOLD_PROFILE_MAX_GOALS,
   SENSITIVE_GROUPS,
-  TEXT_SCALES,
-} from '../domain/household.js';
+} from '../../../shared/household-profile.js';
+import { TEXT_SCALES } from '../domain/household.js';
 
 export class UpdateProfileDto {
   @ApiProperty({ example: 'Nguyễn Thị Lan' })
@@ -119,14 +116,9 @@ export class UpdateHouseholdDto {
 
   @ApiPropertyOptional({ enum: HOUSEHOLD_GOALS, isArray: true })
   @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(HOUSEHOLD_PROFILE_MAX_GOALS)
-  @IsIn(HOUSEHOLD_GOALS, { each: true })
   goals?: string[];
 
   @ApiPropertyOptional({ enum: SENSITIVE_GROUPS, isArray: true })
   @IsOptional()
-  @IsArray()
-  @IsIn(SENSITIVE_GROUPS, { each: true })
   sensitiveGroups?: string[];
 }

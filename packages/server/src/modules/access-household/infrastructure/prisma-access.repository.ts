@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { isSensitiveGroup } from '../../../shared/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import type {
   AccessRepository,
@@ -12,7 +13,7 @@ import type {
   HouseholdProfilePatch,
   HouseholdRecord,
 } from '../domain/household.js';
-import { DEFAULT_PREFERENCES, SENSITIVE_GROUPS } from '../domain/household.js';
+import { DEFAULT_PREFERENCES } from '../domain/household.js';
 
 /** Legacy safetyProfile.groups -> canonical sensitiveGroups. */
 function sensitiveGroupsFromSafetyProfile(
@@ -25,7 +26,7 @@ function sensitiveGroupsFromSafetyProfile(
   const valid = groups
     .filter((item): item is string => typeof item === 'string')
     .map((item) => item.trim().toLowerCase())
-    .filter((item) => (SENSITIVE_GROUPS as readonly string[]).includes(item));
+    .filter(isSensitiveGroup);
   return [...new Set(valid)];
 }
 

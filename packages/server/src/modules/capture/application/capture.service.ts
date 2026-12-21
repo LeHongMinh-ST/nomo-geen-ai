@@ -19,13 +19,12 @@ import {
   notFound,
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
+import { HOUSEHOLD_PROFILE_FIELDS } from '../../../shared/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import {
-  HOUSEHOLD_PROFILE_FIELDS,
-  normalizeHouseholdProfilePatch,
-} from '../../access-household/domain/household.js';
+import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
+
 import type {
   IntentExtractionPort,
   IntentExtractionResult,

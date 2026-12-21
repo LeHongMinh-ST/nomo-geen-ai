@@ -4,6 +4,10 @@ import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
 import {
+  householdGoalLabel,
+  sensitiveGroupLabel,
+} from '../../../shared/household-profile.js';
+import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
@@ -827,13 +831,8 @@ function answerHouseholdDataQuestion(
     if (!Array.isArray(groups) || groups.length === 0) {
       return fallback('nhóm người cần chú ý');
     }
-    const labels: Record<string, string> = {
-      children: 'trẻ nhỏ',
-      elderly: 'người cao tuổi',
-      pregnant: 'phụ nữ mang thai',
-    };
     return grounded(
-      `Hồ sơ hộ ghi nhận nhóm cần chú ý: ${groups.map((group) => labels[group] ?? group).join(', ')}.`,
+      `Hồ sơ hộ ghi nhận nhóm cần chú ý: ${groups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}.`,
       ['household.sensitiveGroups'],
     );
   }
@@ -841,14 +840,8 @@ function answerHouseholdDataQuestion(
     const goals = household.goals;
     if (!Array.isArray(goals) || goals.length === 0)
       return fallback('mục tiêu sản xuất');
-    const labels: Record<string, string> = {
-      family_food: 'tự cung tự cấp',
-      market_sale: 'bán ra thị trường',
-      safe_produce: 'sản xuất an toàn',
-      cost_saving: 'tiết kiệm chi phí',
-    };
     return grounded(
-      `Mục tiêu hiện tại của hộ: ${goals.map((goal) => labels[goal] ?? goal).join(', ')}.`,
+      `Mục tiêu hiện tại của hộ: ${goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}.`,
       ['household.goals'],
     );
   }

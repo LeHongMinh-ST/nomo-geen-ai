@@ -1,3 +1,8 @@
+import {
+	HOUSEHOLD_GOAL_OPTIONS,
+	SENSITIVE_GROUP_CODES,
+	SENSITIVE_GROUP_OPTIONS,
+} from '#lib/kernel/household-profile';
 import type { ProductionTypeOption, SpeciesOption } from './types';
 /**
  * Copy and routes for the onboarding feature (splash + 3 intro slides).
@@ -191,29 +196,22 @@ export const onboardingFlowCopy = {
 	goal: {
 		title: 'Mục tiêu của gia đình',
 		subtitle: 'Chọn nhiều mục tiêu để NomoGreen ưu tiên gợi ý phù hợp.',
-		options: [
-			{ value: 'family_food', label: 'Thực phẩm sạch cho gia đình' },
-			{ value: 'tet_sale', label: 'Bán dịp Tết' },
-			{ value: 'market_sale', label: 'Bán ra thị trường' },
-			{ value: 'organic', label: 'Canh tác hữu cơ' },
-			{ value: 'productivity', label: 'Tăng năng suất' },
-			{ value: 'learn', label: 'Học cách trồng, nuôi' },
-		] as const,
+		options: HOUSEHOLD_GOAL_OPTIONS,
 		organicNote:
-			'Chọn “Canh tác hữu cơ” chỉ giúp ưu tiên biện pháp sinh học, không phải chứng nhận hữu cơ.',
+			'Chọn “Sản xuất an toàn” để ưu tiên biện pháp sinh học; không phải chứng nhận hữu cơ.',
 	},
 	sensitiveGroup: {
 		title: 'Người cần chú ý trong nhà',
 		subtitle: 'Dùng để siết cảnh báo và tách ngày chờ an toàn cho nhóm nhạy cảm.',
-		options: [
-			{ value: 'children', label: 'Có trẻ nhỏ', description: 'Ví dụ: bé Na 2 tuổi' },
-			{ value: 'elderly', label: 'Có người cao tuổi', description: 'Ví dụ: bà nội 78 tuổi' },
-			{
-				value: 'pregnant',
-				label: 'Có phụ nữ mang thai',
-				description: 'Cảnh báo chặt hơn khi dùng hóa chất',
-			},
-		] as const,
+		options: SENSITIVE_GROUP_OPTIONS.map((option) => ({
+			...option,
+			description:
+				option.value === SENSITIVE_GROUP_CODES.children
+					? 'Ví dụ: bé Na 2 tuổi'
+					: option.value === SENSITIVE_GROUP_CODES.elderly
+						? 'Ví dụ: bà nội 78 tuổi'
+						: 'Cảnh báo chặt hơn khi dùng hóa chất',
+		})),
 		empty: 'Không có người cần chú ý đặc biệt.',
 	},
 	complete: {

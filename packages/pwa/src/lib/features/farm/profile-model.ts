@@ -15,6 +15,7 @@ import type {
 	SafetyStatusResponse,
 	SafetyWindowView,
 } from '#lib/kernel/api';
+import { sensitiveGroupLabel } from '#lib/kernel/household-profile';
 import { productionProfileCopy } from './constants';
 import type {
 	LogEntry,
@@ -585,11 +586,7 @@ export function safetyProfileGroups(profile: Record<string, unknown> | null): st
 }
 
 export function safetyGroupLabel(group: string): string {
-	return (
-		productionProfileCopy.safety.groupLabels[
-			group as keyof typeof productionProfileCopy.safety.groupLabels
-		] ?? group
-	);
+	return sensitiveGroupLabel(group);
 }
 
 export function safetyVerdictLabel(status: SafetyStatusResponse | null | undefined): string {

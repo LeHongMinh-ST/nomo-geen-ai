@@ -3,7 +3,14 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
+import {
+  HOUSEHOLD_GOAL_CODES,
+  householdGoalLabel,
+  SENSITIVE_GROUP_CODES,
+  sensitiveGroupLabel,
+} from '../../../shared/household-profile.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import {
   DAY_MS,
@@ -42,19 +49,6 @@ export const SITE_TYPE_LABEL: Record<string, string> = {
   NHA_MANG: 'Nhà màng',
   RUONG: 'Ruộng',
   VUON: 'Vườn',
-};
-
-export const HOUSEHOLD_GOAL_LABEL: Record<string, string> = {
-  family_food: 'tự cung tự cấp',
-  market_sale: 'bán ra thị trường',
-  safe_produce: 'sản xuất an toàn',
-  cost_saving: 'tiết kiệm chi phí',
-};
-
-export const SENSITIVE_GROUP_LABEL: Record<string, string> = {
-  children: 'trẻ nhỏ',
-  elderly: 'người cao tuổi',
-  pregnant: 'phụ nữ mang thai',
 };
 
 export const CARE_LABEL: Record<string, string> = {
@@ -130,7 +124,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       }
       if (Array.isArray(payload.goals) && payload.goals.length > 0) {
         details.push(
-          `mục tiêu ${payload.goals.map((goal) => HOUSEHOLD_GOAL_LABEL[String(goal)] ?? String(goal)).join(', ')}`,
+          `mục tiêu ${payload.goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}`,
         );
       }
       if (
@@ -138,7 +132,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         payload.sensitiveGroups.length > 0
       ) {
         details.push(
-          `nhóm cần chú ý ${payload.sensitiveGroups.map((group) => SENSITIVE_GROUP_LABEL[String(group)] ?? String(group)).join(', ')}`,
+          `nhóm cần chú ý ${payload.sensitiveGroups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}`,
         );
       }
       lines.push(
@@ -303,16 +297,16 @@ export function householdSlotsFromText(text: string): Record<string, unknown> {
   const normalized = normalizeText(text);
   const goals: string[] = [];
   if (/(ban ra thi truong|ban ra cho|thuong mai|ban hang)/.test(normalized)) {
-    goals.push('market_sale');
+    goals.push(HOUSEHOLD_GOAL_CODES.marketSale);
   }
   if (/(tu cung tu cap|gia dinh an|cho gia dinh|tu an)/.test(normalized)) {
-    goals.push('family_food');
+    goals.push(HOUSEHOLD_GOAL_CODES.familyFood);
   }
   if (/(san xuat an toan|vietgap|huu co|an toan thuc pham)/.test(normalized)) {
-    goals.push('safe_produce');
+    goals.push(HOUSEHOLD_GOAL_CODES.safeProduce);
   }
   if (/(tiet kiem chi phi|giam chi phi|tiet kiem)/.test(normalized)) {
-    goals.push('cost_saving');
+    goals.push(HOUSEHOLD_GOAL_CODES.costSaving);
   }
   if (goals.length > 0) slots.goals = [...new Set(goals)];
   const groups: string[] = [];
@@ -320,19 +314,19 @@ export function householdSlotsFromText(text: string): Record<string, unknown> {
     /(tre nho|tre em|con nho|co tre)/.test(normalized) &&
     !/(khong co tre|khong tre|chua co tre)/.test(normalized)
   ) {
-    groups.push('children');
+    groups.push(SENSITIVE_GROUP_CODES.children);
   }
   if (
     /(nguoi cao tuoi|ong ba|co ong ba)/.test(normalized) &&
     !/(khong co nguoi cao tuoi|khong co ong ba|khong ong ba)/.test(normalized)
   ) {
-    groups.push('elderly');
+    groups.push(SENSITIVE_GROUP_CODES.elderly);
   }
   if (
     /(mang thai|co bau|phu nu mang thai)/.test(normalized) &&
     !/(khong mang thai|khong co bau|chua mang thai)/.test(normalized)
   ) {
-    groups.push('pregnant');
+    groups.push(SENSITIVE_GROUP_CODES.pregnant);
   }
   if (groups.length > 0) slots.sensitiveGroups = [...new Set(groups)];
   const nameMatch =

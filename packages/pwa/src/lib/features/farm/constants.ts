@@ -844,11 +844,6 @@ export const productionProfileCopy = {
 	safety: {
 		profileTitle: 'Nhóm cần chú ý',
 		noProfile: 'Hộ chưa khai báo nhóm cần chú ý.',
-		groupLabels: {
-			children: 'Trẻ nhỏ',
-			elderly: 'Người cao tuổi',
-			pregnant: 'Phụ nữ mang thai',
-		} satisfies Record<string, string>,
 		windowsTitle: 'Cửa sổ cách ly gần đây',
 		emptyWindowsTitle: 'Chưa có cửa sổ cách ly đang hiệu lực',
 		emptyWindowsDescription:

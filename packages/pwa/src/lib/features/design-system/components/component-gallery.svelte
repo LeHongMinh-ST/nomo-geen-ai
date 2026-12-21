@@ -48,6 +48,7 @@
 		VoiceCaptureSheet,
 		VoiceMicFab
 	} from '#lib/features/capture';
+	import { HOUSEHOLD_GOAL_LABELS } from '#lib/kernel/household-profile';
 	import CaptureConversationDemo from './capture-conversation-demo.svelte';
 
 	const speciesOptions: SelectOption[] = [
@@ -233,14 +234,14 @@
 			<Radio
 				name="gallery-goal"
 				value="family"
-				label="Thực phẩm sạch cho gia đình"
+				label={HOUSEHOLD_GOAL_LABELS.family_food}
 				checked={radioValue === 'family'}
 				onchange={(value) => (radioValue = value)}
 			/>
 			<Radio
 				name="gallery-goal"
 				value="sell"
-				label="Bán ra thị trường"
+				label={HOUSEHOLD_GOAL_LABELS.market_sale}
 				checked={radioValue === 'sell'}
 				onchange={(value) => (radioValue = value)}
 			/>

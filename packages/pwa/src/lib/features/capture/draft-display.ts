@@ -1,3 +1,4 @@
+import { householdGoalLabel, sensitiveGroupLabel } from '#lib/kernel/household-profile';
 import type {
 	DraftDisplayLine,
 	DraftDisplayRow,
@@ -129,19 +130,6 @@ const PRECISION_LABELS: Record<string, string> = {
 	approx: 'Ước tính',
 };
 
-const GOAL_LABELS: Record<string, string> = {
-	family_food: 'Tự cung tự cấp',
-	market_sale: 'Bán ra thị trường',
-	safe_produce: 'Sản xuất an toàn',
-	cost_saving: 'Tiết kiệm chi phí',
-};
-
-const SENSITIVE_GROUP_LABELS: Record<string, string> = {
-	children: 'Trẻ nhỏ',
-	elderly: 'Người cao tuổi',
-	pregnant: 'Phụ nữ mang thai',
-};
-
 function formatDate(value: string): string {
 	const dateOnly = value.slice(0, 10);
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOnly);
@@ -169,10 +157,10 @@ export function formatSlotLabel(slotCode: string): string {
 
 function formatFieldValue(key: string, value: unknown): string {
 	if (key === 'goals' && Array.isArray(value)) {
-		return value.map((item) => GOAL_LABELS[String(item)] ?? String(item)).join(', ');
+		return value.map((item) => householdGoalLabel(String(item))).join(', ');
 	}
 	if (key === 'sensitiveGroups' && Array.isArray(value)) {
-		return value.map((item) => SENSITIVE_GROUP_LABELS[String(item)] ?? String(item)).join(', ');
+		return value.map((item) => sensitiveGroupLabel(String(item))).join(', ');
 	}
 	if (typeof value === 'string') {
 		if (key === 'domain') return DOMAIN_LABELS[value] ?? readable(value);

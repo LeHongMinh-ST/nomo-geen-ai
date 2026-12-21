@@ -9,6 +9,7 @@
 		type SelectOption, 
 		TextField
 	} from '#lib/components';
+	import { SENSITIVE_GROUP_OPTIONS } from '#lib/kernel/household-profile';
 	import { profileComponentsCopy } from '../constants';
 	import type { HouseholdMember, HouseholdRole, MemberFormValue } from '../types';
 
@@ -148,7 +149,7 @@
 		/>
 		<fieldset class="m-0 flex flex-col gap-1 border-0 p-0" aria-label={copy.sensitiveLabel}>
 			<legend class="p-0 text-15 font-medium text-ink">{copy.sensitiveLabel}</legend>
-			{#each copy.sensitiveOptions as option (option.value)}
+			{#each SENSITIVE_GROUP_OPTIONS as option (option.value)}
 				<Checkbox
 					checked={sensitiveGroups.includes(option.value)}
 					label={option.label}

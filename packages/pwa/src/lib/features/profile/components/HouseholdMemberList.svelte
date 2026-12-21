@@ -9,6 +9,7 @@
 		Icon,
 		SkeletonRow
 	} from '#lib/components';
+	import { sensitiveGroupLabel } from '#lib/kernel/household-profile';
 	import { cn } from '#lib/utils/cn';
 	import { profileComponentsCopy } from '../constants';
 	import type { HouseholdMember } from '../types';
@@ -59,7 +60,7 @@
 
 	function sensitiveText(member: HouseholdMember): string {
 		return member.sensitiveGroups
-			.map((group) => sensitiveLabels[group] ?? group)
+			.map((group) => sensitiveLabels[group] ?? sensitiveGroupLabel(group))
 			.filter(Boolean)
 			.join(', ');
 	}

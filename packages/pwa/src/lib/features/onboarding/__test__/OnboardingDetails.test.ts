@@ -111,21 +111,21 @@ describe('ProductionDetailForm', () => {
 });
 
 describe('GoalSelector & SensitiveGroupSelector', () => {
-	it('chọn nhiều mục tiêu, có ghi chú hữu cơ và phát thay đổi', async () => {
+	it('chọn nhiều mục tiêu theo mã chuẩn và phát thay đổi', async () => {
 		const onchange = vi.fn();
 		const { getByRole, getByText } = render(GoalSelector, { props: { onchange } });
-		await fireEvent.click(getByRole('button', { name: 'Thực phẩm sạch cho gia đình' }));
-		await fireEvent.click(getByRole('button', { name: 'Canh tác hữu cơ' }));
-		expect(onchange).toHaveBeenLastCalledWith(['family_food', 'organic']);
+		await fireEvent.click(getByRole('button', { name: 'Tự cung tự cấp' }));
+		await fireEvent.click(getByRole('button', { name: 'Sản xuất an toàn' }));
+		expect(onchange).toHaveBeenLastCalledWith(['family_food', 'safe_produce']);
 		expect(getByText(/không phải chứng nhận hữu cơ/)).toBeTruthy();
 	});
 
-	it('chọn nhóm người cần chú ý', async () => {
+	it('chọn nhóm người cần chú ý theo mã chuẩn', async () => {
 		const onchange = vi.fn();
 		const { getByRole } = render(SensitiveGroupSelector, { props: { onchange } });
-		await fireEvent.click(getByRole('checkbox', { name: /Có trẻ nhỏ/ }));
+		await fireEvent.click(getByRole('checkbox', { name: /Trẻ nhỏ/ }));
 		expect(onchange).toHaveBeenLastCalledWith(['children']);
-		await fireEvent.click(getByRole('checkbox', { name: /Có người cao tuổi/ }));
+		await fireEvent.click(getByRole('checkbox', { name: /Người cao tuổi/ }));
 		expect(onchange).toHaveBeenLastCalledWith(['children', 'elderly']);
 	});
 });
