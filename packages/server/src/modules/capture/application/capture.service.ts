@@ -236,12 +236,14 @@ export class CaptureService {
           turns.length + 1,
           prompt.question,
           prompt.options,
+          existingHousehold.displayName,
           { slot: candidate },
         );
         return this.present(
           updated,
           await this.repo.listTurns(sessionId),
           saved,
+          prompt.question,
         );
       }
       if (missing.length > 0) {
@@ -287,11 +289,13 @@ export class CaptureService {
           turns.length + 1,
           assistantQuestion,
           options,
+          existingHousehold.displayName,
         );
         return this.present(
           updated,
           await this.repo.listTurns(sessionId),
           saved,
+          assistantQuestion,
         );
       }
       const prompt = describeDrafts(nextDrafts);
@@ -311,8 +315,19 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(sessionId, turns.length + 1, prompt, []);
-      return this.present(updated, await this.repo.listTurns(sessionId), saved);
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        prompt,
+        [],
+        existingHousehold.displayName,
+      );
+      return this.present(
+        updated,
+        await this.repo.listTurns(sessionId),
+        saved,
+        prompt,
+      );
     }
 
     const options =
@@ -343,8 +358,19 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(sessionId, turns.length + 1, prompt, []);
-      return this.present(updated, await this.repo.listTurns(sessionId), saved);
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        prompt,
+        [],
+        existingHousehold.displayName,
+      );
+      return this.present(
+        updated,
+        await this.repo.listTurns(sessionId),
+        saved,
+        prompt,
+      );
     }
     const missingPrompt = askForMissingSlot(missing, options);
     const assistantQuestion =
@@ -368,8 +394,14 @@ export class CaptureService {
       turns.length + 1,
       assistantQuestion,
       missingPrompt.options,
+      existingHousehold.displayName,
     );
-    return this.present(updated, await this.repo.listTurns(sessionId), saved);
+    return this.present(
+      updated,
+      await this.repo.listTurns(sessionId),
+      saved,
+      assistantQuestion,
+    );
   }
 
   async createSession(
@@ -454,12 +486,14 @@ export class CaptureService {
         0,
         prompt.question,
         prompt.options,
+        existingHousehold.displayName,
         householdIntentOf(input.drafts) ? { slot } : undefined,
       );
       return this.present(
         updated,
         await this.repo.listTurns(session.id),
         savedDrafts,
+        prompt.question,
       );
     }
     const savedDrafts = await this.persistDrafts(
@@ -472,11 +506,18 @@ export class CaptureService {
       draftVersion: 1,
       lastActivityAt: new Date(),
     });
-    await this.appendAssistant(session.id, 0, input.question, []);
+    await this.appendAssistant(
+      session.id,
+      0,
+      input.question,
+      [],
+      existingHousehold.displayName,
+    );
     return this.present(
       updated,
       await this.repo.listTurns(session.id),
       savedDrafts,
+      input.question,
     );
   }
 
@@ -575,6 +616,12 @@ export class CaptureService {
     turnOptions?: {
       preExtracted?: IntentExtractionResult;
       skipUserTurn?: boolean;
+      auditVersions?: {
+        policyVersion?: string;
+        promptVersion?: string;
+        kbVersion?: string;
+        modelVersion?: string;
+      };
     },
   ) {
     let session = await this.requireSession(actor, sessionId);
@@ -615,6 +662,7 @@ export class CaptureService {
       );
     }
 
+    const existingHousehold = await this.householdSnapshot(actor.householdId);
     if (!turnOptions?.skipUserTurn) {
       await this.repo.addTurn({
         sessionId,
@@ -625,11 +673,11 @@ export class CaptureService {
         transcript: modality === 'VOICE' ? text || undefined : undefined,
         normalizedText: text || undefined,
         extractedSlots: input.chip ? input.chip : undefined,
+        redactNames: [existingHousehold.displayName],
       });
     }
 
     const units = await this.loadUnits(actor.householdId);
-    const existingHousehold = await this.householdSnapshot(actor.householdId);
     const context = await this.sanitizeSessionContext(
       actor.householdId,
       asRecord(session.context) as CaptureSessionContext,
@@ -723,7 +771,18 @@ export class CaptureService {
             ...(session.conversationId
               ? { conversationId: session.conversationId }
               : {}),
+            policyVersion: 'capture.policy.v1',
+            kbVersion: 'none',
           }));
+        await this.recordAuditVersions(sessionId, {
+          policyVersion: turnOptions?.auditVersions?.policyVersion,
+          promptVersion:
+            turnOptions?.auditVersions?.promptVersion ??
+            extraction.promptVersion,
+          kbVersion: turnOptions?.auditVersions?.kbVersion,
+          modelVersion:
+            turnOptions?.auditVersions?.modelVersion ?? extraction.modelVersion,
+        });
         const safe = extraction.items.filter((item) =>
           isAllowedIntent(item.intent),
         );
@@ -813,6 +872,7 @@ export class CaptureService {
             turns.length + 1,
             assistantQuestion,
             options,
+            existingHousehold.displayName,
           );
           return this.getSession(actor, sessionId);
         }
@@ -834,6 +894,7 @@ export class CaptureService {
         turns.length + 1,
         clarification,
         [],
+        existingHousehold.displayName,
       );
       return this.getSession(actor, sessionId);
     }
@@ -1132,16 +1193,24 @@ export class CaptureService {
         turns.length,
         question,
         options,
+        existingHousehold.displayName,
         householdIntent ? { slot } : undefined,
       );
     } else {
       question = describeDrafts(inputs);
-      await this.appendAssistant(sessionId, turns.length, question, []);
+      await this.appendAssistant(
+        sessionId,
+        turns.length,
+        question,
+        [],
+        existingHousehold.displayName,
+      );
     }
     return this.present(
       updated,
       await this.repo.listTurns(sessionId),
       updatedDrafts,
+      question,
     );
   }
 
@@ -1152,10 +1221,13 @@ export class CaptureService {
   ) {
     const existing = await this.repo.findCommitByKey(input.idempotencyKey);
     if (existing) {
-      if (
-        existing.sessionId !== sessionId ||
-        existing.householdId !== actor.householdId
-      ) {
+      if (existing.householdId !== actor.householdId) {
+        throw notFound(
+          'CAPTURE_SESSION_NOT_FOUND',
+          'Không tìm thấy phiên nhập liệu.',
+        );
+      }
+      if (existing.sessionId !== sessionId) {
         throw conflict(
           'IDEMPOTENCY_KEY_REUSED',
           'Idempotency key đã được dùng cho phiên khác.',
@@ -1555,11 +1627,13 @@ export class CaptureService {
             }),
           );
         }
+        const sessionVersions = asRecord(session.providerVersions);
         const createdCommit = await tx.captureCommit.create({
           data: {
             id: commitId,
             sessionId,
             householdId: actor.householdId,
+            accountId: actor.accountId,
             draftVersion: input.draftVersion,
             idempotencyKey: input.idempotencyKey,
             status: 'COMMITTED',
@@ -1567,6 +1641,18 @@ export class CaptureService {
             rulePackVersion: 'mvp1',
             validatorVersion: 'v1',
             schemaVersion: 1,
+            policyVersion:
+              typeof sessionVersions.policyVersion === 'string'
+                ? sessionVersions.policyVersion
+                : 'capture.policy.v1',
+            promptVersion:
+              typeof sessionVersions.promptVersion === 'string'
+                ? sessionVersions.promptVersion
+                : 'capture-intent.v1',
+            kbVersion:
+              typeof sessionVersions.kbVersion === 'string'
+                ? sessionVersions.kbVersion
+                : 'none',
             committedAt: new Date(),
           },
         });
@@ -1613,6 +1699,12 @@ export class CaptureService {
         const raced = await this.repo.findCommitByKey(input.idempotencyKey);
         if (raced && raced.householdId === actor.householdId) {
           return this.presentCommit(raced);
+        }
+        if (raced) {
+          throw notFound(
+            'CAPTURE_SESSION_NOT_FOUND',
+            'Không tìm thấy phiên nhập liệu.',
+          );
         }
         throw conflict(
           'IDEMPOTENCY_KEY_REUSED',
@@ -2129,11 +2221,33 @@ export class CaptureService {
     );
   }
 
+  private async recordAuditVersions(
+    sessionId: string,
+    versions: {
+      policyVersion?: string;
+      promptVersion?: string;
+      kbVersion?: string;
+      modelVersion?: string;
+    },
+  ) {
+    await this.repo.updateSession(sessionId, {
+      providerVersions: {
+        policyVersion: versions.policyVersion ?? 'capture.policy.v1',
+        promptVersion: versions.promptVersion ?? 'capture-intent.v1',
+        kbVersion: versions.kbVersion ?? 'none',
+        ...(versions.modelVersion
+          ? { modelVersion: versions.modelVersion }
+          : {}),
+      },
+    });
+  }
+
   private async appendAssistant(
     sessionId: string,
     turnIndex: number,
     question: string,
     options: Array<{ value: string; label: string }>,
+    householdName?: string | null,
     meta?: Record<string, unknown>,
   ) {
     const turns = await this.repo.listTurns(sessionId);
@@ -2144,6 +2258,7 @@ export class CaptureService {
       modality: 'SYSTEM',
       assistantQuestion: question,
       extractedSlots: { options, ...(meta ?? {}) },
+      redactNames: [householdName],
     });
   }
 
@@ -2210,6 +2325,7 @@ export class CaptureService {
     session: CaptureSession,
     turns: CaptureTurn[],
     drafts: EntityDraft[],
+    latestAssistantQuestion?: string,
   ) {
     const latestAssistant = [...turns]
       .reverse()
@@ -2224,7 +2340,8 @@ export class CaptureService {
       context: asRecord(session.context),
       expiresAt: session.expiresAt,
       discardReason: session.discardReason,
-      assistantQuestion: latestAssistant?.assistantQuestion ?? null,
+      assistantQuestion:
+        latestAssistantQuestion ?? latestAssistant?.assistantQuestion ?? null,
       options: Array.isArray(assistantMeta.options)
         ? assistantMeta.options
         : [],
@@ -2259,6 +2376,10 @@ export class CaptureService {
       status: commit.status,
       createdRefs: asArray(commit.createdRefs),
       idempotencyKey: commit.idempotencyKey,
+      accountId: commit.accountId,
+      policyVersion: commit.policyVersion,
+      promptVersion: commit.promptVersion,
+      kbVersion: commit.kbVersion,
       committedAt: commit.committedAt,
     };
   }

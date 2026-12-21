@@ -146,17 +146,21 @@ export class AssistantService {
         throw badRequest('CONVERSATION_CLOSED', 'Cuộc trò chuyện đã đóng.');
       }
     } else {
-      conversation = await this.repo.createConversation(actor.householdId, {
-        screen: input.screenContext?.screen,
-        speciesId: input.screenContext?.speciesId,
-        farmId: input.screenContext?.farmId,
-        siteId: input.screenContext?.siteId,
-        unitId: input.screenContext?.unitId,
-        location: {
-          provinceCode: household.provinceCode,
-          communeCode: household.communeCode,
+      conversation = await this.repo.createConversation(
+        actor.householdId,
+        {
+          screen: input.screenContext?.screen,
+          speciesId: input.screenContext?.speciesId,
+          farmId: input.screenContext?.farmId,
+          siteId: input.screenContext?.siteId,
+          unitId: input.screenContext?.unitId,
+          location: {
+            provinceCode: household.provinceCode,
+            communeCode: household.communeCode,
+          },
         },
-      });
+        actor.accountId,
+      );
     }
 
     if (input.clientMessageId) {
@@ -237,6 +241,8 @@ export class AssistantService {
         const extraction = await this.ai.extract(sourceText, {
           householdId: actor.householdId,
           conversationId: conversation.id,
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          kbVersion: 'none',
         });
         const captureExtraction: IntentExtractionResult = {
           ...extraction,
@@ -301,6 +307,8 @@ export class AssistantService {
         : await this.ai.extract(text, {
             householdId: actor.householdId,
             conversationId: conversation.id,
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            kbVersion: 'none',
           });
       primaryIntent = selectPrimaryIntent(extraction);
       primaryMode = resolveExtractionMode(extraction, primaryIntent);
@@ -437,7 +445,9 @@ export class AssistantService {
       const saved = await this.repo.appendTurn({
         conversationId: conversation.id,
         householdId: actor.householdId,
+        accountId: actor.accountId,
         question: text,
+        redactNames: [household.displayName],
         modality,
         clientMessageId: input.clientMessageId,
         answerText,
@@ -446,6 +456,7 @@ export class AssistantService {
         kbVersion: core.answer?.kbVersion ?? kbVersion,
         modelVersion: core.answer?.modelVersion ?? modelVersion,
         promptVersion: core.answer?.promptVersion ?? promptVersion,
+        policyVersion: core.policyVersion,
         metadata: {
           kind: core.kind,
           intent: primaryIntent,
@@ -903,7 +914,16 @@ export class AssistantService {
       input.actor,
       sessionId,
       { text: input.text, modality },
-      { preExtracted: input.extraction, skipUserTurn: true },
+      {
+        preExtracted: input.extraction,
+        skipUserTurn: true,
+        auditVersions: {
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          promptVersion: 'assistant-capture.v1',
+          kbVersion: 'none',
+          modelVersion: input.extraction.modelVersion,
+        },
+      },
     );
     if (result.state === 'DISCARDED') {
       return {

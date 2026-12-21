@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { redactPii } from '../../../shared/safety/redact.js';
 
 export interface AiCallLogInput {
   requestId: string;
@@ -8,6 +9,8 @@ export interface AiCallLogInput {
   provider: string;
   model: string;
   promptVersion?: string;
+  policyVersion?: string;
+  kbVersion?: string;
   householdId?: string;
   conversationId?: string;
   diagnosisCaseId?: string;
@@ -27,17 +30,23 @@ export class AiCallLogService {
     try {
       await this.prisma.aiCallLog.create({
         data: {
-          requestId: input.requestId,
-          useCase: input.useCase,
-          routeId: input.routeId ?? null,
-          provider: input.provider,
-          model: input.model,
-          promptVersion: input.promptVersion ?? null,
+          requestId: redactPii(input.requestId),
+          useCase: redactPii(input.useCase),
+          routeId: input.routeId ? redactPii(input.routeId) : null,
+          provider: redactPii(input.provider),
+          model: redactPii(input.model),
+          promptVersion: input.promptVersion
+            ? redactPii(input.promptVersion)
+            : null,
+          policyVersion: input.policyVersion
+            ? redactPii(input.policyVersion)
+            : null,
+          kbVersion: input.kbVersion ? redactPii(input.kbVersion) : null,
           householdId: input.householdId ?? null,
           conversationId: input.conversationId ?? null,
           diagnosisCaseId: input.diagnosisCaseId ?? null,
           status: input.status,
-          errorCode: input.errorCode ?? null,
+          errorCode: input.errorCode ? redactPii(input.errorCode) : null,
           latencyMs: input.latencyMs,
           inputTokens: input.inputTokens ?? null,
           outputTokens: input.outputTokens ?? null,

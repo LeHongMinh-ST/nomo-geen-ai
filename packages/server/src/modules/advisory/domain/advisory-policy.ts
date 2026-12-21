@@ -11,6 +11,8 @@ import {
   scopeProvinceCodes as knowledgeScopeProvinceCodes,
 } from '../../knowledge/domain/knowledge.js';
 
+export const ADVISORY_POLICY_VERSION = 'advisory.policy.v1';
+
 export type QuestionRoute = 'QUESTION' | 'SAFETY_CHECK' | 'ACTION' | 'SAFETY';
 
 export const FALLBACK_ANSWER =

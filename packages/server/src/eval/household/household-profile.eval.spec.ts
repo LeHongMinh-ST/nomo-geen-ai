@@ -471,14 +471,17 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     });
     expect(after.goals).toEqual(['family_food']);
 
-    // Reusing the same idempotency key from another household is rejected.
+    // Reusing the same idempotency key from another household is not found.
     await expect(
       world.services.capture.confirm(
         { householdId: uuidv7(), accountId: uuidv7() },
         changed.captureSessionId,
         { draftVersion: changed.draftVersion, idempotencyKey: key },
       ),
-    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
+    });
   });
 
   it('enforces real catalog location pairs on draft creation, correctField and confirm without writes', async () => {
@@ -2484,6 +2487,242 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(finalDraft?.payload).toMatchObject({
       goals: ['market_sale'],
       sensitiveGroups: ['children'],
+    });
+  });
+  it('redacts PII in audit logs and CaptureTurn while recording actor and version audit on household commit', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world, {
+      displayName: 'Hộ nhà Bình',
+      provinceCode: '79',
+      communeCode: '26743',
+    });
+
+    const piiQuestion =
+      'Tôi là Nguyễn Thị Lan, số 0912345678, ở Số 12 ngõ 34 đường Nguyễn Trãi, quận Thanh Xuân. Nhà có trẻ nhỏ, cải ngọt bị sâu tơ xử lý thế nào?';
+    const asked = await world.services.advisory.ask(seeded.actor, {
+      question: piiQuestion,
+    });
+    expect(asked.answerId).toBeTruthy();
+    const answerLogs = await world.memory.prisma.aiAnswerLog.findMany({
+      where: { conversationId: asked.conversationId },
+    });
+    expect(answerLogs).toHaveLength(1);
+    const answerLog = answerLogs[0];
+    expect(answerLog?.accountId).toBe(seeded.accountId);
+    expect(answerLog?.policyVersion).toBe('advisory.policy.v1');
+    expect(answerLog?.question).not.toContain('Nguyễn Thị Lan');
+    expect(answerLog?.question).not.toContain('0912345678');
+    expect(answerLog?.question).not.toContain('Nguyễn Trãi');
+    expect(answerLog?.question).not.toContain('trẻ nhỏ');
+    expect(answerLog?.question).toContain('[phone]');
+    expect(answerLog?.question).toContain('[address]');
+    expect(answerLog?.question).toContain('[sensitive_group]');
+    const conversation =
+      await world.memory.prisma.conversation.findUniqueOrThrow({
+        where: { id: asked.conversationId },
+      });
+    expect(conversation.accountId).toBe(seeded.accountId);
+
+    const captureSession = await world.services.capture.createSession(
+      seeded.actor,
+      { screen: 'voice' },
+    );
+    const captured = await world.services.capture.submitTurn(
+      seeded.actor,
+      captureSession.sessionId,
+      {
+        transcript:
+          'Tôi là Nguyễn Thị Lan, số 0912345678, ở Số 12 ngõ 34 đường Nguyễn Trãi. Khai báo sản xuất: tôi trồng cải ngọt',
+        modality: 'VOICE',
+      },
+    );
+    const turns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: captureSession.sessionId, role: 'USER' },
+    });
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.transcript).not.toContain('Nguyễn Thị Lan');
+    expect(turns[0]?.transcript).not.toContain('0912345678');
+    expect(turns[0]?.transcript).not.toContain('Nguyễn Trãi');
+    expect(turns[0]?.transcript).toContain('[name]');
+    expect(turns[0]?.transcript).toContain('[phone]');
+    expect(turns[0]?.transcript).toContain('[address]');
+    expect(turns[0]?.normalizedText).not.toContain('0912345678');
+    const drafts = await world.memory.prisma.entityDraft.findMany({
+      where: { sessionId: captureSession.sessionId },
+    });
+    expect(drafts.length).toBeGreaterThan(0);
+    expect(
+      drafts.every((draft) => draft.householdId === seeded.householdId),
+    ).toBe(true);
+    expect(drafts.every((draft) => draft.accountId === seeded.accountId)).toBe(
+      true,
+    );
+    expect(captured.drafts.length).toBeGreaterThan(0);
+
+    const started = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2',
+      modality: 'TEXT',
+    });
+    expect(started.kind).toBe('PROPOSAL');
+    const key = `idem-${uuidv7()}`;
+    const commit = await confirmProposal(world, seeded.actor, started, key);
+    expect(commit.accountId).toBe(seeded.accountId);
+    expect(commit.policyVersion).toBe('assistant.mvp1.1');
+    expect(commit.promptVersion).toBe('assistant-capture.v1');
+    expect(commit.kbVersion).toBe('none');
+    const storedCommit =
+      await world.memory.prisma.captureCommit.findUniqueOrThrow({
+        where: { id: commit.commitId },
+      });
+    expect(storedCommit).toMatchObject({
+      householdId: seeded.householdId,
+      accountId: seeded.accountId,
+      policyVersion: 'assistant.mvp1.1',
+      promptVersion: 'assistant-capture.v1',
+      kbVersion: 'none',
+    });
+
+    const updated = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường',
+      modality: 'TEXT',
+    });
+    if (!updated.captureSessionId) {
+      throw new Error('missing capture session');
+    }
+    const assistantTurns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: updated.captureSessionId, role: 'ASSISTANT' },
+    });
+    expect(assistantTurns.length).toBeGreaterThan(0);
+    expect(
+      assistantTurns.some((turn) =>
+        (turn.assistantQuestion ?? '').includes('[sensitive_group]'),
+      ),
+    ).toBe(true);
+    for (const turn of assistantTurns) {
+      expect(turn.assistantQuestion ?? '').not.toContain('trẻ nhỏ');
+      expect(turn.assistantQuestion ?? '').not.toContain('Nguyễn Thị Lan');
+    }
+  });
+
+  it('rejects cross-household conversation, answer, session, draft and commit with 404', async () => {
+    const world = await createEvalWorld();
+    const owner = seedHousehold(world, { displayName: 'Hộ A' });
+    const other = seedHousehold(world, { displayName: 'Hộ B' });
+
+    const asked = await world.services.advisory.ask(owner.actor, {
+      question: 'Sâu tơ trên cải ngọt xử lý thế nào?',
+    });
+    const started = await world.services.assistant.sendMessage(owner.actor, {
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2',
+      modality: 'TEXT',
+    });
+    if (!started.captureSessionId) throw new Error('missing capture session');
+    const ownerSession = await world.services.capture.getSession(
+      owner.actor,
+      started.captureSessionId,
+    );
+    const ownerDraft = ownerSession.drafts[0];
+    if (!ownerDraft) throw new Error('missing draft');
+    const commitKey = `idem-${uuidv7()}`;
+    await confirmProposal(world, owner.actor, started, commitKey);
+    const otherProposal = await world.services.assistant.sendMessage(
+      other.actor,
+      {
+        text: 'Khai báo sản xuất: tôi trồng cải ngọt',
+        modality: 'TEXT',
+      },
+    );
+    if (!otherProposal.captureSessionId) {
+      throw new Error('missing other capture session');
+    }
+
+    await expect(
+      world.services.advisory.getConversation(
+        other.actor.householdId,
+        asked.conversationId,
+      ),
+    ).rejects.toMatchObject({
+      code: 'CONVERSATION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.advisory.ask(other.actor, {
+        question: 'Xin chào',
+        conversationId: asked.conversationId,
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONVERSATION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.assistant.sendMessage(other.actor, {
+        text: 'Xin chào',
+        conversationId: asked.conversationId,
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONVERSATION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.advisory.feedback(other.actor, asked.answerId, {
+        rating: 'USEFUL',
+      }),
+    ).rejects.toMatchObject({ code: 'ANSWER_NOT_FOUND', httpStatus: 404 });
+
+    await expect(
+      world.services.capture.getSession(other.actor, started.captureSessionId),
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.capture.correctField(
+        other.actor,
+        started.captureSessionId,
+        {
+          draftId: ownerDraft.draftId,
+          path: 'displayName',
+          value: 'X',
+          source: 'user_text',
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.capture.correctField(
+        other.actor,
+        otherProposal.captureSessionId,
+        {
+          draftId: ownerDraft.draftId,
+          path: 'displayName',
+          value: 'X',
+          source: 'user_text',
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'DRAFT_NOT_FOUND', httpStatus: 404 });
+    await expect(
+      world.services.capture.confirm(other.actor, started.captureSessionId, {
+        draftVersion: 1,
+        idempotencyKey: `foreign-${uuidv7()}`,
+      }),
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
+    });
+    await expect(
+      world.services.capture.confirm(
+        other.actor,
+        otherProposal.captureSessionId,
+        {
+          draftVersion: otherProposal.draftVersion ?? 1,
+          idempotencyKey: commitKey,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'CAPTURE_SESSION_NOT_FOUND',
+      httpStatus: 404,
     });
   });
 });

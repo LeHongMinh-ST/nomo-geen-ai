@@ -23,6 +23,7 @@ import {
 } from '../domain/advisory.repository.js';
 import {
   ACTION_ESCALATE_ANSWER,
+  ADVISORY_POLICY_VERSION,
   classifyQuestion,
   describeKnowledgeScope,
   FALLBACK_ANSWER,
@@ -68,7 +69,10 @@ export class AdvisoryService {
     private readonly safety: SafetyDecisionPort,
   ) {}
 
-  async ask(actor: { householdId: string }, input: AskQuestionInput) {
+  async ask(
+    actor: { householdId: string; accountId?: string },
+    input: AskQuestionInput,
+  ) {
     const question = input.question.trim();
     if (!question) {
       throw badRequest('QUESTION_REQUIRED', 'Câu hỏi không được để trống.');
@@ -89,14 +93,18 @@ export class AdvisoryService {
         throw badRequest('CONVERSATION_CLOSED', 'Cuộc trò chuyện đã đóng.');
       }
     } else {
-      conversation = await this.repo.createConversation(actor.householdId, {
-        screen: input.screen,
-        speciesId: input.speciesId,
-        location: {
-          provinceCode: household.provinceCode,
-          communeCode: household.communeCode,
+      conversation = await this.repo.createConversation(
+        actor.householdId,
+        {
+          screen: input.screen,
+          speciesId: input.speciesId,
+          location: {
+            provinceCode: household.provinceCode,
+            communeCode: household.communeCode,
+          },
         },
-      });
+        actor.accountId,
+      );
     }
 
     const modality: MessageModality = input.modality ?? 'TEXT';
@@ -108,7 +116,9 @@ export class AdvisoryService {
     const saved = await this.repo.appendExchange({
       conversationId: conversation.id,
       householdId: actor.householdId,
+      accountId: actor.accountId,
       question,
+      redactNames: [household.displayName],
       modality,
       answerText: answer.text,
       answerKind: answer.answerKind,
@@ -116,6 +126,7 @@ export class AdvisoryService {
       kbVersion: answer.kbVersion,
       modelVersion: answer.modelVersion,
       promptVersion: answer.promptVersion,
+      policyVersion: ADVISORY_POLICY_VERSION,
     });
     return this.response(saved, conversation.id, answer);
   }
@@ -125,7 +136,7 @@ export class AdvisoryService {
    * Assistant facade can own the single conversation history and idempotency.
    */
   async generateAnswer(
-    actor: { householdId: string },
+    actor: { householdId: string; accountId?: string },
     input: AskQuestionInput,
   ): Promise<AdvisoryAnswer> {
     const question = input.question.trim();
@@ -222,6 +233,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           speciesId: input.speciesId,
@@ -254,6 +266,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           speciesId: input.speciesId,
@@ -302,6 +315,8 @@ export class AdvisoryService {
       {
         householdId: actor.householdId,
         conversationId: input.conversationId,
+        policyVersion: ADVISORY_POLICY_VERSION,
+        kbVersion: retrieved.kbVersion,
       },
     );
     const validated = validateGroundedAnswer({
@@ -317,6 +332,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           provinceCode: location.provinceCode,
@@ -379,8 +395,12 @@ export class AdvisoryService {
     return this.repo.listConversations(householdId);
   }
 
-  createConversation(householdId: string) {
-    return this.repo.createConversation(householdId, { screen: 'ai' });
+  createConversation(actor: { householdId: string; accountId?: string }) {
+    return this.repo.createConversation(
+      actor.householdId,
+      { screen: 'ai' },
+      actor.accountId,
+    );
   }
 
   async getConversation(householdId: string, id: string) {

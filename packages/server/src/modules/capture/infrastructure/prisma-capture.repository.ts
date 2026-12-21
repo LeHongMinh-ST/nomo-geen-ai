@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type EntityDraft, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { redactPii } from '../../../shared/safety/redact.js';
 import type {
   CaptureRepository,
   CreateCaptureSessionInput,
@@ -56,11 +57,18 @@ export class PrismaCaptureRepository implements CaptureRepository {
       discardReason?: string | null;
       lastActivityAt?: Date;
       expiresAt?: Date;
+      providerVersions?: Record<string, unknown>;
     },
   ) {
+    const { providerVersions, ...rest } = data;
     return this.prisma.captureSession.update({
       where: { id },
-      data,
+      data: {
+        ...rest,
+        ...(providerVersions !== undefined
+          ? { providerVersions: json(providerVersions) }
+          : {}),
+      },
     });
   }
 
@@ -87,7 +95,9 @@ export class PrismaCaptureRepository implements CaptureRepository {
     normalizedText?: string;
     extractedSlots?: unknown;
     assistantQuestion?: string;
+    redactNames?: Array<string | null | undefined>;
   }) {
+    const options = { names: input.redactNames };
     return this.prisma.captureTurn.create({
       data: {
         id: uuidv7(),
@@ -96,13 +106,22 @@ export class PrismaCaptureRepository implements CaptureRepository {
         turnIndex: input.turnIndex,
         role: input.role,
         modality: input.modality,
-        transcript: input.transcript,
-        normalizedText: input.normalizedText,
+        transcript:
+          input.transcript !== undefined
+            ? redactPii(input.transcript, options)
+            : undefined,
+        normalizedText:
+          input.normalizedText !== undefined
+            ? redactPii(input.normalizedText, options)
+            : undefined,
         extractedSlots:
           input.extractedSlots !== undefined
             ? json(input.extractedSlots)
             : undefined,
-        assistantQuestion: input.assistantQuestion,
+        assistantQuestion:
+          input.assistantQuestion !== undefined
+            ? redactPii(input.assistantQuestion, options)
+            : undefined,
       },
     });
   }
@@ -135,6 +154,9 @@ export class PrismaCaptureRepository implements CaptureRepository {
     }>,
   ): Promise<EntityDraft[]> {
     return this.prisma.$transaction(async (tx) => {
+      const session = await tx.captureSession.findUniqueOrThrow({
+        where: { id: sessionId },
+      });
       await tx.entityDraft.deleteMany({ where: { sessionId } });
       const created: EntityDraft[] = [];
       for (const draft of drafts) {
@@ -143,6 +165,8 @@ export class PrismaCaptureRepository implements CaptureRepository {
             data: {
               id: uuidv7(),
               sessionId,
+              householdId: session.householdId,
+              accountId: session.accountId,
               operation: draft.operation,
               entityType: draft.entityType,
               targetId: draft.targetId ?? null,

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type FeedbackRating, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { redactPii } from '../../../shared/safety/redact.js';
 import type {
   AdvisoryRepository,
   AppendExchangeInput,
@@ -15,11 +16,16 @@ const json = (value: unknown): Prisma.InputJsonValue =>
 export class PrismaAdvisoryRepository implements AdvisoryRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  createConversation(householdId: string, context: Record<string, unknown>) {
+  createConversation(
+    householdId: string,
+    context: Record<string, unknown>,
+    accountId?: string,
+  ) {
     return this.prisma.conversation.create({
       data: {
         id: uuidv7(),
         householdId,
+        accountId: accountId ?? null,
         context: json(context),
       },
     });
@@ -63,11 +69,13 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
           id: uuidv7(),
           conversationId: input.conversationId,
           householdId: input.householdId,
-          question: input.question,
+          accountId: input.accountId ?? null,
+          question: redactPii(input.question, { names: input.redactNames }),
           citations: json(input.citations),
           answerKind: input.answerKind,
           modelVersion: input.modelVersion,
           promptVersion: input.promptVersion,
+          policyVersion: input.policyVersion ?? null,
           kbVersion: input.kbVersion,
         },
       });
@@ -132,11 +140,13 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
               id: uuidv7(),
               conversationId: input.conversationId,
               householdId: input.householdId,
-              question: input.question,
+              accountId: input.accountId ?? null,
+              question: redactPii(input.question, { names: input.redactNames }),
               citations: json(input.citations),
               answerKind: input.answerKind,
               modelVersion: input.modelVersion,
               promptVersion: input.promptVersion,
+              policyVersion: input.policyVersion ?? null,
               kbVersion: input.kbVersion,
             },
           })

@@ -258,6 +258,8 @@ describeDb('Capture farm profile + memory integration', () => {
     expect(extractMock).toHaveBeenCalledWith(expect.any(String), {
       householdId: h.householdId,
       conversationId,
+      policyVersion: 'capture.policy.v1',
+      kbVersion: 'none',
     });
     expect(first.state).toBe('CLARIFYING');
     expect(first.assistantQuestion).toMatch(/tỉnh|xã/i);
