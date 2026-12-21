@@ -33,7 +33,7 @@ const household = {
   householdId: 'hh-1',
   displayName: 'Nguyễn Thị Lan',
   provinceCode: '01',
-  communeCode: '00001',
+  communeCode: '00004',
   textScale: 'normal',
   voiceEnabled: true,
   notifyWeather: true,

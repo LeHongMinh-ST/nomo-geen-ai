@@ -525,10 +525,10 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
           id: uuidv7(),
           kind: 'COMMUNE',
           code,
-          name: 'Xã An Bình',
-          normalizedName: normalizeText('Xã An Bình'),
+          name: 'Xã Trùng Địa Danh',
+          normalizedName: normalizeText('Xã Trùng Địa Danh'),
           parentCode,
-          aliases: ['An Bình'],
+          aliases: ['Trùng Địa Danh'],
           isGeneric: false,
         },
       });
@@ -536,8 +536,8 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     }
     await seedKnowledge({
       id: uuidv7(),
-      title: 'Phòng trừ sâu tơ trên cải ngọt tại xã An Bình',
-      summary: 'Sâu tơ trên cải ngọt tại xã An Bình: bắt sâu thủ công.',
+      title: 'Phòng trừ sâu tơ trên cải ngọt tại xã Trùng Địa Danh',
+      summary: 'Sâu tơ trên cải ngọt tại xã Trùng Địa Danh: bắt sâu thủ công.',
       content: 'Kiểm tra mặt dưới lá vào sáng sớm.',
       scope: {
         communeCodes: ['00004'],
@@ -547,7 +547,8 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
       status: 'APPROVED',
     });
 
-    const question = 'Sâu tơ trên cải ngọt tại xã An Bình xử lý thế nào?';
+    const question =
+      'Sâu tơ trên cải ngọt tại xã Trùng Địa Danh xử lý thế nào?';
     created.questions.push(question);
     const answer = await advisory.generateAnswer(
       { householdId },
@@ -566,8 +567,8 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     expect(unanswered?.context).toMatchObject({
       reason: 'AMBIGUOUS_REGION',
       candidates: expect.arrayContaining([
-        'Xã An Bình, Thành phố Hà Nội',
-        'Xã An Bình, Thành phố Hồ Chí Minh',
+        'Xã Trùng Địa Danh, Thành phố Hà Nội',
+        'Xã Trùng Địa Danh, Thành phố Hồ Chí Minh',
       ]),
     });
   });

@@ -110,9 +110,9 @@ describe('FarmRecords domain policies', () => {
     expect(() => assertFarmLocation('ACTIVE', '01', null)).toThrow(
       /đủ tỉnh và xã/,
     );
-    expect(assertFarmLocation('ACTIVE', '01', '00001')).toEqual({
+    expect(assertFarmLocation('ACTIVE', '01', '00004')).toEqual({
       provinceCode: '01',
-      communeCode: '00001',
+      communeCode: '00004',
     });
     expect(assertFarmLocation('ARCHIVED', null, null)).toEqual({
       provinceCode: null,

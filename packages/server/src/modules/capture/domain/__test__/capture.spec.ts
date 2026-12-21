@@ -82,7 +82,7 @@ describe('Capture domain', () => {
 
     draft.payload.displayName = 'Vườn nhà Lan';
     draft.payload.provinceCode = '01';
-    draft.payload.communeCode = '00001';
+    draft.payload.communeCode = '00004';
     draft.fieldProvenance.push(
       {
         path: 'displayName',
@@ -98,7 +98,7 @@ describe('Capture domain', () => {
       },
       {
         path: 'communeCode',
-        value: '00001',
+        value: '00004',
         source: 'user_text',
         status: 'auto',
       },

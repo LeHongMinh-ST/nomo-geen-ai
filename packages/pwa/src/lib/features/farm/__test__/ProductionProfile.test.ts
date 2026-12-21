@@ -35,7 +35,7 @@ function makeFarm(overrides: Partial<FarmProfileFarm> = {}): FarmProfileFarm {
 		householdId: 'hh-1',
 		displayName: 'Vườn E2E',
 		provinceCode: '01',
-		communeCode: '00001',
+		communeCode: '00004',
 		type: 'GARDEN',
 		status: 'ACTIVE',
 		isDefault: true,
@@ -54,7 +54,7 @@ function makeFarm(overrides: Partial<FarmProfileFarm> = {}): FarmProfileFarm {
 		updatedBy: 'acc-1',
 		createdAt: recent,
 		updatedAt: recent,
-		location: { provinceCode: '01', communeCode: '00001' },
+		location: { provinceCode: '01', communeCode: '00004' },
 		...overrides,
 	};
 }
@@ -255,7 +255,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 				householdId: 'hh-1',
 				displayName: 'Nguyễn Thị Lan',
 				provinceCode: '01',
-				communeCode: '00001',
+				communeCode: '00004',
 				textScale: 'normal',
 				voiceEnabled: true,
 				notifyWeather: true,

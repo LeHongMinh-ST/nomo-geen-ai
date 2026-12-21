@@ -331,7 +331,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         password: 'MatKhau123',
         displayName: `Hộ test ${label}`,
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
       },
     });
     expect(response.statusCode).toBe(201);
@@ -365,7 +365,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
         householdId: household.householdId,
         displayName: `Farm ${runId}`,
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         isDefault: true,
       },
     });

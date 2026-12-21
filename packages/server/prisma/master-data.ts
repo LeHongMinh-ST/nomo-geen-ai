@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import type { Prisma, PrismaClient, ReferenceKind } from '@prisma/client';
 import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
+import {
+  buildAdminUnitReferenceEntries,
+  LEGACY_ADMIN_UNIT_CODES,
+} from '../src/modules/knowledge/domain/admin-unit-catalog.js';
 import { SPECIES_SEED } from '../src/modules/knowledge/domain/species-catalog.js';
 import { normalizeText } from '../src/shared/text/text.util.js';
 
@@ -15,30 +18,12 @@ interface MasterReferenceEntry {
   metadata?: Record<string, unknown>;
 }
 
-interface AdminUnitProvince {
-  code: string;
-  name: string;
-  wards: Array<{ code: string; name: string }>;
-}
-
-interface LocationCoordinates {
-  lat: number;
-  lon: number;
-}
-
-interface LocationCoordinatesFile {
-  provinces: Record<string, LocationCoordinates>;
-  communes: Record<string, LocationCoordinates>;
-}
-
 export interface MasterSeedSummary {
   species: number;
   provinces: number;
   communes: number;
   careTemplates: number;
 }
-
-const LEGACY_COMMUNE_CODES = ['00001', '26734'];
 
 const SEED_SPECIES: MasterReferenceEntry[] = SPECIES_SEED.map((entry) => ({
   kind: 'SPECIES' as const,
@@ -48,76 +33,6 @@ const SEED_SPECIES: MasterReferenceEntry[] = SPECIES_SEED.map((entry) => ({
   isGeneric: entry.isGeneric ?? false,
   metadata: { domain: entry.domain },
 }));
-
-const UNIT_PREFIX = /^(Thành phố|Tỉnh|Phường|Xã|Thị trấn|Đặc khu)\s+/i;
-
-function provinceAliases(province: AdminUnitProvince): string[] {
-  const aliases = [province.name.replace(UNIT_PREFIX, '').trim()];
-  if (province.code === '79') aliases.push('TP.HCM', 'TPHCM');
-  return [...new Set(aliases.filter(Boolean))];
-}
-
-function coordinateMetadata(
-  code: string,
-  coordinates: LocationCoordinates | undefined,
-): Record<string, unknown> | undefined {
-  if (!coordinates) return undefined;
-  if (!Number.isFinite(coordinates.lat) || !Number.isFinite(coordinates.lon)) {
-    throw new Error(`Tọa độ không hợp lệ cho đơn vị hành chính ${code}.`);
-  }
-  return { lat: coordinates.lat, lon: coordinates.lon };
-}
-
-function buildAdminUnitEntries(): {
-  provinces: number;
-  communes: number;
-  entries: MasterReferenceEntry[];
-} {
-  const provinces = JSON.parse(
-    readFileSync(
-      new URL('./seed-data/vn-admin-units.json', import.meta.url),
-      'utf8',
-    ),
-  ) as AdminUnitProvince[];
-  const coordinates = JSON.parse(
-    readFileSync(
-      new URL('./seed-data/vn-location-coordinates.json', import.meta.url),
-      'utf8',
-    ),
-  ) as LocationCoordinatesFile;
-  const entries: MasterReferenceEntry[] = [];
-  let communeCount = 0;
-  for (const province of provinces) {
-    const provinceCoordinates = coordinates.provinces[province.code];
-    if (!provinceCoordinates) {
-      throw new Error(
-        `Thiếu tọa độ tỉnh/thành ${province.code} (${province.name}).`,
-      );
-    }
-    entries.push({
-      kind: 'PROVINCE',
-      code: province.code,
-      name: province.name,
-      aliases: provinceAliases(province),
-      metadata: coordinateMetadata(province.code, provinceCoordinates),
-    });
-    for (const ward of province.wards) {
-      communeCount += 1;
-      entries.push({
-        kind: 'COMMUNE',
-        code: ward.code,
-        name: ward.name,
-        parentCode: province.code,
-        aliases: [ward.name.replace(UNIT_PREFIX, '').trim()].filter(Boolean),
-        metadata: coordinateMetadata(
-          ward.code,
-          coordinates.communes[ward.code],
-        ),
-      });
-    }
-  }
-  return { provinces: provinces.length, communes: communeCount, entries };
-}
 
 function json(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
@@ -154,7 +69,7 @@ function referenceUpsert(entry: MasterReferenceEntry) {
 async function seedAdminUnits(
   prisma: PrismaClient,
 ): Promise<{ provinces: number; communes: number }> {
-  const { provinces, communes, entries } = buildAdminUnitEntries();
+  const { provinces, communes, entries } = buildAdminUnitReferenceEntries();
   for (let index = 0; index < entries.length; index += 150) {
     const chunk = entries.slice(index, index + 150);
     await prisma.$transaction(
@@ -164,7 +79,10 @@ async function seedAdminUnits(
     );
   }
   await prisma.referenceEntry.deleteMany({
-    where: { kind: 'COMMUNE', code: { in: LEGACY_COMMUNE_CODES } },
+    where: {
+      kind: 'COMMUNE',
+      code: { in: [...LEGACY_ADMIN_UNIT_CODES] },
+    },
   });
   return { provinces, communes };
 }

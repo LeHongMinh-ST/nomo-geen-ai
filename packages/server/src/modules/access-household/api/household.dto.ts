@@ -31,7 +31,7 @@ export class UpdateLocationDto {
   @MaxLength(10)
   provinceCode!: string;
 
-  @ApiProperty({ example: '00001' })
+  @ApiProperty({ example: '00004' })
   @IsString()
   @MaxLength(10)
   communeCode!: string;

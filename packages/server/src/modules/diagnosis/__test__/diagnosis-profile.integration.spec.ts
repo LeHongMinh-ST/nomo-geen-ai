@@ -103,7 +103,7 @@ describeDb('Diagnosis + health profile integration', () => {
         ownerAccountId: accountId,
         displayName: `Hộ ${label}`,
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         status: 'ARCHIVED',
       },
     });
@@ -121,7 +121,7 @@ describeDb('Diagnosis + health profile integration', () => {
         householdId,
         displayName: `Vườn ${label}`,
         provinceCode: '01',
-        communeCode: '00001',
+        communeCode: '00004',
         type: 'GARDEN',
         status: 'ACTIVE',
         isDefault: true,
