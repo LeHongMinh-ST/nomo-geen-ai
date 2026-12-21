@@ -25,7 +25,7 @@ import {
 	isAiDiagnosisPhotoPayload,
 } from './diagnosis-in-conversation';
 
-const OFFLINE_MESSAGE = 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+const OFFLINE_MESSAGE = aiCenterCopy.errors.offline;
 
 interface AssistantChoice {
 	value: string;
@@ -106,8 +106,8 @@ function isNetworkFailure(cause: unknown): boolean {
 }
 
 /**
- * Conversation state for the unified /ai screen on top of the real Assistant
- * API. Keeps one conversationId across turns, forwards the open capture
+ * Conversation state for the unified /voice screen (legacy /ai redirects here)
+ * on top of the real Assistant API. Keeps one conversationId across turns, forwards the open capture
  * session for CLARIFY/PROPOSAL continuations, retries with the same
  * clientMessageId when a conversation already exists, and runs photo
  * diagnosis cases inside the same conversation timeline.

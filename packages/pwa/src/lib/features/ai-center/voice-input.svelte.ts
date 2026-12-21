@@ -1,5 +1,6 @@
 import { apiErrorMessage } from '#lib/kernel/api/errors';
 import { isNavigatorOnline } from '#lib/offline';
+import { aiCenterCopy } from './ai-center-constants';
 
 export type VoiceInputStatus = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
@@ -107,14 +108,7 @@ async function toWavBlob(blob: Blob): Promise<Blob> {
 	}
 }
 
-export const voiceInputCopy = {
-	unavailable: 'Thiết bị chưa hỗ trợ ghi âm. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	denied: 'Chưa được cấp quyền mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	openFailed: 'Không mở được mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-	offline: 'Chưa có mạng để chuyển lời. Bạn có thể gõ chữ hoặc thử lại khi có mạng.',
-	empty: 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp em.',
-	asrFailed: 'Chưa chuyển lời được. Bạn có thể gõ chữ hoặc thử lại.',
-} as const;
+export const voiceInputCopy = aiCenterCopy.voiceInput;
 
 /**
  * Push-to-talk recorder + ASR upload for the AI Center composer. Every failure

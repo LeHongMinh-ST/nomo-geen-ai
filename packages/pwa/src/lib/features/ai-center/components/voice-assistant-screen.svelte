@@ -39,6 +39,7 @@
 
 	let { client }: Props = $props();
 	const apiClient = untrack(() => client ?? api);
+	const screenCopy = aiCenterCopy.voiceScreen;
 	const controller = createAiCenterController(apiClient, {
 		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
 	});
@@ -89,6 +90,12 @@
 	})();
 	const photoDomainCopy = $derived(
 		diagnosisDomainCopy[photoDomain ?? 'CROP'] ?? diagnosisDomainCopy.CROP,
+	);
+	const photoCopy = aiCenterCopy.diagnosis;
+	const photoSheetCopy = $derived(
+		photoDomain
+			? screenCopy.photoDomain[photoDomain]
+			: { title: photoCopy.sheetTitle, description: photoCopy.sheetDescription },
 	);
 	let scrollEl = $state<HTMLElement | null>(null);
 	let online = $state(isNavigatorOnline());
@@ -417,7 +424,7 @@
 
 	function deferClarify(turn: AssistantTurn): void {
 		if (!turn.captureSessionId || controller.sending) return;
-		void controller.chooseClarification({ value: 'defer', label: 'Để sau' });
+		void controller.chooseClarification({ value: 'defer', label: screenCopy.defer });
 	}
 
 	async function submitFeedback(
@@ -451,8 +458,6 @@
 			failedConversationId = item.id;
 		}
 	}
-
-	const photoCopy = aiCenterCopy.diagnosis;
 
 	function resetPhotoDraft(): void {
 		revokePreviewUrl(photoPreviewUrl);
@@ -551,7 +556,7 @@
 			<button
 				type="button"
 				class="ng-btn"
-				aria-label="Quay lại"
+				aria-label={aiCenterCopy.backLabel}
 				onclick={() => goBack(resolve(aiCenterRoutes.home))}
 				style="position:absolute;left:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 			>
@@ -561,9 +566,9 @@
 			<button
 				type="button"
 				class="ng-btn"
-				aria-label={greetingSpeaking ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+				aria-label={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
 				aria-pressed={greetingSpeaking}
-				title={greetingSpeaking ? 'Dừng đọc lời chào' : 'Nghe lại lời chào'}
+				title={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
 				onclick={readGreeting}
 				style="position:absolute;right:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;box-shadow:0 1px 3px rgba(16,38,26,0.06);"
 			>
@@ -584,12 +589,12 @@
 						type="button"
 						class="ng-btn"
 						aria-label={typing
-							? 'Gửi câu hỏi'
+							? screenCopy.sendQuestion
 							: recording
-								? 'Dừng và gửi'
+								? screenCopy.stopAndSend
 								: voiceInput.status === 'transcribing'
-									? 'Đang chuyển lời'
-									: 'Bắt đầu nói'}
+									? screenCopy.transcribing
+									: screenCopy.startSpeaking}
 						disabled={voiceInput.status === 'transcribing'}
 						onclick={primaryAction}
 						style="width:128px;height:128px;border-radius:999px;background:#1E8B3C;box-shadow:0 12px 30px rgba(30,139,60,0.35);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
@@ -631,14 +636,14 @@
 				style="position:absolute;left:20px;right:20px;top:494px;padding:16px 18px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);box-sizing:border-box;"
 			>
 				<span style="font-size:14px;color:#5F6F66;">
-					{typing ? 'Gõ câu hỏi' : `Đang nghe · ${listenTimeLabel}`}
+					{typing ? screenCopy.typingLabel : screenCopy.listeningLabel(listenTimeLabel)}
 				</span>
 				{#if typing}
 					<div style="margin-top:6px;">
 						<BasicInput
 							bind:value={draft}
-							aria-label="Câu hỏi cho trợ lý AI"
-							placeholder="Nhập câu hỏi hoặc điều cần khai báo…"
+							aria-label={screenCopy.promptAria}
+							placeholder={screenCopy.promptPlaceholder}
 							style="font-size:20px;line-height:28px;font-weight:600;"
 						/>
 					</div>
@@ -655,7 +660,7 @@
 						{:else if voiceInput.status === 'transcribing'}
 							<span style="color:#5F6F66">{aiCenterCopy.mic.transcribing}</span>
 						{:else}
-							<span style="color:#5F6F66">Nói hoặc gõ câu hỏi để bắt đầu</span>
+							<span style="color:#5F6F66">{screenCopy.promptIdle}</span>
 						{/if}
 					</p>
 				{/if}
@@ -677,11 +682,11 @@
 				style="position:absolute;left:0;right:0;top:626px;margin:0;text-align:center;font-size:15px;color:#3F5560;"
 			>
 				{#if typing}
-					Bấm nút giữa để gửi câu hỏi
+					{screenCopy.hintTyping}
 				{:else if recording}
-					Ngừng nói và bấm nút để gửi
+					{screenCopy.hintRecording}
 				{:else}
-					Ngừng nói 2 giây là AI trả lời
+					{screenCopy.hintIdle}
 				{/if}
 			</p>
 
@@ -708,7 +713,7 @@
 				<button
 					type="button"
 					class="ng-btn"
-					aria-label="Huỷ"
+					aria-label={screenCopy.cancel}
 					onclick={() => goBackTo(resolve(aiCenterRoutes.home))}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
 				>
@@ -717,12 +722,16 @@
 					>
 						<NgIcon name="x" size={24} stroke="#10261A" strokeWidth={2} />
 					</span>
-					Huỷ
+					{screenCopy.cancel}
 				</button>
 				<button
 					type="button"
 					class="ng-btn"
-					aria-label={typing ? 'Gửi câu hỏi' : recording ? 'Dừng và gửi' : 'Bắt đầu nói'}
+					aria-label={typing
+						? screenCopy.sendQuestion
+						: recording
+							? screenCopy.stopAndSend
+							: screenCopy.startSpeaking}
 					onclick={primaryAction}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#1B7A34;background:transparent;border:0;padding:0;"
 				>
@@ -743,12 +752,12 @@
 							<path d="M5 12h14 M13 6l6 6-6 6" />
 						</svg>
 					</span>
-					Gửi
+					{screenCopy.send}
 				</button>
 				<button
 					type="button"
 					class="ng-btn"
-					aria-label="Gõ câu hỏi"
+					aria-label={screenCopy.typingLabel}
 					aria-pressed={typing}
 					onclick={typing ? () => (typing = false) : startTyping}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
@@ -758,7 +767,7 @@
 					>
 						<NgIcon name="keyboard" size={24} stroke="#10261A" strokeWidth={1.8} />
 					</span>
-					Gõ chữ
+					{screenCopy.type}
 				</button>
 			</div>
 		</div>
@@ -774,13 +783,13 @@
 					style="height:42px;padding:0 14px 0 10px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);color:#10261A;font-size:15px;font-weight:500;display:flex;align-items:center;gap:6px;border:0;"
 				>
 					<NgIcon name="home" size={18} stroke="#1B7A34" strokeWidth={1.9} />
-					Trang chủ
+					{screenCopy.home}
 				</button>
 				<div style="display:flex;align-items:center;gap:6px;">
 					<button
 						type="button"
 						class="ng-btn"
-						aria-label="Lịch sử hội thoại"
+						aria-label={screenCopy.historyAria}
 						onclick={openHistory}
 						style="width:38px;height:38px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
@@ -789,7 +798,7 @@
 					<button
 						type="button"
 						class="ng-btn"
-						aria-label="Hội thoại mới"
+						aria-label={screenCopy.newConversationAria}
 						onclick={startNewConversation}
 						style="width:38px;height:38px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
@@ -799,10 +808,10 @@
 				<button
 					type="button"
 					class="ng-btn"
-					onclick={() => void goto('/farm')}
+					onclick={() => void goto(resolve(aiCenterRoutes.farm))}
 					style="height:42px;padding:0 10px 0 14px;border-radius:999px;background:#FFFFFF;box-shadow:0 1px 3px rgba(16,38,26,0.08);color:#10261A;font-size:15px;font-weight:500;display:flex;align-items:center;gap:4px;border:0;"
 				>
-					Hồ sơ vườn
+					{screenCopy.profile}
 					<NgIcon name="chevron-right" size={16} stroke="#1B7A34" strokeWidth={2} />
 				</button>
 			</div>
@@ -837,7 +846,7 @@
 								{#if turn.modality === 'VOICE'}
 									<NgIcon name="mic" size={13} stroke="#FFFFFF" strokeWidth={2} />
 								{/if}
-								{turn.modality === 'VOICE' ? 'Bạn vừa nói' : 'Bạn hỏi'}
+								{turn.modality === 'VOICE' ? screenCopy.userVoice : screenCopy.userAsk}
 							</span>
 							{turn.text}
 						</div>
@@ -866,11 +875,11 @@
 											></span>
 										{/each}
 									</span>
-									AI đang đọc
+									{screenCopy.aiReading}
 									<button
 										type="button"
 										class="ng-btn"
-										aria-label="Tạm dừng"
+										aria-label={screenCopy.pause}
 										onclick={() => toggleAnswerRead(turn)}
 										style="width:30px;height:30px;border-radius:999px;background:#E4F5E8;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 									>
@@ -893,23 +902,23 @@
 								type="button"
 								class="ng-btn"
 								aria-label={readAloud.speaking(turn.id)
-									? 'Dừng đọc câu trả lời'
-									: 'Nghe lại câu trả lời'}
+									? screenCopy.answerStop
+									: screenCopy.answerReplay}
 								aria-pressed={readAloud.speaking(turn.id)}
 								onclick={() => toggleAnswerRead(turn)}
 								style="flex:1;height:48px;border-radius:999px;background:#FFFFFF;color:#10261A;border:1px solid #DCE6DF;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;"
 							>
 								<NgIcon name="play" size={20} stroke="#1B7A34" strokeWidth={2} />
-								Nghe lại
+								{screenCopy.answerReply}
 							</button>
 							<button
 								type="button"
 								class="ng-btn"
-								onclick={() => void goto(resolve('/farm'))}
+								onclick={() => void goto(resolve(aiCenterRoutes.farm))}
 								style="flex:1;height:48px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-weight:500;box-shadow:0 4px 12px rgba(30,139,60,0.28);font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;box-sizing:border-box;"
 							>
 								<NgIcon name="save" size={20} stroke="#FFFFFF" strokeWidth={2} />
-								Lưu vào hồ sơ
+								{screenCopy.saveToProfile}
 							</button>
 						</div>
 					{:else if turn.kind === 'CLARIFY'}
@@ -952,7 +961,7 @@
 									onclick={() => deferClarify(turn)}
 									style="align-self:flex-start;min-height:44px;border-radius:999px;border:1px dashed #DCE6DF;background:#FFFFFF;padding:0 16px;font-size:15px;color:#5F6F66;"
 								>
-									Để sau
+									{screenCopy.defer}
 								</button>
 							{/if}
 						</article>
@@ -1045,7 +1054,7 @@
 					<button
 						type="button"
 						class="ng-btn"
-						aria-label="Chụp ảnh chẩn đoán"
+						aria-label={screenCopy.photoAria}
 						disabled={controller.scanningPhoto}
 						onclick={openPhotoSheet}
 						style="width:48px;height:48px;flex-shrink:0;border-radius:999px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #DCEBE0;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
@@ -1057,15 +1066,15 @@
 					>
 						<BasicInput
 							bind:value={followUp}
-							aria-label="Hỏi thêm"
-							placeholder="Hỏi thêm…"
+							aria-label={screenCopy.followUpAria}
+							placeholder={screenCopy.followUpPlaceholder}
 							style="font-size:15px;"
 						/>
 					</div>
 					<button
 						type="submit"
 						class="ng-btn"
-						aria-label={followUp.trim() ? 'Gửi câu hỏi' : 'Nói bằng giọng nói'}
+						aria-label={followUp.trim() ? screenCopy.sendQuestion : screenCopy.followUpVoiceAria}
 						style="width:54px;height:54px;flex-shrink:0;border-radius:999px;background:#1E8B3C;box-shadow:0 4px 12px rgba(30,139,60,0.3);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
 						{#if followUp.trim()}
@@ -1134,18 +1143,8 @@
 
 <BottomSheet
 	bind:open={photoOpen}
-	title={photoDomain === 'LIVESTOCK'
-		? 'Chẩn đoán ảnh vật nuôi'
-		: photoDomain === 'AQUA'
-			? 'Chẩn đoán ảnh thủy sản'
-			: photoDomain === 'CROP'
-				? 'Chẩn đoán ảnh cây trồng'
-				: photoCopy.sheetTitle}
-	description={photoDomain === 'LIVESTOCK'
-		? 'Gửi ảnh vật nuôi để trợ lý chẩn đoán ngay trong hội thoại này.'
-		: photoDomain === 'AQUA'
-			? 'Gửi ảnh cá/tôm để trợ lý chẩn đoán ngay trong hội thoại này.'
-			: photoCopy.sheetDescription}
+	title={photoSheetCopy.title}
+	description={photoSheetCopy.description}
 >
 	<div class="mt-1 flex flex-col gap-3 overflow-y-auto">
 		{#if photoFile}

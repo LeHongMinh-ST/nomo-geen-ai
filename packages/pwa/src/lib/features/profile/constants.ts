@@ -113,6 +113,7 @@ export const settingsCopy = {
 	readAnswersDescription: 'Đọc to kết quả và tư vấn từ trợ lý AI',
 	notificationsTitle: 'Thông báo',
 	notificationsDescription: 'Nhắc việc, cảnh báo thời tiết',
+	quietHoursInvalid: 'Giờ yên lặng phải theo định dạng HH:mm.',
 	saving: 'Đang lưu…',
 	saved: 'Đã lưu cài đặt.',
 } as const;

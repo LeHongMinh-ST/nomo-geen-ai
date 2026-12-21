@@ -67,8 +67,8 @@ export function mapAssistantCitations(raw: unknown): AiSourceItem[] {
 		if (!type && !source) continue;
 		const id = typeof record.id === 'string' ? record.id : undefined;
 		sources.push({
-			title: `Nguồn ${type || source}`.trim(),
-			...(id ? { subtitle: `Hồ sơ ${id}` } : {}),
+			title: aiCenterCopy.citations.source(type || source).trim(),
+			...(id ? { subtitle: aiCenterCopy.history.conversationLabel(id) } : {}),
 		});
 	}
 	return sources;

@@ -39,15 +39,13 @@
 	{#if mediaUrl}
 		<img
 			src={mediaUrl}
-			alt="Ảnh đã tải lên để chẩn đoán"
+			alt={copy.uploadedPhotoAlt}
 			class="h-40 w-full rounded-block object-cover"
 		/>
 	{:else if mediaId}
 		<div
 			role="img"
-			aria-label={mediaQuery.isError
-				? 'Không tải được ảnh chẩn đoán'
-				: 'Đang tải ảnh chẩn đoán'}
+			aria-label={mediaQuery.isError ? copy.mediaLoadError : copy.mediaLoading}
 			class="h-40 w-full rounded-block bg-surface-tint"
 		></div>
 	{/if}

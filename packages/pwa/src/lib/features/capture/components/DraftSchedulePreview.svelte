@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import { captureCopy } from '../constants';
 	import type { DraftScheduleItem } from '../types';
 
 	interface Props {
@@ -11,8 +12,8 @@
 
 	let {
 		items = [],
-		title = 'Lịch sẽ tạo',
-		emptyText = 'Chưa có quy trình phù hợp cho loài/vùng này',
+		title = captureCopy.draft.scheduleTitle,
+		emptyText = captureCopy.draft.scheduleEmpty,
 		class: className = ''
 	}: Props = $props();
 </script>
