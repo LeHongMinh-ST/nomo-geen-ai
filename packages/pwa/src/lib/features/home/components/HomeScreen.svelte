@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { MockBottomNav, NgIcon } from '#lib/components';
+	import { NgIcon, PrimaryBottomNav } from '#lib/components';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
@@ -313,5 +313,5 @@
 	</div>
 	</div>
 
-	<MockBottomNav active="home" />
+	<PrimaryBottomNav active="home" />
 </div>

@@ -2,7 +2,6 @@
  * Public gateway for the diagnosis feature (P0.4 real photo diagnosis flow).
  * External code imports only from this file, never from internal paths.
  */
-export { default as DiagnosisScreen } from './components/diagnosis-screen.svelte';
 export { diagnosisCopy, diagnosisRoutes, diagnosisTabs } from './constants';
 export {
 	captureFrameFromStream,

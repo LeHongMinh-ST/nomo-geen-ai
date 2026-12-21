@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MockWeatherScreen } from '#lib/features/home';
+	import { WeatherScreen } from '#lib/features/home';
 </script>
 
-<MockWeatherScreen />
+<WeatherScreen />

@@ -15,7 +15,6 @@ export {
 	turnFromAssistantResponse,
 	turnsFromConversation,
 } from './assistant-conversation';
-export { default as AiCenterScreen } from './components/ai-center-lazy.svelte';
 export { default as ProposalCard } from './components/ProposalCard.svelte';
 export { default as VoiceAssistantScreen } from './components/voice-assistant-lazy.svelte';
 export {

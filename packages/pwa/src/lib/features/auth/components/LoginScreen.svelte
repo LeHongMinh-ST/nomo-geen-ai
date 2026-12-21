@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Logo, MockInput, NgIcon } from '#lib/components';
+	import { BasicInput, Logo, NgIcon } from '#lib/components';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -114,7 +114,7 @@
 				style="font-size:17px;font-weight:500;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
 				>+84</span
 			>
-			<MockInput
+			<BasicInput
 				id="ng-login-phone"
 				bind:value={phone}
 				type="tel"
@@ -141,7 +141,7 @@
 			class="ng-field"
 			style="margin-top:8px;display:flex;align-items:center;height:56px;box-sizing:border-box;border:1.5px solid rgb(207,224,200);border-radius:16px;background:rgb(255,255,255);padding:0 14px;gap:10px;"
 		>
-			<MockInput
+			<BasicInput
 				id="ng-login-password"
 				bind:value={password}
 				type={showPassword ? 'text' : 'password'}

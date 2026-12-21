@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BottomSheet, Button, InlineBanner, Logo, MockInput, NgIcon, SelectCombobox, Toast } from '#lib/components';
+	import { BasicInput, BottomSheet, Button, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
 	import { AiAnswerCard, ChatHistoryList } from '#lib/features/assistant';
 	import { refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup } from '#lib/features/capture';
@@ -420,7 +420,7 @@
 				</div>
 				{#if typing}
 					<div class="mt-2">
-						<MockInput
+						<BasicInput
 							bind:value={draft}
 							aria-label="Câu hỏi cho trợ lý AI"
 							placeholder="Nhập câu hỏi hoặc điều cần khai báo…"
@@ -724,7 +724,7 @@
 					<div
 						class="ng-field box-border flex h-[52px] min-w-0 flex-1 items-center rounded-[26px] border border-[rgb(220,232,212)] bg-white px-[18px]"
 					>
-						<MockInput
+						<BasicInput
 							bind:value={followUp}
 							aria-label="Hỏi thêm"
 							placeholder="Hỏi thêm…"

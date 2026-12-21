@@ -56,15 +56,15 @@
 	<title>NomoGreen AI - Chụp ảnh quét</title>
 </svelte:head>
 
-<div class="ng-frame" style="background:rgb(0,0,0);color:rgb(255,255,255);">
+<div class="ng-frame capture-frame" style="background:rgb(0,0,0);color:rgb(255,255,255);">
 	<svg
-		width="390"
-		height="844"
+		width="100%"
+		height="100%"
 		viewBox="0 0 390 844"
 		preserveAspectRatio="xMidYMid slice"
 		aria-label={preview.ariaLabel}
 		role="img"
-		style="position:absolute;left:0;top:0;"
+		style="position:absolute;inset:0;width:100%;height:100%;"
 	>
 		<image
 			href={preview.image}
@@ -81,7 +81,7 @@
 	>
 	</div>
 	<div
-		style="position:absolute;inset:580px 0 0;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,0.7));"
+		style="position:absolute;left:0;right:0;bottom:0;height:264px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,0.7));"
 	>
 	</div>
 
@@ -130,7 +130,7 @@
 	</div>
 
 	<div
-		style="position:absolute;left:40px;top:180px;width:310px;height:360px;border-radius:24px;box-shadow:rgba(0,0,0,0.45) 0 0 0 1000px;"
+		style="position:absolute;left:50%;top:180px;width:310px;height:360px;border-radius:24px;transform:translateX(-50%);box-shadow:rgba(0,0,0,0.45) 0 0 0 1000px;"
 	>
 		<div style="position:absolute;inset:0;border-radius:24px;overflow:hidden;">
 			<div
@@ -160,68 +160,68 @@
 	</div>
 
 	<div
-		style="position:absolute;left:0;right:0;top:672px;display:flex;align-items:center;justify-content:space-around;padding:0 36px;box-sizing:border-box;"
+		style="position:absolute;left:0;right:0;bottom:calc(54px + env(safe-area-inset-bottom, 0px));z-index:1;display:flex;flex-direction:column;gap:14px;"
 	>
-		<button
-			type="button"
-			class="ng-btn"
-			aria-label="Ảnh gần đây"
-			onclick={() => void goto('/history')}
-			style="width:56px;height:56px;box-sizing:border-box;border-radius:14px;border:2px solid rgb(255,255,255);overflow:hidden;background:rgb(238,247,232);display:flex;align-items:center;justify-content:center;"
-		>
-			<svg width="52" height="52" viewBox="0 0 52 52" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ảnh gần đây">
-				<image
-					href={asset('mock/scan-livestock.jpg')}
-					x="0"
-					y="0"
-					width="52"
-					height="52"
-					preserveAspectRatio="xMidYMid slice"
-				/>
-			</svg>
-		</button>
-		<button
-			type="button"
-			class="ng-btn"
-			aria-label="Chụp ảnh"
-			onclick={() => void goto('/voice?capture=1')}
-			style="width:84px;height:84px;box-sizing:border-box;border-radius:50%;border:5px solid rgb(255,255,255);display:flex;align-items:center;justify-content:center;"
-		>
-			<span
-				style="width:68px;height:68px;border-radius:50%;background:rgb(63,125,58);box-shadow:rgba(0,0,0,0.3) 0 4px 14px;display:block;"
-			></span>
-		</button>
-		<button
-			type="button"
-			class="ng-btn"
-			aria-label="Lịch sử"
-			onclick={() => void goto('/history')}
-			style="width:56px;height:56px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;"
-		>
-			<NgIcon name="clock" size={24} stroke="#FFFFFF" />
-		</button>
-	</div>
-	<div
-		style="position:absolute;left:0;right:0;top:770px;display:flex;justify-content:space-around;padding:0 24px;box-sizing:border-box;font-size:14px;font-weight:600;color:rgba(255,255,255,0.92);"
-	>
-		<button
-			type="button"
-			class="ng-btn"
-			style="width:100px;text-align:center;font-weight:600;color:inherit;"
-			onclick={() => void goto('/history')}>Ảnh gần đây</button
-		>
-		<button
-			type="button"
-			class="ng-btn"
-			style="width:100px;text-align:center;font-weight:600;color:inherit;"
-			onclick={() => void goto('/voice?capture=1')}>Chụp</button
-		>
-		<button
-			type="button"
-			class="ng-btn"
-			style="width:100px;text-align:center;font-weight:600;color:inherit;"
-			onclick={() => void goto('/history')}>Lịch sử</button
-		>
+		<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;justify-items:center;padding:0 24px;box-sizing:border-box;">
+			<button
+				type="button"
+				class="ng-btn"
+				aria-label="Ảnh gần đây"
+				onclick={() => void goto('/history')}
+				style="width:56px;height:56px;box-sizing:border-box;border-radius:14px;border:2px solid rgb(255,255,255);overflow:hidden;background:rgb(238,247,232);display:flex;align-items:center;justify-content:center;"
+			>
+				<svg width="52" height="52" viewBox="0 0 52 52" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ảnh gần đây">
+					<image
+						href={asset('mock/scan-livestock.jpg')}
+						x="0"
+						y="0"
+						width="52"
+						height="52"
+						preserveAspectRatio="xMidYMid slice"
+					/>
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="ng-btn"
+				aria-label="Chụp ảnh"
+				onclick={() => void goto('/voice?capture=1')}
+				style="width:84px;height:84px;box-sizing:border-box;border-radius:50%;border:5px solid rgb(255,255,255);display:flex;align-items:center;justify-content:center;"
+			>
+				<span
+					style="width:68px;height:68px;border-radius:50%;background:rgb(63,125,58);box-shadow:rgba(0,0,0,0.3) 0 4px 14px;display:block;"
+				></span>
+			</button>
+			<button
+				type="button"
+				class="ng-btn"
+				aria-label="Lịch sử"
+				onclick={() => void goto('/history')}
+				style="width:56px;height:56px;box-sizing:border-box;border-radius:50%;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;"
+			>
+				<NgIcon name="clock" size={24} stroke="#FFFFFF" />
+			</button>
+		</div>
+		<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;padding:0 24px;box-sizing:border-box;font-size:14px;font-weight:600;color:rgba(255,255,255,0.92);">
+			<button
+				type="button"
+				class="ng-btn"
+				style="width:100px;text-align:center;font-weight:600;color:inherit;"
+				onclick={() => void goto('/history')}>Ảnh gần đây</button
+			>
+			<button
+				type="button"
+				class="ng-btn"
+				style="width:100px;text-align:center;font-weight:600;color:inherit;"
+				onclick={() => void goto('/voice?capture=1')}>Chụp</button
+			>
+			<button
+				type="button"
+				class="ng-btn"
+				style="width:100px;text-align:center;font-weight:600;color:inherit;"
+				onclick={() => void goto('/history')}>Lịch sử</button
+			>
+		</div>
 	</div>
 
 	{#if flashKey > 0}
@@ -230,3 +230,11 @@
 		{/key}
 	{/if}
 </div>
+
+<style>
+	.capture-frame {
+		height: 100dvh;
+		min-height: 844px;
+		max-height: none;
+	}
+</style>

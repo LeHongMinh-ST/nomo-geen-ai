@@ -1,8 +1,8 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/kernel/api';
-import MockLoginScreen from '../components/MockLoginScreen.svelte';
-import MockRegisterScreen from '../components/MockRegisterScreen.svelte';
+import LoginScreen from '../components/LoginScreen.svelte';
+import RegisterScreen from '../components/RegisterScreen.svelte';
 import type * as AuthStore from '../store.svelte';
 
 const authMocks = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ vi.mock('$app/navigation', async (importOriginal) => {
 	return { ...actual, goto: navigationMocks.goto };
 });
 
-describe('MockLoginScreen', () => {
+describe('LoginScreen', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authMocks.login.mockResolvedValue(undefined);
@@ -32,7 +32,7 @@ describe('MockLoginScreen', () => {
 	});
 
 	it('hiển thị form đăng nhập, ẩn/hiện mật khẩu và liên kết đăng ký', async () => {
-		const { getByRole, getByLabelText, queryByRole } = render(MockLoginScreen);
+		const { getByRole, getByLabelText, queryByRole } = render(LoginScreen);
 		expect(getByRole('heading', { level: 1, name: 'Chào mừng bạn trở lại' })).toBeTruthy();
 		const password = getByLabelText('Mật khẩu');
 		expect(password.getAttribute('type')).toBe('password');
@@ -49,7 +49,7 @@ describe('MockLoginScreen', () => {
 	});
 
 	it('chặn submit khi thiếu số điện thoại hoặc mật khẩu', async () => {
-		const { getByRole, getByLabelText, queryByRole } = render(MockLoginScreen);
+		const { getByRole, getByLabelText, queryByRole } = render(LoginScreen);
 		await fireEvent.click(getByRole('button', { name: 'Đăng nhập' }));
 		await waitFor(() => {
 			expect(getByRole('alert').textContent).toBe('Vui lòng nhập số điện thoại.');
@@ -67,7 +67,7 @@ describe('MockLoginScreen', () => {
 	});
 
 	it('chuẩn hoá số 9 số/+84, gọi login và chuyển tới /home', async () => {
-		const { getByRole, getByLabelText } = render(MockLoginScreen);
+		const { getByRole, getByLabelText } = render(LoginScreen);
 		await fireEvent.input(getByLabelText('Số điện thoại'), {
 			target: { value: '84912345678' },
 		});
@@ -83,7 +83,7 @@ describe('MockLoginScreen', () => {
 	});
 
 	it('giữ nguyên email khi đăng nhập bằng tài khoản email', async () => {
-		const { getByRole, getByLabelText } = render(MockLoginScreen);
+		const { getByRole, getByLabelText } = render(LoginScreen);
 		await fireEvent.input(getByLabelText('Số điện thoại'), {
 			target: { value: 'lan@example.com' },
 		});
@@ -101,7 +101,7 @@ describe('MockLoginScreen', () => {
 		authMocks.login.mockRejectedValueOnce(
 			new ApiError('INVALID_CREDENTIALS', 'Số điện thoại/email hoặc mật khẩu không đúng.', 401),
 		);
-		const { getByRole, getByLabelText, queryByRole } = render(MockLoginScreen);
+		const { getByRole, getByLabelText, queryByRole } = render(LoginScreen);
 		await fireEvent.input(getByLabelText('Số điện thoại'), {
 			target: { value: '912345678' },
 		});
@@ -126,7 +126,7 @@ describe('MockLoginScreen', () => {
 	});
 
 	it('hiển thị thông báo cho quên mật khẩu và mạng xã hội', async () => {
-		const { getByRole } = render(MockLoginScreen);
+		const { getByRole } = render(LoginScreen);
 		await fireEvent.click(getByRole('button', { name: 'Quên mật khẩu?' }));
 		expect(getByRole('status').textContent).toContain(
 			'Khôi phục mật khẩu sẽ hoạt động khi máy chủ xác thực được kết nối.',
@@ -137,7 +137,7 @@ describe('MockLoginScreen', () => {
 	});
 });
 
-describe('MockRegisterScreen', () => {
+describe('RegisterScreen', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authMocks.register.mockResolvedValue(undefined);
@@ -152,7 +152,7 @@ describe('MockRegisterScreen', () => {
 	}
 
 	it('kiểm tra lần lượt họ tên, số điện thoại, mật khẩu, xác nhận và điều khoản', async () => {
-		const container = render(MockRegisterScreen);
+		const container = render(RegisterScreen);
 		const { getByRole, getByLabelText } = container;
 		const submit = getByRole('button', { name: 'Tạo tài khoản' });
 		const agree = getByLabelText(
@@ -193,7 +193,7 @@ describe('MockRegisterScreen', () => {
 	});
 
 	it('gửi đúng payload đăng ký với SĐT chuẩn hoá và chuyển tới /home', async () => {
-		const container = render(MockRegisterScreen);
+		const container = render(RegisterScreen);
 		await fillValidForm(container.getByLabelText);
 		await fireEvent.click(container.getByRole('button', { name: 'Tạo tài khoản' }));
 
@@ -213,7 +213,7 @@ describe('MockRegisterScreen', () => {
 		authMocks.register.mockRejectedValueOnce(
 			new ApiError('LOGIN_IDENTIFIER_TAKEN', 'Số điện thoại hoặc email này đã được đăng ký.', 409),
 		);
-		const container = render(MockRegisterScreen);
+		const container = render(RegisterScreen);
 		const password = container.getByLabelText('Mật khẩu');
 		expect(password.getAttribute('type')).toBe('password');
 		await fireEvent.click(container.getByRole('button', { name: 'Hiện mật khẩu' }));
@@ -232,7 +232,7 @@ describe('MockRegisterScreen', () => {
 	});
 
 	it('hiển thị thông báo mạng xã hội và chuyển sang đăng nhập', async () => {
-		const { getByRole } = render(MockRegisterScreen);
+		const { getByRole } = render(RegisterScreen);
 		await fireEvent.click(getByRole('button', { name: 'Tiếp tục với Google' }));
 		expect(getByRole('status').textContent).toContain('Đăng ký bằng Google sẽ sớm được hỗ trợ.');
 		await fireEvent.click(getByRole('button', { name: 'Đăng nhập' }));

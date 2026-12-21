@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Logo, MockCheckbox, MockInput, NgIcon } from '#lib/components';
+	import { BasicCheckbox, BasicInput, Logo, NgIcon } from '#lib/components';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -118,7 +118,7 @@
 	>
 		<label for="ng-reg-name" class="ng-fl" style="display:block;">Họ và tên</label>
 		<div class="ng-in ng-field">
-			<MockInput
+			<BasicInput
 				id="ng-reg-name"
 				bind:value={fullName}
 				autocomplete="name"
@@ -137,7 +137,7 @@
 				style="font-weight:500;color:rgb(31,42,31);padding-right:10px;border-right:1px solid rgb(225,234,217);"
 				>+84</span
 			>
-			<MockInput
+			<BasicInput
 				id="ng-reg-phone"
 				bind:value={phone}
 				type="tel"
@@ -153,7 +153,7 @@
 			>Mật khẩu</label
 		>
 		<div class="ng-in ng-field" style="justify-content:space-between;gap:8px;">
-			<MockInput
+			<BasicInput
 				id="ng-reg-password"
 				bind:value={password}
 				type={showPassword ? 'text' : 'password'}
@@ -178,7 +178,7 @@
 			>Xác nhận mật khẩu</label
 		>
 		<div class="ng-in ng-field">
-			<MockInput
+			<BasicInput
 				id="ng-reg-confirm"
 				bind:value={confirmPassword}
 				type="password"
@@ -192,7 +192,7 @@
 		<div
 			style="margin-top:14px;display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;color:rgb(74,92,71);"
 		>
-			<MockCheckbox
+			<BasicCheckbox
 				bind:checked={agreed}
 				label="Tôi đồng ý với Điều khoản sử dụng và Chính sách bảo mật"
 				onchange={clearFeedback}

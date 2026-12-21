@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { MockBottomNav, NgIcon } from '#lib/components';
+	import { NgIcon, PrimaryBottomNav } from '#lib/components';
 	import { authState, logout, refreshHousehold } from '#lib/features/auth';
 	import { formatCareDate, resolveLocationLabel } from '#lib/features/home';
 	import {
@@ -308,5 +308,5 @@
 		</section>
 	</div>
 
-	<MockBottomNav active="profile" />
+	<PrimaryBottomNav active="profile" />
 </div>
