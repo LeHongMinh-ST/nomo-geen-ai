@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -197,6 +199,7 @@ export class KnowledgeController {
 
   @Roles('EDITOR', 'ADMIN')
   @Post('search/debug')
+  @HttpCode(HttpStatus.OK)
   async searchDebug(@Body() body: KnowledgeSearchDebugDto) {
     const result = await this.search.search({
       question: body.question,
