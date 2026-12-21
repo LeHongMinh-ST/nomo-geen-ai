@@ -27,6 +27,12 @@ describe('PII redaction (P5.2)', () => {
     const lower = redactPii('tôi là nguyễn thị lan, cần tư vấn');
     expect(lower).not.toContain('nguyễn thị lan');
     expect(lower).toContain('[name]');
+
+    const mixedLabel = redactPii('Họ và tên: nguyễn văn a, số 0912345678');
+    expect(mixedLabel).not.toContain('nguyễn văn a');
+    expect(mixedLabel).not.toContain('0912345678');
+    expect(mixedLabel).toContain('[name]');
+    expect(mixedLabel).toContain('[phone]');
   });
 
   it('does not over-redact common words, name substrings or literal tokens', () => {
@@ -41,7 +47,42 @@ describe('PII redaction (P5.2)', () => {
     expect(redactPii('cây bị bệnh, xã hội cần biết')).toBe(
       'cây bị bệnh, xã hội cần biết',
     );
+    expect(redactPii('anh muốn hỏi về sâu tơ')).toBe('anh muốn hỏi về sâu tơ');
+    expect(redactPii('chị ấy bảo cây bị sâu')).toBe('chị ấy bảo cây bị sâu');
     expect(redactPii('__uuid_0__')).toBe('__uuid_0__');
+  });
+
+  it('masks addresses whose name starts or ends with a common word', () => {
+    expect(
+      redactPii('Tôi ở đường Lý Thường Kiệt, phường Bến Nghé, quận 1'),
+    ).not.toMatch(/Lý Thường Kiệt|Bến Nghé|quận 1/u);
+    expect(redactPii('Tôi ở xã Hội An, huyện Châu Thành')).toBe(
+      'Tôi ở [address], [address]',
+    );
+    expect(redactPii('Tôi ở xã Xuân Hội, huyện Châu Thành')).toBe(
+      'Tôi ở [address], [address]',
+    );
+    expect(redactPii('Tôi ở đường Cần Thơ, quận Ninh Kiều')).toBe(
+      'Tôi ở [address], [address]',
+    );
+    expect(
+      redactPii('Sâu tơ trên cải ngọt tại xã Trùng Địa Danh xử lý thế nào?'),
+    ).toBe('Sâu tơ trên cải ngọt tại [address] xử lý thế nào?');
+  });
+
+  it('masks lowercase names after titles without over-redacting pronouns', () => {
+    expect(redactPii('chú hùng hỏi về sâu tơ')).toBe('[name] hỏi về sâu tơ');
+    expect(redactPii('chị lan hỏi về bệnh cải')).toBe('[name] hỏi về bệnh cải');
+    expect(redactPii('cô giáo hỏi về sâu tơ')).toBe('cô giáo hỏi về sâu tơ');
+    expect(redactPii('chú ý nhé')).toBe('chú ý nhé');
+    expect(redactPii('chị ơi cho hỏi')).toBe('chị ơi cho hỏi');
+  });
+
+  it('matches multi-word household names case-insensitively', () => {
+    expect(
+      redactPii('chào nguyễn thị lan', { names: ['Nguyễn Thị Lan'] }),
+    ).toBe('chào [name]');
+    expect(redactPii('chào lan', { names: ['Lan'] })).toBe('chào lan');
   });
 
   it('masks names, detailed addresses and sensitive-group content', () => {
