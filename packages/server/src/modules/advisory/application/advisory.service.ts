@@ -233,6 +233,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           speciesId: input.speciesId,
@@ -265,6 +266,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           speciesId: input.speciesId,
@@ -330,6 +332,7 @@ export class AdvisoryService {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
+        redactNames: [household.displayName],
         context: {
           householdId: actor.householdId,
           provinceCode: location.provinceCode,

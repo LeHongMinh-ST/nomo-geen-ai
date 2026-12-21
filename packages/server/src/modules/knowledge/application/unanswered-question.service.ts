@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { UnansweredStatus } from '@prisma/client';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { redactPii } from '../../../shared/safety/redact.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   KNOWLEDGE_REPOSITORY,
@@ -18,12 +19,17 @@ export class UnansweredQuestionService {
     question: string;
     normalizedQuestion: string;
     context: Record<string, unknown>;
+    redactNames?: Array<string | null | undefined>;
   }) {
-    const normalized = normalizeText(input.normalizedQuestion);
+    const options = { names: input.redactNames };
+    const question = redactPii(input.question, options);
+    const normalized = normalizeText(
+      redactPii(input.normalizedQuestion, options),
+    );
     const existing = await this.repo.findUnansweredByNormalized(normalized);
     if (existing) return this.repo.incrementUnanswered(existing.id);
     return this.repo.createUnanswered({
-      question: input.question,
+      question,
       normalizedQuestion: normalized,
       context: input.context,
     });

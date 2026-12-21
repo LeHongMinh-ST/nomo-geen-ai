@@ -13,6 +13,37 @@ describe('PII redaction (P5.2)', () => {
     expect(output).toContain('[email]');
   });
 
+  it('masks introduced and labelled names even without names option', () => {
+    const intro = redactPii('Tôi là Nguyễn Thị Lan, số 0912345678');
+    expect(intro).not.toContain('Nguyễn Thị Lan');
+    expect(intro).not.toContain('0912345678');
+    expect(intro).toContain('[name]');
+    expect(intro).toContain('[phone]');
+
+    const label = redactPii('Họ tên: Nguyễn Văn A, ở Hà Nội');
+    expect(label).not.toContain('Nguyễn Văn A');
+    expect(label).toContain('[name]');
+
+    const lower = redactPii('tôi là nguyễn thị lan, cần tư vấn');
+    expect(lower).not.toContain('nguyễn thị lan');
+    expect(lower).toContain('[name]');
+  });
+
+  it('does not over-redact common words, name substrings or literal tokens', () => {
+    expect(redactPii('anh muốn hỏi về sâu tơ')).toBe('anh muốn hỏi về sâu tơ');
+    expect(redactPii('chị ấy bảo cây bị sâu')).toBe('chị ấy bảo cây bị sâu');
+    expect(redactPii('bệnh lây lan trên cải', { names: ['Lan'] })).toBe(
+      'bệnh lây lan trên cải',
+    );
+    expect(redactPii('hoa màu bị sâu', { names: ['Hoa'] })).toBe(
+      'hoa màu bị sâu',
+    );
+    expect(redactPii('cây bị bệnh, xã hội cần biết')).toBe(
+      'cây bị bệnh, xã hội cần biết',
+    );
+    expect(redactPii('__uuid_0__')).toBe('__uuid_0__');
+  });
+
   it('masks names, detailed addresses and sensitive-group content', () => {
     const output = redactPii(
       'Tôi là Nguyễn Thị Lan, ở Số 12 ngõ 34 đường Nguyễn Trãi, phường Thanh Xuân Trung, quận Thanh Xuân. Nhà có trẻ nhỏ và người cao tuổi.',

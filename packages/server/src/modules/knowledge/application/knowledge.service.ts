@@ -204,6 +204,7 @@ export class KnowledgeService {
     question: string;
     normalizedQuestion: string;
     context: Record<string, unknown>;
+    redactNames?: Array<string | null | undefined>;
   }) {
     return this.unanswered.record(input);
   }

@@ -226,6 +226,11 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
         where: { question: { in: created.questions } },
       });
     }
+    for (const householdId of created.households) {
+      await prisma.unansweredQuestion.deleteMany({
+        where: { context: { path: ['householdId'], equals: householdId } },
+      });
+    }
     if (created.households.length > 0) {
       await prisma.household.deleteMany({
         where: { id: { in: created.households } },
@@ -562,7 +567,8 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     expect(answer.text).not.toMatch(/an toàn/i);
     expect(llmInputs).toHaveLength(0);
     const unanswered = await prisma.unansweredQuestion.findFirst({
-      where: { question },
+      where: { context: { path: ['householdId'], equals: householdId } },
+      orderBy: { createdAt: 'desc' },
     });
     expect(unanswered?.context).toMatchObject({
       reason: 'AMBIGUOUS_REGION',
@@ -620,5 +626,32 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
         where: { question: invalidQuestion },
       }),
     ).not.toBeNull();
+  });
+
+  it('redacts PII before storing and listing UnansweredQuestion', async () => {
+    const householdId = await seedHousehold();
+    const question =
+      'Tôi là Nguyễn Thị Lan, số 0912345678, ở Số 12 ngõ 34 đường Nguyễn Trãi. Giá tiêu hôm nay bao nhiêu?';
+    const answer = await advisory.generateAnswer({ householdId }, { question });
+    expect(answer.answerKind).toBe('FALLBACK');
+
+    const row = await prisma.unansweredQuestion.findFirst({
+      where: { context: { path: ['householdId'], equals: householdId } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (row) created.questions.push(row.question);
+    expect(row).not.toBeNull();
+    expect(row?.question).not.toContain('Nguyễn Thị Lan');
+    expect(row?.question).not.toContain('0912345678');
+    expect(row?.question).not.toContain('Số 12');
+    expect(row?.question).not.toContain('Nguyễn Trãi');
+    expect(row?.normalizedQuestion).not.toContain('nguyen thi lan');
+    expect(row?.normalizedQuestion).not.toContain('0912345678');
+    expect(row?.normalizedQuestion).not.toContain('nguyen trai');
+
+    const listed = await new UnansweredQuestionService(knowledgeRepo).list();
+    const listedRow = listed.find((item) => item.id === row?.id);
+    expect(listedRow?.question).toBe(row?.question);
+    expect(listedRow?.question).not.toContain('Nguyễn Thị Lan');
   });
 });

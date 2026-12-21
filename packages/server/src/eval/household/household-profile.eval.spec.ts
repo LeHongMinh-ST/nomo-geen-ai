@@ -2456,7 +2456,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
   it('redacts PII in audit logs and CaptureTurn while recording actor and version audit on household commit', async () => {
     const world = await createEvalWorld();
     const seeded = seedHousehold(world, {
-      displayName: 'Nguyễn Thị Lan',
+      displayName: 'Hộ nhà Bình',
       provinceCode: '79',
       communeCode: '26743',
     });
@@ -2545,6 +2545,27 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       promptVersion: 'assistant-capture.v1',
       kbVersion: 'none',
     });
+
+    const updated = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường',
+      modality: 'TEXT',
+    });
+    if (!updated.captureSessionId) {
+      throw new Error('missing capture session');
+    }
+    const assistantTurns = await world.memory.prisma.captureTurn.findMany({
+      where: { sessionId: updated.captureSessionId, role: 'ASSISTANT' },
+    });
+    expect(assistantTurns.length).toBeGreaterThan(0);
+    expect(
+      assistantTurns.some((turn) =>
+        (turn.assistantQuestion ?? '').includes('[sensitive_group]'),
+      ),
+    ).toBe(true);
+    for (const turn of assistantTurns) {
+      expect(turn.assistantQuestion ?? '').not.toContain('trẻ nhỏ');
+      expect(turn.assistantQuestion ?? '').not.toContain('Nguyễn Thị Lan');
+    }
   });
 
   it('rejects cross-household conversation, answer, session, draft and commit with 404', async () => {

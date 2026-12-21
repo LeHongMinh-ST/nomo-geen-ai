@@ -236,6 +236,7 @@ export class CaptureService {
           turns.length + 1,
           prompt.question,
           prompt.options,
+          existingHousehold.displayName,
           { slot: candidate },
         );
         return this.present(
@@ -288,6 +289,7 @@ export class CaptureService {
           turns.length + 1,
           assistantQuestion,
           options,
+          existingHousehold.displayName,
         );
         return this.present(
           updated,
@@ -313,7 +315,13 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(sessionId, turns.length + 1, prompt, []);
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        prompt,
+        [],
+        existingHousehold.displayName,
+      );
       return this.present(
         updated,
         await this.repo.listTurns(sessionId),
@@ -350,7 +358,13 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(sessionId, turns.length + 1, prompt, []);
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        prompt,
+        [],
+        existingHousehold.displayName,
+      );
       return this.present(
         updated,
         await this.repo.listTurns(sessionId),
@@ -380,6 +394,7 @@ export class CaptureService {
       turns.length + 1,
       assistantQuestion,
       missingPrompt.options,
+      existingHousehold.displayName,
     );
     return this.present(
       updated,
@@ -471,6 +486,7 @@ export class CaptureService {
         0,
         prompt.question,
         prompt.options,
+        existingHousehold.displayName,
         householdIntentOf(input.drafts) ? { slot } : undefined,
       );
       return this.present(
@@ -490,7 +506,13 @@ export class CaptureService {
       draftVersion: 1,
       lastActivityAt: new Date(),
     });
-    await this.appendAssistant(session.id, 0, input.question, []);
+    await this.appendAssistant(
+      session.id,
+      0,
+      input.question,
+      [],
+      existingHousehold.displayName,
+    );
     return this.present(
       updated,
       await this.repo.listTurns(session.id),
@@ -850,6 +872,7 @@ export class CaptureService {
             turns.length + 1,
             assistantQuestion,
             options,
+            existingHousehold.displayName,
           );
           return this.getSession(actor, sessionId);
         }
@@ -871,6 +894,7 @@ export class CaptureService {
         turns.length + 1,
         clarification,
         [],
+        existingHousehold.displayName,
       );
       return this.getSession(actor, sessionId);
     }
@@ -1169,11 +1193,18 @@ export class CaptureService {
         turns.length,
         question,
         options,
+        existingHousehold.displayName,
         householdIntent ? { slot } : undefined,
       );
     } else {
       question = describeDrafts(inputs);
-      await this.appendAssistant(sessionId, turns.length, question, []);
+      await this.appendAssistant(
+        sessionId,
+        turns.length,
+        question,
+        [],
+        existingHousehold.displayName,
+      );
     }
     return this.present(
       updated,
@@ -2216,6 +2247,7 @@ export class CaptureService {
     turnIndex: number,
     question: string,
     options: Array<{ value: string; label: string }>,
+    householdName?: string | null,
     meta?: Record<string, unknown>,
   ) {
     const turns = await this.repo.listTurns(sessionId);
@@ -2226,6 +2258,7 @@ export class CaptureService {
       modality: 'SYSTEM',
       assistantQuestion: question,
       extractedSlots: { options, ...(meta ?? {}) },
+      redactNames: [householdName],
     });
   }
 
