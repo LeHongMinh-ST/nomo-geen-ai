@@ -51,7 +51,7 @@ export const envSchema = z.object({
   AI_EMBEDDING_API_KEY: z.string().optional(),
   AI_EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(1024),
   AI_EMBEDDING_NORMALIZED: booleanFromString.default(true),
-  AI_EMBEDDING_INPUT_TYPE_AWARE: booleanFromString.default(true),
+  AI_EMBEDDING_INPUT_TYPE_AWARE: booleanFromString.optional(),
   AI_EMBEDDING_VERSION: z.string().default('1'),
   VECTOR_STORE: z.enum(['pgvector', 'qdrant']).default('pgvector'),
   QDRANT_URL: z.string().url().optional(),

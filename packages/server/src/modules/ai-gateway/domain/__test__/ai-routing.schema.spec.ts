@@ -16,7 +16,11 @@ describe('aiRoutingConfigSchema', () => {
           kind: 'voyage',
           model: 'voyage-4',
           capabilities: ['embedding.document', 'embedding.query'],
-          embedding: { dimension: 1024, normalized: true },
+          embedding: {
+            dimension: 1024,
+            normalized: true,
+            inputTypeAware: true,
+          },
         },
       ],
       routes: {
@@ -39,7 +43,7 @@ describe('aiRoutingConfigSchema', () => {
             kind: 'voyage',
             model: 'voyage-3',
             capabilities: ['embedding.document', 'embedding.query'],
-            embedding: { dimension: 1024 },
+            embedding: { dimension: 1024, inputTypeAware: true },
           },
         ],
         routes: {
@@ -58,7 +62,7 @@ describe('aiRoutingConfigSchema', () => {
             kind: 'voyage',
             model: 'voyage-4',
             capabilities: ['embedding.document'],
-            embedding: { dimension: 1024 },
+            embedding: { dimension: 1024, inputTypeAware: true },
           },
         ],
         routes: {
@@ -66,5 +70,61 @@ describe('aiRoutingConfigSchema', () => {
         },
       }),
     ).toThrow(/capability/);
+  });
+
+  it('rejects embedding provider without inputTypeAware or dimension=1024', () => {
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'voyage-embed',
+            kind: 'voyage',
+            model: 'voyage-3',
+            capabilities: ['embedding.document', 'embedding.query'],
+            embedding: { dimension: 1024 },
+          },
+        ],
+        routes: {
+          'rag.embed.documents': { primary: 'voyage-embed' },
+          'rag.embed.queries': { primary: 'voyage-embed' },
+        },
+      }),
+    ).toThrow(/inputTypeAware/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'voyage-embed',
+            kind: 'voyage',
+            model: 'voyage-3',
+            capabilities: ['embedding.document', 'embedding.query'],
+            embedding: { dimension: 768, inputTypeAware: true },
+          },
+        ],
+        routes: {
+          'rag.embed.documents': { primary: 'voyage-embed' },
+          'rag.embed.queries': { primary: 'voyage-embed' },
+        },
+      }),
+    ).toThrow(/1024/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'vllm-embed',
+            kind: 'openai-compatible',
+            model: 'bge-m3',
+            capabilities: ['embedding.document', 'embedding.query'],
+            embedding: { dimension: 1024, inputTypeAware: true },
+          },
+        ],
+        routes: {
+          'rag.embed.documents': { primary: 'vllm-embed' },
+          'rag.embed.queries': { primary: 'vllm-embed' },
+        },
+      }),
+    ).toThrow(/inputTypeAware=false/);
   });
 });

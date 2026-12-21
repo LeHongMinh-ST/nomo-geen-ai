@@ -83,9 +83,21 @@ export function loadAiRoutingConfig(config: ConfigService): AiRoutingConfig {
 
   const providers: ProviderProfile[] = [legacyProfile];
   const routes = withPrimary(LEGACY_ROUTES, 'primary');
-  const embeddingKind = config.get<string>('AI_EMBEDDING_PROVIDER');
+  const rawEmbeddingProvider = config.get<string>('AI_EMBEDDING_PROVIDER');
+  const embeddingKind = rawEmbeddingProvider?.trim().toLowerCase();
+  if (
+    embeddingKind &&
+    embeddingKind !== 'voyage' &&
+    embeddingKind !== 'openai-compatible'
+  ) {
+    throw new Error(
+      `AI_EMBEDDING_PROVIDER không hợp lệ: ${rawEmbeddingProvider}. Chỉ hỗ trợ voyage hoặc openai-compatible.`,
+    );
+  }
   if (embeddingKind === 'voyage' || embeddingKind === 'openai-compatible') {
-    const dimension = readNumber(config.get('AI_EMBEDDING_DIMENSION'), 1024);
+    const dimension = readEmbeddingDimension(
+      config.get('AI_EMBEDDING_DIMENSION'),
+    );
     const embeddingModel =
       config.get<string>('AI_EMBEDDING_MODEL') ??
       (embeddingKind === 'voyage' ? 'voyage-3' : 'text-embedding-3-small');
@@ -99,10 +111,15 @@ export function loadAiRoutingConfig(config: ConfigService): AiRoutingConfig {
       limits: { timeoutMs, maxBatchSize: 64 },
       embedding: {
         dimension,
-        normalized: readBoolean(config.get('AI_EMBEDDING_NORMALIZED'), true),
-        inputTypeAware: readBoolean(
-          config.get('AI_EMBEDDING_INPUT_TYPE_AWARE'),
+        normalized: readBooleanOption(
+          config.get('AI_EMBEDDING_NORMALIZED'),
           true,
+          'AI_EMBEDDING_NORMALIZED',
+        ),
+        inputTypeAware: readBooleanOption(
+          config.get('AI_EMBEDDING_INPUT_TYPE_AWARE'),
+          embeddingKind === 'voyage',
+          'AI_EMBEDDING_INPUT_TYPE_AWARE',
         ),
         version: config.get<string>('AI_EMBEDDING_VERSION') ?? '1',
       },
@@ -123,7 +140,7 @@ export class AiRoutingConfigService {
     this.config = loadAiRoutingConfig(configService);
     if (!process.env.VITEST && !hasEmbeddingRoutes(this.config)) {
       this.logger.warn(
-        'Embedding route chưa cấu hình (rag.embed.documents/rag.embed.queries); RAG sẽ dùng lexical fallback.',
+        'Embedding route chưa cấu hình (rag.embed.documents/rag.embed.queries); RAG sẽ dùng lexical fallback (configured=false).',
       );
     }
   }
@@ -138,10 +155,44 @@ function readNumber(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function readBoolean(value: unknown, fallback: boolean): boolean {
+function readEmbeddingDimension(value: unknown): number {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return 1024;
+  }
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `AI_EMBEDDING_DIMENSION không hợp lệ: ${String(value)} (cần số nguyên dương, RAG yêu cầu 1024).`,
+    );
+  }
+  return parsed;
+}
+
+function readBooleanOption(
+  value: unknown,
+  fallback: boolean,
+  name: string,
+): boolean {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
+    return fallback;
+  }
   if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') return value.toLowerCase() !== 'false';
-  return fallback;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0') return false;
+  }
+  throw new Error(
+    `${name} không hợp lệ: ${String(value)} (chỉ nhận true/false).`,
+  );
 }
 
 export function hasEmbeddingRoutes(config: AiRoutingConfig): boolean {

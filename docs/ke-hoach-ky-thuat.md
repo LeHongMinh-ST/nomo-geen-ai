@@ -739,10 +739,17 @@ stateDiagram-v2
 
 ### 13.1 Cấu hình embedding và health (#71)
 
-- Cách nhanh: đặt `AI_EMBEDDING_PROVIDER` (`voyage` hoặc `openai-compatible`), `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BASE_URL`, `AI_EMBEDDING_API_KEY`, `AI_EMBEDDING_DIMENSION=1024`; `loadAiRoutingConfig()` tự tạo provider `embedding` và hai route `rag.embed.documents` / `rag.embed.queries`.
-- Cách chi tiết: `AI_ROUTING_JSON` theo mẫu trong `.env.example`; schema fail-fast nếu provider có capability embedding nhưng thiếu một trong hai route, sai capability hoặc dimension khác 1024.
+- Cách nhanh: đặt `AI_EMBEDDING_PROVIDER` (`voyage` hoặc `openai-compatible`), `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_BASE_URL`, `AI_EMBEDDING_API_KEY`, `AI_EMBEDDING_DIMENSION=1024`; `AI_EMBEDDING_INPUT_TYPE_AWARE=true` cho Voyage, `false` cho OpenAI-compatible; `loadAiRoutingConfig()` tự tạo provider `embedding` và hai route `rag.embed.documents` / `rag.embed.queries`.
+- Cách chi tiết: `AI_ROUTING_JSON` theo 2 mẫu trong `.env.example` (Voyage và OpenAI/vLLM); mỗi provider embedding khai báo `embedding.dimension: 1024`, `embedding.inputTypeAware` (bắt buộc), `normalized`, capability `embedding.document` + `embedding.query`; OpenAI-compatible phải đặt `inputTypeAware: false` vì API không gửi `input_type` (adapter gửi `dimensions: 1024`). Schema fail-fast nếu provider có capability embedding nhưng thiếu một trong hai route, sai capability, dimension khác 1024 hoặc thiếu/sai `inputTypeAware`.
 - Không cấu hình embedding: app vẫn chạy local/lexical fallback, log WARN một lần; `AiGatewayService.embed()` trả `EMBEDDING_ROUTE_NOT_CONFIGURED` để không che lỗi cấu hình.
-- Kiểm tra: `GET /api/v1/knowledge/embeddings/status` (EDITOR/ADMIN) trả `configured`, provider/model/dimension/inputType/route, `approvedItems`, `itemsMissingChunks`, `activeChunks`, `vectorChunks`, `lastEmbeddedAt`, `lastError`; `GET /knowledge/embeddings/health` kiểm tra thêm HNSW/GIN/trgm (pgvector) hoặc collection Qdrant.
+- Kiểm tra: `GET /api/v1/knowledge/embeddings/status` (EDITOR/ADMIN) trả `configured`, provider/model/dimension/inputType/`routePrimary`/route, `approvedItems`, `itemsWithActiveChunks`, `itemsMissingChunks`, `activeChunks`, `vectorChunks`, `lastEmbeddedAt`, `lastError`; `GET /knowledge/embeddings/health` kiểm tra thêm HNSW/GIN/trgm (pgvector) hoặc collection Qdrant.
+- Smoke test: `packages/server/src/modules/ai-gateway/application/__test__/embedding-port-smoke.spec.ts` gọi `EMBEDDING_PORT.embed()` với `purpose=document` và `purpose=query` (fake HTTP provider, 1024 chiều, vector hữu hạn, descriptor khớp); provider lỗi trả `reason` trong WARN và không ghi chunk/vector giả.
+- Runbook bật embedding thật:
+  1. Đặt `AI_ROUTING_JSON` (mẫu Voyage hoặc OpenAI-compatible trong `.env.example`, giữ `embedding.dimension: 1024`, `inputTypeAware: true` cho Voyage / `false` cho OpenAI-compatible) hoặc dùng env nhanh `AI_EMBEDDING_PROVIDER` + `AI_EMBEDDING_MODEL` + `AI_EMBEDDING_BASE_URL` + `AI_EMBEDDING_API_KEY` + `AI_EMBEDDING_DIMENSION=1024`; đặt `VECTOR_STORE=pgvector` (mặc định) và `DATABASE_URL`.
+  2. Restart API (`pnpm --dir packages/server start:dev` hoặc service). Khởi động fail-fast nếu thiếu provider/route/dimension/inputTypeAware sai hoặc route thiếu capability; nếu cố ý không cấu hình embedding thì log WARN một lần và `configured:false` (lexical fallback).
+  3. Duyệt tri thức hoặc backfill/re-index: `pnpm --dir packages/server rag:reindex -- [--dry-run] [--force]`. Đổi model/dimension/version bắt buộc `--force` để tạo lại toàn bộ vector, không trộn descriptor cũ.
+  4. Kiểm tra `GET /api/v1/knowledge/embeddings/status` (EDITOR/ADMIN): `configured:true`, `provider`/`model`/`dimension:1024`/`inputType`/`routePrimary`, `approvedItems` ≈ `itemsWithActiveChunks`, `activeChunks` = `vectorChunks`, `lastError:null`; kiểm tra thêm `GET /api/v1/knowledge/embeddings/health`.
+  5. Chạy RAG eval `pnpm test:eval` (hoặc `pnpm --dir packages/server test:eval`) trước khi bật production.
 
 ### 13.2 Pipeline ingest bền vững + reindex (#72)
 

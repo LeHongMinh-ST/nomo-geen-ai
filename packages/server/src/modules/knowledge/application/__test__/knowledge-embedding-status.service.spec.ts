@@ -81,6 +81,7 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
       model: 'voyage-3',
       dimension: 1024,
       inputType: 'document',
+      routePrimary: 'embed',
       approvedItems: 2,
       itemsWithActiveChunks: 1,
       itemsMissingChunks: 1,
@@ -104,7 +105,46 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
     const status = await service.getStatus();
     expect(status.configured).toBe(false);
     expect(status.reason).toBe('EMBEDDING_ROUTE_NOT_CONFIGURED');
+    expect(status.routePrimary).toBeNull();
     expect(status.route).toEqual({});
+  });
+
+  it('reports inputType=none for openai-compatible embedding provider', async () => {
+    const routing = {
+      routing: {
+        providers: [
+          {
+            id: 'embed',
+            kind: 'openai-compatible',
+            model: 'text-embedding-3-small',
+            capabilities: ['embedding.document', 'embedding.query'],
+            embedding: {
+              dimension: 1024,
+              normalized: true,
+              inputTypeAware: false,
+              version: '1',
+            },
+          },
+        ],
+        routes: {
+          'rag.embed.documents': { primary: 'embed' },
+          'rag.embed.queries': { primary: 'embed' },
+        },
+      },
+    } as unknown as AiRoutingConfigService;
+    const service = new KnowledgeEmbeddingStatusService(
+      prismaMock(),
+      routing,
+      new ConfigService({ VECTOR_STORE: 'pgvector' }),
+    );
+    await expect(service.getStatus()).resolves.toMatchObject({
+      configured: true,
+      provider: 'embed',
+      model: 'text-embedding-3-small',
+      dimension: 1024,
+      inputType: 'none',
+      routePrimary: 'embed',
+    });
   });
 
   it('checks pgvector index health', async () => {

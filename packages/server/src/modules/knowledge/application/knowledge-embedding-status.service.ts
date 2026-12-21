@@ -19,6 +19,7 @@ export interface KnowledgeEmbeddingStatus {
   inputTypeAware?: boolean;
   normalized?: boolean;
   version?: string;
+  routePrimary: string | null;
   route: { documents?: string; queries?: string };
   approvedItems: number;
   itemsWithActiveChunks: number;
@@ -110,7 +111,7 @@ export class KnowledgeEmbeddingStatusService {
           COUNT(c."id")::int AS "activeChunks",
           COUNT(c."id") FILTER (WHERE c."embedding" IS NOT NULL)::int AS "vectorChunks",
           COUNT(DISTINCT c."knowledgeItemId")::int AS "itemsWithActiveChunks",
-          MAX(c."updatedAt") AS "lastEmbeddedAt"
+          MAX(c."updatedAt") FILTER (WHERE c."embedding" IS NOT NULL) AS "lastEmbeddedAt"
         FROM "KnowledgeChunk" c
         JOIN "KnowledgeItem" k
           ON k."id" = c."knowledgeItemId"
@@ -133,6 +134,9 @@ export class KnowledgeEmbeddingStatusService {
     const lastEmbeddedAt = stats?.lastEmbeddedAt
       ? new Date(stats.lastEmbeddedAt).toISOString()
       : null;
+    const inputTypeAware = embedding
+      ? (embedding.inputTypeAware ?? docProvider?.kind === 'voyage')
+      : undefined;
     return {
       configured,
       ...(reason ? { reason } : {}),
@@ -141,12 +145,13 @@ export class KnowledgeEmbeddingStatusService {
       ...(embedding ? { dimension: embedding.dimension } : {}),
       ...(embedding
         ? {
-            inputTypeAware: embedding.inputTypeAware !== false,
-            inputType: embedding.inputTypeAware === false ? 'none' : 'document',
+            inputTypeAware,
+            inputType: inputTypeAware ? 'document' : 'none',
             normalized: embedding.normalized !== false,
             version: embedding.version ?? '1',
           }
         : {}),
+      routePrimary: docRoute?.primary ?? null,
       route: {
         ...(docRoute ? { documents: docRoute.primary } : {}),
         ...(queryRoute ? { queries: queryRoute.primary } : {}),
