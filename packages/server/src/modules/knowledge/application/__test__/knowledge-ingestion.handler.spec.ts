@@ -53,6 +53,7 @@ describe('KnowledgeIngestionHandler (#72)', () => {
     } as unknown as OutboxHandlers;
     const ingestion = {
       ingestApprovedItemStrict: vi.fn(),
+      skipItem: vi.fn().mockResolvedValue(undefined),
     } as unknown as KnowledgeIngestionService;
     const repo = {
       findItemById: vi
@@ -63,6 +64,10 @@ describe('KnowledgeIngestionHandler (#72)', () => {
     handler.onModuleInit();
     await registered?.({ payload: { knowledgeItemId: approved.id } });
     expect(ingestion.ingestApprovedItemStrict).not.toHaveBeenCalled();
+    expect(ingestion.skipItem).toHaveBeenCalledWith({
+      knowledgeItemId: approved.id,
+      knowledgeVersion: approved.version,
+    });
   });
 
   it('skips approved items outside their validity window', async () => {
@@ -76,6 +81,7 @@ describe('KnowledgeIngestionHandler (#72)', () => {
     } as unknown as OutboxHandlers;
     const ingestion = {
       ingestApprovedItemStrict: vi.fn(),
+      skipItem: vi.fn().mockResolvedValue(undefined),
     } as unknown as KnowledgeIngestionService;
     const repo = {
       findItemById: vi.fn().mockResolvedValue({
@@ -89,6 +95,10 @@ describe('KnowledgeIngestionHandler (#72)', () => {
     handler.onModuleInit();
     await registered?.({ payload: { knowledgeItemId: approved.id } });
     expect(ingestion.ingestApprovedItemStrict).not.toHaveBeenCalled();
+    expect(ingestion.skipItem).toHaveBeenCalledWith({
+      knowledgeItemId: approved.id,
+      knowledgeVersion: approved.version,
+    });
   });
 
   it('propagates failures so the outbox dispatcher retries with backoff', async () => {

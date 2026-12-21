@@ -12,7 +12,9 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { KnowledgeService } from '../application/knowledge.service.js';
+import { KnowledgeAuditService } from '../application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from '../application/knowledge-chunk.service.js';
 import { KnowledgeEmbeddingStatusService } from '../application/knowledge-embedding-status.service.js';
 import { KnowledgeImportService } from '../application/knowledge-import.service.js';
@@ -31,6 +33,7 @@ import {
   ImportKnowledgeDto,
   IngestKnowledgeChunksDto,
   KnowledgeSearchDebugDto,
+  ListEmbeddingItemsQueryDto,
   ListKnowledgeQueryDto,
   ListUnansweredQueryDto,
   ReindexKnowledgeEmbeddingsDto,
@@ -51,6 +54,7 @@ export class KnowledgeController {
     private readonly imports: KnowledgeImportService,
     private readonly embeddingStatus: KnowledgeEmbeddingStatusService,
     private readonly reindex: KnowledgeReindexService,
+    private readonly audit: KnowledgeAuditService,
     @Inject(KNOWLEDGE_SEARCH_PORT)
     private readonly search: KnowledgeSearchPort,
   ) {}
@@ -142,6 +146,12 @@ export class KnowledgeController {
   }
 
   @Roles('EDITOR', 'ADMIN')
+  @Get('embeddings/items')
+  embeddingItemsStatus(@Query() query: ListEmbeddingItemsQueryDto) {
+    return this.embeddingStatus.listItemStatuses(query.limit ?? 100);
+  }
+
+  @Roles('EDITOR', 'ADMIN')
   @Get('embeddings/items/:id/status')
   embeddingItemStatus(@Param('id', ParseUUIDPipe) id: string) {
     return this.embeddingStatus.getItemStatus(id);
@@ -149,8 +159,37 @@ export class KnowledgeController {
 
   @Roles('EDITOR', 'ADMIN')
   @Post('embeddings/reindex')
-  reindexEmbeddings(@Body() body: ReindexKnowledgeEmbeddingsDto) {
-    return this.reindex.run(body);
+  async reindexEmbeddings(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: ReindexKnowledgeEmbeddingsDto,
+  ) {
+    const jobId = uuidv7();
+    const summary = await this.reindex.run(body);
+    await this.audit.record({
+      action: 'EMBEDDING_REINDEX',
+      actorId: actor.accountId,
+      actorRole: actor.role,
+      targetId: body.itemIds?.length === 1 ? body.itemIds[0] : null,
+      metadata: {
+        jobId,
+        filters: {
+          itemIds: body.itemIds ?? null,
+          limit: body.limit ?? null,
+          batchSize: body.batchSize ?? null,
+          force: body.force ?? false,
+          dryRun: body.dryRun ?? false,
+        },
+        summary: {
+          total: summary.total,
+          processed: summary.processed,
+          embedded: summary.embedded,
+          skipped: summary.skipped,
+          failed: summary.failed,
+          chunks: summary.chunks,
+        },
+      },
+    });
+    return { jobId, summary };
   }
 
   @Roles('EDITOR', 'ADMIN')

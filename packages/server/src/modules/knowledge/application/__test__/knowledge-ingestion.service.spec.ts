@@ -4,6 +4,10 @@ import type { Clock } from '../../../../shared/clock/clock.js';
 import type { EmbeddingPort } from '../../../ai-gateway/domain/ai.ports.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import type {
+  ClaimIngestionResult,
+  KnowledgeIngestionStateRepository,
+} from '../../domain/knowledge-ingestion-state.js';
+import type {
   ChunkIndexHit,
   KnowledgeChunkIndexPort,
   UpsertKnowledgeChunksInput,
@@ -91,6 +95,41 @@ function setup(itemForService: KnowledgeItem = item, clock?: Clock) {
   const embedding = embeddingProvider();
   const ingestion = new KnowledgeIngestionService(embedding, chunks, clock);
   return { repo, index, rows, chunks, embedding, ingestion };
+}
+
+function makeStates(claim: ClaimIngestionResult = 'CLAIMED') {
+  return {
+    ensure: vi.fn().mockResolvedValue(undefined),
+    claim: vi.fn().mockResolvedValue(claim),
+    complete: vi.fn().mockResolvedValue(undefined),
+    fail: vi.fn().mockResolvedValue(undefined),
+    skip: vi.fn().mockResolvedValue(undefined),
+    find: vi.fn().mockResolvedValue(null),
+    findLatestForItem: vi.fn().mockResolvedValue(null),
+  };
+}
+
+function statefulSetup(
+  options: {
+    claim?: ClaimIngestionResult;
+    embedding?: EmbeddingPort;
+    clock?: Clock;
+  } = {},
+) {
+  const repo = {
+    findItemById: vi.fn(async () => item),
+  } as unknown as KnowledgeRepository;
+  const { index, rows } = makeIndex();
+  const chunks = new KnowledgeChunkService(repo, index, options.clock);
+  const states = makeStates(options.claim ?? 'CLAIMED');
+  const embedding = options.embedding ?? embeddingProvider();
+  const ingestion = new KnowledgeIngestionService(
+    embedding,
+    chunks,
+    options.clock,
+    states as unknown as KnowledgeIngestionStateRepository,
+  );
+  return { repo, index, rows, chunks, states, embedding, ingestion };
 }
 
 describe('KnowledgeIngestionService (P4.1)', () => {
@@ -391,5 +430,141 @@ describe('KnowledgeIngestionService (P4.1)', () => {
 
     await service.retireItem(v2Id);
     expect([...rows.values()].filter((row) => row.active)).toHaveLength(0);
+  });
+});
+
+describe('KnowledgeIngestionService durable state (#72)', () => {
+  it('records FAILED with provider reason and no chunks, then retries to EMBEDDED', async () => {
+    let fail = true;
+    const failing = embeddingProvider({
+      embed: vi.fn(async (input: { texts: string[] }) => {
+        if (fail) {
+          throw Object.assign(new Error('provider timeout'), {
+            code: 'AI_TIMEOUT',
+          });
+        }
+        return {
+          vectors: input.texts.map(() => vector()),
+          descriptor: {
+            provider: 'test',
+            model: 'test-embed',
+            dimension: 1024,
+            inputType: 'document' as const,
+            normalized: true,
+            version: '1',
+          },
+        };
+      }),
+    });
+    const { ingestion, states, rows } = statefulSetup({ embedding: failing });
+    const first = await ingestion.ingestApprovedItem(item);
+    expect(first).toMatchObject({
+      ingested: false,
+      chunks: 0,
+      reason: 'AI_TIMEOUT',
+    });
+    expect(states.claim).toHaveBeenCalledTimes(1);
+    expect(states.fail).toHaveBeenCalledWith({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+      lastError: 'AI_TIMEOUT',
+    });
+    expect(rows.size).toBe(0);
+
+    fail = false;
+    const second = await ingestion.ingestApprovedItem(item);
+    expect(second).toMatchObject({ ingested: true, chunks: 1 });
+    expect(rows.size).toBe(1);
+    expect(states.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        knowledgeItemId: item.id,
+        knowledgeVersion: item.version,
+        chunkerVersion: expect.any(String),
+        embeddingDescriptor: expect.objectContaining({
+          model: 'test-embed',
+          dimension: 1024,
+        }),
+        embeddedAt: expect.any(Date),
+      }),
+    );
+  });
+
+  it('throws KNOWLEDGE_INGESTION_LOCKED for strict worker retries and skips ALREADY_EMBEDDED', async () => {
+    const locked = statefulSetup({ claim: 'LOCKED' });
+    await expect(
+      locked.ingestion.ingestApprovedItemStrict(item),
+    ).rejects.toMatchObject({ code: 'KNOWLEDGE_INGESTION_LOCKED' });
+    const nonStrict = await locked.ingestion.ingestApprovedItem(item);
+    expect(nonStrict).toMatchObject({
+      ingested: false,
+      reason: 'KNOWLEDGE_INGESTION_LOCKED',
+    });
+    expect(locked.embedding.embed).not.toHaveBeenCalled();
+
+    const already = statefulSetup({ claim: 'ALREADY_EMBEDDED' });
+    const skipped = await already.ingestion.ingestApprovedItemStrict(item);
+    expect(skipped).toMatchObject({
+      ingested: false,
+      chunks: 0,
+      reason: 'ALREADY_EMBEDDED',
+    });
+    expect(already.embedding.embed).not.toHaveBeenCalled();
+    expect(already.index.upsertChunks).not.toHaveBeenCalled();
+  });
+
+  it('marks FAILED on descriptor space mismatch and does not write chunks', async () => {
+    const repo = {
+      findItemById: vi.fn(async () => item),
+    } as unknown as KnowledgeRepository;
+    const { index, rows } = makeIndex();
+    const states = makeStates();
+    const mismatch = embeddingProvider({
+      embed: vi.fn(async () => ({
+        vectors: [new Array<number>(512).fill(0)],
+        descriptor: {
+          provider: 'test',
+          model: 'test-embed',
+          dimension: 512,
+          inputType: 'document' as const,
+          normalized: true,
+          version: '1',
+        },
+      })),
+    });
+    const ingestion = new KnowledgeIngestionService(
+      mismatch,
+      new KnowledgeChunkService(repo, index),
+      undefined,
+      states as unknown as KnowledgeIngestionStateRepository,
+    );
+    const result = await ingestion.ingestApprovedItem(item);
+    expect(result).toMatchObject({
+      ingested: false,
+      chunks: 0,
+      reason: 'EMBEDDING_SPACE_MISMATCH',
+    });
+    expect(states.fail).toHaveBeenCalledWith({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+      lastError: 'EMBEDDING_SPACE_MISMATCH',
+    });
+    expect(rows.size).toBe(0);
+    expect(index.upsertChunks).not.toHaveBeenCalled();
+  });
+
+  it('skipItem persists SKIPPED via ensure + skip', async () => {
+    const { ingestion, states } = statefulSetup();
+    await ingestion.skipItem({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+    });
+    expect(states.ensure).toHaveBeenCalledWith({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+    });
+    expect(states.skip).toHaveBeenCalledWith({
+      knowledgeItemId: item.id,
+      knowledgeVersion: item.version,
+    });
   });
 });

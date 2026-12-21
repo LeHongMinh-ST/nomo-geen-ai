@@ -20,6 +20,7 @@ import type {
   ProductWithUses,
   UpdateKnowledgeItemInput,
 } from '../domain/knowledge.repository.js';
+import { DEFAULT_KNOWLEDGE_CHUNKER_POLICY } from '../domain/knowledge-chunker.js';
 
 const json = (value: unknown): Prisma.InputJsonValue =>
   (value ?? {}) as Prisma.InputJsonValue;
@@ -86,9 +87,22 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
   }
 
   setItemStatus(id: string, status: KnowledgeStatus): Promise<KnowledgeItem> {
-    return this.prisma.knowledgeItem.update({
-      where: { id },
-      data: { status },
+    if (status !== 'RETIRED') {
+      return this.prisma.knowledgeItem.update({
+        where: { id },
+        data: { status },
+      });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.knowledgeItem.update({
+        where: { id },
+        data: { status },
+      });
+      await tx.knowledgeIngestionState.updateMany({
+        where: { knowledgeItemId: id },
+        data: { status: 'SKIPPED', lockedUntil: null },
+      });
+      return item;
     });
   }
 
@@ -118,8 +132,34 @@ export class PrismaKnowledgeRepository implements KnowledgeRepository {
           where: { id: current.supersedesId, status: 'APPROVED' },
           data: { status: 'RETIRED' },
         });
+        await tx.knowledgeIngestionState.updateMany({
+          where: { knowledgeItemId: current.supersedesId },
+          data: { status: 'SKIPPED', lockedUntil: null },
+        });
         retiredId = current.supersedesId;
       }
+      await tx.knowledgeIngestionState.upsert({
+        where: {
+          knowledgeItemId_knowledgeVersion: {
+            knowledgeItemId: item.id,
+            knowledgeVersion: item.version,
+          },
+        },
+        create: {
+          id: uuidv7(),
+          knowledgeItemId: item.id,
+          knowledgeVersion: item.version,
+          status: 'PENDING',
+          attempts: 0,
+          chunkerVersion: DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
+        },
+        update: {
+          status: 'PENDING',
+          chunkerVersion: DEFAULT_KNOWLEDGE_CHUNKER_POLICY.version,
+          lastError: null,
+          lockedUntil: null,
+        },
+      });
       if (this.outbox) {
         await this.outbox.add(tx, {
           type: KNOWLEDGE_INGESTION_EVENT,

@@ -59,7 +59,16 @@ function prismaMock(
     ])
     .mockResolvedValueOnce(indexRows);
   return {
-    knowledgeItem: { count: vi.fn().mockResolvedValue(2) },
+    knowledgeItem: {
+      count: vi.fn().mockResolvedValue(2),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    knowledgeIngestionState: {
+      findMany: vi
+        .fn()
+        .mockResolvedValue([{ status: 'EMBEDDED' }, { status: 'FAILED' }]),
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
     outboxEvent: {
       findFirst: vi.fn().mockResolvedValue({ lastError: 'AI_TIMEOUT' }),
     },
@@ -89,6 +98,13 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
       vectorChunks: 2,
       lastEmbeddedAt: '2026-12-20T10:00:00.000Z',
       lastError: 'AI_TIMEOUT',
+      ingestionStates: {
+        PENDING: 0,
+        INGESTING: 0,
+        EMBEDDED: 1,
+        FAILED: 1,
+        SKIPPED: 0,
+      },
     });
     expect(status.route).toEqual({
       documents: 'embed',
@@ -171,6 +187,9 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
     };
     const failedPrisma = {
       knowledgeItem: { findUnique: vi.fn().mockResolvedValue(baseItem) },
+      knowledgeIngestionState: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
       outboxEvent: {
         findFirst: vi.fn().mockResolvedValue({
           status: 'PENDING',
@@ -199,6 +218,9 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
 
     const okPrisma = {
       knowledgeItem: { findUnique: vi.fn().mockResolvedValue(baseItem) },
+      knowledgeIngestionState: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
       outboxEvent: {
         findFirst: vi
           .fn()
@@ -220,5 +242,97 @@ describe('KnowledgeEmbeddingStatusService (#71/#75)', () => {
       chunks: 1,
       chunkerVersions: ['2026.12.2'],
     });
+  });
+
+  it('returns durable ingestion state fields, including failure reason and descriptor', async () => {
+    const baseItem = {
+      id: '01900000-0000-7000-8000-000000000201',
+      status: 'APPROVED',
+      version: 2,
+      updatedAt: new Date('2026-12-21T01:00:00.000Z'),
+    };
+    const descriptor = {
+      provider: 'voyage',
+      model: 'voyage-3',
+      dimension: 1024,
+      inputType: 'document',
+      normalized: true,
+      version: '1',
+    };
+    const prisma = {
+      knowledgeItem: { findUnique: vi.fn().mockResolvedValue(baseItem) },
+      knowledgeIngestionState: {
+        findUnique: vi.fn().mockResolvedValue({
+          knowledgeItemId: baseItem.id,
+          knowledgeVersion: 2,
+          status: 'FAILED',
+          attempts: 3,
+          lastError: 'AI_TIMEOUT',
+          chunkerVersion: '2026.12.2',
+          embeddingDescriptor: descriptor,
+          embeddedAt: null,
+          updatedAt: new Date('2026-12-21T02:00:00.000Z'),
+        }),
+      },
+      outboxEvent: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const service = new KnowledgeEmbeddingStatusService(
+      prisma,
+      routingConfig(true),
+      new ConfigService({ VECTOR_STORE: 'pgvector' }),
+      {
+        getActiveStatus: vi
+          .fn()
+          .mockResolvedValue({ chunks: 0, chunkerVersions: [] }),
+      },
+    );
+    const view = await service.getItemStatus(baseItem.id);
+    expect(view).toMatchObject({
+      status: 'FAILED',
+      attempts: 3,
+      lastError: 'AI_TIMEOUT',
+      chunkerVersion: '2026.12.2',
+      embeddingDescriptor: descriptor,
+      embeddedAt: null,
+      updatedAt: '2026-12-21T02:00:00.000Z',
+    });
+  });
+
+  it('lists per-item status with aggregate counts', async () => {
+    const items = [
+      {
+        id: '01900000-0000-7000-8000-000000000201',
+        status: 'APPROVED',
+        version: 1,
+        updatedAt: new Date('2026-12-21T01:00:00.000Z'),
+      },
+      {
+        id: '01900000-0000-7000-8000-000000000202',
+        status: 'RETIRED',
+        version: 1,
+        updatedAt: new Date('2026-12-21T00:00:00.000Z'),
+      },
+    ];
+    const prisma = {
+      knowledgeItem: { findMany: vi.fn().mockResolvedValue(items) },
+      knowledgeIngestionState: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      outboxEvent: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const service = new KnowledgeEmbeddingStatusService(
+      prisma,
+      routingConfig(true),
+      new ConfigService({ VECTOR_STORE: 'pgvector' }),
+      {
+        getActiveStatus: vi
+          .fn()
+          .mockResolvedValue({ chunks: 0, chunkerVersions: [] }),
+      },
+    );
+    const list = await service.listItemStatuses(10);
+    expect(list.total).toBe(2);
+    expect(list.aggregate.SKIPPED).toBe(1);
+    expect(list.items).toHaveLength(2);
   });
 });
