@@ -26,12 +26,34 @@ const embeddingConfigSchema = z
   })
   .strict();
 
+const thresholdsSchema = z
+  .object({
+    high: z.number().gt(0).lte(1),
+    medium: z.number().gt(0).lt(1),
+  })
+  .strict()
+  .refine((value) => value.high > value.medium, {
+    message: 'high phải lớn hơn medium',
+    path: ['high'],
+  });
+
+const ONNX_ONLY_FIELDS = [
+  'modelPathEnv',
+  'labelsPathEnv',
+  'thresholds',
+  'preprocessVersion',
+  'inputSize',
+  'maxConcurrency',
+] as const;
+
 const providerSchema = z
   .object({
     id: z.string().min(1).max(80),
     kind: z.enum(PROVIDER_KINDS),
     baseUrlEnv: z.string().min(1).optional(),
     apiKeyEnv: z.string().min(1).optional(),
+    modelPathEnv: z.string().min(1).max(120).optional(),
+    labelsPathEnv: z.string().min(1).max(120).optional(),
     model: z.string().min(1),
     visionModel: z.string().min(1).optional(),
     asrModel: z.string().min(1).optional(),
@@ -41,6 +63,10 @@ const providerSchema = z
     dataRegion: z.string().min(1).optional(),
     supportsJsonSchema: z.boolean().optional(),
     embedding: embeddingConfigSchema.optional(),
+    thresholds: thresholdsSchema.optional(),
+    preprocessVersion: z.string().min(1).max(80).optional(),
+    inputSize: z.number().int().min(32).max(1024).optional(),
+    maxConcurrency: z.number().int().min(1).max(16).optional(),
   })
   .strict();
 
@@ -79,6 +105,39 @@ export const aiRoutingConfigSchema = z
         });
       }
       providerById.set(provider.id, provider);
+      if (provider.kind === 'onnx') {
+        if (!provider.modelPathEnv) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['providers', provider.id, 'modelPathEnv'],
+            message: `Provider onnx ${provider.id} phải khai báo modelPathEnv (tên biến môi trường chứa đường dẫn model ONNX).`,
+          });
+        }
+        if (!provider.labelsPathEnv) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['providers', provider.id, 'labelsPathEnv'],
+            message: `Provider onnx ${provider.id} phải khai báo labelsPathEnv (tên biến môi trường chứa đường dẫn labels JSON).`,
+          });
+        }
+        if (!provider.capabilities.includes('vision.analyze')) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['providers', provider.id, 'capabilities'],
+            message: `Provider onnx ${provider.id} chỉ hỗ trợ vision.analyze và phải khai báo capability này.`,
+          });
+        }
+      } else {
+        for (const field of ONNX_ONLY_FIELDS) {
+          if (provider[field] !== undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['providers', provider.id, field],
+              message: `Provider ${provider.id} kind ${provider.kind} không dùng cấu hình ONNX ${field}; chỉ provider kind onnx mới khai báo.`,
+            });
+          }
+        }
+      }
       const hasEmbeddingCapability = provider.capabilities.some((capability) =>
         capability.startsWith('embedding.'),
       );

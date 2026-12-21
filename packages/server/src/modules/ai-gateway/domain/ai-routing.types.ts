@@ -19,11 +19,18 @@ export interface ProviderEmbeddingConfig {
   version?: string;
 }
 
+export interface ProviderVisionThresholds {
+  high: number;
+  medium: number;
+}
+
 export interface ProviderProfile {
   id: string;
   kind: ProviderKind;
   baseUrlEnv?: string;
   apiKeyEnv?: string;
+  modelPathEnv?: string;
+  labelsPathEnv?: string;
   model: string;
   visionModel?: string;
   asrModel?: string;
@@ -33,6 +40,10 @@ export interface ProviderProfile {
   dataRegion?: string;
   supportsJsonSchema?: boolean;
   embedding?: ProviderEmbeddingConfig;
+  thresholds?: ProviderVisionThresholds;
+  preprocessVersion?: string;
+  inputSize?: number;
+  maxConcurrency?: number;
 }
 
 export interface RouteConfig {

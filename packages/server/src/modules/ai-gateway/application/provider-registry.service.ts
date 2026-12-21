@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AiCapability, ProviderKind } from '../domain/ai-capabilities.js';
 import type { ProviderAdapter } from '../domain/ai-provider.adapter.js';
@@ -7,6 +11,7 @@ import { AiRoutingConfigService } from '../infrastructure/config/ai-routing.conf
 import { DeepSeekProvider } from '../infrastructure/deepseek.provider.js';
 import { LocalAiProvider } from '../infrastructure/local-ai.provider.js';
 import { LocalRerankerProvider } from '../infrastructure/local-reranker.provider.js';
+import { OnnxVisionProvider } from '../infrastructure/onnx-vision.provider.js';
 import { OpenAiCompatibleProvider } from '../infrastructure/openai-compatible.provider.js';
 import { VoyageEmbeddingProvider } from '../infrastructure/voyage-embedding.provider.js';
 
@@ -27,13 +32,22 @@ export interface RegisteredProvider {
 }
 
 @Injectable()
-export class ProviderRegistry {
+export class ProviderRegistry implements OnModuleInit, OnModuleDestroy {
   private readonly providers = new Map<string, RegisteredProvider>();
+  private readonly onnxProviders: OnnxVisionProvider[] = [];
+  private readonly startupChecks: Promise<void>[] = [];
 
   constructor(config: ConfigService, routingConfig: AiRoutingConfigService) {
     const routing = routingConfig.routing;
     for (const profile of routing.providers) {
-      const adapter = createProviderAdapter(config, profile);
+      const adapter: ProviderAdapter = createProviderAdapter(config, profile);
+      if (profile.kind === 'onnx') {
+        const onnxProvider = adapter as OnnxVisionProvider;
+        const ready = onnxProvider.whenReady();
+        ready.catch(() => undefined);
+        this.startupChecks.push(ready);
+        this.onnxProviders.push(onnxProvider);
+      }
       for (const capability of profile.capabilities) {
         const method = CAPABILITY_METHOD[capability];
         if (typeof adapter[method] !== 'function') {
@@ -55,6 +69,14 @@ export class ProviderRegistry {
         }
       }
     }
+  }
+
+  async onModuleInit(): Promise<void> {
+    await Promise.all(this.startupChecks);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(this.onnxProviders.map((provider) => provider.close()));
   }
 
   get(providerId: string): RegisteredProvider | undefined {
@@ -84,5 +106,7 @@ function createProviderAdapter(
       return new VoyageEmbeddingProvider(config, profile);
     case 'local-reranker':
       return new LocalRerankerProvider();
+    case 'onnx':
+      return new OnnxVisionProvider(config, profile);
   }
 }

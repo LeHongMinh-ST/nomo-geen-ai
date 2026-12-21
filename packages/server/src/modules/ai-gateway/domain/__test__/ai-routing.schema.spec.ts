@@ -158,4 +158,176 @@ describe('aiRoutingConfigSchema', () => {
       }),
     ).toThrow(/inputTypeAware=false/);
   });
+
+  it('accepts kind onnx config and route diagnosis.vision with cloud fallback', () => {
+    const config = parseAiRoutingConfig({
+      providers: [
+        {
+          id: 'onnx-vision',
+          kind: 'onnx',
+          model: 'onnx-effnet-v1',
+          modelPathEnv: 'ONNX_MODEL_PATH',
+          labelsPathEnv: 'ONNX_LABELS_PATH',
+          capabilities: ['vision.analyze'],
+          thresholds: { high: 0.8, medium: 0.4 },
+          preprocessVersion: 'onnx-vision.v2',
+          inputSize: 320,
+          maxConcurrency: 2,
+        },
+        {
+          id: 'cloud-vision',
+          kind: 'openai-compatible',
+          baseUrlEnv: 'AI_VISION_BASE_URL',
+          apiKeyEnv: 'AI_VISION_API_KEY',
+          model: 'gpt-4o-mini',
+          visionModel: 'gpt-4o-mini',
+          capabilities: ['vision.analyze'],
+        },
+      ],
+      routes: {
+        'diagnosis.vision': {
+          primary: 'onnx-vision',
+          fallback: ['cloud-vision'],
+        },
+      },
+    });
+
+    expect(config.providers[0]).toMatchObject({
+      kind: 'onnx',
+      modelPathEnv: 'ONNX_MODEL_PATH',
+      labelsPathEnv: 'ONNX_LABELS_PATH',
+      thresholds: { high: 0.8, medium: 0.4 },
+      preprocessVersion: 'onnx-vision.v2',
+      inputSize: 320,
+      maxConcurrency: 2,
+    });
+    expect(config.routes['diagnosis.vision']).toMatchObject({
+      primary: 'onnx-vision',
+      fallback: ['cloud-vision'],
+    });
+  });
+
+  it('rejects onnx provider missing modelPathEnv/labelsPathEnv or vision.analyze', () => {
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'onnx-vision',
+            kind: 'onnx',
+            model: 'onnx-effnet-v1',
+            labelsPathEnv: 'ONNX_LABELS_PATH',
+            capabilities: ['vision.analyze'],
+          },
+        ],
+        routes: {},
+      }),
+    ).toThrow(/modelPathEnv/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'onnx-vision',
+            kind: 'onnx',
+            model: 'onnx-effnet-v1',
+            modelPathEnv: 'ONNX_MODEL_PATH',
+            capabilities: ['vision.analyze'],
+          },
+        ],
+        routes: {},
+      }),
+    ).toThrow(/labelsPathEnv/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'onnx-vision',
+            kind: 'onnx',
+            model: 'onnx-effnet-v1',
+            modelPathEnv: 'ONNX_MODEL_PATH',
+            labelsPathEnv: 'ONNX_LABELS_PATH',
+            capabilities: ['llm.answer'],
+          },
+        ],
+        routes: {},
+      }),
+    ).toThrow(/vision\.analyze/);
+  });
+
+  it('validates onnx thresholds/inputSize/maxConcurrency and rejects onnx fields elsewhere', () => {
+    const base = {
+      id: 'onnx-vision',
+      kind: 'onnx',
+      model: 'onnx-effnet-v1',
+      modelPathEnv: 'ONNX_MODEL_PATH',
+      labelsPathEnv: 'ONNX_LABELS_PATH',
+      capabilities: ['vision.analyze'],
+    };
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, thresholds: { high: 0.4, medium: 0.6 } }],
+        routes: {},
+      }),
+    ).toThrow(/high phải lớn hơn medium/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, inputSize: 16 }],
+        routes: {},
+      }),
+    ).toThrow(/inputSize|Too small/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, maxConcurrency: 0 }],
+        routes: {},
+      }),
+    ).toThrow(/maxConcurrency|Too small/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'cloud-vision',
+            kind: 'openai-compatible',
+            model: 'gpt-4o-mini',
+            modelPathEnv: 'ONNX_MODEL_PATH',
+            capabilities: ['vision.analyze'],
+          },
+        ],
+        routes: {},
+      }),
+    ).toThrow(/không dùng cấu hình ONNX modelPathEnv/);
+  });
+
+  it('rejects local fallback for diagnosis.vision when primary is onnx', () => {
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'onnx-vision',
+            kind: 'onnx',
+            model: 'onnx-effnet-v1',
+            modelPathEnv: 'ONNX_MODEL_PATH',
+            labelsPathEnv: 'ONNX_LABELS_PATH',
+            capabilities: ['vision.analyze'],
+          },
+          {
+            id: 'local-dev',
+            kind: 'local',
+            model: 'local-vision-v1',
+            capabilities: ['vision.analyze'],
+          },
+        ],
+        routes: {
+          'diagnosis.vision': {
+            primary: 'onnx-vision',
+            fallback: ['local-dev'],
+          },
+        },
+      }),
+    ).toThrow(/fallback sang provider local/);
+  });
 });
