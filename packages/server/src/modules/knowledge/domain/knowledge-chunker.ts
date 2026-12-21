@@ -104,7 +104,9 @@ function splitLongText(text: string, maxChars: number): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
   if (trimmed.length <= maxChars) return [trimmed];
-  const sentences = trimmed.match(/[^.!?;:]+[.!?;:]+|[^.!?;:]+$/g) ?? [trimmed];
+  const sentences = trimmed.match(/[.!?;:]*[^.!?;:]+[.!?;:]*|[.!?;:]+/g) ?? [
+    trimmed,
+  ];
   const pieces: string[] = [];
   let current = '';
   for (const rawSentence of sentences) {

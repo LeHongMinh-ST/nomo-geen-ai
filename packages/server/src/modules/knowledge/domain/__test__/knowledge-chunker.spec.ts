@@ -65,6 +65,62 @@ const structuredItem: KnowledgeChunkSource = {
   ],
 };
 
+function stripTitlePrefix(text: string, title?: string): string {
+  if (!title) return text;
+  const prefix = `${title}\n`;
+  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+}
+
+function expectChunksCoverSource(
+  chunks: Array<{ text: string }>,
+  source: string,
+  title?: string,
+): void {
+  const target = source.replace(/\s+/g, '');
+  const pieces = chunks
+    .map((chunk) => stripTitlePrefix(chunk.text, title).replace(/\s+/g, ''))
+    .filter(Boolean);
+  const failed = new Set<string>();
+  const cover = (index: number, covered: number): boolean => {
+    if (index === pieces.length) return covered === target.length;
+    const key = `${index}:${covered}`;
+    if (failed.has(key)) return false;
+    const piece = pieces[index] as string;
+    const firstStart = Math.max(0, covered - piece.length + 1);
+    let start = target.indexOf(piece, firstStart);
+    while (start !== -1 && start <= covered) {
+      const end = start + piece.length;
+      if (end > covered && end <= target.length) {
+        if (cover(index + 1, end)) return true;
+      }
+      start = target.indexOf(piece, start + 1);
+    }
+    failed.add(key);
+    return false;
+  };
+  expect(cover(0, 0), 'chunks do not cover the source text').toBe(true);
+}
+
+function sourceTextOf(item: KnowledgeChunkSource): string {
+  const blocks = Array.isArray(item.content)
+    ? item.content.map((block) => {
+        if (typeof block === 'string') return block;
+        if (
+          block &&
+          typeof block === 'object' &&
+          'text' in block &&
+          typeof block.text === 'string'
+        ) {
+          return block.text;
+        }
+        return '';
+      })
+    : typeof item.content === 'string'
+      ? [item.content]
+      : [];
+  return [item.summary, ...blocks].join('\n');
+}
+
 function longItem(paragraphCount = 85): KnowledgeChunkSource {
   const content: unknown[] = [{ type: 'heading', text: 'Nhận biết sâu tơ' }];
   for (let index = 0; index < paragraphCount; index += 1) {
@@ -278,6 +334,35 @@ describe('knowledge chunker (#73)', () => {
     const joined = first.chunks.map((chunk) => chunk.text).join('\n');
     for (let index = 0; index < 85; index += 1) {
       expect(joined).toContain(`Đoạn ${index}:`);
+    }
+    expectChunksCoverSource(first.chunks, sourceTextOf(source), source.title);
+  });
+
+  it('preserves leading punctuation when splitting long text', () => {
+    const cases = [
+      { leading: '...', text: `...${'abc '.repeat(20)}` },
+      { leading: '... ', text: `... ${'abc '.repeat(20)}` },
+      { leading: ': ', text: `: ${'ghi chu '.repeat(20)}` },
+    ];
+    for (const { leading, text } of cases) {
+      const punctuationItem: KnowledgeChunkSource = {
+        title: 'T',
+        summary: '',
+        content: [{ type: 'paragraph', text }],
+      };
+      const result = chunkKnowledgeItem(
+        punctuationItem,
+        policy({ maxChars: 40, overlapChars: 0, maxChunks: 200 }),
+      );
+      expect(result.truncated).toBe(false);
+      expect(result.chunks.length).toBeGreaterThan(1);
+      const joined = result.chunks.map((chunk) => chunk.text).join('\n');
+      expect(joined).toContain(leading);
+      expectChunksCoverSource(
+        result.chunks,
+        sourceTextOf(punctuationItem),
+        punctuationItem.title,
+      );
     }
   });
 

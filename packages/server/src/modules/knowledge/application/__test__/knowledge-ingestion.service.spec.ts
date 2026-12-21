@@ -21,6 +21,42 @@ import { KnowledgeService } from '../knowledge.service.js';
 import { KnowledgeChunkService } from '../knowledge-chunk.service.js';
 import { KnowledgeIngestionService } from '../knowledge-ingestion.service.js';
 
+function stripTitlePrefix(text: string, title?: string): string {
+  if (!title) return text;
+  const prefix = `${title}\n`;
+  return text.startsWith(prefix) ? text.slice(prefix.length) : text;
+}
+
+function expectChunksCoverSource(
+  chunks: Array<{ text: string }>,
+  source: string,
+  title?: string,
+): void {
+  const target = source.replace(/\s+/g, '');
+  const pieces = chunks
+    .map((chunk) => stripTitlePrefix(chunk.text, title).replace(/\s+/g, ''))
+    .filter(Boolean);
+  const failed = new Set<string>();
+  const cover = (index: number, covered: number): boolean => {
+    if (index === pieces.length) return covered === target.length;
+    const key = `${index}:${covered}`;
+    if (failed.has(key)) return false;
+    const piece = pieces[index] as string;
+    const firstStart = Math.max(0, covered - piece.length + 1);
+    let start = target.indexOf(piece, firstStart);
+    while (start !== -1 && start <= covered) {
+      const end = start + piece.length;
+      if (end > covered && end <= target.length) {
+        if (cover(index + 1, end)) return true;
+      }
+      start = target.indexOf(piece, start + 1);
+    }
+    failed.add(key);
+    return false;
+  };
+  expect(cover(0, 0), 'chunks do not cover the source text').toBe(true);
+}
+
 function longKnowledgeItem(): KnowledgeItem {
   const content: unknown[] = [{ type: 'heading', text: 'Nhận biết' }];
   for (let index = 0; index < 85; index += 1) {
@@ -628,12 +664,58 @@ describe('KnowledgeIngestionService durable state (#72)', () => {
     const joined = (input?.chunks ?? []).map((chunk) => chunk.text).join('\n');
     expect(joined).toContain('Đoạn 0:');
     expect(joined).toContain('Đoạn 84:');
+    const sourceText = [
+      longItem.summary,
+      ...(longItem.content as Array<{ text: string }>).map(
+        (block) => block.text,
+      ),
+    ].join('\n');
+    expectChunksCoverSource(input?.chunks ?? [], sourceText, longItem.title);
     expect(states.complete).toHaveBeenCalledWith(
       expect.objectContaining({
         knowledgeItemId: longItem.id,
         knowledgeVersion: longItem.version,
         chunkerVersion: KNOWLEDGE_CHUNKER_VERSION,
       }),
+    );
+  });
+
+  it('ingests leading-punctuation text without losing characters', async () => {
+    const punctuationItem = {
+      ...item,
+      title: 'Ghi chú',
+      summary: '',
+      content: [
+        { type: 'paragraph', text: `... ${'abc '.repeat(20)}` },
+        { type: 'paragraph', text: `: ${'ghi chu '.repeat(20)}` },
+      ],
+    } as KnowledgeItem;
+    const chunkerPolicy = {
+      ...DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
+      maxChars: 40,
+      overlapChars: 0,
+      maxChunks: 50,
+    };
+    const { ingestion, rows, embedding, index } = statefulSetup({
+      item: punctuationItem,
+    });
+    const result = await ingestion.ingestApprovedItem(punctuationItem, {
+      chunkerPolicy,
+    });
+    expect(result.ingested).toBe(true);
+    expect(result.chunks).toBeGreaterThan(1);
+    expect(embedding.embed).toHaveBeenCalledTimes(1);
+    expect(index.upsertChunks).toHaveBeenCalledTimes(1);
+    const stored = [...rows.values()].filter((row) => row.active);
+    expect(stored).toHaveLength(result.chunks);
+    const chunks = stored[0]?.input.chunks ?? [];
+    const joined = chunks.map((chunk) => chunk.text).join('\n');
+    expect(joined).toContain('... ');
+    expect(joined).toContain(': ');
+    expectChunksCoverSource(
+      chunks,
+      [`... ${'abc '.repeat(20)}`, `: ${'ghi chu '.repeat(20)}`].join('\n'),
+      punctuationItem.title,
     );
   });
 
