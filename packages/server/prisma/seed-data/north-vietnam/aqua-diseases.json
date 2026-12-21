@@ -1,0 +1,1090 @@
+{
+  "domain": "AQUA",
+  "profiles": [
+    {
+      "externalId": "aqua-red-spot",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_TILAPIA",
+        "AQUA_RED_TILAPIA",
+        "AQUA_PANGASIUS",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_HEMIBAGUS",
+        "AQUA_LOACH",
+        "AQUA_EEL"
+      ],
+      "commonName": "Bệnh đốm đỏ trên cá nước ngọt",
+      "scientificName": "Aeromonas hydrophila",
+      "aliases": ["đốm đỏ", "xuất huyết cá", "bệnh đốm đỏ", "lở loét cá"],
+      "symptomTags": [
+        "đốm đỏ trên thân",
+        "gốc vây xuất huyết",
+        "bụng phình dịch vàng",
+        "mắt lồi",
+        "cá tách đàn bỏ ăn"
+      ],
+      "distinguishingSigns": [
+        "Đốm đỏ/xuất huyết ở thân, gốc vây, miệng, bụng phình dịch; khác bệnh do liên cầu ở rô phi thường có triệu chứng thần kinh và mắt lồi nhưng cần xét nghiệm."
+      ],
+      "summary": "Bệnh vi khuẩn phổ biến trên cá nước ngọt khi môi trường hữu cơ cao hoặc thời tiết chuyển mùa.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ nước ao sạch, không nuôi quá dày và hạn chế thức ăn dư thừa."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vớt xác và khử trùng dụng cụ giữa các ao."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung men tiêu hóa, vitamin C và kiểm soát tảo tàn theo hướng dẫn thủy sản."
+        }
+      ],
+      "sourceIds": ["aquaculture-red-spot-2023", "vietstock-freshwater-2023"]
+    },
+    {
+      "externalId": "aqua-saprolegnia",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_CATFISH",
+        "AQUA_PANGASIUS",
+        "AQUA_SNAKEHEAD",
+        "AQUA_LOACH",
+        "AQUA_EEL",
+        "AQUA_SOFT_SHELL_TURTLE"
+      ],
+      "commonName": "Bệnh nấm thủy mi",
+      "scientificName": "Saprolegnia spp.",
+      "aliases": ["nấm thủy mi", "nấm trắng cá", "nấm bông cá"],
+      "symptomTags": [
+        "bông trắng trên da",
+        "vết loét phủ mốc",
+        "cá bơi yếu",
+        "trứng nấm trắng",
+        "chết sau xây xát"
+      ],
+      "distinguishingSigns": [
+        "Lớp nấm trắng như bông phủ vùng da xây xát hoặc trứng; khác bệnh đốm đỏ có xuất huyết đỏ nhưng không có lớp bông trắng."
+      ],
+      "summary": "Bệnh nấm cơ hội trên cá và trứng, nặng sau khi cá bị xây xát hoặc nước lạnh.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tránh đánh bắt gây xây xát, giữ nước ổn định và vệ sinh bể/ao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, loại bỏ trứng nhiễm nấm và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng sức đề kháng, kiểm soát mật độ và xử lý nước theo hướng dẫn kỹ thuật."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-dactylogyrus",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_TILAPIA",
+        "AQUA_RED_TILAPIA",
+        "AQUA_PANGASIUS",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_HEMIBAGUS",
+        "AQUA_LOACH",
+        "AQUA_EEL"
+      ],
+      "commonName": "Bệnh sán lá đơn chủ",
+      "scientificName": "Dactylogyrus spp.",
+      "aliases": ["sán lá đơn chủ", "sán mang", "sán lá cá"],
+      "symptomTags": [
+        "cá cọ mang",
+        "mang nhợt",
+        "nhớt nhiều",
+        "bơi sát mặt nước",
+        "gầy chậm lớn"
+      ],
+      "distinguishingSigns": [
+        "Cá bơi sát mặt nước, cọ mang, mang nhợt và nhiều nhớt; khác trùng bánh xe thường tạo lớp nhớt trắng toàn thân."
+      ],
+      "summary": "Bệnh ký sinh trùng trên mang và da cá nước ngọt, nặng khi mật độ cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ mật độ hợp lý, lọc nước và tránh đưa cá chưa kiểm dịch vào ao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bị nặng, vệ sinh dụng cụ và kiểm tra mang cá giống."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường oxy, giữ nước sạch và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-trichodina",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_TILAPIA",
+        "AQUA_RED_TILAPIA",
+        "AQUA_PANGASIUS",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_HEMIBAGUS",
+        "AQUA_LOACH"
+      ],
+      "commonName": "Bệnh trùng bánh xe",
+      "scientificName": "Trichodina spp.",
+      "aliases": ["trùng bánh xe", "bệnh nhớt cá"],
+      "symptomTags": [
+        "nhớt trắng trên da",
+        "mang nhợt",
+        "cá cọ thân",
+        "bơi lờ đờ",
+        "chết cá giống"
+      ],
+      "distinguishingSigns": [
+        "Da cá có lớp nhớt trắng xám, cá cọ thân và mang; khác nấm thủy mi có lớp bông trắng dạng sợi rõ."
+      ],
+      "summary": "Bệnh ký sinh trùng da mang phổ biến trên cá con, nặng khi nước giàu hữu cơ.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Quản lý mật độ, thay nước và vệ sinh ao ương."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vớt cá chết và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng oxy, bổ sung vitamin và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-ichthyophthirius",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_TILAPIA",
+        "AQUA_RED_TILAPIA",
+        "AQUA_PANGASIUS",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_HEMIBAGUS",
+        "AQUA_LOACH"
+      ],
+      "commonName": "Bệnh trùng quả dưa",
+      "scientificName": "Ichthyophthirius multifiliis",
+      "aliases": ["trùng quả dưa", "bệnh đốm trắng cá", "Ich"],
+      "symptomTags": [
+        "đốm trắng li ti trên da",
+        "cá cọ đáy",
+        "vây xòe",
+        "nhớt nhiều",
+        "chết cá giống"
+      ],
+      "distinguishingSigns": [
+        "Các đốm trắng li ti như hạt muối trên da, vây, mang; khác bệnh đốm trắng trên tôm là bệnh virus ở giáp xác."
+      ],
+      "summary": "Bệnh ký sinh trùng da mang gây chết cá giống khi nhiệt độ thấp và mật độ cao.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ chất lượng nước tốt, tránh thay đổi nhiệt độ đột ngột và kiểm dịch cá giống."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly ao bệnh, vớt cá chết và không chuyển nước sang ao khác."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng oxy, giảm stress và xử lý theo hướng dẫn cán bộ thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-intestinal-tapeworm",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BLACK_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_HEMIBAGUS",
+        "AQUA_LOACH",
+        "AQUA_EEL"
+      ],
+      "commonName": "Bệnh giun sán đường ruột cá",
+      "scientificName": "Bothriocephalus acheilognathi",
+      "aliases": ["sán đường ruột cá", "giun đầu gai cá", "sán dây cá"],
+      "symptomTags": [
+        "bụng hơi to",
+        "gầy chậm lớn",
+        "bỏ ăn",
+        "phân loãng",
+        "cá giống còi"
+      ],
+      "distinguishingSigns": [
+        "Cá chậm lớn, bụng hơi to, có thể thấy đốt sán trong ruột khi mổ; khác viêm ruột vi khuẩn có phân trắng và hậu môn đỏ."
+      ],
+      "summary": "Bệnh giun sán đường ruột làm cá chậm lớn, nặng ở ao nuôi cá giống và cá thịt thả dày.",
+      "severity": "MEDIUM",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Phơi khô đáy ao, diệt ốc/giáp xác trung gian và dùng con giống sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Vớt cá yếu, vệ sinh ao và kiểm tra cá giống trước khi thả."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Luân canh ao, quản lý mật độ và tẩy ký sinh theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-streptococcus",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_TILAPIA", "AQUA_RED_TILAPIA"],
+      "commonName": "Bệnh liên cầu khuẩn ở cá rô phi",
+      "scientificName": "Streptococcus agalactiae / Streptococcus iniae",
+      "aliases": ["liên cầu khuẩn", "bệnh liên cầu rô phi", "Streptococcus cá"],
+      "symptomTags": [
+        "mắt lồi",
+        "bơi không định hướng",
+        "xuất huyết da",
+        "bụng phình",
+        "bỏ ăn"
+      ],
+      "distinguishingSigns": [
+        "Cá mắt lồi, bơi xoay không định hướng, xuất huyết da và gốc vây; khác đốm đỏ do Aeromonas thường xuất huyết nặng hơn nhưng cần xét nghiệm."
+      ],
+      "summary": "Bệnh vi khuẩn trên rô phi và diêu hồng, bùng phát khi nước ấm và mật độ nuôi cao.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giảm mật độ, giữ nước sạch và tránh cho ăn quá mức."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung vitamin, men tiêu hóa và thực hiện phòng bệnh theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-edwardsiella-ictaluri",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_PANGASIUS", "AQUA_CATFISH", "AQUA_HEMIBAGUS"],
+      "commonName": "Bệnh gan thận mủ cá da trơn",
+      "scientificName": "Edwardsiella ictaluri",
+      "aliases": [
+        "gan thận mủ",
+        "đốm trắng nội tạng cá",
+        "bệnh gan thận mủ cá tra"
+      ],
+      "symptomTags": [
+        "gan có đốm trắng",
+        "thận sưng mủ",
+        "bụng phình",
+        "bỏ ăn",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Gan, thận có đốm trắng nhỏ li ti, cá bụng chướng và chết rải rác; khác xuất huyết do Aeromonas có đốm đỏ da và gốc vây."
+      ],
+      "summary": "Bệnh vi khuẩn nội tạng nguy hiểm trên cá da trơn (tra, trê, lăng), nặng khi nước hữu cơ cao.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Cải tạo ao, giữ nước sạch và không nuôi quá dày."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly ao bệnh, vớt xác và khử trùng lưới, dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường dinh dưỡng, quản lý chất lượng nước và điều trị theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-edwardsiella-tarda",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SNAKEHEAD", "AQUA_CLIMBING_PERCH"],
+      "commonName": "Bệnh nhiễm Edwardsiella ở cá lóc và cá rô đồng",
+      "scientificName": "Edwardsiella tarda",
+      "aliases": [
+        "Edwardsiella",
+        "bệnh gan thận mủ cá lóc",
+        "nhiễm khuẩn cá lóc"
+      ],
+      "symptomTags": [
+        "gan thận có đốm trắng",
+        "lở loét da",
+        "bỏ ăn",
+        "cá bơi yếu",
+        "bụng hơi chướng"
+      ],
+      "distinguishingSigns": [
+        "Cá bỏ ăn, gan thận có ổ trắng hoặc mủ nhỏ, có thể lở loét da; khác bệnh đốm đỏ có xuất huyết đỏ lan rộng hơn."
+      ],
+      "summary": "Bệnh vi khuẩn trên cá lóc và cá rô đồng nuôi ao, nặng khi môi trường nuôi ô nhiễm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ nước sạch, thay nước định kỳ và tránh nuôi mật độ cao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vệ sinh đáy ao và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung vitamin, men tiêu hóa và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-ahpnd",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP"],
+      "commonName": "Hội chứng hoại tử gan tụy cấp (AHPND/EMS)",
+      "scientificName": "Vibrio parahaemolyticus (chủng độc lực)",
+      "aliases": ["AHPND", "EMS", "hoại tử gan tụy cấp", "tôm chết sớm"],
+      "symptomTags": [
+        "tôm giảm ăn đột ngột",
+        "gan tụy teo nhạt",
+        "đường ruột trống",
+        "vỏ mềm",
+        "chết trong 10-45 ngày đầu"
+      ],
+      "distinguishingSigns": [
+        "Tôm giảm ăn đột ngột, gan tụy teo nhỏ nhợt màu, đường ruột trống và chết sớm sau thả; khác đốm trắng có đốm trắng tròn trên vỏ."
+      ],
+      "summary": "Bệnh vi khuẩn nguy hiểm trên tôm sú và tôm thẻ, gây chết nhanh trong 10–45 ngày đầu sau thả.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng giống sạch bệnh, xử lý nước kỹ và giữ ao lắng riêng."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Không xả nước ao bệnh ra môi trường, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Ổn định môi trường, dùng men vi sinh và hạn chế stress cho tôm."
+        }
+      ],
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-yhv",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP"],
+      "commonName": "Bệnh đầu vàng trên tôm",
+      "scientificName": "Yellow head virus genotype 1 (YHV-1)",
+      "aliases": ["đầu vàng", "YHD", "YHV", "bệnh đầu vàng"],
+      "symptomTags": [
+        "đầu ngực vàng",
+        "gan tụy sưng vàng",
+        "bỏ ăn đột ngột",
+        "thân mềm",
+        "chết nhanh"
+      ],
+      "distinguishingSigns": [
+        "Tôm bỏ ăn đột ngột, giáp đầu ngực vàng nhạt đến vàng sẫm, gan tụy sưng vàng; khác hoại tử gan tụy cấp có gan tụy teo nhợt."
+      ],
+      "summary": "Bệnh virus nguy hiểm trên tôm sú và tôm thẻ, chết nhanh trong 3–10 ngày khi bùng phát.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng tôm giống sạch bệnh, kiểm soát nước cấp và tránh thả mật độ cao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly ao bệnh, khử trùng nước trước khi xả và vớt xác tôm."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Duy trì môi trường ổn định, bổ sung khoáng/vitamin và theo dõi sức khỏe hằng ngày."
+        }
+      ],
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-ihhn",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP"],
+      "commonName": "Bệnh hoại tử cơ quan tạo máu và biểu mô (IHHN)",
+      "scientificName": "Infectious hypodermal and haematopoietic necrosis virus",
+      "aliases": ["IHHN", "bệnh tôm còi", "hoại tử cơ quan tạo máu"],
+      "symptomTags": [
+        "tôm chậm lớn",
+        "phân đàn",
+        "chủy uốn cong",
+        "râu quăn",
+        "vỏ mỏng sần"
+      ],
+      "distinguishingSigns": [
+        "Tôm chậm lớn, phân đàn, chủy uốn cong, râu quăn và vỏ mỏng; khác đốm trắng có đốm trắng tròn rõ trên vỏ."
+      ],
+      "summary": "Bệnh virus gây dị hình và chậm lớn trên tôm sú, tôm thẻ, thường rõ trong 10–20 ngày đầu sau thả.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng giống sạch bệnh từ cơ sở được kiểm soát và tránh thả chung nguồn giống không rõ."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách ao có tôm dị hình, khử trùng dụng cụ và vớt xác."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ môi trường ổn định, bổ sung vitamin/khoáng và theo dõi tăng trưởng đàn."
+        }
+      ],
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-white-feces",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP"],
+      "commonName": "Bệnh phân trắng trên tôm",
+      "scientificName": null,
+      "aliases": [
+        "phân trắng",
+        "WFS",
+        "white feces syndrome",
+        "bệnh đường ruột tôm"
+      ],
+      "symptomTags": [
+        "phân trắng nổi mặt nước",
+        "đường ruột đứt khúc",
+        "tôm bỏ ăn",
+        "gan tụy nhạt",
+        "chậm lớn"
+      ],
+      "distinguishingSigns": [
+        "Đường ruột tôm trống hoặc có sợi phân trắng nổi trên mặt ao; khác hoại tử gan tụy cấp thường chết nhanh ở giai đoạn 10–45 ngày."
+      ],
+      "summary": "Hội chứng phân trắng liên quan mất cân bằng vi khuẩn đường ruột và chất lượng nước ao tôm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Kiểm soát chất lượng nước, giảm cho ăn khi tôm bỏ ăn và tránh lắng hữu cơ đáy ao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Xi phông đáy, vớt phân và khử trùng dụng cụ giữa các ao."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Dùng men vi sinh có kiểm soát, ổn định tảo và bổ sung tiêu hóa theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-vibrio-luminescence",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP"],
+      "commonName": "Bệnh phát sáng do Vibrio harveyi trên tôm",
+      "scientificName": "Vibrio harveyi",
+      "aliases": ["phát sáng tôm", "Vibrio harveyi", "bệnh phát sáng"],
+      "symptomTags": [
+        "tôm phát sáng trong tối",
+        "bơi lờ đờ",
+        "đỏ thân",
+        "bỏ ăn",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Tôm có thể phát sáng yếu trong tối, bơi lờ đờ và đỏ thân; khác bệnh đốm trắng có đốm trắng tròn dưới vỏ."
+      ],
+      "summary": "Bệnh vi khuẩn Vibrio gây phát sáng, hoại tử và chết rải rác trên tôm nước lợ.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Quản lý mật độ, kiểm soát hữu cơ và hạn chế thay nước đột ngột."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách ao bệnh, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Dùng vi sinh ức chế Vibrio và duy trì oxy hòa tan ổn định."
+        }
+      ],
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-giant-prawn-hepatopancreas",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_GIANT_PRAWN"],
+      "commonName": "Bệnh hoại tử gan tụy ở tôm càng xanh",
+      "scientificName": "Vibrio spp.",
+      "aliases": [
+        "hoại tử gan tụy tôm càng",
+        "Vibrio tôm càng xanh",
+        "bệnh gan tụy"
+      ],
+      "symptomTags": [
+        "gan tụy sưng hoặc teo",
+        "bỏ ăn",
+        "bơi yếu",
+        "màu thân tối",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Gan tụy sưng rồi teo, tôm bỏ ăn và bơi yếu; khác bệnh đốm đen chủ yếu tổn thương vỏ và đuôi."
+      ],
+      "summary": "Bệnh vi khuẩn trên tôm càng xanh khi đáy ao bẩn và mật độ cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Cải tạo ao, giữ nước sạch và nuôi mật độ phù hợp."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Vớt xác, tách ao bệnh và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường oxy, dùng men vi sinh và kiểm soát thức ăn dư."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-shrimp-black-spot",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SHRIMP", "AQUA_WHITELEG_SHRIMP", "AQUA_GIANT_PRAWN"],
+      "commonName": "Bệnh đốm đen và hoại tử vỏ tôm",
+      "scientificName": "Vibrio spp. / nấm",
+      "aliases": ["đốm đen vỏ", "bệnh vỏ tôm", "hoại tử vỏ tôm"],
+      "symptomTags": [
+        "đốm đen vỏ",
+        "vết hoại tử",
+        "đuôi đen",
+        "vỏ trầy",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Đốm đen hoặc vết hoại tử trên vỏ, đuôi và mang; khác bệnh đốm trắng có đốm trắng tròn nằm dưới lớp vỏ."
+      ],
+      "summary": "Bệnh vỏ do vi khuẩn hoặc nấm sau xây xát hoặc nền ao bẩn, làm giảm giá trị thương phẩm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ nền ao sạch, tránh gây xây xát khi sang ao và kiểm soát mật độ."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá thể bị nặng, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Duy trì chất lượng nước, tăng khoáng và bổ sung vi sinh theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-mud-crab-shell",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_MUD_CRAB"],
+      "commonName": "Bệnh đốm đen và hoại tử vỏ cua biển",
+      "scientificName": "Vibrio spp.",
+      "aliases": ["bệnh cua biển", "đốm đen cua", "hoại tử vỏ cua"],
+      "symptomTags": [
+        "đốm đen vỏ",
+        "vết loét",
+        "cua bỏ ăn",
+        "cua yếu",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Đốm đen hoặc loét vỏ ở cua biển, thường sau xây xát hoặc nước bẩn; khác bệnh nấm ở trứng phát triển trên trứng cua."
+      ],
+      "summary": "Bệnh vi khuẩn vỏ trên cua biển nuôi, nặng khi môi trường đáy ao ô nhiễm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Cải tạo ao, giữ nước sạch và không nuôi quá dày."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Vớt cua chết, tách cua có vết loét và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Ổn định môi trường, bổ sung khoáng và kiểm tra sức khỏe giống khi thả."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-perkinsus",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_PACIFIC_OYSTER", "AQUA_CLAM"],
+      "commonName": "Bệnh Perkinsus ở hàu và ngao",
+      "scientificName": "Perkinsus marinus / Perkinsus olseni",
+      "aliases": ["Perkinsus", "bệnh ký sinh trùng hàu", "bệnh ngao"],
+      "symptomTags": [
+        "hàu ngao gầy yếu",
+        "vỏ mở khó khép",
+        "mô nhuyễn thể mềm",
+        "màu trắng sữa",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Hàu/ngao gầy yếu, vỏ mở khó khép, mô thịt mềm nhợt; cần xét nghiệm mô để phân biệt với thiếu thức ăn."
+      ],
+      "summary": "Bệnh ký sinh trùng trên nhuyễn thể hai mảnh vỏ, nặng khi mật độ nuôi cao và nước ấm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Chọn bãi nuôi sạch, mật độ hợp lý và luân phiên vùng thu hoạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Vớt cá thể chết, cách ly lô nghi bệnh và không chuyển giống giữa vùng bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Kiểm tra con giống và theo dõi chất lượng nước theo hướng dẫn thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-frog-red-leg",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_FROG"],
+      "commonName": "Bệnh đỏ chân ở ếch",
+      "scientificName": "Aeromonas hydrophila",
+      "aliases": ["đỏ chân ếch", "bệnh đỏ đùi ếch", "Aeromonas ếch"],
+      "symptomTags": [
+        "đỏ chân",
+        "sưng đùi",
+        "loét da",
+        "ếch bỏ ăn",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Da chân, đùi đỏ hoặc loét, ếch sưng và bỏ ăn; khác bệnh nấm thủy mi có bông trắng trên da."
+      ],
+      "summary": "Bệnh vi khuẩn thường gặp trên ếch nuôi mật độ cao hoặc nước nuôi ô nhiễm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Thay nước, vệ sinh bể và nuôi mật độ phù hợp."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách ếch bệnh, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng sức đề kháng, giảm stress và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-turtle-skin-ulcer",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_SOFT_SHELL_TURTLE"],
+      "commonName": "Bệnh loét da ba ba",
+      "scientificName": "Aeromonas hydrophila / Pseudomonas spp.",
+      "aliases": ["loét da ba ba", "thối da ba ba", "bệnh ba ba"],
+      "symptomTags": [
+        "loét da",
+        "viêm mép mai",
+        "ba ba bỏ ăn",
+        "bơi yếu",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Ba ba có vết loét trắng hoặc đỏ trên da, cổ, chân và mép mai; khác nấm thủy mi có lớp bông trắng dạng sợi."
+      ],
+      "summary": "Bệnh vi khuẩn ngoài da trên ba ba, nặng khi nước bẩn hoặc con giống xây xát.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Vệ sinh bể, thay nước và chọn con giống nguyên vẹn."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly con loét, khử trùng bể và tránh đánh bắt gây xây xát."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ nước sạch, bổ sung dinh dưỡng và điều trị theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-eel-ulcer-enteritis",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_EEL"],
+      "commonName": "Bệnh lở loét đường ruột ở lươn",
+      "scientificName": "Aeromonas spp. / Plesiomonas shigelloides",
+      "aliases": ["lở loét lươn", "viêm ruột lươn", "bệnh đốm đỏ lươn"],
+      "symptomTags": [
+        "vết loét da",
+        "bụng trướng",
+        "phân trắng",
+        "lươn bỏ ăn",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Vết loét trên da, bụng trướng và phân trắng; khác nấm thủy mi có lớp bông trắng phủ vết thương."
+      ],
+      "summary": "Bệnh vi khuẩn trên lươn nuôi bể khi nước hữu cơ cao và thức ăn dư.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Thay nước sạch, kiểm soát thức ăn và mật độ nuôi."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách lươn bệnh, vớt xác và khử trùng bể/dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung vitamin, men tiêu hóa và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-marine-vibriosis",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_COBIA", "AQUA_SEABASS", "AQUA_GROUPER"],
+      "commonName": "Bệnh đốm đỏ do Vibrio trên cá biển lồng",
+      "scientificName": "Vibrio spp.",
+      "aliases": ["Vibriosis", "đốm đỏ cá biển", "xuất huyết cá lồng"],
+      "symptomTags": [
+        "đốm đỏ trên da",
+        "lở loét",
+        "xuất huyết vây",
+        "cá bỏ ăn",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Cá biển lồng có đốm đỏ, loét da và xuất huyết vây; khác bệnh VNN gây triệu chứng thần kinh bơi xoáy."
+      ],
+      "summary": "Bệnh vi khuẩn Vibrio trên cá giò, cá chẽm, cá mú nuôi lồng khi môi trường biến động.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Chọn vị trí lồng thoáng, mật độ hợp lý và tránh cho ăn thừa."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vớt xác và vệ sinh lồng lưới."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng sức đề kháng, thay thức ăn tươi sống kém chất lượng và theo dõi môi trường."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-caligus",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_COBIA", "AQUA_SEABASS", "AQUA_GROUPER"],
+      "commonName": "Bệnh rận cá ở cá biển lồng",
+      "scientificName": "Caligus spp.",
+      "aliases": ["rận cá", "bọ chét biển", "ký sinh trùng cá biển"],
+      "symptomTags": [
+        "vết loét da",
+        "cá cọ lồng",
+        "vây rách",
+        "cá biếng ăn",
+        "nhiễm khuẩn thứ phát"
+      ],
+      "distinguishingSigns": [
+        "Thấy rận dẹt bám da/mang, vết loét và cá cọ lồng; khác vibriosis có xuất huyết đỏ lan rộng hơn."
+      ],
+      "summary": "Bệnh ký sinh trùng ngoài trên cá biển lồng, làm xây xát da và mở đường nhiễm khuẩn.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ lồng thông thoáng, thay lưới định kỳ và không nuôi mật độ quá cao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách cá bệnh, vệ sinh lồng và kiểm tra cá giống trước khi thả."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng sức đề kháng và xử lý theo hướng dẫn cán bộ thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-vnn",
+      "domain": "AQUA",
+      "speciesIds": ["AQUA_COBIA", "AQUA_SEABASS", "AQUA_GROUPER"],
+      "commonName": "Bệnh hoại tử thần kinh do virus ở cá biển (VNN)",
+      "scientificName": "Nervous necrosis virus (Betanodavirus)",
+      "aliases": ["VNN", "hoại tử thần kinh", "bệnh bơi xoáy cá biển"],
+      "symptomTags": [
+        "cá bơi xoáy",
+        "bơi nghiêng",
+        "bỏ ăn",
+        "thân sẫm",
+        "chết cá giống"
+      ],
+      "distinguishingSigns": [
+        "Cá biển bơi xoáy không định hướng, thân sẫm và chết ở giai đoạn giống; khác vibriosis có đốm đỏ loét da."
+      ],
+      "summary": "Bệnh virus trên cá biển gây hoại tử thần kinh, chết cao ở cá giống cá giò, cá chẽm, cá mú.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng cá giống sạch bệnh, kiểm dịch và tránh thả mật độ cao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly lồng có cá bệnh, vớt xác và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Duy trì môi trường ổn định, giảm stress và theo dõi sức khỏe đàn cá."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "externalId": "aqua-bacterial-enteritis",
+      "domain": "AQUA",
+      "speciesIds": [
+        "AQUA_CARP",
+        "AQUA_GRASS_CARP",
+        "AQUA_BIGHEAD_CARP",
+        "AQUA_ROHU",
+        "AQUA_TILAPIA",
+        "AQUA_CATFISH",
+        "AQUA_SNAKEHEAD",
+        "AQUA_CLIMBING_PERCH",
+        "AQUA_LOACH",
+        "AQUA_EEL"
+      ],
+      "commonName": "Bệnh viêm ruột do vi khuẩn ở cá",
+      "scientificName": "Aeromonas spp. / Plesiomonas shigelloides",
+      "aliases": ["viêm ruột cá", "bệnh đường ruột cá", "phân trắng cá"],
+      "symptomTags": [
+        "bụng trướng",
+        "phân trắng dây",
+        "hậu môn đỏ",
+        "bỏ ăn",
+        "cá gầy"
+      ],
+      "distinguishingSigns": [
+        "Cá bụng trướng, phân trắng dây, hậu môn viêm đỏ và bỏ ăn; khác bệnh đốm đỏ có xuất huyết da thân rõ hơn."
+      ],
+      "summary": "Bệnh vi khuẩn đường ruột trên cá nước ngọt, liên quan thức ăn ôi và chất lượng nước kém.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng thức ăn tươi sạch, kiểm soát lượng cho ăn và vệ sinh ao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Giảm khẩu phần, vớt cá chết và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung men tiêu hóa, vitamin và xử lý theo hướng dẫn thú y thủy sản."
+        }
+      ],
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    }
+  ]
+}

@@ -1,0 +1,1035 @@
+{
+  "domain": "LIVESTOCK",
+  "profiles": [
+    {
+      "externalId": "livestock-asf",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_PIG"],
+      "commonName": "Bệnh dịch tả lợn châu Phi",
+      "scientificName": "African swine fever virus",
+      "aliases": ["dịch tả lợn châu Phi", "ASF", "tả châu Phi"],
+      "symptomTags": [
+        "sốt cao",
+        "da tím tai bụng",
+        "chết nhanh",
+        "chết nhiều con",
+        "bỏ ăn"
+      ],
+      "distinguishingSigns": [
+        "Lợn sốt cao, da tím ở tai và bụng, chết nhanh nhiều con; khác dịch tả lợn cổ điển cũng gây sốt/tím da nên cần xét nghiệm phân biệt."
+      ],
+      "summary": "Bệnh virus nguy hiểm trên lợn, lây lan qua thức ăn, dụng cụ và tiếp xúc; không có thuốc điều trị đặc hiệu.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Áp dụng an toàn sinh học chuồng trại, không nhập lợn hoặc thức ăn không rõ nguồn gốc."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Khai báo ngay khi lợn chết bất thường, không vận chuyển lợn bệnh ra khỏi khu vực."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Sát trùng dụng cụ, phương tiện và thực hiện vệ sinh chuồng theo hướng dẫn cơ quan thú y."
+        }
+      ],
+      "sourceIds": [
+        "naec-asf",
+        "mae-livestock-disease-plan-2026",
+        "naec-livestock-weather"
+      ]
+    },
+    {
+      "externalId": "livestock-csf",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_PIG"],
+      "commonName": "Bệnh dịch tả lợn cổ điển",
+      "scientificName": "Classical swine fever virus",
+      "aliases": ["dịch tả lợn", "tả lợn", "CSF"],
+      "symptomTags": [
+        "sốt",
+        "chảy nước mắt",
+        "da đỏ tím",
+        "phân loãng",
+        "đi run rẩy"
+      ],
+      "distinguishingSigns": [
+        "Sốt, viêm kết mạc, da đỏ tím và đi lại run rẩy; khác dịch tả lợn châu Phi cần xét nghiệm vì triệu chứng bên ngoài có thể giống nhau."
+      ],
+      "summary": "Bệnh virus truyền nhiễm trên lợn gây sốt, xuất huyết và chết, lây qua tiếp xúc trực tiếp và thức ăn nhiễm mầm bệnh.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng theo hướng dẫn thú y địa phương và cách ly lợn mới nhập."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Báo cán bộ thú y khi thấy lợn chết bất thường, không mổ thịt lợn bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Sát trùng chuồng, dụng cụ và kiểm soát người vào khu chăn nuôi."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-prrs",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_PIG"],
+      "commonName": "Bệnh tai xanh lợn",
+      "scientificName": "Porcine reproductive and respiratory syndrome virus",
+      "aliases": ["PRRS", "tai xanh", "hội chứng rối loạn sinh sản hô hấp lợn"],
+      "symptomTags": [
+        "khó thở",
+        "tai xanh tím",
+        "sảy thai",
+        "lợn con chết",
+        "sốt nhẹ"
+      ],
+      "distinguishingSigns": [
+        "Heo con khó thở, tai tím xanh, nái sảy thai hoặc thai chết lưu; khác cúm lợn chủ yếu gây hô hấp nhưng ít gây sảy thai hàng loạt."
+      ],
+      "summary": "Bệnh virus trên lợn gây rối loạn sinh sản ở nái và viêm phổi ở lợn con.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Mua con giống rõ nguồn gốc, cách ly trước khi nhập đàn và tiêm phòng theo hướng dẫn."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách đàn có dấu bệnh, báo thú y và không bán lợn bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Vệ sinh sát trùng chuồng, giảm stress và tăng thông thoáng."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-avian-influenza",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_CHICKEN",
+        "LIVESTOCK_DUCK",
+        "LIVESTOCK_MUSCOVY_DUCK",
+        "LIVESTOCK_GOOSE",
+        "LIVESTOCK_TURKEY",
+        "LIVESTOCK_QUAIL",
+        "LIVESTOCK_PHEASANT",
+        "LIVESTOCK_GUINEA_FOWL",
+        "LIVESTOCK_PIGEON"
+      ],
+      "commonName": "Bệnh cúm gia cầm độc lực cao",
+      "scientificName": "Highly pathogenic avian influenza virus",
+      "aliases": ["cúm gia cầm", "H5N1", "HPAI", "cúm độc lực cao"],
+      "symptomTags": [
+        "sốt",
+        "khó thở",
+        "mào yếm tím",
+        "chảy nước mắt",
+        "chết nhanh"
+      ],
+      "distinguishingSigns": [
+        "Gia cầm chết nhanh, mào và yếm tím, khó thở, phù đầu; khác bệnh Newcastle có triệu chứng thần kinh vẹo cổ rõ hơn."
+      ],
+      "summary": "Bệnh virus nguy hiểm lây trên nhiều loài gia cầm và thủy cầm, có thể lây sang người; cần khai báo cơ quan thú y.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Không thả chung nhiều loài, không nhập gia cầm trôi nổi và tiêm phòng theo chương trình địa phương."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly ngay đàn có dấu bệnh, ngừng bán và báo cán bộ thú y."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Sát trùng chuồng, ủ phân và kiểm soát người, phương tiện vào khu chăn nuôi."
+        }
+      ],
+      "sourceIds": ["mae-livestock-disease-plan-2026", "naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-gumboro",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_CHICKEN"],
+      "commonName": "Bệnh Gumboro",
+      "scientificName": "Infectious bursal disease virus",
+      "aliases": ["bệnh Gumboro", "IBD", "viêm túi Fabricius truyền nhiễm"],
+      "symptomTags": [
+        "tiêu chảy trắng",
+        "lông xù",
+        "uống nhiều nước",
+        "mổ nhau",
+        "gà non chết"
+      ],
+      "distinguishingSigns": [
+        "Gà non lông xù, tiêu chảy trắng, uống nhiều nước; khác bệnh cầu trùng có phân máu và tổn thương ruột."
+      ],
+      "summary": "Bệnh virus cấp tính ở gà non, gây tổn thương túi Fabricius và suy giảm miễn dịch.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng đúng lịch, nuôi riêng theo độ tuổi và giữ chuồng khô sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách gà bệnh, dọn phân và khử trùng chuồng, máng uống."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung điện giải, giữ ấm gà con và giảm stress đàn."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-pasteurellosis",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_PIG",
+        "LIVESTOCK_BUFFALO",
+        "LIVESTOCK_CATTLE",
+        "LIVESTOCK_GOAT",
+        "LIVESTOCK_SHEEP",
+        "LIVESTOCK_RABBIT",
+        "LIVESTOCK_CHICKEN",
+        "LIVESTOCK_DUCK",
+        "LIVESTOCK_MUSCOVY_DUCK",
+        "LIVESTOCK_GOOSE",
+        "LIVESTOCK_TURKEY",
+        "LIVESTOCK_QUAIL",
+        "LIVESTOCK_PHEASANT",
+        "LIVESTOCK_GUINEA_FOWL",
+        "LIVESTOCK_PIGEON"
+      ],
+      "commonName": "Bệnh tụ huyết trùng gia súc gia cầm",
+      "scientificName": "Pasteurella multocida",
+      "aliases": ["tụ huyết trùng", "bệnh tụ huyết trùng gia cầm"],
+      "symptomTags": [
+        "sốt cao",
+        "khó thở",
+        "chảy nước mũi",
+        "phù đầu cổ",
+        "chết nhanh"
+      ],
+      "distinguishingSigns": [
+        "Sốt cao, khó thở, chảy nước mũi, sưng phù vùng đầu hoặc cổ ở gia cầm; khác cúm gia cầm thường tím mào và chết nhanh hơn."
+      ],
+      "summary": "Bệnh vi khuẩn gây sốt và nhiễm trùng máu trên nhiều loài gia súc, gia cầm khi thời tiết thay đổi.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng theo hướng dẫn, giảm mật độ và tránh thay đổi nhiệt độ đột ngột."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly con bệnh, báo thú y và không sử dụng chung dụng cụ giữa chuồng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng sức đề kháng bằng dinh dưỡng hợp lý, vệ sinh chuồng và nước uống sạch."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-fmd",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_PIG",
+        "LIVESTOCK_BUFFALO",
+        "LIVESTOCK_CATTLE",
+        "LIVESTOCK_GOAT",
+        "LIVESTOCK_SHEEP",
+        "LIVESTOCK_DEER"
+      ],
+      "commonName": "Bệnh lở mồm long móng",
+      "scientificName": "Foot-and-mouth disease virus",
+      "aliases": ["lở mồm long móng", "FMD", "bệnh mụn nước gia súc"],
+      "symptomTags": [
+        "loét miệng",
+        "mụn nước lưỡi",
+        "chảy nước bọt",
+        "què",
+        "mụn móng"
+      ],
+      "distinguishingSigns": [
+        "Mụn nước và loét ở miệng, móng, bầu vú, chảy nước bọt và đi khập khiễng; khác viêm da nổi cục có nốt da rắn toàn thân."
+      ],
+      "summary": "Bệnh virus lây lan nhanh trên gia súc có móng, gây loét miệng móng và giảm sản xuất.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng đầy đủ, nhập con giống có kiểm dịch và kiểm soát vận chuyển động vật."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly ngay động vật có loét miệng chân, báo cơ quan thú y và không bán tháo."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Sát trùng chuồng, ổ rơm, dụng cụ và hạn chế người lạ vào trại."
+        }
+      ],
+      "sourceIds": ["mae-livestock-disease-plan-2026", "naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-lsd",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_CATTLE", "LIVESTOCK_BUFFALO"],
+      "commonName": "Bệnh viêm da nổi cục",
+      "scientificName": "Lumpy skin disease virus",
+      "aliases": ["viêm da nổi cục", "LSD", "nốt sần da bò"],
+      "symptomTags": [
+        "nốt da rắn",
+        "sốt",
+        "hạch sưng",
+        "giảm sữa",
+        "chảy nước mắt"
+      ],
+      "distinguishingSigns": [
+        "Nốt sần da rắn chắc lan khắp mình, sốt và hạch sưng; khác lở mồm long móng có mụn nước ở miệng và móng."
+      ],
+      "summary": "Bệnh virus truyền qua côn trùng hút máu và tiếp xúc, gây nốt sần trên da trâu bò.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng theo khuyến cáo, kiểm soát ruồi mòng và nhập bò có kiểm dịch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly con bệnh, khử trùng chuồng và báo thú y khi có ổ dịch."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng dinh dưỡng, giảm stress cho đàn và vệ sinh môi trường chăn nuôi."
+        }
+      ],
+      "sourceIds": ["mae-livestock-disease-plan-2026", "naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-trypanosomiasis",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_BUFFALO",
+        "LIVESTOCK_CATTLE",
+        "LIVESTOCK_HORSE"
+      ],
+      "commonName": "Bệnh tiên mao trùng",
+      "scientificName": "Trypanosoma evansi",
+      "aliases": ["tiên mao trùng", "ký sinh trùng máu"],
+      "symptomTags": [
+        "sốt từng đợt",
+        "thiếu máu",
+        "gầy",
+        "phù bụng",
+        "mệt yếu"
+      ],
+      "distinguishingSigns": [
+        "Sốt từng đợt, thiếu máu, gầy và phù nhẹ; cần xét nghiệm máu để phân biệt với các bệnh ký sinh trùng máu khác."
+      ],
+      "summary": "Bệnh ký sinh trùng máu do ruồi mòng truyền trên trâu bò ngựa, làm gầy yếu và giảm sức kéo.",
+      "severity": "HIGH",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Kiểm soát ruồi mòng không đốt và kiểm tra máu con giống mới nhập."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách con gầy yếu để thăm khám, dùng dụng cụ tiêm riêng cho từng đàn."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng dinh dưỡng, bổ sung khoáng và điều trị theo hướng dẫn thú y."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-coccidiosis-poultry",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_CHICKEN",
+        "LIVESTOCK_TURKEY",
+        "LIVESTOCK_QUAIL",
+        "LIVESTOCK_PHEASANT",
+        "LIVESTOCK_GUINEA_FOWL"
+      ],
+      "commonName": "Bệnh cầu trùng gia cầm",
+      "scientificName": "Eimeria spp.",
+      "aliases": ["cầu trùng", "cầu trùng gà", "phân máu gà"],
+      "symptomTags": [
+        "phân máu",
+        "phân xanh trắng",
+        "mất nước",
+        "lông xù",
+        "gà non còi"
+      ],
+      "distinguishingSigns": [
+        "Phân máu hoặc xanh trắng ở gà non, niêm mạc ruột xuất huyết; khác Gumboro có tổn thương túi Fabricius đặc trưng."
+      ],
+      "summary": "Bệnh đơn bào đường tiêu hóa trên gia cầm non, bùng phát khi nền chuồng ẩm và mật độ cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ nền chuồng khô, sạch, thay chất độn thường xuyên và nuôi mật độ hợp lý."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly đàn bệnh, rửa sạch máng ăn uống và không dùng chung dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung điện giải, vitamin và phòng bệnh theo hướng dẫn thú y."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-pullorum",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_CHICKEN",
+        "LIVESTOCK_TURKEY",
+        "LIVESTOCK_QUAIL"
+      ],
+      "commonName": "Bệnh thương hàn gà",
+      "scientificName": "Salmonella enterica serovar Pullorum",
+      "aliases": ["bạch lỵ", "thương hàn gà con", "Pullorum"],
+      "symptomTags": [
+        "tiêu chảy trắng",
+        "dính đít",
+        "lông xù",
+        "kêu yếu",
+        "chết gà con"
+      ],
+      "distinguishingSigns": [
+        "Gà con tiêu chảy trắng dính lông quanh đít, lông xù, chết yếu; khác cầu trùng thường phân máu và xuất hiện muộn hơn."
+      ],
+      "summary": "Bệnh vi khuẩn lây qua trứng và chuồng trại, gây tiêu chảy trắng và chết gà con.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng giống sạch bệnh từ cơ sở uy tín và vệ sinh máy ấp, chuồng úm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Loại gà con ốm, khử trùng dụng cụ và không để chất thải lẫn vào thức ăn nước uống."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường úm ấm, dinh dưỡng và kiểm tra sức khỏe đàn giống."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-duck-plague",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_DUCK",
+        "LIVESTOCK_MUSCOVY_DUCK",
+        "LIVESTOCK_GOOSE"
+      ],
+      "commonName": "Bệnh dịch tả vịt",
+      "scientificName": "Duck enteritis virus",
+      "aliases": ["dịch tả vịt", "viêm ruột truyền nhiễm vịt", "duck plague"],
+      "symptomTags": [
+        "sốt",
+        "tiêu chảy xanh",
+        "chảy nước mắt",
+        "viêm họng",
+        "chết đàn"
+      ],
+      "distinguishingSigns": [
+        "Thủy cầm chết đột ngột, tiêu chảy xanh, xuất huyết thực quản/hang; khác cúm gia cầm cần xét nghiệm phân biệt."
+      ],
+      "summary": "Bệnh virus cấp tính trên vịt ngan ngỗng, gây sốt, tiêu chảy xanh và chết nhanh.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tiêm phòng theo hướng dẫn địa phương và tránh thả chung với đàn chưa tiêm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly đàn bệnh, báo thú y và không bán hoặc giết mổ thủy cầm bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Vệ sinh máng uống, ao chăn thả và sát trùng chuồng thường xuyên."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-duck-hepatitis",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_DUCK", "LIVESTOCK_MUSCOVY_DUCK"],
+      "commonName": "Bệnh viêm gan vịt",
+      "scientificName": "Duck hepatitis A virus",
+      "aliases": ["viêm gan vịt", "duck viral hepatitis", "viêm gan vịt con"],
+      "symptomTags": [
+        "vịt con chết nhanh",
+        "co giật",
+        "chân duỗi",
+        "gan sưng xuất huyết",
+        "bỏ ăn"
+      ],
+      "distinguishingSigns": [
+        "Vịt con 2–3 tuần chết nhanh, co giật, chân dạng; khác dịch tả vịt có tiêu chảy xanh và xuất huyết đường tiêu hóa."
+      ],
+      "summary": "Bệnh virus cấp tính ở vịt con, gây tổn thương gan và chết nhanh.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Mua vịt giống có nguồn gốc và tiêm phòng theo khuyến cáo thú y."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly đàn bệnh, vệ sinh máng ăn uống và không nuôi chung độ tuổi."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ ấm vịt con, bổ sung điện giải và sát trùng chuồng úm."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-rabbit-coccidiosis",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_RABBIT"],
+      "commonName": "Bệnh cầu trùng thỏ",
+      "scientificName": "Eimeria spp.",
+      "aliases": ["cầu trùng thỏ", "bệnh cầu trùng", "cầu trùng gan thỏ"],
+      "symptomTags": [
+        "tiêu chảy",
+        "bụng phình",
+        "gầy",
+        "gan có đốm trắng",
+        "chết thỏ non"
+      ],
+      "distinguishingSigns": [
+        "Thỏ non tiêu chảy, bụng to, gầy, gan có ổ trắng; khác xuất huyết truyền nhiễm thỏ có sốt cao và chảy máu mũi."
+      ],
+      "summary": "Bệnh đơn bào đường tiêu hóa và gan trên thỏ non, lây qua phân và môi trường ẩm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Vệ sinh lồng, thay đệm thường xuyên và tránh đường gom phân lẫn thức ăn."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly thỏ non tiêu chảy, tiêu hủy phân và khử trùng lồng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Cho ăn thức ăn khô sạch, bổ sung điện giải và phòng theo hướng dẫn thú y."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-rabbit-vhd",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_RABBIT"],
+      "commonName": "Bệnh xuất huyết truyền nhiễm thỏ",
+      "scientificName": "Rabbit hemorrhagic disease virus",
+      "aliases": ["VHD", "xuất huyết truyền nhiễm thỏ", "bệnh chảy máu thỏ"],
+      "symptomTags": [
+        "sốt cao",
+        "chảy máu mũi",
+        "khó thở",
+        "chết nhanh",
+        "gan sưng"
+      ],
+      "distinguishingSigns": [
+        "Thỏ sốt cao, chảy máu mũi hoặc hậu môn, chết nhanh; khác cầu trùng thỏ chủ yếu tiêu chảy và tổn thương gan dạng ổ trắng."
+      ],
+      "summary": "Bệnh virus cấp tính nguy hiểm trên thỏ, lây nhanh và tỷ lệ chết cao.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Không nhập thỏ từ vùng dịch, cách ly thỏ mới và vệ sinh lồng sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Báo thú y khi thỏ chết nhanh, không bán hoặc mổ thỏ bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Sát trùng toàn bộ khu nuôi và kiểm soát người lạ vào trại."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-scabies",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_PIG",
+        "LIVESTOCK_BUFFALO",
+        "LIVESTOCK_CATTLE",
+        "LIVESTOCK_GOAT",
+        "LIVESTOCK_SHEEP",
+        "LIVESTOCK_RABBIT",
+        "LIVESTOCK_HORSE",
+        "LIVESTOCK_PORCUPINE"
+      ],
+      "commonName": "Bệnh ghẻ ở gia súc",
+      "scientificName": "Sarcoptes scabiei",
+      "aliases": ["ghẻ", "ghẻ lở", "bệnh ghẻ ngứa"],
+      "symptomTags": [
+        "ngứa",
+        "lông rụng",
+        "da khô dày",
+        "vảy sừng",
+        "cọ sát ngứa"
+      ],
+      "distinguishingSigns": [
+        "Ngứa nhiều, rụng lông thành mảng, da khô dày có vảy; khác nấm da thường có mảng tròn viền đỏ rõ hơn."
+      ],
+      "summary": "Bệnh ký sinh trùng ngoài gây ngứa, rụng lông và giảm sức sản xuất trên nhiều loài gia súc.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ chuồng khô sạch, tách con bệnh và vệ sinh dụng cụ chải lông."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bớt lông quanh vùng ghẻ và không dùng chung dụng cụ giữa con bệnh và con khỏe."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Điều trị theo hướng dẫn thú y, tăng dinh dưỡng và kiểm tra định kỳ cả đàn."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-lungworm",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_GOAT", "LIVESTOCK_SHEEP"],
+      "commonName": "Bệnh giun phổi dê cừu",
+      "scientificName": "Dictyocaulus filaria",
+      "aliases": ["giun phổi", "bệnh giun phổi dê", "viêm phổi ký sinh trùng"],
+      "symptomTags": ["ho kéo dài", "khó thở", "gầy", "tiêu chảy", "chậm lớn"],
+      "distinguishingSigns": [
+        "Ho kéo dài, khó thở và gầy ở dê cừu thả nơi ẩm; khác viêm phổi vi khuẩn thường sốt cao và chảy nhiều dịch mũi."
+      ],
+      "summary": "Bệnh giun phổi trên dê cừu, nặng khi chăn thả nơi ẩm ướt và mật độ cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân phiên bãi chăn, giữ chuồng khô và tẩy giun định kỳ theo hướng dẫn thú y."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách con ho nhiều, thu gom phân và vệ sinh máng ăn nước uống."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung khoáng, dinh dưỡng tốt và kiểm tra sức khỏe đàn định kỳ."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-bird-mites",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_PIGEON", "LIVESTOCK_SWIFTLET"],
+      "commonName": "Bệnh ve mạt ở chim bồ câu và chim yến",
+      "scientificName": "Dermanyssus gallinae / Ornithonyssus spp.",
+      "aliases": ["ve mạt chim", "mạt đỏ", "ký sinh trùng ngoài chim"],
+      "symptomTags": ["ngứa", "bứt lông", "vết đốt đỏ", "ủ rũ", "giảm đẻ"],
+      "distinguishingSigns": [
+        "Chim ngứa, bứt lông, thấy ve mạt đỏ trong khe chuồng; khác nấm mốc tổ yến làm tổ biến màu và có mùi mốc."
+      ],
+      "summary": "Ký sinh trùng ngoài hút máu chim, gây ngứa, thiếu máu và giảm năng suất.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Vệ sinh khe chuồng, thay đệm và kiểm tra ve mạt định kỳ."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly chim có dấu ngứa nặng, làm sạch tổ cũ và khử trùng dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Điều trị theo hướng dẫn thú y, bổ sung dinh dưỡng và giữ chuồng thông thoáng."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-bamboo-rat-coccidiosis",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_BAMBOO_RAT"],
+      "commonName": "Bệnh cầu trùng ở dúi",
+      "scientificName": "Eimeria spp.",
+      "aliases": ["cầu trùng dúi", "tiêu chảy dúi", "bệnh đường ruột dúi"],
+      "symptomTags": ["tiêu chảy", "gầy", "bỏ ăn", "lông xù", "chết non"],
+      "distinguishingSigns": [
+        "Dúi non tiêu chảy, gầy, lông xù, bỏ ăn; khác bệnh răng miệng do thức ăn cứng gây chảy nước miếng và không đi phân lỏng."
+      ],
+      "summary": "Bệnh đơn bào đường ruột trên dúi nuôi, thường gặp khi chuồng ẩm và thức ăn để lâu.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ chuồng khô, thay đệm thường xuyên và cho ăn thức ăn tươi sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Tách con tiêu chảy, khử trùng máng ăn và xử lý phân đúng cách."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bổ sung điện giải và phòng theo hướng dẫn thú y."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-efb",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_HONEYBEE"],
+      "commonName": "Bệnh thối ấu trùng ong châu Âu",
+      "scientificName": "Melissococcus plutonius",
+      "aliases": ["thối ấu trùng châu Âu", "EFB", "bệnh ấu trùng ong"],
+      "symptomTags": [
+        "ấu trùng chết",
+        "vệt trắng",
+        "mùi chua nhẹ",
+        "tổ ong thưa",
+        "ong thợ giảm"
+      ],
+      "distinguishingSigns": [
+        "Ấu trùng chết trước khi vít nắp, mềm, có vệt trắng; khác thối ấu trùng Mỹ có ấu trùng chết kéo sợi và mùi hôi mạnh."
+      ],
+      "summary": "Bệnh vi khuẩn trên ấu trùng ong, làm suy giảm đàn và năng suất mật.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Thay cầu bệnh, giữ đàn mạnh và tránh đặt chung dụng cụ giữa đàn bệnh và đàn khỏe."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly đàn bệnh, tiêu hủy cầu bệnh nặng và khử trùng thùng ong."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Chọn giống ong sạch bệnh, tăng dinh dưỡng và thay chúa từ đàn khỏe."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-varroa",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_HONEYBEE"],
+      "commonName": "Bệnh ve Varroa ong mật",
+      "scientificName": "Varroa destructor",
+      "aliases": ["ve Varroa", "ve ong", "varroa"],
+      "symptomTags": [
+        "ve bám ong",
+        "ong dị dạng",
+        "cánh xấu",
+        "ong bò",
+        "giảm đàn"
+      ],
+      "distinguishingSigns": [
+        "Thấy ve nâu đỏ bám ong non hoặc ấu trùng, ong dị dạng cánh; khác thối ấu trùng gây chết ấu trùng hàng loạt."
+      ],
+      "summary": "Ký sinh trùng ngoài hút máu ong, truyền bệnh và làm đàn suy yếu.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Kiểm tra đáy thùng thường xuyên, thay chúa và giữ đàn đủ mạnh."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Vệ sinh thùng, dùng lưới sàn và cách ly đàn nhiễm nặng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Dùng biện pháp sinh học hoặc điều trị theo hướng dẫn cán bộ khuyến nông ong."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-nosema-silkworm",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_SILKWORM"],
+      "commonName": "Bệnh vi bào tử trùng tằm",
+      "scientificName": "Nosema bombycis",
+      "aliases": ["vi bào tử trùng", "Nosema tằm"],
+      "symptomTags": [
+        "tằm gầy",
+        "chậm lớn",
+        "đốm nâu đen",
+        "kén méo",
+        "chết rải rác"
+      ],
+      "distinguishingSigns": [
+        "Tằm chậm lớn, gầy, có đốm nâu đen trên da, kén mỏng méo; khác bệnh mủ có mụn mủ trắng vàng rõ."
+      ],
+      "summary": "Bệnh đơn bào truyền qua trứng và lá dâu nhiễm mầm bệnh, làm tằm còi và kén kém chất lượng.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng trứng giống sạch bệnh, vệ sinh phòng nuôi và chỉ cho tằm ăn lá dâu sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Loại bỏ tằm bệnh, khử trùng dụng cụ và nia nuôi."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ phòng thông thoáng, dinh dưỡng đủ và kiểm tra trứng giống định kỳ."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-entomopathogenic-fungus",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_CRICKET", "LIVESTOCK_BLACK_SOLDIER_FLY"],
+      "commonName": "Bệnh nấm xanh ở côn trùng nuôi",
+      "scientificName": "Metarhizium anisopliae / Beauveria bassiana",
+      "aliases": ["nấm xanh", "nấm trắng côn trùng", "bệnh nấm dế"],
+      "symptomTags": [
+        "nấm trắng xanh trên thân",
+        "chết cứng",
+        "bò lờ đờ",
+        "mốc trắng",
+        "đàn giảm"
+      ],
+      "distinguishingSigns": [
+        "Côn trùng chết cứng phủ lớp nấm trắng hoặc xanh, thường khi nền ẩm cao; khác chết do thiếu nước hoặc dinh dưỡng không có mốc."
+      ],
+      "summary": "Nhiễm nấm cơ hội trên côn trùng nuôi (dế, ruồi lính đen) làm chết hàng loạt khi ẩm độ cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ khay nuôi thông thoáng, kiểm soát ẩm độ và vệ sinh thức ăn."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Loại bỏ cá thể chết, khử trùng khay và giảm mật độ nuôi."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Duy trì vi sinh có lợi, kiểm soát nhiệt ẩm và cách ly lô bị bệnh."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-earthworm-white-fungus",
+      "domain": "LIVESTOCK",
+      "speciesIds": ["LIVESTOCK_EARTHWORM"],
+      "commonName": "Bệnh nấm trắng ở trùn quế",
+      "scientificName": "Beauveria bassiana",
+      "aliases": ["nấm trắng trùn quế", "bệnh nấm trùn", "trùn chết trắng"],
+      "symptomTags": [
+        "trùn chết trắng",
+        "lớp mốc trắng",
+        "đàn giảm",
+        "bể quá ẩm",
+        "mùi hôi nhẹ"
+      ],
+      "distinguishingSigns": [
+        "Trùn chết phủ mốc trắng, đàn suy giảm khi nền nuôi quá ẩm; khác thiếu oxy làm trùn nổi đầu nhưng không có mốc trắng."
+      ],
+      "summary": "Bệnh nấm trên trùn quế khi chất nền quá ẩm, thiếu thông khí hoặc thức ăn chưa hoai.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Kiểm soát độ ẩm chất nền, đảo trộn định kỳ và dùng thức ăn đã hoai mục."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Loại bỏ phần nền mốc, thay nền và vệ sinh khu nuôi."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng thông thoáng, duy trì pH thích hợp và tách lô trùn bị bệnh."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "externalId": "livestock-ringworm",
+      "domain": "LIVESTOCK",
+      "speciesIds": [
+        "LIVESTOCK_PIG",
+        "LIVESTOCK_BUFFALO",
+        "LIVESTOCK_CATTLE",
+        "LIVESTOCK_GOAT",
+        "LIVESTOCK_SHEEP",
+        "LIVESTOCK_RABBIT",
+        "LIVESTOCK_HORSE",
+        "LIVESTOCK_PORCUPINE"
+      ],
+      "commonName": "Bệnh nấm da ở gia súc",
+      "scientificName": "Trichophyton verrucosum / Microsporum spp.",
+      "aliases": ["nấm da", "hắc lào gia súc", "ringworm"],
+      "symptomTags": [
+        "mảng tròn rụng lông",
+        "viền đỏ",
+        "vảy trắng",
+        "ngứa nhẹ",
+        "da khô"
+      ],
+      "distinguishingSigns": [
+        "Mảng tròn rụng lông có viền đỏ và vảy trắng, thường ở đầu cổ; khác ghẻ gây ngứa dữ dội và da dày sừng hơn."
+      ],
+      "summary": "Bệnh nấm da lây sang người và gia súc khác qua tiếp xúc, đặc biệt khi chuồng ẩm đông con.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Giữ chuồng khô thoáng, vệ sinh dụng cụ và tránh nuôi mật độ quá cao."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cách ly con bệnh, đeo găng khi chăm sóc và khử trùng chuồng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Điều trị theo hướng dẫn thú y và tăng sức đề kháng bằng dinh dưỡng."
+        }
+      ],
+      "sourceIds": ["naec-livestock-weather"]
+    }
+  ]
+}

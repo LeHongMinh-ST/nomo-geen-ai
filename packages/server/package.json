@@ -24,6 +24,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:seed:master": "tsx prisma/seed-master.ts",
+    "data:seed:north-vietnam": "tsx scripts/seed-north-vietnam-dataset.ts",
+    "data:validate:vision": "tsx scripts/validate-vision-dataset.ts",
     "prisma:studio": "prisma studio",
     "rag:reindex": "tsx scripts/rag-reindex.ts",
     "rag:sample": "tsx scripts/seed-rag-sample.ts",

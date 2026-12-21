@@ -1,0 +1,719 @@
+{
+  "region": "Bắc Bộ và trung du miền núi phía Bắc",
+  "version": 1,
+  "species": [
+    {
+      "code": "CROP_RICE",
+      "domain": "CROP",
+      "name": "Lúa",
+      "scientificName": "Oryza sativa",
+      "aliases": ["lúa nước", "lúa gạo", "lúa thuần", "lúa lai"],
+      "role": "Cây lương thực chủ lực; vụ Đông Xuân và vụ Mùa",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_MAIZE",
+      "domain": "CROP",
+      "name": "Ngô",
+      "scientificName": "Zea mays",
+      "aliases": ["bắp", "ngô lai", "bắp nếp", "ngô nếp"],
+      "role": "Cây lương thực và thức ăn chăn nuôi; vụ Xuân, Hè Thu và Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_SWEET_POTATO",
+      "domain": "CROP",
+      "name": "Khoai lang",
+      "scientificName": "Ipomoea batatas",
+      "aliases": ["khoai lang mật", "khoai lang tím", "khoai lang trắng"],
+      "role": "Cây lấy củ chịu hạn, vụ Đông và Xuân",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_POTATO",
+      "domain": "CROP",
+      "name": "Khoai tây",
+      "scientificName": "Solanum tuberosum",
+      "aliases": ["khoai tây Đà Lạt", "khoai tây giống", "khoai tây vụ Đông"],
+      "role": "Cây vụ Đông ưa lạnh, trồng tập trung vùng đồng bằng và trung du",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_CASSAVA",
+      "domain": "CROP",
+      "name": "Sắn",
+      "scientificName": "Manihot esculenta",
+      "aliases": ["khoai mì", "sắn cao sản", "sắn lấy bột"],
+      "role": "Cây lấy củ chịu hạn ở vùng gò đồi và miền núi",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_PEANUT",
+      "domain": "CROP",
+      "name": "Lạc",
+      "scientificName": "Arachis hypogaea",
+      "aliases": ["đậu phộng", "lạc giống", "lạc vỏ"],
+      "role": "Cây đậu lấy hạt và dầu; vụ Xuân và Hè Thu",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_SOYBEAN",
+      "domain": "CROP",
+      "name": "Đậu tương",
+      "scientificName": "Glycine max",
+      "aliases": ["đậu nành", "đỗ tương", "đậu tương giống"],
+      "role": "Cây đậu thực phẩm và thức ăn chăn nuôi; vụ Xuân, Hè Thu, Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_WATER_SPINACH",
+      "domain": "CROP",
+      "name": "Rau muống",
+      "scientificName": "Ipomoea aquatica",
+      "aliases": ["rau muống nước", "rau muống cạn", "rau muống hạt"],
+      "role": "Rau ăn lá phổ biến, trồng quanh năm ở đồng bằng và ven đô",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_CABBAGE_SWEET",
+      "domain": "CROP",
+      "name": "Cải ngọt",
+      "scientificName": "Brassica rapa var. chinensis",
+      "aliases": ["cải xanh", "cải thìa", "cải ngọt hạt"],
+      "role": "Rau ăn lá ngắn ngày, chủ lực vụ Đông Xuân",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_CABBAGE",
+      "domain": "CROP",
+      "name": "Cải bắp",
+      "scientificName": "Brassica oleracea var. capitata",
+      "aliases": ["bắp cải", "cải bắp tím", "cải bắp trắng"],
+      "role": "Rau ăn lá ưa lạnh, chủ lực vụ Đông ở phía Bắc",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_BOK_CHOY",
+      "domain": "CROP",
+      "name": "Cải chíp",
+      "scientificName": "Brassica rapa var. pekinensis",
+      "aliases": ["cải thìa", "cải chíp", "cải bao"],
+      "role": "Rau ăn lá ngắn ngày, thích hợp vụ Đông Xuân",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_LETTUCE",
+      "domain": "CROP",
+      "name": "Xà lách",
+      "scientificName": "Lactuca sativa",
+      "aliases": ["rau diếp", "xà lách xoăn", "xà lách Romaine"],
+      "role": "Rau ăn lá cao cấp, trồng vụ Đông Xuân và nhà màng",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_TOMATO",
+      "domain": "CROP",
+      "name": "Cà chua",
+      "scientificName": "Solanum lycopersicum",
+      "aliases": ["cà chua bi", "cà chua trái", "cà chua chín"],
+      "role": "Cây ăn quả ngắn ngày; vụ Đông Xuân và Xuân Hè",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_CUCUMBER",
+      "domain": "CROP",
+      "name": "Dưa leo",
+      "scientificName": "Cucumis sativus",
+      "aliases": ["dưa chuột", "dưa leo baby", "dưa leo nếp"],
+      "role": "Rau ăn quả ngắn ngày, trồng vụ Xuân và Thu Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_CHILI",
+      "domain": "CROP",
+      "name": "Ớt",
+      "scientificName": "Capsicum annuum",
+      "aliases": ["ớt cay", "ớt chỉ thiên", "ớt sừng", "ớt trái"],
+      "role": "Cây gia vị và hàng hóa, vụ Xuân Hè và Thu Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_SCALLION",
+      "domain": "CROP",
+      "name": "Hành lá",
+      "scientificName": "Allium fistulosum",
+      "aliases": ["hành hoa", "hành ta", "hành lá nếp"],
+      "role": "Rau gia vị ngắn ngày, trồng vụ Đông Xuân",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_GARLIC",
+      "domain": "CROP",
+      "name": "Tỏi",
+      "scientificName": "Allium sativum",
+      "aliases": ["tỏi trắng", "tỏi tím", "tỏi nhiều tép"],
+      "role": "Cây gia vị ưa lạnh, vụ Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_GINGER",
+      "domain": "CROP",
+      "name": "Gừng",
+      "scientificName": "Zingiber officinale",
+      "aliases": ["gừng ta", "gừng trâu", "gừng giống"],
+      "role": "Cây lấy củ gia vị, trồng vùng đồi và đất tơi xốp",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_PUMPKIN",
+      "domain": "CROP",
+      "name": "Bí xanh",
+      "scientificName": "Benincasa hispida",
+      "aliases": ["bí đao", "bí xanh trái dài", "bí trắng"],
+      "role": "Rau ăn quả chịu nhiệt, trồng vụ Xuân Hè và Thu Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_WATERMELON",
+      "domain": "CROP",
+      "name": "Dưa hấu",
+      "scientificName": "Citrullus lanatus",
+      "aliases": ["dưa hấu ruột đỏ", "dưa hấu không hạt", "dưa hấu vỏ sọc"],
+      "role": "Cây ăn quả ngắn ngày, vụ Xuân Hè và Thu Đông",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_BANANA",
+      "domain": "CROP",
+      "name": "Chuối",
+      "scientificName": "Musa spp.",
+      "aliases": ["chuối tiêu", "chuối ngự", "chuối tây", "chuối cấy mô"],
+      "role": "Cây ăn quả lâu năm, trồng vườn nhà và trang trại phía Bắc",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_ORANGE",
+      "domain": "CROP",
+      "name": "Cam",
+      "scientificName": "Citrus sinensis",
+      "aliases": ["cam Cao Phong", "cam Vinh", "cam sành", "cam ruột đỏ"],
+      "role": "Cây ăn quả có múi, trồng vùng đồi trung du và miền núi",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_POMELO",
+      "domain": "CROP",
+      "name": "Bưởi",
+      "scientificName": "Citrus maxima",
+      "aliases": [
+        "bưởi Diễn",
+        "bưởi Phúc Trạch",
+        "bưởi Đoan Hùng",
+        "bưởi Năm Roi"
+      ],
+      "role": "Cây ăn quả có múi đặc sản vùng phía Bắc",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_LYCHEE",
+      "domain": "CROP",
+      "name": "Vải",
+      "scientificName": "Litchi chinensis",
+      "aliases": ["vải thiều", "vải thiều Thanh Hà", "vải u hồng"],
+      "role": "Cây ăn quả đặc sản vùng Hải Dương, Bắc Giang và trung du",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_TEA",
+      "domain": "CROP",
+      "name": "Chè",
+      "scientificName": "Camellia sinensis",
+      "aliases": ["trà", "chè xanh", "chè Thái Nguyên", "chè shan tuyết"],
+      "role": "Cây công nghiệp lâu năm chủ lực vùng trung du và miền núi phía Bắc",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_MANGO",
+      "domain": "CROP",
+      "name": "Xoài",
+      "scientificName": "Mangifera indica",
+      "aliases": ["xoài cát", "xoài tượng", "xoài Yên Châu", "xoài glenn"],
+      "role": "Cây ăn quả vùng đồi thấp, Sơn La và phía Bắc",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "CROP_LIME",
+      "domain": "CROP",
+      "name": "Chanh",
+      "scientificName": "Citrus aurantiifolia",
+      "aliases": ["chanh ta", "chanh tứ quý", "chanh không hạt"],
+      "role": "Cây ăn quả có múi, trồng vườn nhà và bán hàng hóa",
+      "sourceIds": ["naec-north-crops-2026"]
+    },
+    {
+      "code": "LIVESTOCK_PIG",
+      "domain": "LIVESTOCK",
+      "name": "Lợn",
+      "scientificName": "Sus scrofa domesticus",
+      "aliases": [
+        "heo",
+        "lợn Móng Cái",
+        "lợn cắp nách",
+        "lợn Landrace",
+        "lợn Yorkshire",
+        "lợn Duroc",
+        "lợn rừng lai"
+      ],
+      "role": "Vật nuôi lấy thịt chủ lực của hộ và trang trại phía Bắc",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_CHICKEN",
+      "domain": "LIVESTOCK",
+      "name": "Gà",
+      "scientificName": "Gallus gallus domesticus",
+      "aliases": [
+        "gà ri",
+        "gà mía",
+        "gà Đông Tảo",
+        "gà đồi",
+        "gà lông màu",
+        "gà thả vườn"
+      ],
+      "role": "Gia cầm lấy thịt và trứng phổ biến nhất",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_DUCK",
+      "domain": "LIVESTOCK",
+      "name": "Vịt",
+      "scientificName": "Anas platyrhynchos domesticus",
+      "aliases": ["vịt cổ xanh", "vịt bầu", "vịt chạy đồng", "vịt super"],
+      "role": "Gia cầm thủy cầm chủ lực ở ruộng lúa và ao hồ",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_MUSCOVY_DUCK",
+      "domain": "LIVESTOCK",
+      "name": "Ngan",
+      "scientificName": "Cairina moschata",
+      "aliases": ["vịt xiêm", "ngan Pháp", "ngan lai"],
+      "role": "Gia cầm thủy cầm lấy thịt, nuôi nhiều ở nông hộ",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_GOOSE",
+      "domain": "LIVESTOCK",
+      "name": "Ngỗng",
+      "scientificName": "Anser cygnoides domesticus",
+      "aliases": ["ngỗng trắng", "ngỗng xám", "ngỗng sư tử"],
+      "role": "Gia cầm thủy cầm chăn thả và lấy thịt",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_TURKEY",
+      "domain": "LIVESTOCK",
+      "name": "Gà tây",
+      "scientificName": "Meleagris gallopavo",
+      "aliases": ["gà tây Mỹ", "gà tây trắng", "gà tây đen"],
+      "role": "Gia cầm chăn nuôi nhỏ lẻ và trang trại",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_QUAIL",
+      "domain": "LIVESTOCK",
+      "name": "Chim cút",
+      "scientificName": "Coturnix japonica",
+      "aliases": ["cút Nhật", "cút trứng", "cút thịt"],
+      "role": "Gia cầm quy mô nhỏ lấy trứng và thịt",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_PIGEON",
+      "domain": "LIVESTOCK",
+      "name": "Bồ câu",
+      "scientificName": "Columba livia domestica",
+      "aliases": ["bồ câu Pháp", "bồ câu nội", "chim bồ câu"],
+      "role": "Gia cầm quy mô nhỏ lấy thịt và chim giống",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_PHEASANT",
+      "domain": "LIVESTOCK",
+      "name": "Chim trĩ",
+      "scientificName": "Phasianus colchicus",
+      "aliases": ["trĩ đỏ", "trĩ xanh", "trĩ thịt"],
+      "role": "Chim nuôi đặc sản quy mô hộ",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_GUINEA_FOWL",
+      "domain": "LIVESTOCK",
+      "name": "Gà sao",
+      "scientificName": "Numida meleagris",
+      "aliases": ["gà sao châu Phi", "gà sao lông trắng", "gà sao đốm"],
+      "role": "Gia cầm nuôi thả vườn, thích ứng điều kiện chăn thả",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_BUFFALO",
+      "domain": "LIVESTOCK",
+      "name": "Trâu",
+      "scientificName": "Bubalus bubalis",
+      "aliases": ["trâu Việt Nam", "trâu Murrah", "trâu lai"],
+      "role": "Gia súc cày kéo và lấy thịt, tập trung nhiều vùng miền núi phía Bắc",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_CATTLE",
+      "domain": "LIVESTOCK",
+      "name": "Bò",
+      "scientificName": "Bos taurus",
+      "aliases": ["bò vàng", "bò lai BBB", "bò sữa", "bò thịt"],
+      "role": "Gia súc lấy thịt, sữa và cày kéo",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_GOAT",
+      "domain": "LIVESTOCK",
+      "name": "Dê",
+      "scientificName": "Capra hircus",
+      "aliases": ["dê cỏ", "dê Bách Thảo", "dê Boer", "dê sữa"],
+      "role": "Gia súc nhai lại quy mô nông hộ",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_SHEEP",
+      "domain": "LIVESTOCK",
+      "name": "Cừu",
+      "scientificName": "Ovis aries",
+      "aliases": ["cừu Phan Rang", "cừu thịt", "cừu lấy lông"],
+      "role": "Gia súc nhai lại quy mô nhỏ ở vùng gò đồi",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_RABBIT",
+      "domain": "LIVESTOCK",
+      "name": "Thỏ",
+      "scientificName": "Oryctolagus cuniculus",
+      "aliases": ["thỏ New Zealand", "thỏ trắng", "thỏ xám", "thỏ Việt Nam"],
+      "role": "Vật nuôi quy mô nông hộ lấy thịt và lông",
+      "sourceIds": ["naec-livestock-weather", "mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_HORSE",
+      "domain": "LIVESTOCK",
+      "name": "Ngựa",
+      "scientificName": "Equus caballus",
+      "aliases": ["ngựa nội", "ngựa thồ", "ngựa bạch"],
+      "role": "Gia súc kéo và lấy thịt ở vùng miền núi phía Bắc",
+      "sourceIds": ["mard-livestock-breeds-25-2015"]
+    },
+    {
+      "code": "LIVESTOCK_BAMBOO_RAT",
+      "domain": "LIVESTOCK",
+      "name": "Dúi",
+      "scientificName": "Rhizomys sinensis",
+      "aliases": ["dúi mốc", "dúi mái", "chuột tre"],
+      "role": "Động vật gặm nhấm nuôi đặc sản quy mô nông hộ",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_DEER",
+      "domain": "LIVESTOCK",
+      "name": "Hươu",
+      "scientificName": "Cervus nippon",
+      "aliases": ["hươu sao", "hươu lấy nhung", "hươu thịt"],
+      "role": "Động vật nhai lại nuôi đặc sản lấy nhung và thịt",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_PORCUPINE",
+      "domain": "LIVESTOCK",
+      "name": "Nhím",
+      "scientificName": "Hystrix brachyura",
+      "aliases": ["nhím bờm", "nhím đuôi ngắn", "nhím rừng nuôi"],
+      "role": "Động vật gặm nhấm nuôi đặc sản (cần giấy phép theo quy định)",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_HONEYBEE",
+      "domain": "LIVESTOCK",
+      "name": "Ong mật",
+      "scientificName": "Apis cerana / Apis mellifera",
+      "aliases": ["ong khoái", "ong nội", "ong Ý", "ong lấy mật"],
+      "role": "Côn trùng nuôi lấy mật và thụ phấn cây trồng",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_SILKWORM",
+      "domain": "LIVESTOCK",
+      "name": "Tằm",
+      "scientificName": "Bombyx mori",
+      "aliases": ["tằm dâu", "tằm giống", "kén tằm"],
+      "role": "Côn trùng nuôi lấy kén tơ ở vùng trồng dâu phía Bắc",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_CRICKET",
+      "domain": "LIVESTOCK",
+      "name": "Dế",
+      "scientificName": "Gryllus bimaculatus",
+      "aliases": ["dế mèn", "dế nuôi", "dế ta"],
+      "role": "Côn trùng nuôi làm thực phẩm và thức ăn chăn nuôi",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_EARTHWORM",
+      "domain": "LIVESTOCK",
+      "name": "Trùn quế",
+      "scientificName": "Perionyx excavatus / Eisenia fetida",
+      "aliases": ["giun quế", "trùn nuôi"],
+      "role": "Côn trùng/anneleid nuôi xử lý chất thải và làm thức ăn hữu cơ",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_BLACK_SOLDIER_FLY",
+      "domain": "LIVESTOCK",
+      "name": "Ruồi lính đen",
+      "scientificName": "Hermetia illucens",
+      "aliases": ["BSF", "ruồi lính đen giống", "ấu trùng ruồi lính đen"],
+      "role": "Côn trùng nuôi chuyển hóa phụ phẩm thành thức ăn chăn nuôi",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "LIVESTOCK_SWIFTLET",
+      "domain": "LIVESTOCK",
+      "name": "Chim yến",
+      "scientificName": "Aerodramus fuciphagus",
+      "aliases": ["yến sào", "chim yến nhà", "yến hàng"],
+      "role": "Chim nuôi lấy tổ yến trong nhà (điều kiện khí hậu ven biển và đồng bằng)",
+      "sourceIds": ["naec-livestock-weather"]
+    },
+    {
+      "code": "AQUA_CARP",
+      "domain": "AQUA",
+      "name": "Cá chép",
+      "scientificName": "Cyprinus carpio",
+      "aliases": ["cá chép ta", "cá chép V1", "cá chép lai"],
+      "role": "Cá nước ngọt nuôi ao hồ phổ biến",
+      "sourceIds": ["vietstock-freshwater-2023", "naec-aqua-winter-2026"]
+    },
+    {
+      "code": "AQUA_GRASS_CARP",
+      "domain": "AQUA",
+      "name": "Cá trắm cỏ",
+      "scientificName": "Ctenopharyngodon idella",
+      "aliases": ["trắm cỏ", "cá trắm ăn cỏ"],
+      "role": "Cá ăn cỏ nuôi ghép ao nước ngọt",
+      "sourceIds": ["vietstock-freshwater-2023", "aquaculture-red-spot-2023"]
+    },
+    {
+      "code": "AQUA_BLACK_CARP",
+      "domain": "AQUA",
+      "name": "Cá trắm đen",
+      "scientificName": "Mylopharyngodon piceus",
+      "aliases": ["trắm đen", "cá trắm ăn ốc"],
+      "role": "Cá nước ngọt ăn ốc, giá trị kinh tế cao",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_BIGHEAD_CARP",
+      "domain": "AQUA",
+      "name": "Cá mè",
+      "scientificName": "Hypophthalmichthys molitrix",
+      "aliases": ["mè trắng", "mè hoa", "cá mè hoa"],
+      "role": "Cá lọc tảo nuôi ghép để cân bằng môi trường ao",
+      "sourceIds": ["vietstock-freshwater-2023", "aquaculture-red-spot-2023"]
+    },
+    {
+      "code": "AQUA_ROHU",
+      "domain": "AQUA",
+      "name": "Cá trôi",
+      "scientificName": "Labeo rohita",
+      "aliases": ["trôi Ấn Độ", "cá trôi sông"],
+      "role": "Cá ăn tạp nuôi ghép ao nước ngọt",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_TILAPIA",
+      "domain": "AQUA",
+      "name": "Cá rô phi",
+      "scientificName": "Oreochromis niloticus",
+      "aliases": ["rô phi vằn", "rô phi đơn tính", "rô phi sông"],
+      "role": "Cá nước ngọt chủ lực chịu mật độ và môi trường",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_RED_TILAPIA",
+      "domain": "AQUA",
+      "name": "Cá diêu hồng",
+      "scientificName": "Oreochromis sp.",
+      "aliases": ["diêu hồng", "rô phi đỏ"],
+      "role": "Cá nước ngọt nuôi thâm canh, giá trị hàng hóa",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_PANGASIUS",
+      "domain": "AQUA",
+      "name": "Cá tra",
+      "scientificName": "Pangasianodon hypophthalmus",
+      "aliases": ["cá basa", "tra/basa", "cá tra giống"],
+      "role": "Cá da trơn nước ngọt nuôi ao và bè",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_CATFISH",
+      "domain": "AQUA",
+      "name": "Cá trê",
+      "scientificName": "Clarias macrocephalus / Clarias gariepinus",
+      "aliases": ["cá trê đồng", "cá trê lai", "cá trê phi"],
+      "role": "Cá da trơn chịu oxy thấp, nuôi ao và bể",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_SNAKEHEAD",
+      "domain": "AQUA",
+      "name": "Cá lóc",
+      "scientificName": "Channa striata",
+      "aliases": ["cá quả", "cá chuối", "cá lóc đồng", "cá lóc bông"],
+      "role": "Cá ăn thịt nước ngọt nuôi ao và lồng bè",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_CLIMBING_PERCH",
+      "domain": "AQUA",
+      "name": "Cá rô đồng",
+      "scientificName": "Anabas testudineus",
+      "aliases": ["cá rô ta", "cá rô đồng", "cá rô miền Bắc"],
+      "role": "Cá nước ngọt quy mô nông hộ, chịu môi trường kém",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_HEMIBAGUS",
+      "domain": "AQUA",
+      "name": "Cá lăng",
+      "scientificName": "Hemibagrus nemurus",
+      "aliases": ["cá lăng chấm", "cá lăng vàng", "cá lăng đuôi đỏ"],
+      "role": "Cá da trơn giá trị cao nuôi lồng bè và ao",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_LOACH",
+      "domain": "AQUA",
+      "name": "Cá chạch",
+      "scientificName": "Misgurnus anguillicaudatus",
+      "aliases": ["chạch đồng", "chạch bùn", "chạch nuôi"],
+      "role": "Cá tầng đáy nuôi ao bùn và ruộng",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_EEL",
+      "domain": "AQUA",
+      "name": "Lươn",
+      "scientificName": "Monopterus albus",
+      "aliases": ["lươn đồng", "lươn nuôi", "lươn giống"],
+      "role": "Động vật thủy sản nước ngọt nuôi bể và ao",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_FROG",
+      "domain": "AQUA",
+      "name": "Ếch",
+      "scientificName": "Hoplobatrachus rugulosus",
+      "aliases": ["ếch đồng", "ếch Thái Lan", "ếch nuôi"],
+      "role": "Lưỡng cư nuôi ao, bể và vườn",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_SOFT_SHELL_TURTLE",
+      "domain": "AQUA",
+      "name": "Ba ba",
+      "scientificName": "Pelodiscus sinensis",
+      "aliases": ["ba ba trơn", "ba ba gai", "ba ba nuôi"],
+      "role": "Bò sát thủy sinh nuôi ao và bể xi măng",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_GIANT_PRAWN",
+      "domain": "AQUA",
+      "name": "Tôm càng xanh",
+      "scientificName": "Macrobrachium rosenbergii",
+      "aliases": ["tôm càng", "tôm càng xanh nuôi"],
+      "role": "Giáp xác nước ngọt giá trị cao",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_SHRIMP",
+      "domain": "AQUA",
+      "name": "Tôm sú",
+      "scientificName": "Penaeus monodon",
+      "aliases": ["tôm sú đất", "tôm he", "tôm sú giống"],
+      "role": "Tôm nước lợ nuôi chủ lực vùng ven biển phía Bắc",
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "code": "AQUA_WHITELEG_SHRIMP",
+      "domain": "AQUA",
+      "name": "Tôm thẻ chân trắng",
+      "scientificName": "Litopenaeus vannamei",
+      "aliases": ["tôm thẻ", "tôm chân trắng", "tôm thẻ giống"],
+      "role": "Tôm nước lợ thâm canh, thả nuôi ở ven biển",
+      "sourceIds": ["vnua-shrimp-diseases-2026", "naec-aqua-winter-2026"]
+    },
+    {
+      "code": "AQUA_MUD_CRAB",
+      "domain": "AQUA",
+      "name": "Cua biển",
+      "scientificName": "Scylla paramamosain",
+      "aliases": ["cua xanh", "cua bùn", "cua biển nuôi"],
+      "role": "Giáp xác nước lợ nuôi ở đầm và rừng ngập mặn",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_PACIFIC_OYSTER",
+      "domain": "AQUA",
+      "name": "Hàu Thái Bình Dương",
+      "scientificName": "Magallana gigas",
+      "aliases": ["hàu", "hàu sữa", "hàu Thái Bình Dương nuôi"],
+      "role": "Nhuyễn thể hai mảnh vỏ nuôi vùng biển ven bờ",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_CLAM",
+      "domain": "AQUA",
+      "name": "Ngao",
+      "scientificName": "Meretrix meretrix / Ruditapes philippinarum",
+      "aliases": ["ngao dầu", "ngao trắng", "ngao hai vỏ"],
+      "role": "Nhuyễn thể hai mảnh vỏ nuôi bãi triều và vùng cát bùn",
+      "sourceIds": ["vietstock-freshwater-2023"]
+    },
+    {
+      "code": "AQUA_COBIA",
+      "domain": "AQUA",
+      "name": "Cá giò",
+      "scientificName": "Rachycentron canadum",
+      "aliases": ["cá bớp", "cá giò biển", "cá bớp lồng"],
+      "role": "Cá biển nuôi lồng ở vùng ven bờ",
+      "sourceIds": ["naec-aqua-winter-2026"]
+    },
+    {
+      "code": "AQUA_SEABASS",
+      "domain": "AQUA",
+      "name": "Cá chẽm",
+      "scientificName": "Lates calcarifer",
+      "aliases": ["cá vược", "cá chẽm biển", "cá chẽm nước lợ"],
+      "role": "Cá biển/nước lợ nuôi lồng và ao",
+      "sourceIds": ["naec-aqua-winter-2026"]
+    },
+    {
+      "code": "AQUA_GROUPER",
+      "domain": "AQUA",
+      "name": "Cá mú",
+      "scientificName": "Epinephelus spp.",
+      "aliases": ["cá song", "cá mú đỏ", "cá mú chấm"],
+      "role": "Cá biển giá trị cao nuôi lồng và bể",
+      "sourceIds": ["naec-aqua-winter-2026"]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{"query":"Lá lúa có vết hình thoi tâm xám viền nâu đỏ, có thể thối cổ bông","expectedExternalIds":["crop-rice-blast"],"domain":"CROP"}
+{"query":"Lá ngô bị ăn cửa sổ, sâu non ăn đòng non và bắp non","expectedExternalIds":["crop-maize-fall-armyworm"],"domain":"CROP"}
+{"query":"Khoai tây lá có vết úng nước lan nhanh, mặt dưới mốc trắng khi ẩm","expectedExternalIds":["crop-potato-late-blight"],"domain":"CROP"}
+{"query":"Sắn lá khảm vàng xanh, gân nổi, lá xoăn và cây lùn","expectedExternalIds":["crop-cassava-mosaic"],"domain":"CROP"}
+{"query":"Cà chua héo xanh ban ngày nhưng lá còn xanh, mạch thân nâu","expectedExternalIds":["crop-tomato-bacterial-wilt"],"domain":"CROP"}
+{"query":"Cam lá vàng không đối xứng còn gân xanh, quả lệch và chín không đều","expectedExternalIds":["crop-citrus-greening"],"domain":"CROP"}
+{"query":"Chè lá phồng dày, mặt dưới phủ lớp bào tử trắng","expectedExternalIds":["crop-tea-blister-blight"],"domain":"CROP"}
+{"query":"Lợn sốt cao, da tím tai bụng, chết nhanh nhiều con","expectedExternalIds":["livestock-asf"],"domain":"LIVESTOCK"}
+{"query":"Gà non lông xù tiêu chảy trắng, uống nhiều nước","expectedExternalIds":["livestock-gumboro"],"domain":"LIVESTOCK"}
+{"query":"Vịt con chết nhanh, co giật, chân duỗi, gan sưng xuất huyết","expectedExternalIds":["livestock-duck-hepatitis"],"domain":"LIVESTOCK"}
+{"query":"Trâu bò loét miệng móng, chảy nước bọt, đi khập khiễng","expectedExternalIds":["livestock-fmd"],"domain":"LIVESTOCK"}
+{"query":"Bò nốt sần da rắn khắp mình, sốt và hạch sưng","expectedExternalIds":["livestock-lsd"],"domain":"LIVESTOCK"}
+{"query":"Thỏ non tiêu chảy, bụng to, gan có đốm trắng","expectedExternalIds":["livestock-rabbit-coccidiosis"],"domain":"LIVESTOCK"}
+{"query":"Ong ấu trùng chết trước khi vít nắp, có vệt trắng và mùi chua nhẹ","expectedExternalIds":["livestock-efb"],"domain":"LIVESTOCK"}
+{"query":"Cá chép đốm đỏ thân và gốc vây, bụng phình dịch vàng","expectedExternalIds":["aqua-red-spot"],"domain":"AQUA"}
+{"query":"Tôm sú giảm ăn đột ngột, gan tụy teo nhỏ nhợt màu, đường ruột trống","expectedExternalIds":["aqua-ahpnd"],"domain":"AQUA"}
+{"query":"Tôm giáp đầu ngực vàng, bỏ ăn đột ngột, chết nhanh","expectedExternalIds":["aqua-yhv"],"domain":"AQUA"}
+{"query":"Tôm chậm lớn, phân đàn, chủy uốn cong, râu quăn","expectedExternalIds":["aqua-ihhn"],"domain":"AQUA"}
+{"query":"Hàu gầy yếu, vỏ mở khó khép, mô thịt mềm nhợt","expectedExternalIds":["aqua-perkinsus"],"domain":"AQUA"}
+{"query":"Cá mú bơi xoáy, thân sẫm, chết ở giai đoạn cá giống","expectedExternalIds":["aqua-vnn"],"domain":"AQUA"}
+{"query":"Cá rô phi mắt lồi, bơi xoay không định hướng, xuất huyết da","expectedExternalIds":["aqua-streptococcus"],"domain":"AQUA"}

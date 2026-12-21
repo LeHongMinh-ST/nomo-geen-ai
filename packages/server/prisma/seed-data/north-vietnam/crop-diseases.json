@@ -1,0 +1,995 @@
+{
+  "domain": "CROP",
+  "profiles": [
+    {
+      "externalId": "crop-rice-blast",
+      "domain": "CROP",
+      "speciesIds": ["CROP_RICE"],
+      "commonName": "Bệnh đạo ôn lúa",
+      "scientificName": "Magnaporthe oryzae",
+      "aliases": ["đạo ôn", "nấm đạo ôn", "đạo ôn lá", "đạo ôn cổ bông"],
+      "symptomTags": [
+        "vết thoi",
+        "tâm xám xanh",
+        "viền nâu đỏ",
+        "cháy lá",
+        "thối cổ bông"
+      ],
+      "distinguishingSigns": [
+        "Vết bệnh hình thoi, tâm xám xanh hoặc xám nâu, viền nâu đỏ, có thể gây thối cổ bông khi trỗ.",
+        "Khác bệnh đốm nâu vết nhỏ tròn đều và bạc lá có vết xám xanh chạy dọc gân."
+      ],
+      "summary": "Bệnh nấm phổ biến trên lúa, gây vết thoi trên lá và thối cổ bông làm giảm năng suất.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng giống kháng phù hợp vùng và bón phân cân đối, tránh bón thừa đạm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Kiểm tra đồng ruộng sáng sớm, ngắt bỏ lá bệnh nặng và thu gom tàn dư."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ ruộng thông thoáng, tháo nước hợp lý và ưu tiên biện pháp sinh học theo hướng dẫn của cán bộ kỹ thuật."
+        }
+      ],
+      "sourceIds": ["naec-rice-blast", "naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-rice-sheath-blight",
+      "domain": "CROP",
+      "speciesIds": ["CROP_RICE"],
+      "commonName": "Bệnh khô vằn lúa",
+      "scientificName": "Rhizoctonia solani",
+      "aliases": ["bệnh vằn lưng", "khô vằn", "vằn đám mạ"],
+      "symptomTags": [
+        "vết bầu dục xám xanh",
+        "viền nâu",
+        "loang đám ở bẹ lá",
+        "khô lá",
+        "đám vằn gần mặt nước"
+      ],
+      "distinguishingSigns": [
+        "Vết bệnh loang bầu dục hoặc không đều trên bẹ lá sát mặt nước, viền nâu nhạt; khác đạo ôn có vết thoi trên phiến lá."
+      ],
+      "summary": "Bệnh nấm ở bẹ lá lúa, thường xuất hiện khi ruộng rậm và ẩm cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Cấy thưa, bón phân cân đối và tránh để ruộng ngập sâu liên tục."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt lá, bẹ bệnh nặng và vệ sinh bờ ruộng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Thăm đồng định kỳ và dùng biện pháp sinh học theo khuyến cáo địa phương."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-rice-bacterial-blight",
+      "domain": "CROP",
+      "speciesIds": ["CROP_RICE"],
+      "commonName": "Bệnh bạc lá vi khuẩn lúa",
+      "scientificName": "Xanthomonas oryzae pv. oryzae",
+      "aliases": ["bạc lá", "bệnh bạc lá", "cháy bìa lá do vi khuẩn"],
+      "symptomTags": [
+        "vết xám xanh chạy dọc gân",
+        "lá khô trắng",
+        "viền vàng",
+        "chảy mủ vi khuẩn",
+        "chết cây non"
+      ],
+      "distinguishingSigns": [
+        "Vết bệnh xám xanh loang dọc gân từ chóp hoặc mép lá, có thể chảy mủ vi khuẩn khi ẩm; khác đạo ôn vết thoi có tâm xám."
+      ],
+      "summary": "Bệnh vi khuẩn gây bạc lá, thường nặng sau mưa bão và ở ruộng bón thừa đạm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Vệ sinh đồng ruộng, bón phân cân đối và không dùng quá nhiều đạm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt bỏ lá bệnh nặng, tránh làm lây lan nước từ ruộng bệnh sang ruộng khác."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi sâu bệnh sau mưa và dùng biện pháp phòng trừ sinh học theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-maize-fall-armyworm",
+      "domain": "CROP",
+      "speciesIds": ["CROP_MAIZE"],
+      "commonName": "Sâu keo mùa thu hại ngô",
+      "scientificName": "Spodoptera frugiperda",
+      "aliases": ["sâu keo", "sâu keo Fall Armyworm", "sâu ăn lá ngô"],
+      "symptomTags": [
+        "lá bị ăn cửa sổ",
+        "sâu non ăn lá non",
+        "phân sâu",
+        "sâu ăn đòng non",
+        "bắp bị hại"
+      ],
+      "distinguishingSigns": [
+        "Sâu non ăn mặt dưới lá non tạo cửa sổ, ăn đòng non và bắp; khác sâu đục thân chủ yếu đục vào thân."
+      ],
+      "summary": "Sâu hại ngô phát sinh nhanh, ăn lá non, đòng và bắp non.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng đúng thời vụ, luân canh và vệ sinh tàn dư ngô sau thu hoạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Thăm đồng thường xuyên, ngắt ổ trứng và bắt sâu non vào sáng sớm."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bảo vệ thiên địch, dùng bẫy bả và chế phẩm sinh học như Bt theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-maize-northern-leaf-blight",
+      "domain": "CROP",
+      "speciesIds": ["CROP_MAIZE"],
+      "commonName": "Bệnh đốm lá lớn ngô",
+      "scientificName": "Exserohilum turcicum",
+      "aliases": [
+        "bệnh cháy lá lớn ngô",
+        "đốm lá lớn",
+        "northern corn leaf blight"
+      ],
+      "symptomTags": [
+        "vết bầu dục dài",
+        "tâm nâu xám",
+        "vân đồng tâm",
+        "viền vàng",
+        "lá khô"
+      ],
+      "distinguishingSigns": [
+        "Vết bệnh lớn hình bầu dục hoặc cigar, tâm nâu xám, có vân đồng tâm và viền vàng; khác đốm nâu nhỏ của bệnh đốm nâu ngô."
+      ],
+      "summary": "Bệnh nấm tạo vết lớn trên lá ngô, làm giảm quang hợp khi bệnh lan rộng.",
+      "severity": "HIGH",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân canh, hủy tàn dư lá bệnh và trồng giống có khả năng chống chịu."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt lá bệnh nặng dưới tán, tránh để lá bệnh rơi rải khắp ruộng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Giữ ruộng thông thoáng và theo dõi để phòng trừ sớm theo hướng dẫn kỹ thuật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-sweet-potato-leaf-spot",
+      "domain": "CROP",
+      "speciesIds": ["CROP_SWEET_POTATO"],
+      "commonName": "Bệnh đốm lá khoai lang",
+      "scientificName": "Alternaria bataticola",
+      "aliases": ["đốm lá khoai lang", "cháy lá khoai lang"],
+      "symptomTags": [
+        "đốm tròn nâu",
+        "viền vàng",
+        "vân đồng tâm",
+        "lá vàng",
+        "đốm lớn khô"
+      ],
+      "distinguishingSigns": [
+        "Đốm tròn hoặc bầu dục màu nâu có vân đồng tâm, viền vàng, thường rõ ở lá già; khác thối củ do nấm tấn công củ trong đất."
+      ],
+      "summary": "Bệnh nấm gây đốm nâu trên lá khoai lang, nặng khi trời ẩm và ruộng rậm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dọn tàn dư dây lá, trồng đúng mật độ và tránh để ruộng đọng nước."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt bỏ lá bệnh nặng và mang ra khỏi ruộng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Luân canh cây khác và tăng cường dinh dưỡng cân đối giúp cây chống chịu."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-potato-late-blight",
+      "domain": "CROP",
+      "speciesIds": ["CROP_POTATO"],
+      "commonName": "Bệnh mốc sương khoai tây",
+      "scientificName": "Phytophthora infestans",
+      "aliases": ["mốc sương khoai tây", "sương mai khoai tây", "late blight"],
+      "symptomTags": [
+        "vết nước xám xanh",
+        "viền nhạt",
+        "mốc trắng mặt dưới",
+        "lá thối nhanh",
+        "mùi hôi nhẹ"
+      ],
+      "distinguishingSigns": [
+        "Vết bệnh như úng nước lan nhanh, viền xanh nhạt, mặt dưới lá có lớp mốc trắng khi ẩm; khác đốm Alternaria thường khô và nâu."
+      ],
+      "summary": "Bệnh nấm nguy hiểm trên khoai tây, lây lan nhanh trong thời tiết mát và ẩm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng giống khỏe, luân canh và không để ruộng quá ẩm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ cây bệnh nặng, thu gom lá bệnh khỏi ruộng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi thời tiết và dùng biện pháp phòng trừ theo khuyến cáo cán bộ bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-cassava-mosaic",
+      "domain": "CROP",
+      "speciesIds": ["CROP_CASSAVA"],
+      "commonName": "Bệnh khảm lá sắn",
+      "scientificName": "Cassava mosaic begomovirus",
+      "aliases": ["khảm lá sắn", "xoăn lá sắn do virus"],
+      "symptomTags": [
+        "lá khảm vàng xanh",
+        "gân nổi",
+        "lá biến dạng",
+        "cây lùn",
+        "giảm củ"
+      ],
+      "distinguishingSigns": [
+        "Phiến lá khảm vàng xanh loang lổ, gân nổi, lá xoăn và cây lùn; khác thiếu dinh dưỡng thường đối xứng và không lây lan."
+      ],
+      "summary": "Bệnh virus trên sắn lan theo hom giống và bọ phấn, làm giảm mạnh năng suất.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng hom giống sạch bệnh và luân canh với cây khác."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ và tiêu hủy cây có triệu chứng nặng, không lấy hom từ ruộng bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Kiểm soát bọ phấn môi giới và trồng giống kháng nếu có."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-peanut-leaf-spot",
+      "domain": "CROP",
+      "speciesIds": ["CROP_PEANUT"],
+      "commonName": "Bệnh đốm lá lạc",
+      "scientificName": "Cercospora arachidicola / Cercospora personata",
+      "aliases": ["đốm lá sớm", "đốm lá muộn", "đốm nâu lá lạc"],
+      "symptomTags": [
+        "đốm tròn nâu",
+        "viền vàng",
+        "mốc xám mặt dưới",
+        "lá vàng",
+        "rụng lá"
+      ],
+      "distinguishingSigns": [
+        "Đốm tròn nhỏ màu nâu hoặc đen, viền vàng rõ, mặt dưới có mốc xám; khác gỉ sắt đậu tương có mụn gỉ nổi lên."
+      ],
+      "summary": "Bệnh nấm gây đốm lá lạc làm lá vàng và rụng sớm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "MEDIUM",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân canh, vệ sinh đồng ruộng và trồng mật độ hợp lý."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Thu gom lá bệnh và tránh tưới làm ướt lá kéo dài."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bón cân đối và theo dõi bệnh từ giai đoạn ra hoa để xử lý kịp thời theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-soybean-rust",
+      "domain": "CROP",
+      "speciesIds": ["CROP_SOYBEAN"],
+      "commonName": "Bệnh gỉ sắt đậu tương",
+      "scientificName": "Phakopsora pachyrhizi",
+      "aliases": ["gỉ sắt", "bệnh gỉ sắt", "đốm gỉ đậu tương"],
+      "symptomTags": [
+        "đốm nhỏ vàng nâu",
+        "mụn gỉ sắt mặt dưới",
+        "lá vàng",
+        "rụng lá",
+        "bào tử bột nâu"
+      ],
+      "distinguishingSigns": [
+        "Đốm nhỏ góc cạnh màu vàng nâu, có mụn bột gỉ sắt nổi lên ở mặt dưới lá; khác đốm vi khuẩn thường có viền úng nước."
+      ],
+      "summary": "Bệnh nấm gây mụn gỉ sắt trên lá đậu tương, nặng làm lá rụng và giảm năng suất.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng giống sạch, luân canh và tránh gieo quá dày."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt bỏ lá bệnh nặng, thu dọn tàn dư sau thu hoạch."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi sớm từ khi cây ra lá kép và phòng trừ theo hướng dẫn bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-water-spinach-armyworm",
+      "domain": "CROP",
+      "speciesIds": ["CROP_WATER_SPINACH"],
+      "commonName": "Sâu ăn lá rau muống",
+      "scientificName": "Spodoptera litura",
+      "aliases": ["sâu ăn lá", "sâu khoang", "sâu ăn tạp"],
+      "symptomTags": [
+        "lá bị ăn thủng",
+        "sâu non xanh nâu",
+        "phân sâu",
+        "trơ gân",
+        "mất lá non"
+      ],
+      "distinguishingSigns": [
+        "Sâu non ăn thủng lá và trơ gân, thường có phân sâu trên lá; khác sâu đục thân không ăn lá."
+      ],
+      "summary": "Sâu ăn tạp gây hại lá rau muống, nặng khi mật độ sâu cao.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Vệ sinh ruộng, ngắt bỏ lá bị hại nặng và tránh trồng quá rậm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Bắt sâu non và ngắt ổ trứng vào sáng sớm hoặc chiều mát."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bảo vệ thiên địch, dùng bẫy bả và chế phẩm sinh học như Bt theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-brassica-soft-rot",
+      "domain": "CROP",
+      "speciesIds": [
+        "CROP_CABBAGE_SWEET",
+        "CROP_CABBAGE",
+        "CROP_BOK_CHOY",
+        "CROP_LETTUCE"
+      ],
+      "commonName": "Bệnh thối nhũn rau cải",
+      "scientificName": "Pectobacterium carotovorum",
+      "aliases": ["thối nhũn", "thối nước", "thối vi khuẩn rau cải"],
+      "symptomTags": [
+        "thối mềm",
+        "mùi hôi",
+        "cuống lá thâm nâu",
+        "nhũn nước",
+        "lan nhanh khi mưa"
+      ],
+      "distinguishingSigns": [
+        "Mô lá và cuống thối mềm, nhũn nước, có mùi hôi, lan nhanh sau mưa; khác thối khô do nấm có vết nâu rắn hơn."
+      ],
+      "summary": "Bệnh vi khuẩn gây thối mềm rau cải, bùng phát mạnh khi mưa nhiều và đất ẩm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng chân đất cao, thoát nước tốt và không để ruộng đọng nước."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ cây thối, khử dụng cụ và không tưới lên mặt lá."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Luân canh, vệ sinh tàn dư và theo dõi bệnh sau mưa để xử lý kịp thời theo cán bộ kỹ thuật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-brassica-flea-beetle",
+      "domain": "CROP",
+      "speciesIds": ["CROP_CABBAGE_SWEET", "CROP_CABBAGE", "CROP_BOK_CHOY"],
+      "commonName": "Bọ nhảy hại rau cải",
+      "scientificName": "Phyllotreta striolata",
+      "aliases": ["bọ nhảy", "bọ nhảy sọc cong", "bọ chét rau cải"],
+      "symptomTags": [
+        "lá chấm lỗ nhỏ",
+        "lỗ thủng đều",
+        "lá xơ",
+        "cây cằn",
+        "bọ đen nhỏ bật nhảy"
+      ],
+      "distinguishingSigns": [
+        "Lá bị nhiều lỗ thủng nhỏ đều do bọ nhảy ăn, khác sâu tơ ăn thủng mảng lớn và có phân sâu."
+      ],
+      "summary": "Bọ nhảy gặm lá rau cải non, làm cây chậm lớn và giảm năng suất.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân canh, làm đất kỹ và dùng lưới phủ hoặc luống ươm sạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Bắt bọ vào sáng sớm, ngắt bỏ lá bị hại nặng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Dùng thiên địch, bẫy dính vàng và chế phẩm sinh học theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-cucurbit-powdery-mildew",
+      "domain": "CROP",
+      "speciesIds": ["CROP_CUCUMBER", "CROP_PUMPKIN", "CROP_WATERMELON"],
+      "commonName": "Bệnh phấn trắng họ bầu bí",
+      "scientificName": "Podosphaera xanthii",
+      "aliases": ["phấn trắng", "bệnh phấn trắng", "mốc trắng bầu bí"],
+      "symptomTags": [
+        "phấn trắng mặt lá",
+        "lá vàng",
+        "vết tròn phấn",
+        "lá khô",
+        "lan nhanh khi khô mát"
+      ],
+      "distinguishingSigns": [
+        "Lớp phấn trắng phủ mặt trên lá, vết tròn lan nhanh; khác sương mai có đốm vàng góc cạnh và mốc xám mặt dưới."
+      ],
+      "summary": "Bệnh nấm gây lớp phấn trắng trên lá bầu bí, làm giảm quang hợp.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng thông thoáng, tỉa lá già và tránh bón quá nhiều đạm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt bỏ lá bệnh nặng và thu gom khỏi ruộng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Dùng biện pháp sinh học và chọn giống chống chịu khi có."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-tomato-bacterial-wilt",
+      "domain": "CROP",
+      "speciesIds": ["CROP_TOMATO"],
+      "commonName": "Bệnh héo xanh vi khuẩn cà chua",
+      "scientificName": "Ralstonia solanacearum",
+      "aliases": ["héo xanh", "héo vi khuẩn", "héo rũ vi khuẩn cà chua"],
+      "symptomTags": [
+        "héo lá ban ngày",
+        "xanh héo",
+        "mạch thân nâu",
+        "loét gốc",
+        "chết nhanh"
+      ],
+      "distinguishingSigns": [
+        "Cây héo khi lá vẫn xanh, mạch thân thâm nâu, có thể loét gốc; khác héo do nấm thường vàng lá trước khi héo."
+      ],
+      "summary": "Bệnh vi khuẩn ở mạch dẫn gây héo xanh cà chua, nặng trong mùa mưa và đất ẩm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân canh cây khác họ, lên luống cao và dùng cây giống sạch bệnh."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ cây bệnh cả rễ, khử đất quanh gốc và không tái sử dụng nước tưới ruộng bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường hữu cơ và theo dõi bệnh để xử lý sớm theo cán bộ kỹ thuật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-chili-thrips",
+      "domain": "CROP",
+      "speciesIds": ["CROP_CHILI"],
+      "commonName": "Bọ trĩ hại ớt",
+      "scientificName": "Thrips palmi",
+      "aliases": ["bọ trĩ", "bọ trĩ ớt", "rầy lông hại ớt"],
+      "symptomTags": [
+        "lá xoăn",
+        "đốm bạc",
+        "chồi non quăn",
+        "quả sẹo",
+        "cây còi"
+      ],
+      "distinguishingSigns": [
+        "Lá và chồi non có vết bạc, xoăn quăn queo, quả bị sẹo; khác thiếu canxi thường chỉ biểu hiện ở quả non."
+      ],
+      "summary": "Bọ trĩ chích hút chồi non, lá và quả ớt, làm cây còi và giảm giá trị quả.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng mật độ hợp lý, nhổ cỏ dại và dùng lưới chắn côn trùng khi ươm cây."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bỏ chồi, lá bị hại nặng và rửa lá dưới tán vào chiều mát."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bảo vệ nhện bắt mồi, bọ rùa và dùng bẫy dính màu theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-allium-downy-mildew",
+      "domain": "CROP",
+      "speciesIds": ["CROP_SCALLION", "CROP_GARLIC"],
+      "commonName": "Bệnh sương mai hành tỏi",
+      "scientificName": "Peronospora destructor",
+      "aliases": ["sương mai hành", "sương mai tỏi", "mốc tím hành tỏi"],
+      "symptomTags": [
+        "vết vàng nhạt",
+        "mốc tím xám",
+        "lá gãy",
+        "cây còi",
+        "vết ướt trên lá"
+      ],
+      "distinguishingSigns": [
+        "Vết vàng nhạt trên lá, lớp mốc tím xám ở mặt dưới khi ẩm; khác gỉ sắt có mụn gỉ nâu nổi."
+      ],
+      "summary": "Bệnh nấm gây vết vàng và mốc tím trên lá hành tỏi khi thời tiết mát ẩm.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng hành tỏi trên đất thoát nước, luân canh và không tưới quá nhiều."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt lá bệnh, dọn tàn dư và giữ ruộng thông thoáng."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi từ khi cây còn nhỏ và phòng trừ theo hướng dẫn bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-ginger-yellow-wilt",
+      "domain": "CROP",
+      "speciesIds": ["CROP_GINGER"],
+      "commonName": "Bệnh héo vàng gừng",
+      "scientificName": "Fusarium oxysporum f. sp. zingiberi",
+      "aliases": ["héo vàng gừng", "thối củ gừng", "bệnh Fusarium trên gừng"],
+      "symptomTags": [
+        "lá vàng từ gốc",
+        "cây héo",
+        "củ thâm nâu",
+        "thối rễ",
+        "chết khô từ gốc"
+      ],
+      "distinguishingSigns": [
+        "Lá vàng từ gốc lên, cây héo, củ thâm nâu và thối rễ; khác thối nhũn vi khuẩn có mùi hôi và mềm nhũn."
+      ],
+      "summary": "Bệnh nấm trong đất gây héo vàng và thối củ gừng, nặng ở đất ẩm tù đọng.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng củ giống khỏe, luân canh với cây khác và chọn đất tơi xốp thoát nước."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ cây bệnh cả củ, vôi khử khu vực gốc và không lấy giống từ vườn bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường vi sinh có lợi và hữu cơ hoai mục để hạn chế nấm đất."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-watermelon-fusarium-wilt",
+      "domain": "CROP",
+      "speciesIds": ["CROP_WATERMELON"],
+      "commonName": "Bệnh héo rũ dưa hấu",
+      "scientificName": "Fusarium oxysporum f. sp. niveum",
+      "aliases": ["héo rũ dưa hấu", "bệnh héo dây dưa hấu", "héo Fusarium"],
+      "symptomTags": [
+        "héo dây",
+        "vàng một bên lá",
+        "mạch nâu",
+        "dây khô",
+        "chết dây"
+      ],
+      "distinguishingSigns": [
+        "Dây héo rũ, lá vàng một phía, mạch thân nâu; khác héo do vi khuẩn có mùi hôi và thân nứt."
+      ],
+      "summary": "Bệnh nấm đất gây héo rũ dây dưa hấu trong giai đoạn phát triển và ra quả.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Luân canh cây khác họ, ghép gốc kháng và tránh tái canh trên đất đã bị bệnh."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ cây bệnh cả rễ, xử lý hố trồng và không dùng nước tưới chung."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Bón hữu cơ hoai mục kết hợp vi sinh có lợi để hạn chế nấm đất."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-banana-panama",
+      "domain": "CROP",
+      "speciesIds": ["CROP_BANANA"],
+      "commonName": "Bệnh héo vàng chuối",
+      "scientificName": "Fusarium oxysporum f. sp. cubense",
+      "aliases": ["Panama", "héo vàng chuối", "bệnh Panama trên chuối"],
+      "symptomTags": [
+        "lá vàng từ già",
+        "xanh héo",
+        "thân giả nứt",
+        "mạch nâu đỏ",
+        "chết cây"
+      ],
+      "distinguishingSigns": [
+        "Lá già vàng lan lên, cây xanh héo, thân giả nứt dọc, mạch thân nâu đỏ; khác thiếu kali lá vàng mép nhưng mạch không nâu."
+      ],
+      "summary": "Bệnh nấm đất nguy hiểm trên chuối, tồn tại lâu trong đất và khó kiểm soát.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng cây giống sạch bệnh, luân canh cây khác và không di chuyển đất từ vườn bệnh."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bỏ cây bệnh, tiêu hủy phần thân rễ và khử dụng cụ."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường hữu cơ, thoát nước tốt và chọn giống kháng nếu có."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-citrus-greening",
+      "domain": "CROP",
+      "speciesIds": ["CROP_ORANGE", "CROP_POMELO", "CROP_LIME"],
+      "commonName": "Bệnh vàng lá gân xanh cam quýt",
+      "scientificName": "Candidatus Liberibacter asiaticus",
+      "aliases": [
+        "greening",
+        "HLB",
+        "bệnh vàng lá gân xanh",
+        "vàng lá không đối xứng"
+      ],
+      "symptomTags": [
+        "lá vàng không đối xứng",
+        "gân xanh",
+        "quả lệch",
+        "quả xanh đắng",
+        "cây còi"
+      ],
+      "distinguishingSigns": [
+        "Lá vàng không đối xứng nhưng gân còn xanh, quả lệch và chín không đều; khác thiếu kẽm hoặc dinh dưỡng thường đối xứng hơn."
+      ],
+      "summary": "Bệnh vi khuẩn do rầy chổng cánh truyền, làm cây cam quýt còi và quả kém chất lượng.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Dùng cây giống sạch bệnh từ vườn ươm được kiểm soát."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Nhổ bỏ và tiêu hủy cây nhiễm bệnh nặng, không lấy cành ghép từ cây bệnh."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Kiểm soát rầy chổng cánh môi giới bằng biện pháp tổng hợp theo hướng dẫn bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-citrus-canker",
+      "domain": "CROP",
+      "speciesIds": ["CROP_ORANGE", "CROP_POMELO", "CROP_LIME"],
+      "commonName": "Bệnh loét cam quýt",
+      "scientificName": "Xanthomonas citri pv. citri",
+      "aliases": ["loét cam quýt", "bệnh loét", "đốm loét lá cam"],
+      "symptomTags": [
+        "đốm nâu đãn",
+        "viền vàng",
+        "mụn sần nổi",
+        "sẹo lá quả",
+        "rụng lá"
+      ],
+      "distinguishingSigns": [
+        "Đốm nâu tròn có viền vàng và mụn sần nổi ở giữa, có thể sần trên quả; khác greening không có mụn loét."
+      ],
+      "summary": "Bệnh vi khuẩn gây đốm loét trên lá, cành và quả cam quýt.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Trồng cây giống sạch bệnh, tỉa cành thông thoáng và hạn chế nước đọng trên lá."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bỏ cành, lá bệnh nặng và khử dụng cụ cắt tỉa."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Phòng trừ nhóm chích hút tạo vết thương và dùng biện pháp sinh học theo hướng dẫn."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-lychee-downy-mildew",
+      "domain": "CROP",
+      "speciesIds": ["CROP_LYCHEE"],
+      "commonName": "Bệnh sương mai vải",
+      "scientificName": "Peronophythora litchii",
+      "aliases": ["sương mai vải", "bệnh mốc trắng vải", "thối chùm hoa vải"],
+      "symptomTags": [
+        "vết nâu tím",
+        "mốc trắng",
+        "hoa thâm",
+        "quả non rụng",
+        "chùm thối"
+      ],
+      "distinguishingSigns": [
+        "Vết nâu tím trên chùm hoa và quả non kèm lớp mốc trắng khi ẩm; khác thán thư vải có đốm nâu sẫm vân đồng tâm."
+      ],
+      "summary": "Bệnh nấm gây thối chùm hoa và quả non vải trong thời tiết mát ẩm.",
+      "severity": "HIGH",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tỉa cành thông thoáng, tránh bón thừa đạm và vệ sinh tàn dư sau thu hoạch."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bỏ chùm hoa, quả bệnh nặng và tiêu hủy ngoài vườn."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi thời tiết giai đoạn ra hoa và phòng trừ theo hướng dẫn cán bộ bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-tea-blister-blight",
+      "domain": "CROP",
+      "speciesIds": ["CROP_TEA"],
+      "commonName": "Bệnh phồng lá chè",
+      "scientificName": "Exobasidium vexans",
+      "aliases": ["phồng lá chè", "bệnh phồng lá", "blister blight chè"],
+      "symptomTags": [
+        "phồng lá nhợt",
+        "mặt dưới phủ trắng",
+        "lá dày xoăn",
+        "đốm tròn",
+        "chồi non héo"
+      ],
+      "distinguishingSigns": [
+        "Phiến lá dày lên, phồng thành túi nhợt màu, mặt dưới phủ lớp bào tử trắng; khác thán thư lá chè có đốm nâu sẫm khô."
+      ],
+      "summary": "Bệnh nấm gây phồng lá chè non, làm giảm chất lượng búp và năng suất.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tỉa tán thông thoáng, hái búp đúng kỹ thuật và bón cân đối."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Ngắt bỏ lá và búp bệnh, thu gom khỏi tán chè."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Tăng cường thiên địch và phòng trừ theo hướng dẫn của cán bộ bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    },
+    {
+      "externalId": "crop-mango-powdery-mildew",
+      "domain": "CROP",
+      "speciesIds": ["CROP_MANGO"],
+      "commonName": "Bệnh phấn trắng xoài",
+      "scientificName": "Oidium mangiferae",
+      "aliases": ["phấn trắng xoài", "mốc trắng chùm hoa xoài"],
+      "symptomTags": [
+        "phấn trắng",
+        "hoa thâm",
+        "chùm hoa khô",
+        "lá non phủ trắng",
+        "quả non rụng"
+      ],
+      "distinguishingSigns": [
+        "Lớp phấn trắng trên chùm hoa và lá non làm hoa thâm khô; khác thán thư xoài có vết nâu sẫm vân đồng tâm."
+      ],
+      "summary": "Bệnh nấm trên chùm hoa xoài, gây rụng hoa và giảm đậu quả.",
+      "severity": "MEDIUM",
+      "spreadRisk": "HIGH",
+      "ipmSteps": [
+        {
+          "order": 1,
+          "kind": "CULTURAL",
+          "instruction": "Tỉa cành cho tán thông thoáng và tránh bón thừa đạm."
+        },
+        {
+          "order": 2,
+          "kind": "MANUAL",
+          "instruction": "Cắt bỏ chùm hoa bệnh nặng và vệ sinh vườn."
+        },
+        {
+          "order": 3,
+          "kind": "BIOLOGICAL",
+          "instruction": "Theo dõi giai đoạn ra hoa và dùng biện pháp phòng trừ theo hướng dẫn bảo vệ thực vật."
+        }
+      ],
+      "sourceIds": ["naec-crop-disease-guide-2026"]
+    }
+  ]
+}

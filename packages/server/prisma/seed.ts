@@ -338,7 +338,7 @@ async function main() {
     where: { id: PROFILE_WHITE_SPOT_ID },
     create: {
       id: PROFILE_WHITE_SPOT_ID,
-      speciesIds: ['AQUA_SHRIMP'],
+      speciesIds: ['AQUA_SHRIMP', 'AQUA_WHITELEG_SHRIMP'],
       domain: 'AQUA',
       commonName: 'Bệnh đốm trắng trên tôm',
       scientificName: 'White spot syndrome virus',
@@ -358,14 +358,17 @@ async function main() {
         },
       ],
       sources: [{ title: 'Hồ sơ bệnh đốm trắng mẫu MVP' }],
-      scope: { speciesIds: ['AQUA_SHRIMP'] },
+      scope: { speciesIds: ['AQUA_SHRIMP', 'AQUA_WHITELEG_SHRIMP'] },
       status: 'APPROVED',
       version: 1,
       authorId: editor.id,
       approvedBy: admin.id,
       approvedAt: new Date(),
     },
-    update: {},
+    update: {
+      speciesIds: ['AQUA_SHRIMP', 'AQUA_WHITELEG_SHRIMP'],
+      scope: { speciesIds: ['AQUA_SHRIMP', 'AQUA_WHITELEG_SHRIMP'] },
+    },
   });
 
   await prisma.pestDiseaseProfile.upsert({
