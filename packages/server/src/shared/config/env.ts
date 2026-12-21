@@ -97,6 +97,9 @@ export const envSchema = z.object({
   OUTBOX_WORKER_ENABLED: booleanFromString(true),
   OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(8),
+  OUTBOX_CONCURRENCY: z.coerce.number().int().positive().max(20).default(1),
+  RAG_EMBED_MIN_INTERVAL_MS: z.coerce.number().int().nonnegative().default(0),
+  RAG_INGEST_LOCK_MS: z.coerce.number().int().positive().default(300_000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

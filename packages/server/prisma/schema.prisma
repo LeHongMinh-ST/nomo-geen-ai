@@ -50,6 +50,14 @@ enum KnowledgeKind {
   CARE_NOTE
 }
 
+enum KnowledgeIngestionStatus {
+  PENDING
+  INGESTING
+  EMBEDDED
+  FAILED
+  SKIPPED
+}
+
 enum ReferenceKind {
   SPECIES
   PROVINCE
@@ -449,8 +457,43 @@ model KnowledgeItem {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
+  ingestionStates KnowledgeIngestionState[]
+
   @@index([status, kind])
   @@index([supersedesId])
+}
+
+model KnowledgeIngestionState {
+  id                  String                    @id @default(uuid(7)) @db.Uuid
+  knowledgeItemId     String                    @db.Uuid
+  knowledgeVersion    Int
+  status              KnowledgeIngestionStatus  @default(PENDING)
+  attempts            Int                       @default(0)
+  lastError           String?                   @db.VarChar(1000)
+  chunkerVersion      String?                   @db.VarChar(80)
+  embeddingDescriptor Json?
+  embeddedAt          DateTime?
+  lockedUntil         DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  knowledgeItem KnowledgeItem @relation(fields: [knowledgeItemId], references: [id], onDelete: Cascade)
+
+  @@unique([knowledgeItemId, knowledgeVersion])
+  @@index([status, updatedAt])
+}
+
+model KnowledgeAuditLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  action    String   @db.VarChar(80)
+  actorId   String   @db.Uuid
+  actorRole String   @db.VarChar(20)
+  targetId  String?  @db.Uuid
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([actorId, createdAt])
 }
 
 model PestDiseaseProfile {
@@ -531,6 +574,8 @@ model KnowledgeChunk {
   @@unique([knowledgeItemId, knowledgeVersion, chunkIndex, contentHash])
   @@index([knowledgeItemId, knowledgeVersion, isActive])
   @@index([isActive])
+  // Partial unique active index (WHERE isActive=true) is added by migration
+  // 20261221110000_knowledge_ingestion_state.
 }
 
 // ---------------------------------------------------------------------------

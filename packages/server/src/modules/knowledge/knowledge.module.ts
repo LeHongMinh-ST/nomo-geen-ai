@@ -4,6 +4,7 @@ import { PrismaService } from '../../shared/database/prisma.service.js';
 import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
 import { KnowledgeController } from './api/knowledge.controller.js';
 import { KnowledgeService } from './application/knowledge.service.js';
+import { KnowledgeAuditService } from './application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from './application/knowledge-chunk.service.js';
 import { KnowledgeEmbeddingStatusService } from './application/knowledge-embedding-status.service.js';
 import { KnowledgeImportService } from './application/knowledge-import.service.js';
@@ -16,12 +17,14 @@ import { ProductCatalogService } from './application/product-catalog.service.js'
 import { ReferenceCatalogService } from './application/reference-catalog.service.js';
 import { UnansweredQuestionService } from './application/unanswered-question.service.js';
 import { KNOWLEDGE_REPOSITORY } from './domain/knowledge.repository.js';
+import { KNOWLEDGE_INGESTION_STATE_REPOSITORY } from './domain/knowledge-ingestion-state.js';
 import {
   KNOWLEDGE_CHUNK_INDEX_PORT,
   KNOWLEDGE_SEARCH_PORT,
 } from './domain/knowledge-search.port.js';
 import { PrismaKnowledgeRepository } from './infrastructure/prisma-knowledge.repository.js';
 import { PrismaKnowledgeChunkIndex } from './infrastructure/prisma-knowledge-chunk.index.js';
+import { PrismaKnowledgeIngestionStateRepository } from './infrastructure/prisma-knowledge-ingestion-state.repository.js';
 import { QdrantKnowledgeChunkIndex } from './infrastructure/qdrant-knowledge-chunk.index.js';
 
 @Module({
@@ -29,6 +32,7 @@ import { QdrantKnowledgeChunkIndex } from './infrastructure/qdrant-knowledge-chu
   controllers: [KnowledgeController],
   providers: [
     KnowledgeService,
+    KnowledgeAuditService,
     KnowledgeChunkService,
     KnowledgeIngestionService,
     KnowledgeIngestionHandler,
@@ -40,6 +44,10 @@ import { QdrantKnowledgeChunkIndex } from './infrastructure/qdrant-knowledge-chu
     ProductCatalogService,
     ReferenceCatalogService,
     UnansweredQuestionService,
+    {
+      provide: KNOWLEDGE_INGESTION_STATE_REPOSITORY,
+      useClass: PrismaKnowledgeIngestionStateRepository,
+    },
     {
       provide: KNOWLEDGE_REPOSITORY,
       useClass: PrismaKnowledgeRepository,

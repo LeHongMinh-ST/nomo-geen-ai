@@ -5,7 +5,9 @@ import {
   ReferenceKind,
   UnansweredStatus,
 } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
@@ -142,7 +144,8 @@ export class ReindexKnowledgeEmbeddingsDto {
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  @ArrayMaxSize(1000)
+  @IsUUID('all', { each: true })
   itemIds?: string[];
 
   @ApiPropertyOptional()
@@ -168,6 +171,16 @@ export class ReindexKnowledgeEmbeddingsDto {
   @Min(1)
   @Max(100)
   batchSize?: number;
+}
+
+export class ListEmbeddingItemsQueryDto {
+  @ApiPropertyOptional({ description: 'Số item tối đa trả về (mặc định 100).' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
 }
 
 export class KnowledgeSearchDebugDto {

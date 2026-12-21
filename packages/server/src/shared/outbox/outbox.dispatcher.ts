@@ -69,19 +69,33 @@ export class OutboxDispatcher
       take: BATCH_SIZE,
     });
 
+    const concurrency = Math.max(
+      1,
+      Math.min(this.config.get<number>('OUTBOX_CONCURRENCY') ?? 1, BATCH_SIZE),
+    );
     let processed = 0;
-    for (const candidate of candidates) {
-      const claimed = await this.prisma.outboxEvent.updateMany({
-        where: { id: candidate.id, status: 'PENDING' },
-        data: {
-          status: 'PROCESSING',
-          lockedUntil: new Date(Date.now() + LEASE_MS),
-        },
-      });
-      if (claimed.count === 0) continue;
-      await this.dispatch(candidate);
-      processed += 1;
-    }
+    let cursor = 0;
+    const workers = Array.from(
+      { length: Math.min(concurrency, candidates.length) },
+      async () => {
+        while (cursor < candidates.length) {
+          const candidate = candidates[cursor];
+          cursor += 1;
+          if (!candidate) continue;
+          const claimed = await this.prisma.outboxEvent.updateMany({
+            where: { id: candidate.id, status: 'PENDING' },
+            data: {
+              status: 'PROCESSING',
+              lockedUntil: new Date(Date.now() + LEASE_MS),
+            },
+          });
+          if (claimed.count === 0) continue;
+          await this.dispatch(candidate);
+          processed += 1;
+        }
+      },
+    );
+    await Promise.all(workers);
     return processed;
   }
 
@@ -128,7 +142,15 @@ export class OutboxDispatcher
   private async fail(event: OutboxEvent, error: unknown): Promise<void> {
     const attempts = event.attempts + 1;
     const maxAttempts = this.config.get<number>('OUTBOX_MAX_ATTEMPTS') ?? 8;
-    const message = error instanceof Error ? error.message : String(error);
+    const message =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+        ? error.code
+        : error instanceof Error
+          ? error.message
+          : String(error);
     const dead = attempts >= maxAttempts;
     const delayMs = Math.min(30_000 * 2 ** (attempts - 1), 15 * 60_000);
     await this.prisma.outboxEvent.update({
