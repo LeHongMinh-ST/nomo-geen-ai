@@ -29,7 +29,10 @@
 	const copy = farmCopy.tasks;
 	const status = $derived(task.status ?? 'pending');
 	const isDone = $derived(status === 'done');
-	const needsAi = $derived(task.requiresAiCheck ?? defaultTaskNeedsAiCheck(task.action));
+	const isSafetyTask = $derived(
+		task.safetyRequired === true ||
+			(task.requiresAiCheck ?? defaultTaskNeedsAiCheck(task.action)),
+	);
 	const actionLabel = $derived(task.action ? copy.actionLabels[task.action] : undefined);
 	const actionIcon = $derived(task.action ? copy.actionIcons[task.action] : 'lich');
 	const domainLabel = $derived(task.domain ? farmCopy.common.domains[task.domain] : undefined);
@@ -43,9 +46,10 @@
 		className
 	)}
 	data-task-status={status}
+	data-safety-required={task.safetyRequired ? 'true' : undefined}
 >
 	<div class="flex items-start gap-3">
-		{#if needsAi}
+		{#if isSafetyTask}
 			<span
 				class={cn(
 					'flex size-12 shrink-0 items-center justify-center rounded-icon-tile border',
@@ -99,6 +103,9 @@
 				{:else if status === 'skipped'}
 					<Badge tone="neutral" compact>{copy.skipped}</Badge>
 				{/if}
+				{#if task.safetyRequired && !isDone}
+					<Badge tone="warn" compact>{copy.safetyRequiredLabel}</Badge>
+				{/if}
 				{#if task.syncState === 'pending'}
 					<span class="type-caption text-blue-600">{farmCopy.common.syncPending}</span>
 				{:else if task.syncState === 'failed'}
@@ -118,15 +125,15 @@
 					{copy.doneAt(task.doneAt)}{task.doneBy ? ` · ${task.doneBy}` : ''}
 				</span>
 			{/if}
-			{#if needsAi && !isDone}
+			{#if isSafetyTask && !isDone}
 				<span class="type-caption text-ink-2">{copy.aiHint}</span>
 			{/if}
 		</div>
 	</div>
 
-	{#if (needsAi && !isDone) || onSkip || onOpen}
+	{#if (isSafetyTask && !isDone) || onSkip || onOpen}
 		<div class="flex flex-wrap gap-2">
-			{#if needsAi && !isDone && onCheckWithAi}
+			{#if isSafetyTask && !isDone && onCheckWithAi}
 				<Button
 					variant="tonal-green"
 					size="m"
@@ -137,7 +144,7 @@
 					{copy.checkWithAi}
 				</Button>
 			{/if}
-			{#if onSkip && !isDone && !needsAi}
+			{#if onSkip && !isDone && !isSafetyTask}
 				<Button variant="tonal-blue" size="m" disabled={disabled} onclick={() => onSkip(task)}>
 					{copy.skip}
 				</Button>

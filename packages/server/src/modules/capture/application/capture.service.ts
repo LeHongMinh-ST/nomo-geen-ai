@@ -818,6 +818,7 @@ export class CaptureService {
       (draft) => draft.payload.intent === 'record_input_application',
     );
     const preparedByDraftId = new Map<string, PreparedApplication>();
+    const careTaskIdByDraftId = new Map<string, string>();
     for (const draft of applicationDrafts) {
       const payload = draft.payload;
       const actionType = String(payload.eventType ?? '').toUpperCase();
@@ -884,6 +885,45 @@ export class CaptureService {
         draft.payload.occurredAt = prepared.decision.appliedAt.toISOString();
         draft.payload.timePrecision =
           prepared.decision.timePrecision ?? 'EXACT';
+      }
+      const careTaskId =
+        typeof payload.careTaskId === 'string' && payload.careTaskId.trim()
+          ? payload.careTaskId.trim()
+          : undefined;
+      if (careTaskId) {
+        const careTask = await this.prisma.careTask.findFirst({
+          where: { id: careTaskId, plan: { householdId: actor.householdId } },
+        });
+        if (!careTask) {
+          throw notFound(
+            'CARE_TASK_NOT_FOUND',
+            'Không tìm thấy việc chăm sóc trong hộ.',
+          );
+        }
+        if (!careTask.safetyRequired) {
+          throw conflict(
+            'CARE_TASK_NOT_SAFETY_REQUIRED',
+            'Việc chăm sóc này không yêu cầu luồng an toàn.',
+            { careTaskId },
+          );
+        }
+        if (careTask.status !== 'PENDING' && careTask.status !== 'OVERDUE') {
+          throw conflict(
+            'CARE_TASK_NOT_COMPLETABLE',
+            'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
+            { careTaskId, status: careTask.status },
+          );
+        }
+        const unitId =
+          typeof payload.unitId === 'string' ? payload.unitId : prepared.unitId;
+        if (unitId && careTask.unitId !== unitId) {
+          throw badRequest(
+            'CARE_TASK_UNIT_MISMATCH',
+            'Việc chăm sóc không thuộc đơn vị sản xuất đã chọn.',
+            { careTaskId, unitId, taskUnitId: careTask.unitId },
+          );
+        }
+        careTaskIdByDraftId.set(draft.id ?? '', careTask.id);
       }
       preparedByDraftId.set(draft.id ?? '', prepared);
     }
@@ -1060,6 +1100,29 @@ export class CaptureService {
                 policyVersion: window.policyVersion,
               },
             });
+          }
+          const careTaskId = careTaskIdByDraftId.get(draft.id ?? '');
+          if (careTaskId) {
+            const completed = await tx.careTask.updateMany({
+              where: {
+                id: careTaskId,
+                status: { in: ['PENDING', 'OVERDUE'] },
+                completedEventId: null,
+              },
+              data: {
+                status: 'DONE',
+                completedEventId: eventId,
+                completedAt: new Date(),
+                version: { increment: 1 },
+              },
+            });
+            if (completed.count === 0) {
+              throw conflict(
+                'CARE_TASK_NOT_COMPLETABLE',
+                'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
+                { careTaskId },
+              );
+            }
           }
         }
         for (const careDraft of careDrafts) {

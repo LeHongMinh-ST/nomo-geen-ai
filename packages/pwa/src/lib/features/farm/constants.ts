@@ -102,6 +102,7 @@ export const farmCopy = {
 		skipped: 'Đã bỏ qua',
 		overdue: 'Quá giờ',
 		checkWithAi: 'Kiểm tra với AI',
+		safetyRequiredLabel: 'Yêu cầu an toàn',
 		aiHint: 'Không ghi thẳng nhật ký — mở kiểm tra trước hành động.',
 		skip: 'Bỏ qua',
 		actionLabels: {

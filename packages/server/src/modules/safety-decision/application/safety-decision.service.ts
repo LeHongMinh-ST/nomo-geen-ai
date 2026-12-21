@@ -432,6 +432,7 @@ export class SafetyDecisionService {
     actor: { householdId: string; accountId: string },
     input: EvaluateCheckInput,
     now: Date,
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyCheckResponse> {
     if (input.productKey || input.appliedAt || input.doses?.length) {
       const prepared = await this.prepareApplication(
@@ -440,18 +441,14 @@ export class SafetyDecisionService {
         'PRE_HARVEST',
         now,
       );
-      const check = await this.recordApplicationCheck(
-        undefined,
-        actor.accountId,
-        {
-          householdId: actor.householdId,
-          unitId: prepared.unitId,
-          siteId: prepared.siteId,
-          checkType: 'PRE_HARVEST',
-          actionType: input.actionType ?? 'HARVEST_CHECK',
-          prepared,
-        },
-      );
+      const check = await this.recordApplicationCheck(tx, actor.accountId, {
+        householdId: actor.householdId,
+        unitId: prepared.unitId,
+        siteId: prepared.siteId,
+        checkType: 'PRE_HARVEST',
+        actionType: input.actionType ?? 'HARVEST_CHECK',
+        prepared,
+      });
       return this.presentCheck(check, prepared.decision.safeFrom, now);
     }
     const unit = input.unitId
@@ -478,34 +475,37 @@ export class SafetyDecisionService {
       },
       now,
     );
-    const check = await this.repo.createSafetyCheck({
-      id: uuidv7(),
-      householdId: actor.householdId,
-      unitId: unit?.id ?? null,
-      siteId: siteId ?? null,
-      checkType: 'PRE_HARVEST',
-      actionType: input.actionType ?? 'HARVEST_CHECK',
-      verdict: status.verdict,
-      dataCompleteness: status.dataCompleteness,
-      reasonCodes: status.reasonCodes,
-      details: {
-        statusSummary: {
-          safeFrom: status.safeFrom ? status.safeFrom.toISOString() : null,
-          remainingDays: status.remainingDays ?? null,
-          warnings: status.warnings,
-        },
-      },
-      inputSnapshot: {
+    const check = await this.repo.createSafetyCheck(
+      {
+        id: uuidv7(),
+        householdId: actor.householdId,
         unitId: unit?.id ?? null,
         siteId: siteId ?? null,
-        outputType: outputType ?? null,
+        checkType: 'PRE_HARVEST',
+        actionType: input.actionType ?? 'HARVEST_CHECK',
+        verdict: status.verdict,
+        dataCompleteness: status.dataCompleteness,
+        reasonCodes: status.reasonCodes,
+        details: {
+          statusSummary: {
+            safeFrom: status.safeFrom ? status.safeFrom.toISOString() : null,
+            remainingDays: status.remainingDays ?? null,
+            warnings: status.warnings,
+          },
+        },
+        inputSnapshot: {
+          unitId: unit?.id ?? null,
+          siteId: siteId ?? null,
+          outputType: outputType ?? null,
+        },
+        evidenceRefs: status.evidenceRefs,
+        rulePackVersion: SAFETY_RULE_PACK_VERSION,
+        policyVersion: SAFETY_POLICY_VERSION,
+        sourceEventId: null,
+        createdBy: actor.accountId,
       },
-      evidenceRefs: status.evidenceRefs,
-      rulePackVersion: SAFETY_RULE_PACK_VERSION,
-      policyVersion: SAFETY_POLICY_VERSION,
-      sourceEventId: null,
-      createdBy: actor.accountId,
-    });
+      tx,
+    );
     return this.presentCheck(check, status.safeFrom, now);
   }
 
