@@ -18,8 +18,8 @@ export class FarmRecordsService {
     private readonly repo: PrismaFarmRecordsRepository,
     @Inject(DIAGNOSIS_HEALTH_READ_PORT)
     private readonly diagnosisHealth: DiagnosisHealthReadPort,
-    private readonly carePlanning: CarePlanningService,
-    private readonly safetyDecision: SafetyDecisionService,
+    private readonly carePlanning?: CarePlanningService,
+    private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
   commitCaptureBundle(
@@ -37,10 +37,14 @@ export class FarmRecordsService {
         (site.units ?? []).map((unit) => unit.id),
     );
     const [planContext, safetyState] = await Promise.all([
-      this.carePlanning.getActivePlanContext(householdId, unitIds),
-      this.safetyDecision.getLatestSafetyState(householdId, unitIds),
+      this.carePlanning
+        ? this.carePlanning.getActivePlanContext(householdId, unitIds)
+        : Promise.resolve(null),
+      this.safetyDecision
+        ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
+        : Promise.resolve(null),
     ]);
-    const planTasks = (planContext.upcomingTasks ?? []).map(
+    const planTasks = (planContext?.upcomingTasks ?? []).map(
       (task: Record<string, unknown>) => ({
         id: task.id,
         code: task.taskType,
@@ -55,19 +59,29 @@ export class FarmRecordsService {
     return {
       ...profile,
       health,
-      plan: {
-        available: true,
-        items: planTasks,
-        activePlan: planContext.activePlan ?? null,
-        tasks: planTasks,
-      },
-      safety: {
-        available: true,
-        profile: profile.safety?.profile ?? null,
-        items: [],
-        windows: safetyState.windows ?? [],
-        latestCheck: safetyState.latestCheck ?? null,
-      },
+      plan: planContext
+        ? {
+            available: true,
+            items: planTasks,
+            activePlan: planContext.activePlan ?? null,
+            tasks: planTasks,
+          }
+        : { available: false, items: [], activePlan: null, tasks: [] },
+      safety: safetyState
+        ? {
+            available: true,
+            profile: profile.safety?.profile ?? null,
+            items: [],
+            windows: safetyState.windows ?? [],
+            latestCheck: safetyState.latestCheck ?? null,
+          }
+        : {
+            available: false,
+            profile: profile.safety?.profile ?? null,
+            items: [],
+            windows: [],
+            latestCheck: null,
+          },
     };
   }
 

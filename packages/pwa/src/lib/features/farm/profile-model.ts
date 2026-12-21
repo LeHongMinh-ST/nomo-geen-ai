@@ -485,6 +485,7 @@ export function careTaskToTodayTask(task: CareTaskApiItem, now = new Date()): To
 		action: taskActionMap[task.taskType.toLowerCase()] ?? 'other',
 		status: taskStatusMap[task.status] ?? 'pending',
 		requiresAiCheck: task.safetyRequired,
+		safetyRequired: task.safetyRequired,
 		...(targetName ? { targetName } : {}),
 		...(task.instructions ? { note: task.instructions } : {}),
 	};

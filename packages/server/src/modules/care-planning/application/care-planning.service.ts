@@ -15,6 +15,7 @@ import {
   badRequest,
   conflict,
   notFound,
+  unprocessable,
 } from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
@@ -30,6 +31,7 @@ import {
   VIETNAM_TIMEZONE,
 } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
 import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
 import {
@@ -92,6 +94,7 @@ export class CarePlanningService {
     private readonly outbox: OutboxService,
     private readonly households: HouseholdService,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly safetyDecision?: SafetyDecisionService,
   ) {}
 
   /**
@@ -789,14 +792,17 @@ export class CarePlanningService {
     input: { idempotencyKey?: string },
   ) {
     const task = await this.findOwnedTask(householdId, taskId);
-    if (task.safetyRequired) {
+    const isHarvestTask = task.taskType.toLowerCase() === 'harvest';
+    if (task.safetyRequired && !isHarvestTask) {
       throw conflict(
         'CARE_TASK_SAFETY_REQUIRED',
-        'Việc bón phân/phun thuốc/thu hoạch cần xử lý qua luồng an toàn trước khi hoàn thành.',
+        'Việc bón phân/phun thuốc cần xử lý qua luồng an toàn trước khi hoàn thành.',
         {
           taskId: task.id,
+          careTaskId: task.id,
           action: 'OPEN_SAFETY_FLOW',
           intent: 'record_input_application',
+          deepLink: `/farm?taskId=${task.id}`,
           safetyRequired: true,
         },
       );
@@ -856,6 +862,44 @@ export class CarePlanningService {
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
+        if (task.safetyRequired) {
+          if (!this.safetyDecision) {
+            throw conflict(
+              'CARE_TASK_SAFETY_REQUIRED',
+              'Chưa thể xác thực an toàn trước thu hoạch.',
+              {
+                careTaskId: task.id,
+                action: 'OPEN_SAFETY_FLOW',
+                deepLink: `/farm?taskId=${task.id}`,
+              },
+            );
+          }
+          const check = await this.safetyDecision.evaluatePreHarvest(
+            { householdId, accountId: actorId },
+            {
+              checkType: 'PRE_HARVEST',
+              unitId: task.unitId,
+              actionType: 'HARVEST_CHECK',
+            },
+            now,
+            tx,
+          );
+          if (check.verdict === 'C' || check.dataCompleteness < 100) {
+            throw unprocessable(
+              'CARE_TASK_SAFETY_CHECK_FAILED',
+              'Chưa đạt kiểm tra an toàn trước thu hoạch; chưa thể hoàn thành việc thu hoạch.',
+              {
+                careTaskId: task.id,
+                action: 'OPEN_SAFETY_FLOW',
+                deepLink: `/farm?taskId=${task.id}`,
+                verdict: check.verdict,
+                dataCompleteness: check.dataCompleteness,
+                reasonCodes: check.reasonCodes,
+                checkId: check.checkId,
+              },
+            );
+          }
+        }
         const updated = await tx.careTask.updateMany({
           where: {
             id: task.id,
