@@ -161,7 +161,25 @@ describe('advisory mapping', () => {
 				scope: { all: true },
 			},
 		]);
-		expect(sources[0]?.subtitle).toBe('Phiên bản 2 · Vùng 01 · Cập nhật 18/12/2026');
+		expect(sources[0]?.subtitle).toBe('Phiên bản 2 · Cấp tỉnh 01 · Cập nhật 18/12/2026');
 		expect(sources[1]?.subtitle).toBe('Phiên bản 1 · Toàn quốc');
+	});
+
+	it('formats commune-level scope from two-level admin codes', () => {
+		const sources = mapAdvisoryCitations([
+			{
+				knowledgeItemId: 'kb-commune',
+				version: 3,
+				title: 'Phòng trừ sâu tơ tại xã Ba Đình',
+				chunkId: 'chunk-commune',
+				scope: { communeCodes: ['00004'], regionCodes: ['01'] },
+				updatedAt: '2026-12-20T00:00:00.000Z',
+				kind: 'PEST_DISEASE',
+				sources: [{ title: 'Hướng dẫn IPM rau ăn lá' }],
+			},
+		]);
+		expect(sources[0]?.subtitle).toBe(
+			'Phiên bản 3 · Cấp xã 00004 · Cấp tỉnh 01 · Cập nhật 20/12/2026',
+		);
 	});
 });

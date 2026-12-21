@@ -31,15 +31,24 @@ export function parseAnswerText(text: string): { conclusion: string; details: st
 	return { conclusion, details };
 }
 
+function scopeCodes(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.map((code) => (typeof code === 'string' ? code.trim() : ''))
+		.filter((code) => code.length > 0);
+}
+
 function formatScopeLabel(scope: Record<string, unknown>): string {
 	if (scope.all === true) return 'Toàn quốc';
+	const communes = scopeCodes(scope.communeCodes);
+	const provinces = scopeCodes(scope.provinceCodes);
+	const provinceCodes = provinces.length > 0 ? provinces : scopeCodes(scope.regionCodes);
+	const species = scopeCodes(scope.speciesIds);
 	const parts: string[] = [];
-	if (Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) {
-		parts.push(`Vùng ${scope.regionCodes.map(String).join(', ')}`);
-	}
-	if (Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0) {
-		parts.push(`Loài ${scope.speciesIds.map(String).join(', ')}`);
-	}
+	if (communes.length === 0 && provinceCodes.length === 0) parts.push('Toàn quốc');
+	if (communes.length > 0) parts.push(`Cấp xã ${communes.join(', ')}`);
+	if (provinceCodes.length > 0) parts.push(`Cấp tỉnh ${provinceCodes.join(', ')}`);
+	if (species.length > 0) parts.push(`Loài ${species.join(', ')}`);
 	return parts.length > 0 ? parts.join(' · ') : 'Phạm vi đã duyệt';
 }
 

@@ -24,7 +24,9 @@ import {
 import {
   ACTION_ESCALATE_ANSWER,
   classifyQuestion,
+  describeKnowledgeScope,
   FALLBACK_ANSWER,
+  isNationalScope,
   SAFETY_CONCLUSION_REFUSAL_ANSWER,
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
@@ -211,10 +213,36 @@ export class AdvisoryService {
         speciesId = mentioned[0]?.speciesId;
       }
     }
+    const location = await this.resolveRequestedLocation({
+      question,
+      householdProvinceCode: household.provinceCode,
+      householdCommuneCode: household.communeCode,
+    });
+    if (location.ambiguous) {
+      await this.knowledge.recordNoAnswer({
+        question,
+        normalizedQuestion: question,
+        context: {
+          householdId: actor.householdId,
+          speciesId: input.speciesId,
+          provinceCode: household.provinceCode,
+          reason: 'AMBIGUOUS_REGION',
+        },
+      });
+      return {
+        text: FALLBACK_ANSWER,
+        answerKind: 'FALLBACK',
+        citations: [],
+        kbVersion: 'none',
+        modelVersion: 'policy.v1',
+        promptVersion: 'advisory-region.v1',
+      };
+    }
     const retrieved = await this.search.search({
       question,
       speciesId,
-      regionCode: household.provinceCode,
+      regionCode: location.provinceCode,
+      ...(location.communeCode ? { communeCode: location.communeCode } : {}),
     });
 
     if (retrieved.chunks.length === 0) {
@@ -224,11 +252,17 @@ export class AdvisoryService {
         context: {
           householdId: actor.householdId,
           speciesId: input.speciesId,
-          provinceCode: household.provinceCode,
+          provinceCode: location.provinceCode,
+          householdProvinceCode: household.provinceCode,
+          reason: location.crossRegion
+            ? 'NO_APPROVED_KNOWLEDGE_FOR_REGION'
+            : 'NO_RETRIEVED_KNOWLEDGE',
         },
       });
       return {
-        text: FALLBACK_ANSWER,
+        text: location.crossRegion
+          ? `${FALLBACK_ANSWER} Khu vực bạn hỏi (mã tỉnh ${location.provinceCode}) chưa có dữ liệu đã được duyệt riêng.`
+          : FALLBACK_ANSWER,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: retrieved.kbVersion,
@@ -245,6 +279,8 @@ export class AdvisoryService {
       excerpt: item.excerpt,
       kind: item.kind,
       chunkId: item.chunkId,
+      ...(item.status ? { status: item.status } : {}),
+      ...(item.sources ? { sources: item.sources } : {}),
       ...(item.scope ? { scope: item.scope } : {}),
       ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
     }));
@@ -266,6 +302,10 @@ export class AdvisoryService {
     const validated = validateGroundedAnswer({
       llmAnswer,
       retrieved: knowledge,
+      location: {
+        regionCode: location.provinceCode,
+        ...(location.communeCode ? { communeCode: location.communeCode } : {}),
+      },
     });
 
     if (!validated) {
@@ -274,6 +314,7 @@ export class AdvisoryService {
         normalizedQuestion: question,
         context: {
           householdId: actor.householdId,
+          provinceCode: location.provinceCode,
           reason: 'INVALID_CITATIONS',
         },
       });
@@ -287,7 +328,10 @@ export class AdvisoryService {
       };
     }
 
-    const scopeLine = knowledgeScopeNotice(validated.citations);
+    const scopeLine = knowledgeScopeNotice(
+      validated.citations,
+      location.provinceCode,
+    );
     const answerText = [
       validated.conclusion,
       ...validated.steps.map((step) => `• ${step}`),
@@ -357,6 +401,64 @@ export class AdvisoryService {
     return this.repo.closeConversation(id);
   }
 
+  private async resolveRequestedLocation(input: {
+    question: string;
+    householdProvinceCode: string;
+    householdCommuneCode: string;
+  }): Promise<{
+    provinceCode: string;
+    communeCode?: string;
+    crossRegion: boolean;
+    ambiguous: boolean;
+  }> {
+    let mentionedProvince: string | undefined;
+    let mentionedCommune: string | undefined;
+    if (typeof this.catalog.resolveLocationText === 'function') {
+      try {
+        const resolved = await this.catalog.resolveLocationText(input.question);
+        if (resolved.match) {
+          mentionedProvince = resolved.match.provinceCode;
+          mentionedCommune = resolved.match.communeCode;
+        }
+      } catch {
+        // Location resolution is best-effort; fall back to household location.
+      }
+    }
+    if (
+      !mentionedProvince &&
+      typeof this.catalog.resolveProvinceMentions === 'function'
+    ) {
+      try {
+        const mentions = await this.catalog.resolveProvinceMentions(
+          input.question,
+        );
+        if (mentions.length === 1) {
+          mentionedProvince = mentions[0]?.provinceCode;
+        } else if (
+          mentions.length > 1 &&
+          !mentions.some(
+            (mention) => mention.provinceCode === input.householdProvinceCode,
+          )
+        ) {
+          return {
+            provinceCode: input.householdProvinceCode,
+            communeCode: input.householdCommuneCode,
+            crossRegion: true,
+            ambiguous: true,
+          };
+        }
+      } catch {
+        // Location resolution is best-effort; fall back to household location.
+      }
+    }
+    const provinceCode = mentionedProvince ?? input.householdProvinceCode;
+    const crossRegion = provinceCode !== input.householdProvinceCode;
+    const communeCode =
+      mentionedCommune ??
+      (crossRegion ? undefined : input.householdCommuneCode);
+    return { provinceCode, communeCode, crossRegion, ambiguous: false };
+  }
+
   private response(
     saved: { answerLog: { id: string } },
     conversationId: string,
@@ -379,30 +481,24 @@ export class AdvisoryService {
 
 function knowledgeScopeNotice(
   citations: Array<{ scope?: Record<string, unknown> }>,
+  requestedProvinceCode?: string,
 ): string | null {
   if (citations.length === 0) return null;
   const labels = new Set<string>();
+  let nationalOnly = true;
+  let hasScope = false;
   for (const citation of citations) {
-    const scope = citation.scope;
-    if (!scope) continue;
-    if (scope.all === true) {
-      labels.add('toàn quốc');
-      continue;
-    }
-    if (Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) {
-      labels.add(`vùng ${scope.regionCodes.map(String).join(', ')}`);
-    }
-    if (Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0) {
-      labels.add(`loài ${scope.speciesIds.map(String).join(', ')}`);
-    }
-    if (
-      labels.size === 0 ||
-      (!scope.all &&
-        !(Array.isArray(scope.regionCodes) && scope.regionCodes.length > 0) &&
-        !(Array.isArray(scope.speciesIds) && scope.speciesIds.length > 0))
-    ) {
-      labels.add('phạm vi đã duyệt');
-    }
+    if (!citation.scope) continue;
+    hasScope = true;
+    if (!isNationalScope(citation.scope)) nationalOnly = false;
+    labels.add(describeKnowledgeScope(citation.scope));
   }
-  return labels.size > 0 ? [...labels].join('; ') : null;
+  if (!hasScope || labels.size === 0) return null;
+  const parts = [...labels];
+  if (nationalOnly && requestedProvinceCode) {
+    parts.push(
+      `Đây là hướng dẫn chung, chưa có hướng dẫn riêng cho vùng mình (mã tỉnh ${requestedProvinceCode}).`,
+    );
+  }
+  return parts.join('; ');
 }

@@ -46,7 +46,12 @@ describe('Advisory policy', () => {
     });
     expect(result).not.toBeNull();
     expect(result?.citations).toEqual([
-      { knowledgeItemId: 'kb-1', version: 2, title: 'Phòng trừ sâu tơ' },
+      {
+        knowledgeItemId: 'kb-1',
+        version: 2,
+        title: 'Phòng trừ sâu tơ',
+        kind: 'PEST_DISEASE',
+      },
     ]);
     expect(result?.steps).toHaveLength(3);
   });
@@ -77,6 +82,7 @@ describe('Advisory policy', () => {
         version: 2,
         title: 'Phòng trừ sâu tơ',
         chunkId: 'chunk-1',
+        kind: 'PEST_DISEASE',
       },
     ]);
   });
@@ -119,9 +125,86 @@ describe('Advisory policy', () => {
         knowledgeItemId: 'kb-region',
         version: 3,
         title: 'Phòng trừ sâu tơ vùng Hà Nội',
+        kind: 'PEST_DISEASE',
         scope: { regionCodes: ['01'] },
         updatedAt: '2026-12-18T00:00:00.000Z',
       },
     ]);
+  });
+
+  it('keeps title/scope/updatedAt/chunkId/kind/sources on commune citations', () => {
+    const result = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Theo tri thức đã duyệt.',
+        steps: [],
+        citedKnowledgeIds: [],
+        citedChunkIds: ['chunk-commune'],
+      },
+      retrieved: [
+        {
+          id: 'kb-commune',
+          version: 2,
+          title: 'Phòng trừ sâu tơ tại xã Ba Đình',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'PEST_DISEASE',
+          status: 'APPROVED',
+          chunkId: 'chunk-commune',
+          scope: { communeCodes: ['00004'], regionCodes: ['01'] },
+          updatedAt: '2026-12-20T00:00:00.000Z',
+          sources: [{ title: 'Hướng dẫn IPM rau ăn lá' }],
+        },
+      ],
+      location: { regionCode: '01', communeCode: '00004' },
+    });
+    expect(result?.citations).toEqual([
+      {
+        knowledgeItemId: 'kb-commune',
+        version: 2,
+        title: 'Phòng trừ sâu tơ tại xã Ba Đình',
+        chunkId: 'chunk-commune',
+        kind: 'PEST_DISEASE',
+        sources: [{ title: 'Hướng dẫn IPM rau ăn lá' }],
+        scope: { communeCodes: ['00004'], regionCodes: ['01'] },
+        updatedAt: '2026-12-20T00:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('rejects citations from non-approved, non-retrieved or out-of-region items', () => {
+    const result = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Bịa nguồn.',
+        steps: [],
+        citedKnowledgeIds: ['draft-kb', 'other-region', 'missing-kb'],
+        citedChunkIds: ['chunk-draft', 'chunk-other-region', 'chunk-missing'],
+      },
+      retrieved: [
+        {
+          id: 'draft-kb',
+          version: 1,
+          title: 'Bản nháp',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'PEST_DISEASE',
+          status: 'DRAFT',
+          chunkId: 'chunk-draft',
+          scope: { regionCodes: ['01'] },
+        },
+        {
+          id: 'other-region',
+          version: 1,
+          title: 'Tri thức Hồ Chí Minh',
+          summary: 'Tóm tắt',
+          excerpt: 'Nội dung',
+          kind: 'PEST_DISEASE',
+          status: 'APPROVED',
+          chunkId: 'chunk-other-region',
+          scope: { regionCodes: ['79'] },
+        },
+      ],
+      location: { regionCode: '01', communeCode: '00004' },
+    });
+    expect(result).toBeNull();
   });
 });

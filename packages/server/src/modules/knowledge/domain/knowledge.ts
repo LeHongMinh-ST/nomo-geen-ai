@@ -2,10 +2,17 @@ import { z } from 'zod';
 import { badRequest, forbidden } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
+export type KnowledgeScopeLevel = 'COMMUNE' | 'PROVINCE' | 'NATIONAL';
+
 export interface KnowledgeScope {
   all?: boolean;
   speciesIds?: string[];
+  /** Legacy province-level codes used by existing knowledge items. */
   regionCodes?: string[];
+  /** Province-level codes (preferred alias). */
+  provinceCodes?: string[];
+  /** Commune/ward-level codes for two-level admin units. */
+  communeCodes?: string[];
 }
 
 export interface KnowledgeSource {
@@ -29,6 +36,7 @@ export interface IpmStep {
 export interface KnowledgeContext {
   speciesId?: string;
   regionCode?: string;
+  communeCode?: string;
   question?: string;
 }
 
@@ -93,6 +101,30 @@ export function assertCanApprove(input: {
   assertSources(input.sources);
 }
 
+function stringCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((code) => (typeof code === 'string' ? code.trim() : ''))
+    .filter((code) => code.length > 0);
+}
+
+/** Province-level codes, keeping the legacy `regionCodes` key working. */
+export function scopeProvinceCodes(scope: KnowledgeScope): string[] {
+  const provinces = stringCodes(scope.provinceCodes);
+  return provinces.length > 0 ? provinces : stringCodes(scope.regionCodes);
+}
+
+export function scopeCommuneCodes(scope: KnowledgeScope): string[] {
+  return stringCodes(scope.communeCodes);
+}
+
+export function scopeLevel(scope: KnowledgeScope): KnowledgeScopeLevel {
+  if (scope.all === true) return 'NATIONAL';
+  if (scopeCommuneCodes(scope).length > 0) return 'COMMUNE';
+  if (scopeProvinceCodes(scope).length > 0) return 'PROVINCE';
+  return 'NATIONAL';
+}
+
 export function scopeMatches(
   scope: KnowledgeScope,
   context: KnowledgeContext,
@@ -103,24 +135,29 @@ export function scopeMatches(
       return false;
     }
   }
-  if (scope.regionCodes?.length) {
-    if (
-      !context.regionCode ||
-      !scope.regionCodes.includes(context.regionCode)
-    ) {
+  const provinceCodes = scopeProvinceCodes(scope);
+  if (provinceCodes.length > 0) {
+    if (!context.regionCode || !provinceCodes.includes(context.regionCode)) {
+      return false;
+    }
+  }
+  const communeCodes = scopeCommuneCodes(scope);
+  if (communeCodes.length > 0) {
+    if (!context.communeCode || !communeCodes.includes(context.communeCode)) {
       return false;
     }
   }
   return true;
 }
 
-/** Smaller number = narrower scope; used to prefer commune/province content. */
+/**
+ * Smaller number = narrower scope. Region hierarchy is commune < province <
+ * national; species scope only breaks ties inside the same region level.
+ */
 export function scopeSpecificity(scope: KnowledgeScope): number {
-  if (scope.all) return 100;
-  let score = 0;
-  if (scope.speciesIds?.length) score += 10;
-  if (scope.regionCodes?.length) score += 20;
-  return score || 100;
+  const level = scopeLevel(scope);
+  const regionRank = level === 'COMMUNE' ? 0 : level === 'PROVINCE' ? 20 : 40;
+  return regionRank + (scope.speciesIds?.length ? 5 : 0);
 }
 
 /** Generic Vietnamese question glue; ignored so unrelated questions do not match by accident. */

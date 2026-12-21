@@ -1,4 +1,5 @@
 import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import type { KnowledgeSource } from './knowledge.js';
 
 export const KNOWLEDGE_SEARCH_PORT = Symbol('KNOWLEDGE_SEARCH_PORT');
 export const KNOWLEDGE_CHUNK_INDEX_PORT = Symbol('KNOWLEDGE_CHUNK_INDEX_PORT');
@@ -12,6 +13,8 @@ export interface RetrievedKnowledgeChunk {
   summary: string;
   excerpt: string;
   kind: string;
+  status?: string;
+  sources?: KnowledgeSource[];
   scope?: Record<string, unknown>;
   updatedAt?: string;
   metadata?: Record<string, unknown>;
@@ -24,6 +27,7 @@ export interface KnowledgeSearchQuery {
   question: string;
   speciesId?: string;
   regionCode?: string;
+  communeCode?: string;
   limit?: number;
 }
 

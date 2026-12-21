@@ -32,6 +32,11 @@ export interface LocationResolution {
   ambiguous: boolean;
 }
 
+export interface ProvinceMention {
+  provinceCode: string;
+  provinceName: string;
+}
+
 interface ReferenceSeed {
   kind: ReferenceKind;
   code: string;
@@ -298,6 +303,36 @@ export class ReferenceCatalogService implements OnModuleInit {
         isGeneric: entry.isGeneric,
         matchedAlias: entry.name,
       }));
+  }
+
+  /** Provinces explicitly named in free text (names, aliases or codes). */
+  async resolveProvinceMentions(text: string): Promise<ProvinceMention[]> {
+    const normalizedText = ` ${normalizeText(text)
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()} `;
+    if (!normalizedText.trim()) return [];
+    const provinces = await this.repo.listReferenceEntries('PROVINCE', true);
+    const mentions = new Map<string, ProvinceMention>();
+    for (const entry of provinces) {
+      if (!entry.code) continue;
+      const matched =
+        locationNames(entry).some((name) => {
+          const normalizedName = normalizeText(name);
+          return (
+            normalizedName.length >= 2 &&
+            normalizedText.includes(` ${normalizedName} `)
+          );
+        }) || normalizedText.includes(` ${normalizeText(entry.code)} `);
+      if (!matched) continue;
+      const provinceCode = entry.code.toUpperCase();
+      if (!mentions.has(provinceCode)) {
+        mentions.set(provinceCode, {
+          provinceCode,
+          provinceName: entry.name,
+        });
+      }
+    }
+    return [...mentions.values()];
   }
 
   /**

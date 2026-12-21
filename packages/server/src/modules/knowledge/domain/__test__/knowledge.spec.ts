@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   assertCanApprove,
   relevanceScore,
+  scopeLevel,
   scopeMatches,
+  scopeSpecificity,
 } from '../knowledge.js';
 
 describe('Knowledge domain policies', () => {
@@ -19,6 +21,37 @@ describe('Knowledge domain policies', () => {
     ).toBe(true);
     expect(scopeMatches(scope, { speciesId: 'CROP_TOMATO' })).toBe(false);
     expect(scopeMatches({ all: true }, {})).toBe(true);
+  });
+
+  it('matches commune scope and ranks commune < province < national', () => {
+    const commune = { communeCodes: ['00004'], regionCodes: ['01'] };
+    expect(
+      scopeMatches(commune, { regionCode: '01', communeCode: '00004' }),
+    ).toBe(true);
+    expect(
+      scopeMatches(commune, { regionCode: '01', communeCode: '00005' }),
+    ).toBe(false);
+    expect(scopeMatches({ regionCodes: ['01'] }, { regionCode: '79' })).toBe(
+      false,
+    );
+    expect(scopeLevel(commune)).toBe('COMMUNE');
+    expect(scopeLevel({ regionCodes: ['01'] })).toBe('PROVINCE');
+    expect(scopeLevel({ all: true })).toBe('NATIONAL');
+    expect(scopeLevel({ speciesIds: ['CROP_CABBAGE_SWEET'] })).toBe('NATIONAL');
+    expect(scopeSpecificity(commune)).toBeLessThan(
+      scopeSpecificity({ regionCodes: ['01'] }),
+    );
+    expect(scopeSpecificity({ regionCodes: ['01'] })).toBeLessThan(
+      scopeSpecificity({ all: true }),
+    );
+    expect(
+      scopeSpecificity({ speciesIds: ['CROP_CABBAGE_SWEET'] }),
+    ).toBeGreaterThan(
+      scopeSpecificity({
+        regionCodes: ['01'],
+        speciesIds: ['CROP_CABBAGE_SWEET'],
+      }),
+    );
   });
 
   it('forbids author self-approval and missing sources', () => {
