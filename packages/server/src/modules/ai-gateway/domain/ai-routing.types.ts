@@ -19,6 +19,12 @@ export interface ProviderEmbeddingConfig {
   version?: string;
 }
 
+export const ONNX_PREPROCESS_VERSIONS = ['onnx-vision.v1'] as const;
+export type OnnxPreprocessVersion = (typeof ONNX_PREPROCESS_VERSIONS)[number];
+
+export const ONNX_OUTPUT_TYPES = ['probabilities', 'logits'] as const;
+export type OnnxOutputType = (typeof ONNX_OUTPUT_TYPES)[number];
+
 export interface ProviderVisionThresholds {
   high: number;
   medium: number;
@@ -31,6 +37,7 @@ export interface ProviderProfile {
   apiKeyEnv?: string;
   modelPathEnv?: string;
   labelsPathEnv?: string;
+  modelChecksumSha256?: string;
   model: string;
   visionModel?: string;
   asrModel?: string;
@@ -41,9 +48,11 @@ export interface ProviderProfile {
   supportsJsonSchema?: boolean;
   embedding?: ProviderEmbeddingConfig;
   thresholds?: ProviderVisionThresholds;
-  preprocessVersion?: string;
+  preprocessVersion?: OnnxPreprocessVersion;
+  outputType?: OnnxOutputType;
   inputSize?: number;
   maxConcurrency?: number;
+  maxQueueSize?: number;
 }
 
 export interface RouteConfig {

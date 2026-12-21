@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ export interface OnnxFixture {
   dir: string;
   modelPath: string;
   labelsPath: string;
+  modelChecksumSha256: string;
   cleanup(): void;
 }
 
@@ -122,15 +124,18 @@ export function createOnnxFixture(options: OnnxFixtureOptions): OnnxFixture {
   const dir = mkdtempSync(join(tmpdir(), 'nomo-onnx-fixture-'));
   const modelPath = join(dir, 'model.onnx');
   const labelsPath = join(dir, 'labels.json');
-  writeFileSync(
-    modelPath,
-    buildConstantOnnxClassifier(options.scores, inputSize, options.outputDims),
+  const modelBytes = buildConstantOnnxClassifier(
+    options.scores,
+    inputSize,
+    options.outputDims,
   );
+  writeFileSync(modelPath, modelBytes);
   writeFileSync(labelsPath, JSON.stringify(options.labels), 'utf8');
   return {
     dir,
     modelPath,
     labelsPath,
+    modelChecksumSha256: createHash('sha256').update(modelBytes).digest('hex'),
     cleanup() {
       rmSync(dir, { recursive: true, force: true });
     },

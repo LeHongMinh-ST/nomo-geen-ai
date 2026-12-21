@@ -1,4 +1,12 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import { resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,13 +21,18 @@ import type {
   VisionAnalyzerPort,
   VisionCandidate,
 } from '../domain/ai.ports.js';
-import type {
-  ProviderProfile,
-  ProviderVisionThresholds,
+import {
+  ONNX_OUTPUT_TYPES,
+  ONNX_PREPROCESS_VERSIONS,
+  type OnnxOutputType,
+  type OnnxPreprocessVersion,
+  type ProviderProfile,
+  type ProviderVisionThresholds,
 } from '../domain/ai-routing.types.js';
 import { readConfiguredEnv } from './config/env-value.util.js';
 import { preprocessVisionImage } from './onnx-image.preprocess.js';
 import {
+  DEFAULT_ONNX_MAX_QUEUE_SIZE,
   type OnnxInferenceRuntime,
   type OnnxModelInfo,
   OnnxWorkerRuntime,
@@ -29,9 +42,12 @@ export const DEFAULT_ONNX_THRESHOLDS: ProviderVisionThresholds = {
   high: 0.75,
   medium: 0.45,
 };
-export const DEFAULT_ONNX_PREPROCESS_VERSION = 'onnx-vision.v1';
+export const DEFAULT_ONNX_PREPROCESS_VERSION: OnnxPreprocessVersion =
+  'onnx-vision.v1';
+export const DEFAULT_ONNX_OUTPUT_TYPE: OnnxOutputType = 'probabilities';
 export const DEFAULT_ONNX_INPUT_SIZE = 224;
 export const DEFAULT_ONNX_MAX_CONCURRENCY = 1;
+const MODEL_SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
 const labelEntrySchema = z
   .object({
@@ -40,7 +56,22 @@ const labelEntrySchema = z
   })
   .strict();
 
-const labelsFileSchema = z.array(labelEntrySchema).min(1);
+const labelsFileSchema = z
+  .array(labelEntrySchema)
+  .min(2, 'labels.json phải có ít nhất 2 lớp.')
+  .superRefine((entries, ctx) => {
+    const seenProfileIds = new Set<string>();
+    for (const [index, entry] of entries.entries()) {
+      if (seenProfileIds.has(entry.profileId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'profileId'],
+          message: `profileId bị trùng trong labels.json: ${entry.profileId}`,
+        });
+      }
+      seenProfileIds.add(entry.profileId);
+    }
+  });
 
 type OnnxVisionLabel = z.infer<typeof labelEntrySchema>;
 
@@ -57,6 +88,7 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
   private readonly profileId: string;
   private readonly modelVersion: string;
   private readonly promptVersion: string;
+  private readonly outputType: OnnxOutputType;
   private readonly thresholds: ProviderVisionThresholds;
   private readonly inputSize: number;
   private readonly labels: OnnxVisionLabel[];
@@ -70,8 +102,27 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
   ) {
     this.profileId = profile.id;
     this.modelVersion = profile.model;
-    this.promptVersion =
+    const preprocessVersion =
       profile.preprocessVersion ?? DEFAULT_ONNX_PREPROCESS_VERSION;
+    if (
+      !(ONNX_PREPROCESS_VERSIONS as readonly string[]).includes(
+        preprocessVersion,
+      )
+    ) {
+      throw serviceUnavailable(
+        'AI_PROVIDER_NOT_CONFIGURED',
+        `Provider onnx ${profile.id} dùng preprocessVersion không hỗ trợ: ${String(preprocessVersion)}.`,
+      );
+    }
+    this.promptVersion = preprocessVersion;
+    const outputType = profile.outputType ?? DEFAULT_ONNX_OUTPUT_TYPE;
+    if (!(ONNX_OUTPUT_TYPES as readonly string[]).includes(outputType)) {
+      throw serviceUnavailable(
+        'AI_PROVIDER_NOT_CONFIGURED',
+        `Provider onnx ${profile.id} dùng outputType không hỗ trợ: ${String(outputType)}.`,
+      );
+    }
+    this.outputType = outputType;
     this.thresholds = profile.thresholds ?? DEFAULT_ONNX_THRESHOLDS;
     this.inputSize = profile.inputSize ?? DEFAULT_ONNX_INPUT_SIZE;
 
@@ -113,6 +164,21 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
       );
     }
 
+    const expectedChecksum = profile.modelChecksumSha256;
+    if (!expectedChecksum || !MODEL_SHA256_HEX_PATTERN.test(expectedChecksum)) {
+      throw serviceUnavailable(
+        'AI_PROVIDER_NOT_CONFIGURED',
+        `Provider onnx ${profile.id} thiếu modelChecksumSha256 hợp lệ (64 ký tự hex thường).`,
+      );
+    }
+    const actualChecksum = computeFileSha256(modelPath);
+    if (actualChecksum !== expectedChecksum) {
+      throw serviceUnavailable(
+        'AI_PROVIDER_NOT_CONFIGURED',
+        `Provider onnx ${profile.id} checksum model không khớp: mong đợi ${expectedChecksum}, nhận ${actualChecksum}.`,
+      );
+    }
+
     let parsedLabels: unknown;
     try {
       parsedLabels = JSON.parse(readFileSync(labelsPath, 'utf8'));
@@ -139,6 +205,7 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
       new OnnxWorkerRuntime({
         modelPath,
         maxConcurrency: profile.maxConcurrency ?? DEFAULT_ONNX_MAX_CONCURRENCY,
+        maxQueueSize: profile.maxQueueSize ?? DEFAULT_ONNX_MAX_QUEUE_SIZE,
       });
     this.readyPromise = this.runtime
       .whenReady()
@@ -268,7 +335,7 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
             `Model ONNX trả ${output.length} lớp nhưng labels.json có ${this.labels.length} lớp.`,
           );
         }
-        const probabilities = scoresToProbabilities(output);
+        const probabilities = scoresToProbabilities(output, this.outputType);
         if (!meanScores) meanScores = new Float32Array(probabilities.length);
         for (let index = 0; index < probabilities.length; index += 1) {
           meanScores[index] =
@@ -374,13 +441,25 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
         );
       }
     }
-    if (info.outputDims.length === 0) {
-      throw new Error('Model ONNX thiếu thông tin output shape.');
-    }
-    const lastDim = info.outputDims[info.outputDims.length - 1];
-    if (typeof lastDim === 'number' && lastDim !== this.labels.length) {
+    if (info.outputDims.length !== 2) {
       throw new Error(
-        `Model ONNX có ${lastDim} lớp nhưng labels.json có ${this.labels.length} lớp.`,
+        `Model ONNX cần output shape tĩnh 2 chiều [1,C], nhận ${JSON.stringify(info.outputDims)}.`,
+      );
+    }
+    const [outputBatch, outputClasses] = info.outputDims;
+    if (typeof outputBatch !== 'number' || outputBatch !== 1) {
+      throw new Error(
+        `Model ONNX cần output shape tĩnh batch=1, nhận ${JSON.stringify(info.outputDims)}.`,
+      );
+    }
+    if (typeof outputClasses !== 'number') {
+      throw new Error(
+        `Model ONNX cần output classes tĩnh khớp labels.json, nhận ${JSON.stringify(info.outputDims)}.`,
+      );
+    }
+    if (outputClasses !== this.labels.length) {
+      throw new Error(
+        `Model ONNX có ${outputClasses} lớp nhưng labels.json có ${this.labels.length} lớp.`,
       );
     }
   }
@@ -414,31 +493,62 @@ function clampProbability(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function scoresToProbabilities(scores: Float32Array): Float32Array {
-  let sum = 0;
-  let max = Number.NEGATIVE_INFINITY;
-  let allUnitInterval = true;
+function computeFileSha256(filePath: string): string {
+  const hash = createHash('sha256');
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  const fd = openSync(filePath, 'r');
+  try {
+    let bytesRead = readSync(fd, buffer, 0, buffer.length, null);
+    while (bytesRead > 0) {
+      hash.update(buffer.subarray(0, bytesRead));
+      bytesRead = readSync(fd, buffer, 0, buffer.length, null);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+function scoresToProbabilities(
+  scores: Float32Array,
+  outputType: OnnxOutputType,
+): Float32Array {
   for (const value of scores) {
     if (!Number.isFinite(value)) {
       throw new Error('Model ONNX trả giá trị không hữu hạn.');
     }
-    if (value < 0 || value > 1) allUnitInterval = false;
+  }
+  if (outputType === 'logits') {
+    let max = Number.NEGATIVE_INFINITY;
+    for (const value of scores) {
+      if (value > max) max = value;
+    }
+    let denominator = 0;
+    const exponentials = new Float32Array(scores.length);
+    for (let index = 0; index < scores.length; index += 1) {
+      const value = Math.exp((scores[index] ?? 0) - max);
+      exponentials[index] = value;
+      denominator += value;
+    }
+    if (!Number.isFinite(denominator) || denominator <= 0) {
+      throw new Error('Model ONNX trả output logits không hợp lệ.');
+    }
+    return exponentials.map((value) => value / denominator);
+  }
+
+  let sum = 0;
+  for (const value of scores) {
+    if (value < 0 || value > 1) {
+      throw new Error(
+        `Model ONNX cấu hình outputType=probabilities nhưng trả giá trị ngoài [0,1]: ${value}.`,
+      );
+    }
     sum += value;
-    if (value > max) max = value;
   }
-  if (allUnitInterval && sum >= 0.95 && sum <= 1.05) {
-    if (sum <= 0) return new Float32Array(scores.length);
-    return scores.map((value) => value / sum);
+  if (sum < 0.95 || sum > 1.05) {
+    throw new Error(
+      `Model ONNX cấu hình outputType=probabilities nhưng tổng xác suất=${sum} ngoài [0.95,1.05].`,
+    );
   }
-  let denominator = 0;
-  const exponentials = new Float32Array(scores.length);
-  for (let index = 0; index < scores.length; index += 1) {
-    const value = Math.exp((scores[index] ?? 0) - max);
-    exponentials[index] = value;
-    denominator += value;
-  }
-  if (!Number.isFinite(denominator) || denominator <= 0) {
-    throw new Error('Model ONNX trả output không hợp lệ.');
-  }
-  return exponentials.map((value) => value / denominator);
+  return scores.map((value) => value / sum);
 }

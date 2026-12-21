@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
 
+export const DEFAULT_ONNX_MAX_QUEUE_SIZE = 4;
+
 export type OnnxTensorDim = number | string | null;
 
 export interface OnnxModelInfo {
@@ -26,6 +28,7 @@ export class OnnxRuntimeError extends Error {
 interface OnnxRuntimeOptions {
   modelPath: string;
   maxConcurrency?: number;
+  maxQueueSize?: number;
 }
 
 type WorkerMessage =
@@ -117,11 +120,13 @@ try {
 
 /**
  * Chạy `onnxruntime-node` trong worker thread và giới hạn số inference đồng thời
- * bằng `maxConcurrency` để không chặn event loop của Nest.
+ * bằng `maxConcurrency` và hàng đợi chờ tối đa `maxQueueSize`; khi đầy thì reject
+ * ngay (router có thể retry/fallback) để không chặn event loop của Nest.
  */
 export class OnnxWorkerRuntime implements OnnxInferenceRuntime {
   private readonly worker: Worker;
   private readonly maxConcurrency: number;
+  private readonly maxQueueSize: number;
   private readonly readyPromise: Promise<OnnxModelInfo>;
   private readonly queue: PendingRun[] = [];
   private readonly inFlight = new Map<number, PendingRun>();
@@ -135,6 +140,10 @@ export class OnnxWorkerRuntime implements OnnxInferenceRuntime {
 
   constructor(options: OnnxRuntimeOptions) {
     this.maxConcurrency = Math.max(1, Math.floor(options.maxConcurrency ?? 1));
+    this.maxQueueSize = Math.max(
+      0,
+      Math.floor(options.maxQueueSize ?? DEFAULT_ONNX_MAX_QUEUE_SIZE),
+    );
     const require = createRequire(import.meta.url);
     const ortPath = require.resolve('onnxruntime-node');
     this.readyPromise = new Promise<OnnxModelInfo>((resolve, reject) => {
@@ -178,6 +187,16 @@ export class OnnxWorkerRuntime implements OnnxInferenceRuntime {
     }
     if (this.state === 'pending') {
       return this.readyPromise.then(() => this.run(input, dims));
+    }
+    if (
+      this.active >= this.maxConcurrency &&
+      this.queue.length >= this.maxQueueSize
+    ) {
+      return Promise.reject(
+        new OnnxRuntimeError(
+          `Hàng đợi inference ONNX đầy (maxQueueSize=${this.maxQueueSize}).`,
+        ),
+      );
     }
     const copy =
       input.buffer instanceof ArrayBuffer &&

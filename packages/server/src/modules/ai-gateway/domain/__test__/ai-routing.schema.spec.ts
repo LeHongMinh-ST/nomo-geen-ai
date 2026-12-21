@@ -168,11 +168,14 @@ describe('aiRoutingConfigSchema', () => {
           model: 'onnx-effnet-v1',
           modelPathEnv: 'ONNX_MODEL_PATH',
           labelsPathEnv: 'ONNX_LABELS_PATH',
+          modelChecksumSha256: 'a'.repeat(64),
           capabilities: ['vision.analyze'],
           thresholds: { high: 0.8, medium: 0.4 },
-          preprocessVersion: 'onnx-vision.v2',
+          preprocessVersion: 'onnx-vision.v1',
+          outputType: 'logits',
           inputSize: 320,
           maxConcurrency: 2,
+          maxQueueSize: 8,
         },
         {
           id: 'cloud-vision',
@@ -196,10 +199,13 @@ describe('aiRoutingConfigSchema', () => {
       kind: 'onnx',
       modelPathEnv: 'ONNX_MODEL_PATH',
       labelsPathEnv: 'ONNX_LABELS_PATH',
+      modelChecksumSha256: 'a'.repeat(64),
       thresholds: { high: 0.8, medium: 0.4 },
-      preprocessVersion: 'onnx-vision.v2',
+      preprocessVersion: 'onnx-vision.v1',
+      outputType: 'logits',
       inputSize: 320,
       maxConcurrency: 2,
+      maxQueueSize: 8,
     });
     expect(config.routes['diagnosis.vision']).toMatchObject({
       primary: 'onnx-vision',
@@ -216,6 +222,7 @@ describe('aiRoutingConfigSchema', () => {
             kind: 'onnx',
             model: 'onnx-effnet-v1',
             labelsPathEnv: 'ONNX_LABELS_PATH',
+            modelChecksumSha256: 'a'.repeat(64),
             capabilities: ['vision.analyze'],
           },
         ],
@@ -231,6 +238,7 @@ describe('aiRoutingConfigSchema', () => {
             kind: 'onnx',
             model: 'onnx-effnet-v1',
             modelPathEnv: 'ONNX_MODEL_PATH',
+            modelChecksumSha256: 'a'.repeat(64),
             capabilities: ['vision.analyze'],
           },
         ],
@@ -247,6 +255,7 @@ describe('aiRoutingConfigSchema', () => {
             model: 'onnx-effnet-v1',
             modelPathEnv: 'ONNX_MODEL_PATH',
             labelsPathEnv: 'ONNX_LABELS_PATH',
+            modelChecksumSha256: 'a'.repeat(64),
             capabilities: ['llm.answer'],
           },
         ],
@@ -262,6 +271,7 @@ describe('aiRoutingConfigSchema', () => {
       model: 'onnx-effnet-v1',
       modelPathEnv: 'ONNX_MODEL_PATH',
       labelsPathEnv: 'ONNX_LABELS_PATH',
+      modelChecksumSha256: 'a'.repeat(64),
       capabilities: ['vision.analyze'],
     };
 
@@ -300,6 +310,62 @@ describe('aiRoutingConfigSchema', () => {
         routes: {},
       }),
     ).toThrow(/không dùng cấu hình ONNX modelPathEnv/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, maxQueueSize: -1 }],
+        routes: {},
+      }),
+    ).toThrow(/maxQueueSize|Too small/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, outputType: 'sigmoid' }],
+        routes: {},
+      }),
+    ).toThrow(/outputType|Invalid option/);
+  });
+
+  it('rejects unsupported preprocessVersion and validates modelChecksumSha256', () => {
+    const base = {
+      id: 'onnx-vision',
+      kind: 'onnx',
+      model: 'onnx-effnet-v1',
+      modelPathEnv: 'ONNX_MODEL_PATH',
+      labelsPathEnv: 'ONNX_LABELS_PATH',
+      modelChecksumSha256: 'a'.repeat(64),
+      capabilities: ['vision.analyze'],
+    };
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, preprocessVersion: 'onnx-vision.v2' }],
+        routes: {},
+      }),
+    ).toThrow(/preprocessVersion|onnx-vision\.v1/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [
+          {
+            id: 'onnx-vision',
+            kind: 'onnx',
+            model: 'onnx-effnet-v1',
+            modelPathEnv: 'ONNX_MODEL_PATH',
+            labelsPathEnv: 'ONNX_LABELS_PATH',
+            capabilities: ['vision.analyze'],
+          },
+        ],
+        routes: {},
+      }),
+    ).toThrow(/modelChecksumSha256/);
+
+    expect(() =>
+      parseAiRoutingConfig({
+        providers: [{ ...base, modelChecksumSha256: 'abc' }],
+        routes: {},
+      }),
+    ).toThrow(/modelChecksumSha256/);
   });
 
   it('rejects local fallback for diagnosis.vision when primary is onnx', () => {
@@ -312,6 +378,7 @@ describe('aiRoutingConfigSchema', () => {
             model: 'onnx-effnet-v1',
             modelPathEnv: 'ONNX_MODEL_PATH',
             labelsPathEnv: 'ONNX_LABELS_PATH',
+            modelChecksumSha256: 'a'.repeat(64),
             capabilities: ['vision.analyze'],
           },
           {

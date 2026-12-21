@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { ConfigService } from '@nestjs/config';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,7 @@ const onnxProfile: ProviderProfile = {
   model: 'onnx-effnet-v1',
   modelPathEnv: 'ONNX_MODEL_PATH',
   labelsPathEnv: 'ONNX_LABELS_PATH',
+  modelChecksumSha256: 'a'.repeat(64),
   capabilities: ['vision.analyze'],
   limits: { timeoutMs: 1_000 },
 };
@@ -123,6 +125,7 @@ describe('ONNX vision routing (issue #93)', () => {
         providers: [
           {
             ...onnxProfile,
+            modelChecksumSha256: fixture.modelChecksumSha256,
             inputSize: 32,
             limits: { timeoutMs: 5_000 },
           },
@@ -194,7 +197,11 @@ describe('ONNX vision routing (issue #93)', () => {
       inputSize: 32,
     });
     fixtures.push(fixture);
-    writeFileSync(fixture.modelPath, 'corrupt-onnx');
+    const corruptModel = 'corrupt-onnx';
+    writeFileSync(fixture.modelPath, corruptModel);
+    const corruptChecksum = createHash('sha256')
+      .update(corruptModel)
+      .digest('hex');
     const config = new ConfigService({
       ONNX_MODEL_PATH: fixture.modelPath,
       ONNX_LABELS_PATH: fixture.labelsPath,
@@ -202,6 +209,7 @@ describe('ONNX vision routing (issue #93)', () => {
         providers: [
           {
             ...onnxProfile,
+            modelChecksumSha256: corruptChecksum,
             inputSize: 32,
           },
         ],
@@ -238,6 +246,35 @@ describe('ONNX vision routing (issue #93)', () => {
     const routingConfig = new AiRoutingConfigService(config);
     expect(() => new ProviderRegistry(config, routingConfig)).toThrow(
       /ONNX_MODEL_PATH/,
+    );
+  });
+
+  it('fails fast at registry construction when the model checksum mismatches', () => {
+    const fixture = createOnnxFixture({
+      scores: [0.93, 0.07],
+      labels: [{ profileId: 'profile-1' }, { profileId: 'profile-out' }],
+      inputSize: 32,
+    });
+    fixtures.push(fixture);
+    const config = new ConfigService({
+      ONNX_MODEL_PATH: fixture.modelPath,
+      ONNX_LABELS_PATH: fixture.labelsPath,
+      AI_ROUTING_JSON: JSON.stringify({
+        providers: [
+          {
+            ...onnxProfile,
+            modelChecksumSha256: '0'.repeat(64),
+            inputSize: 32,
+          },
+        ],
+        routes: {
+          'diagnosis.vision': { primary: 'onnx-vision' },
+        },
+      }),
+    });
+    const routingConfig = new AiRoutingConfigService(config);
+    expect(() => new ProviderRegistry(config, routingConfig)).toThrow(
+      /checksum model không khớp/,
     );
   });
 
