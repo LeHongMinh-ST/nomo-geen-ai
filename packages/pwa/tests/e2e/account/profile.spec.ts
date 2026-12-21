@@ -39,6 +39,90 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await page.getByRole('button', { name: 'Nói để sửa thông tin' }).click();
 		await expect(page).toHaveURL(/\/voice\?q=/);
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+		await expect(page.getByText(/muốn sửa thông tin nào của hồ sơ hộ/i)).toBeVisible();
+	});
+
+	test('/ai?q=... chuyển hướng sang /voice và mở câu hỏi sửa hồ sơ', async ({ page }) => {
+		const prompt = 'Tôi muốn sửa thông tin cá nhân';
+		await page.goto(`/ai?q=${encodeURIComponent(prompt)}`);
+		await expect(page).toHaveURL(/\/voice\?q=/);
+		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
+		await expect(page.getByText(/muốn sửa thông tin nào của hồ sơ hộ/i)).toBeVisible();
+	});
+
+	test('Sửa thông tin cá nhân thủ công: validation, PATCH /households/me, rows và server cập nhật', async ({
+		page,
+		authSession,
+	}) => {
+		await page.goto('/profile/info');
+		await expect(page.getByRole('heading', { level: 1, name: 'Thông tin cá nhân' })).toBeVisible();
+		await page.getByRole('button', { name: 'Sửa thủ công' }).click();
+		await expect(page.getByRole('button', { name: 'Đóng form sửa' })).toBeVisible();
+
+		const nameInput = page.getByLabel('Họ và tên');
+		await expect(nameInput).toHaveValue('Nguyễn Thị Lan');
+		await nameInput.fill('   ');
+		await page.getByRole('button', { name: 'Lưu thông tin' }).click();
+		await expect(page.getByText('Vui lòng nhập họ và tên.')).toBeVisible();
+		await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+		await expect(nameInput).toBeFocused();
+
+		await nameInput.fill('Nguyễn Văn Minh');
+		await page.getByRole('button', { name: 'Sản xuất an toàn' }).click();
+		await page.getByText('Phụ nữ mang thai', { exact: true }).click();
+		await expect(page.getByRole('checkbox', { name: 'Phụ nữ mang thai' })).toBeChecked();
+		await page.getByRole('button', { name: /Tỉnh\/Thành phố/ }).click();
+		await page.getByRole('option', { name: 'Hồ Chí Minh' }).click();
+		await page.getByRole('button', { name: /Xã\/Phường/ }).click();
+		await page.getByRole('option', { name: 'Bến Thành' }).click();
+
+		const patchPromise = page.waitForResponse((response) =>
+			isApiResponse(response, '/households/me', 'PATCH'),
+		);
+		await page.getByRole('button', { name: 'Lưu thông tin' }).click();
+		const patchResponse = await patchPromise;
+		expect(patchResponse.status()).toBe(200);
+		expect(await patchResponse.json()).toMatchObject({
+			displayName: 'Nguyễn Văn Minh',
+			provinceCode: '79',
+			communeCode: '26743',
+			goals: ['safe_produce'],
+			sensitiveGroups: ['pregnant'],
+		});
+
+		await expect(page.getByText('Đã cập nhật thông tin cá nhân.')).toBeVisible();
+		await expect(page.getByText('Nguyễn Văn Minh')).toBeVisible();
+		await expect(page.getByText('Bến Thành, Hồ Chí Minh')).toBeVisible();
+		await expect(page.getByText('Sản xuất an toàn')).toBeVisible();
+		await expect(page.getByText('Phụ nữ mang thai')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Sửa thủ công' })).toBeVisible();
+
+		const serverResponse = await page.request.get(`${API_BASE_URL}/households/me`, {
+			headers: { authorization: `Bearer ${authSession.accessToken}` },
+		});
+		expect(serverResponse.ok()).toBe(true);
+		const serverBody = (await serverResponse.json()) as {
+			household: {
+				displayName: string;
+				provinceCode: string;
+				communeCode: string;
+				goals: string[];
+				sensitiveGroups: string[];
+			};
+		};
+		expect(serverBody.household).toMatchObject({
+			displayName: 'Nguyễn Văn Minh',
+			provinceCode: '79',
+			communeCode: '26743',
+			goals: ['safe_produce'],
+			sensitiveGroups: ['pregnant'],
+		});
+
+		await page.reload();
+		await expect(page.getByText('Nguyễn Văn Minh')).toBeVisible();
+		await expect(page.getByText('Bến Thành, Hồ Chí Minh')).toBeVisible();
+		await expect(page.getByText('Sản xuất an toàn')).toBeVisible();
+		await expect(page.getByText('Phụ nữ mang thai')).toBeVisible();
 	});
 
 	test('Cài đặt lưu chữ to, đọc to câu trả lời và thông báo qua reload', async ({ page }) => {

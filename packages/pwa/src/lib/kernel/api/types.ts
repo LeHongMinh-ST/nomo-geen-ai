@@ -113,6 +113,14 @@ export interface LoginRequest {
 	deviceLabel?: string;
 }
 
+export interface UpdateHouseholdRequest {
+	displayName?: string;
+	provinceCode?: string;
+	communeCode?: string;
+	goals?: HouseholdGoal[];
+	sensitiveGroups?: SensitiveGroup[];
+}
+
 export interface UpdatePreferencesRequest {
 	textScale?: 'normal' | 'large';
 	voiceEnabled?: boolean;
@@ -1233,6 +1241,14 @@ export interface paths {
 				200: JsonResponse<HouseholdResponse>;
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+		patch: {
+			requestBody: JsonResponse<UpdateHouseholdRequest>;
+			responses: {
+				200: JsonResponse<HouseholdRecord>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

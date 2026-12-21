@@ -215,6 +215,54 @@ describe('API client', () => {
 		expect(onUnauthorized).toHaveBeenCalledTimes(1);
 	});
 
+	it('updateHousehold PATCHes /households/me and returns canonical profile', async () => {
+		setAccessToken('access-1');
+		const record = {
+			id: 'hh-1',
+			ownerAccountId: 'acc-1',
+			displayName: 'Hộ Mới',
+			provinceCode: '79',
+			communeCode: '26743',
+			textScale: 'normal',
+			voiceEnabled: true,
+			notifyWeather: true,
+			notifyDiagnosis: true,
+			notifyCapture: true,
+			reminderEnabled: true,
+			quietHoursStart: null,
+			quietHoursEnd: null,
+			goals: ['market_sale'],
+			sensitiveGroups: ['children'],
+			status: 'ACTIVE',
+			createdAt: '2026-12-21T00:00:00.000Z',
+			updatedAt: '2026-12-21T00:00:00.000Z',
+		};
+		const fetchImpl = mockFetch(() => jsonResponse(record));
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+		const body = {
+			displayName: 'Hộ Mới',
+			provinceCode: '79',
+			communeCode: '26743',
+			goals: ['market_sale' as const],
+			sensitiveGroups: ['children' as const],
+		};
+
+		const result = await client.updateHousehold(body);
+
+		const request = fetchImpl.mock.calls[0][0];
+		expect(request.url).toBe(`${BASE_URL}/households/me`);
+		expect(request.method).toBe('PATCH');
+		expect(await request.json()).toEqual(body);
+		expect(result).toMatchObject({
+			householdId: 'hh-1',
+			displayName: 'Hộ Mới',
+			provinceCode: '79',
+			communeCode: '26743',
+			goals: ['market_sale'],
+			sensitiveGroups: ['children'],
+		});
+	});
+
 	it('refresh() and logout() send X-CSRF-Token from the csrf cookie and clear memory on logout', async () => {
 		document.cookie = `${CSRF_COOKIE_NAME}=csrf-1; path=/`;
 		expect(getCsrfToken()).toBe('csrf-1');

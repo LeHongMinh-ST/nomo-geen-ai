@@ -812,7 +812,7 @@ stateDiagram-v2
 ### 12.4 PWA
 
 - AI Center `/ai`: thẻ PROPOSAL hiển thị hồ sơ hộ với diff cũ→mới (`Cũ: …`), tag nguồn, dấu `~` ước tính / `?` thiếu-để sau; sửa trường bằng chọn/giọng; nghe đọc; xử lý stale 409.
-- Starter có câu onboarding/“Sửa hồ sơ hộ”; `/profile/info` gọi `refreshHousehold()`, hiển thị mục tiêu/nhóm cần chú ý thật và CTA điều hướng `/ai?q=…` (không còn đường mock `/voice` cho hồ sơ).
+- Starter có câu onboarding/“Sửa hồ sơ hộ”; `/profile/info` gọi `refreshHousehold()`, hiển thị mục tiêu/nhóm cần chú ý thật, CTA điều hướng `/ai?q=…` (redirect 307 sang `/voice${search}`; không còn đường mock `/voice` cho hồ sơ) và form sửa thủ công fallback (`PATCH /households/me`, a11y, lỗi tiếng Việt trong `personalInfoCopy`).
 - **P3.4 để tắt trong MVP-1:** không tự đề xuất lưu dữ kiện hồ sơ từ hội thoại tự do để tránh ghi sai ngữ cảnh; red-team test xác nhận free chat không auto-commit.
 
 ### 12.5 Kiểm thử & lệnh chạy

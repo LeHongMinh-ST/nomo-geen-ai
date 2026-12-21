@@ -129,6 +129,7 @@ export type {
 	SpeechTtsStatusResponse,
 	SubmitAdvisoryFeedbackRequest,
 	SubmitCaptureTurnRequest,
+	UpdateHouseholdRequest,
 	UpdatePreferencesRequest,
 	WeatherAlert,
 	WeatherCurrentResponse,
