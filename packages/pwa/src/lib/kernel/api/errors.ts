@@ -44,6 +44,11 @@ const CODE_MESSAGES: Record<string, string> = {
 	MEDIA_EXPIRED: 'Ảnh đã hết hạn lưu trữ.',
 	MEDIA_NOT_READY: 'Ảnh chưa sẵn sàng để sử dụng.',
 	DIAGNOSIS_CASE_NOT_FOUND: 'Không tìm thấy ca chẩn đoán.',
+	DIAGNOSIS_CANDIDATE_NOT_FOUND: 'Không tìm thấy ứng viên chẩn đoán trong ca này.',
+	IDEMPOTENCY_KEY_CONFLICT: 'Yêu cầu đã thay đổi so với lần gửi trước. Vui lòng chụp ảnh mới.',
+	UNIT_SITE_MISMATCH: 'Đơn vị sản xuất không thuộc khu vực đã chọn.',
+	MEDIA_SIGNATURE_EXPIRED: 'Liên kết ảnh đã hết hạn.',
+	MEDIA_SIGNATURE_INVALID: 'Liên kết ảnh không hợp lệ.',
 	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
 	PROFILE_VERSION_CONFLICT:
 		'Hồ sơ đã được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu trước khi sửa tiếp.',
@@ -69,7 +74,19 @@ export class ApiError extends Error {
 	}
 }
 
-function uiMessageFor(code: string | undefined, backendMessage: unknown): string {
+function statusMessage(status: number): string {
+	if (status === 400) return 'Yêu cầu không hợp lệ. Vui lòng kiểm tra lại thông tin.';
+	if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+	if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+	if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu.';
+	if (status === 409) return 'Dữ liệu đã thay đổi hoặc trùng yêu cầu. Vui lòng thử lại.';
+	if (status === 422) return 'Dữ liệu gửi lên chưa hợp lệ.';
+	if (status === 429) return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.';
+	if (status >= 500) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
+	return 'Không xử lý được yêu cầu. Vui lòng thử lại.';
+}
+
+function uiMessageFor(code: string | undefined, backendMessage: unknown, status = 0): string {
 	if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
 	if (Array.isArray(backendMessage)) {
 		const joined = backendMessage
@@ -78,6 +95,7 @@ function uiMessageFor(code: string | undefined, backendMessage: unknown): string
 		if (joined) return joined;
 	}
 	if (typeof backendMessage === 'string' && backendMessage.trim()) return backendMessage;
+	if (status > 0) return statusMessage(status);
 	return CODE_MESSAGES.VALIDATION_FAILED;
 }
 
@@ -86,14 +104,15 @@ export function apiErrorFromBody(body: unknown, status: number): ApiError {
 	if (body && typeof body === 'object') {
 		const envelope = body as Partial<ApiErrorBody>;
 		const code = typeof envelope.code === 'string' ? envelope.code : `HTTP_${status}`;
+		const resolvedStatus = typeof envelope.statusCode === 'number' ? envelope.statusCode : status;
 		return new ApiError(
 			code,
-			uiMessageFor(envelope.code, envelope.message),
-			typeof envelope.statusCode === 'number' ? envelope.statusCode : status,
+			uiMessageFor(envelope.code, envelope.message, resolvedStatus),
+			resolvedStatus,
 			envelope.details,
 		);
 	}
-	return new ApiError(`HTTP_${status}`, uiMessageFor(undefined, undefined), status);
+	return new ApiError(`HTTP_${status}`, statusMessage(status), status);
 }
 
 /** Normalize any thrown value into an ApiError ready for UI display. */

@@ -1427,6 +1427,18 @@ export interface paths {
 			};
 		};
 	};
+	'/diagnosis/cases/{id}/selected-candidate': {
+		patch: {
+			parameters: { path: { id: string } };
+			requestBody: JsonResponse<{ selectedCandidateId: string }>;
+			responses: {
+				200: JsonResponse<DiagnosisCaseResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
 	'/farm-records/profile': {
 		get: {
 			responses: {

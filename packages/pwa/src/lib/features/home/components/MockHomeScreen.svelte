@@ -247,7 +247,7 @@
 			<button
 				type="button"
 				class="ng-btn"
-				onclick={() => void goto('/history')}
+				onclick={() => void goto('/diagnosis?view=history')}
 				style="font-size:15px;font-weight:500;color:rgb(74,92,71);">Lịch sử ›</button
 			>
 		</div>
@@ -304,7 +304,7 @@
 		<button
 			type="button"
 			class="ng-btn"
-			onclick={() => void goto(`/capture?field=${field}`)}
+			onclick={() => void goto(`/diagnosis?field=${field}`)}
 			style="margin:24px auto 0;width:200px;height:56px;box-sizing:border-box;border-radius:28px;background:rgb(63,125,58);color:rgb(255,255,255);display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:500;box-shadow:rgba(63,125,58,0.3) 0 6px 14px;"
 		>
 			<NgIcon name="camera" size={22} stroke="#FFFFFF" />

@@ -66,36 +66,42 @@ test.describe('Home, điều hướng 3 mục và AI entry', () => {
 		await expect(page.getByText('Khu vườn của bạn')).toBeVisible();
 	});
 
-	test('Quét sâu bệnh: Chụp ảnh mở /capture, Lịch sử mở /history', async ({ page }) => {
+	test('Quét sâu bệnh: Chụp ảnh mở /diagnosis, Lịch sử mở tab lịch sử thật và route cũ chuyển hướng canonical', async ({
+		page,
+	}) => {
 		await page.goto('/home');
 		await page.getByRole('button', { name: 'Chụp ảnh', exact: true }).click();
-		await expect(page).toHaveURL(/\/capture\?field=crop$/);
-		await expect(page.getByRole('heading', { name: 'Quét sâu bệnh' })).toBeVisible();
-		await expect(page.getByRole('tab', { name: 'Trồng trọt' })).toHaveAttribute(
+		await expect(page).toHaveURL(/\/diagnosis\?field=crop$/);
+		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Chẩn đoán' })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
 		await expect(
-			page.getByText('Chụp cả mặt trên và mặt dưới lá, tránh ngược sáng.'),
+			page.getByRole('region', { name: 'Đơn vị & loài (không bắt buộc)' }),
 		).toBeVisible();
 
-		await page.getByRole('tab', { name: 'Chăn nuôi' }).click();
-		await expect(page.getByText('Chụp toàn thân con vật, tránh ngược sáng.')).toBeVisible();
-		await page.getByRole('button', { name: 'Quay lại' }).click();
-		await expect(page).toHaveURL(/\/home$/);
-		await expect(page.getByText('Đang phân tích đàn gà')).toBeVisible();
+		await page.getByRole('tab', { name: 'Lịch sử' }).click();
+		await expect(page).toHaveURL(/\/diagnosis\?.*view=history/);
+		await expect(page.getByText('Chưa có lượt chẩn đoán nào')).toBeVisible();
+		await expect(page.getByText('Lịch sử quét')).toHaveCount(0);
 
-		await page.getByRole('button', { name: 'Lịch sử ›' }).click();
-		await expect(page).toHaveURL(/\/history$/);
-		await expect(page.getByRole('heading', { name: 'Lịch sử quét' })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Đốm vàng lá cải/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Cá koi có đốm trắng/ })).toBeVisible();
+		await page.goto('/history');
+		await expect(page).toHaveURL(/\/diagnosis\?view=history$/);
+		await expect(page.getByRole('tab', { name: 'Lịch sử' })).toHaveAttribute(
+			'aria-selected',
+			'true',
+		);
 
-		await page.getByRole('tab', { name: 'Chăn nuôi' }).click();
-		await expect(page.getByRole('button', { name: /Đàn gà khoẻ mạnh/ })).toBeVisible();
-		await expect(page.getByRole('button', { name: /Đốm vàng lá cải/ })).toHaveCount(0);
+		await page.goto('/capture?field=livestock');
+		await expect(page).toHaveURL(/\/diagnosis\?field=livestock$/);
+		await expect(page.getByRole('heading', { name: 'Chụp ảnh vật nuôi' })).toBeVisible();
+		await expect(page.getByText('Chăn nuôi', { exact: true })).toBeVisible();
 
-		await page.getByRole('button', { name: 'Quay lại' }).click();
-		await expect(page).toHaveURL(/\/home$/);
+		await page.goto('/voice?capture=1&field=crop');
+		await expect(page).toHaveURL(/\/diagnosis\?.*capture=1/);
+		await expect(page.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeVisible();
 	});
 });

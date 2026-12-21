@@ -94,17 +94,30 @@ describe('diagnosis model', () => {
 		expect(diagnosisResultFromCase(makeCase({ candidates: [] }))).toBeNull();
 	});
 
-	it('keeps polling non-terminal cases even after a query error and stops on terminal data', () => {
+	it('stops automatic polling after a query error and on terminal data', () => {
 		const options = diagnosisCaseQueryOptions('hh-test', 'case-1', 1000);
 		expect(options.refetchOnWindowFocus).toBe(true);
 		const interval = options.refetchInterval as unknown as (query: {
 			state: { status: string; data?: DiagnosisCaseResponse };
 		}) => number | false | undefined;
 		expect(interval({ state: { status: 'error', data: makeCase({ status: 'ANALYZING' }) } })).toBe(
-			1000,
+			false,
 		);
-		expect(interval({ state: { status: 'error' } })).toBe(1000);
+		expect(interval({ state: { status: 'error' } })).toBe(false);
+		expect(
+			interval({ state: { status: 'success', data: makeCase({ status: 'ANALYZING' }) } }),
+		).toBe(1000);
+		expect(
+			interval({ state: { status: 'success', data: makeCase({ status: 'QUALITY_CHECK' }) } }),
+		).toBe(1000);
 		expect(interval({ state: { status: 'success', data: makeCase() } })).toBe(false);
+	});
+
+	it('uses the selected candidate as the primary view model result', () => {
+		const result = diagnosisResultFromCase(makeCase({ selectedCandidateId: 'cand-2' }));
+		expect(result?.name).toBe('Đốm vòng');
+		expect(result?.confidence).toBe(41);
+		expect(result?.possibilities?.map((item) => item.name)).toEqual(['Sâu tơ']);
 	});
 
 	it('maps history items by status with backend time labels', () => {
@@ -151,6 +164,16 @@ describe('diagnosis model', () => {
 			title: 'Chưa phân tích được ảnh',
 			statusLabel: 'Chưa phân tích được',
 			tone: 'danger',
+		});
+
+		const completedEmpty = historyItemFromCase(
+			makeCase({ status: 'COMPLETED', candidates: [] }),
+			now,
+		);
+		expect(completedEmpty).toMatchObject({
+			statusLabel: 'Đã có kết quả',
+			subtitle: 'Đã phân tích xong nhưng chưa có ứng viên phù hợp.',
+			tone: 'info',
 		});
 	});
 });
