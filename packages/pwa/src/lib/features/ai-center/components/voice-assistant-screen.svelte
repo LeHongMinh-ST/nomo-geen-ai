@@ -43,6 +43,9 @@
 		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
 	});
 	const readAloud = createReadAloud(() => apiClient);
+	const readAloudSupported =
+		typeof Audio !== 'undefined' ||
+		(typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined');
 	const greetingId = 'greeting';
 	let preferBrowserSpeech = $state(false);
 	let answerReveal = $state<{ turnId: string; total: number; visible: number } | null>(null);
@@ -299,6 +302,10 @@
 		const reveal = answerReveal;
 		if (!reveal || reveal.turnId !== turn.id) return turn.answer;
 		return visibleAnswerData(turn.answer, reveal.visible);
+	}
+
+	function toggleProposalRead(turn: AssistantTurn, speech: string): void {
+		void readAloud.toggle(turn.id, speech);
 	}
 
 	function toggleAnswerRead(turn: AssistantTurn): void {
@@ -945,9 +952,14 @@
 								answerText={turn.text}
 								{client}
 								onConfirmed={() => {
+									readAloud.stop();
 									controller.clearCaptureSession();
 									void refreshHousehold().catch(() => {});
 								}}
+								readAloudSpeaking={readAloud.speaking(turn.id)}
+								{readAloudSupported}
+								readAloudError={readAloud.error}
+								onReadAloud={(speech) => toggleProposalRead(turn, speech)}
 							/>
 						{:else}
 							<InlineBanner

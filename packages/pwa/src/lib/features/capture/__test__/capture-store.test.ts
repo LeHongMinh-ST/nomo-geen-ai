@@ -209,6 +209,141 @@ describe('capture store', () => {
 		outbox.dispose();
 	});
 
+	it('maps single-field and multi-field 422 details into slotErrors while keeping the draft', async () => {
+		const householdSession: CaptureSessionResponse = {
+			...session,
+			drafts: [
+				{
+					draftId: 'draft-hh',
+					operation: 'UPDATE',
+					entityType: 'HOUSEHOLD_PROFILE',
+					payload: {
+						intent: 'update_household_profile',
+						goals: ['market_sale'],
+						sensitiveGroups: ['children'],
+					},
+					fieldProvenance: [],
+					missingRequired: [],
+					missingRecommended: [],
+					warnings: [],
+					status: 'AWAITING_CONFIRM',
+				},
+			],
+		};
+		const singleConfirm = vi.fn<ApiClient['confirmCapture']>().mockRejectedValueOnce(
+			new ApiError('VALIDATION_FAILED', 'Dữ liệu gửi lên chưa hợp lệ.', 422, {
+				field: 'goals',
+				message: 'Mục tiêu không hợp lệ',
+			}),
+		);
+		const singleClient = fakeClient({
+			getCaptureSession: vi.fn().mockResolvedValue(householdSession),
+			confirmCapture: singleConfirm,
+		});
+		const singleStore = createCaptureStore(singleClient);
+		await singleStore.load('sess-1');
+
+		await expect(singleStore.confirm()).rejects.toMatchObject({ status: 422 });
+		expect(singleStore.slotErrors).toEqual([
+			{ slot_code: 'goals', path: 'goals', message: 'Mục tiêu không hợp lệ' },
+		]);
+		expect(singleStore.draft?.bundle[0]?.payload.goals).toEqual(['market_sale']);
+
+		const multiErrors = [
+			{
+				slot_code: 'goals',
+				path: 'bundle[0].payload.goals',
+				message: 'Mục tiêu không hợp lệ',
+			},
+			{
+				slot_code: 'sensitiveGroups',
+				path: 'bundle[0].payload.sensitiveGroups',
+				message: 'Nhóm cần chú ý không hợp lệ',
+			},
+		];
+		const multiConfirm = vi.fn<ApiClient['confirmCapture']>().mockRejectedValueOnce(
+			new ApiError('VALIDATION_FAILED', 'Dữ liệu gửi lên chưa hợp lệ.', 422, {
+				slotErrors: multiErrors,
+			}),
+		);
+		const multiClient = fakeClient({
+			getCaptureSession: vi.fn().mockResolvedValue(householdSession),
+			confirmCapture: multiConfirm,
+		});
+		const multiStore = createCaptureStore(multiClient);
+		await multiStore.load('sess-1');
+
+		await expect(multiStore.confirm()).rejects.toMatchObject({ status: 422 });
+		expect(multiStore.slotErrors).toEqual(multiErrors);
+		expect(multiStore.draft?.bundle[0]?.payload).toMatchObject({
+			goals: ['market_sale'],
+			sensitiveGroups: ['children'],
+		});
+		expect(multiStore.session?.draftVersion).toBe(2);
+	});
+
+	it('clears slotErrors after a successful field correction', async () => {
+		const householdSession: CaptureSessionResponse = {
+			...session,
+			drafts: [
+				{
+					draftId: 'draft-hh',
+					operation: 'UPDATE',
+					entityType: 'HOUSEHOLD_PROFILE',
+					payload: { intent: 'update_household_profile', goals: ['market_sale'] },
+					fieldProvenance: [],
+					missingRequired: [],
+					missingRecommended: [],
+					warnings: [],
+					status: 'AWAITING_CONFIRM',
+				},
+			],
+		};
+		const corrected: CaptureSessionResponse = {
+			...householdSession,
+			draftVersion: 3,
+			drafts: [
+				{
+					...(householdSession.drafts[0] as (typeof householdSession.drafts)[number]),
+					payload: { intent: 'update_household_profile', goals: ['family_food'] },
+				},
+			],
+		};
+		const client = fakeClient({
+			getCaptureSession: vi.fn().mockResolvedValue(householdSession),
+			correctCaptureField: vi
+				.fn<ApiClient['correctCaptureField']>()
+				.mockRejectedValueOnce(
+					new ApiError('VALIDATION_FAILED', 'Dữ liệu gửi lên chưa hợp lệ.', 422, {
+						errors: [{ field: 'goals', constraints: ['Mục tiêu không hợp lệ'] }],
+					}),
+				)
+				.mockResolvedValueOnce(corrected),
+		});
+		const store = createCaptureStore(client);
+		await store.load('sess-1');
+
+		await expect(
+			store.correctField({
+				draftId: 'draft-hh',
+				path: 'goals',
+				value: ['khong-hop-le'],
+				source: 'user_text',
+			}),
+		).rejects.toMatchObject({ status: 422 });
+		expect(store.slotErrors).toHaveLength(1);
+		expect(store.draft?.bundle[0]?.payload.goals).toEqual(['market_sale']);
+
+		await store.correctField({
+			draftId: 'draft-hh',
+			path: 'goals',
+			value: ['family_food'],
+			source: 'user_text',
+		});
+		expect(store.slotErrors).toEqual([]);
+		expect(store.draft?.bundle[0]?.payload.goals).toEqual(['family_food']);
+	});
+
 	it('loads an existing assistant proposal session without creating or committing anything', async () => {
 		const client = fakeClient({
 			getCaptureSession: vi.fn().mockResolvedValue(session),

@@ -18,6 +18,8 @@
 		staleMessage?: string;
 		error?: string;
 		slotErrors?: DraftSlotError[];
+		readAloudSpeaking?: boolean;
+		readAloudDisabled?: boolean;
 		confirmLabel?: string;
 		editLabel?: string;
 		cancelLabel?: string;
@@ -41,6 +43,8 @@
 		staleMessage,
 		error,
 		slotErrors,
+		readAloudSpeaking = false,
+		readAloudDisabled = false,
 		confirmLabel = 'Đúng, lưu',
 		editLabel = 'Sửa',
 		cancelLabel = 'Hủy',
@@ -58,31 +62,43 @@
 	const unverified = $derived(draft.species_status === 'UNVERIFIED');
 	const warnings = $derived(draft.warnings ?? []);
 	const busy = $derived(loading || disabled);
-	const validationErrors = $derived(slotErrors ?? draft.validation_errors ?? []);
+	const validationErrors = $derived(
+		slotErrors?.length ? slotErrors : (draft.validation_errors ?? [])
+	);
 	const missingLabels = $derived((draft.missing_required ?? []).map(formatSlotLabel));
+
+	function errorFieldKey(item: DraftSlotError): string {
+		const raw = (item.slot_code ?? item.path ?? '').trim();
+		if (!raw || /^bundle\[\d+\]$/.test(raw)) return '';
+		const stripped = raw.replace(/^bundle\[\d+\]\./, '').replace(/^payload\./, '');
+		const dot = stripped.lastIndexOf('.');
+		return dot >= 0 ? stripped.slice(dot + 1) : stripped;
+	}
+
+	function bundleIndexForError(item: DraftSlotError): number | undefined {
+		if (item.path) {
+			const match = /^bundle\[(\d+)\](?:\.|$)/.exec(item.path);
+			if (match) {
+				const index = Number(match[1]);
+				return rows.some((row) => row.bundleIndex === index) ? index : undefined;
+			}
+		}
+		const key = errorFieldKey(item);
+		if (!key) return undefined;
+		return rows.find((row) => row.fieldLines.some((line) => line.key === key))?.bundleIndex;
+	}
 
 	function rowErrors(bundleIndex: number): string[] {
 		return validationErrors
-			.filter((item) => {
-				if (!item.path) return false;
-				return (
-					item.path === `bundle[${bundleIndex}]` ||
-					item.path.startsWith(`bundle[${bundleIndex}].`)
-				);
-			})
-			.map((item) =>
-				item.slot_code ? `${formatSlotLabel(item.slot_code)}: ${item.message}` : item.message
-			);
+			.filter((item) => bundleIndexForError(item) === bundleIndex)
+			.map((item) => {
+				const key = errorFieldKey(item);
+				return key ? `${formatSlotLabel(key)}: ${item.message}` : item.message;
+			});
 	}
 
 	const unassignedErrors = $derived(
-		validationErrors.filter((item) => {
-			if (!item.path) return true;
-			const match = /^bundle\[(\d+)\]/.exec(item.path);
-			if (!match) return true;
-			const index = Number(match[1]);
-			return !rows.some((row) => row.bundleIndex === index);
-		})
+		validationErrors.filter((item) => bundleIndexForError(item) === undefined)
 	);
 </script>
 
@@ -102,14 +118,19 @@
 			{/if}
 		</div>
 		{#if onReadAloud}
-			<button
-				type="button"
-				class="flex min-h-11 shrink-0 items-center gap-1 rounded-pill border border-mint-200 bg-white px-3 text-13 font-medium text-green-700 active:bg-mint-100"
+			<Button
+				variant="tonal-green"
+				size="m"
+				disabled={busy || readAloudDisabled}
+				aria-label={readAloudSpeaking
+					? captureCopy.draft.readAloudStopAria
+					: captureCopy.draft.readAloudAria}
+				aria-pressed={readAloudSpeaking}
 				onclick={onReadAloud}
 			>
-				<Icon name="giong-noi" size={16} strokeWidth={1.75} />
-				Nghe đọc
-			</button>
+				<Icon name={readAloudSpeaking ? 'loa' : 'giong-noi'} size={16} strokeWidth={1.75} />
+				{readAloudSpeaking ? captureCopy.draft.readAloudStop : captureCopy.draft.readAloud}
+			</Button>
 		{/if}
 	</header>
 
@@ -144,7 +165,7 @@
 			<div class="flex flex-col gap-1 rounded-block border border-red-border bg-red-50 p-3" role="alert">
 				{#each unassignedErrors as item, index (`error-${index}`)}
 					<p class="m-0 type-caption text-red-ink">
-						? {item.slot_code ? `${formatSlotLabel(item.slot_code)}: ` : ''}{item.message}
+						? {errorFieldKey(item) ? `${formatSlotLabel(errorFieldKey(item))}: ` : ''}{item.message}
 					</p>
 				{/each}
 			</div>

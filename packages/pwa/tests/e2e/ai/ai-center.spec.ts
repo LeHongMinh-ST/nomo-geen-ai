@@ -456,4 +456,152 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		await expect(page.getByText('Bán ra thị trường')).toBeVisible();
 		await expect(page.getByText('Trẻ nhỏ')).toBeVisible();
 	});
+
+	test('sửa hồ sơ hộ thiếu slot → sửa trường → xác nhận, trước xác nhận DB chưa đổi', async ({
+		page,
+		authSession,
+	}) => {
+		await openVoiceAssistant(page);
+		const started = await sendAssistantMessage(page, 'Tôi muốn sửa thông tin cá nhân');
+		expect(started.response.status()).toBe(200);
+		expect(started.body.kind).toBe('CLARIFY');
+		expect(started.body.captureSessionId).toBeTruthy();
+		expect(String(started.body.clarification?.question ?? '')).toContain(
+			'Bạn muốn sửa thông tin nào của hồ sơ hộ',
+		);
+
+		const proposal = await sendAssistantMessage(page, 'Nhà tôi có trẻ nhỏ, muốn bán ra thị trường');
+		expect(proposal.body.kind).toBe('PROPOSAL');
+		expect(proposal.body.captureSessionId).toBe(started.body.captureSessionId);
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByText('Mục tiêu: Bán ra thị trường').first()).toBeVisible();
+		await expect(page.getByText('Nhóm cần chú ý: Trẻ nhỏ').first()).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Nghe đọc thẻ xác nhận' })).toBeVisible();
+
+		const before = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(before.household.goals ?? []).toEqual([]);
+		expect(before.household.sensitiveGroups ?? []).toEqual([]);
+
+		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
+		await page.getByRole('button', { name: /Nhóm cần chú ý/ }).click();
+		await expect(page.getByText(/Đang sửa: Nhóm cần chú ý/)).toBeVisible();
+		await page.getByRole('button', { name: 'Người cao tuổi', exact: true }).click();
+		const correctPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/correct-field$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Xong', exact: true }).click();
+		expect((await correctPromise).status()).toBe(201);
+		await expect(page.getByText('Nhóm cần chú ý: Người cao tuổi').first()).toBeVisible();
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+
+		const stillBefore = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(stillBefore.household.goals ?? []).toEqual([]);
+		expect(stillBefore.household.sensitiveGroups ?? []).toEqual([]);
+
+		const confirmPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		expect((await confirmPromise).status()).toBe(201);
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
+
+		const after = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(after.household.goals).toEqual(['market_sale']);
+		expect(after.household.sensitiveGroups).toEqual(['elderly']);
+	});
+
+	test('hồ sơ hộ stale 409: tải bản mới nhất rồi xác nhận đúng draft version', async ({
+		page,
+		authSession,
+	}) => {
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Tôi muốn sửa thông tin cá nhân');
+		const proposal = await sendAssistantMessage(page, 'Nhà tôi có trẻ nhỏ');
+		expect(proposal.body.kind).toBe('PROPOSAL');
+		const captureSessionId = proposal.body.captureSessionId;
+		expect(captureSessionId).toBeTruthy();
+		if (!captureSessionId) throw new Error('Missing captureSessionId');
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+
+		const headers = { authorization: `Bearer ${authSession.accessToken}` };
+		const sessionResponse = await page.request.get(
+			`${API_BASE_URL}/capture/sessions/${captureSessionId}`,
+			{ headers },
+		);
+		expect(sessionResponse.ok()).toBe(true);
+		const captureSession = (await sessionResponse.json()) as {
+			draftVersion: number;
+			drafts: Array<{ draftId: string; entityType: string }>;
+		};
+		const householdDraft = captureSession.drafts.find(
+			(draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+		);
+		expect(householdDraft?.draftId).toBeTruthy();
+		const externalEdit = await page.request.post(
+			`${API_BASE_URL}/capture/sessions/${captureSessionId}/correct-field`,
+			{
+				headers,
+				data: {
+					draftId: householdDraft?.draftId,
+					path: 'goals',
+					value: ['market_sale'],
+					source: 'user_text',
+				},
+			},
+		);
+		expect(externalEdit.status()).toBe(201);
+
+		const staleConfirmPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		expect((await staleConfirmPromise).status()).toBe(409);
+		await expect(page.getByText('Bản nháp đã thay đổi ở nơi khác')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Đúng, lưu' })).toBeDisabled();
+
+		const untouched = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(untouched.household.goals ?? []).toEqual([]);
+		expect(untouched.household.sensitiveGroups ?? []).toEqual([]);
+
+		const reloadPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'GET',
+		);
+		await page.getByRole('button', { name: 'Xem bản mới nhất' }).click();
+		expect((await reloadPromise).status()).toBe(200);
+		await expect(page.getByText('Mục tiêu: Bán ra thị trường').first()).toBeVisible();
+
+		const confirmPromise = page.waitForResponse(
+			(res) =>
+				/\/api\/v1\/capture\/sessions\/[^/]+\/confirm$/.test(new URL(res.url()).pathname) &&
+				res.request().method() === 'POST',
+		);
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		const confirmResponse = await confirmPromise;
+		expect(confirmResponse.status()).toBe(201);
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible();
+
+		const after = await apiList<{
+			household: { goals?: string[]; sensitiveGroups?: string[] };
+		}>(page.request, authSession.accessToken, '/households/me');
+		expect(after.household.goals).toEqual(['market_sale']);
+		expect(after.household.sensitiveGroups).toEqual(['children']);
+	});
 });
