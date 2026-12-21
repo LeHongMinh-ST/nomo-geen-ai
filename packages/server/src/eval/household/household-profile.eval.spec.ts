@@ -1901,6 +1901,42 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     const counts = await businessSnapshot(world, seeded.householdId);
     expect(counts.counts.farms).toBe(0);
   });
+
+  it('asks at most two "Dùng ngay" context questions, then answers without creating a capture draft or writes', async () => {
+    const world = await createEvalWorld();
+    const seeded = seedHousehold(world);
+    const before = await businessSnapshot(world, seeded.householdId);
+    const first = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'Dùng ngay: cây của tôi bị sâu, xử lý thế nào?',
+      modality: 'TEXT',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(responseText(first)).toMatch(/trồng cây gì/i);
+    expect(first.captureSessionId).toBeUndefined();
+
+    const second = await world.services.assistant.sendMessage(seeded.actor, {
+      text: 'cải ngọt',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+    });
+    expect(second.kind).toBe('CLARIFY');
+    expect(responseText(second)).toMatch(/bao lâu/i);
+    expect(second.captureSessionId).toBeUndefined();
+
+    const third = await world.services.assistant.sendMessage(seeded.actor, {
+      text: '2 tháng',
+      modality: 'TEXT',
+      conversationId: first.conversationId,
+    });
+    expect(third.kind).toBe('ANSWER');
+    expect(third.answer?.answerKind).toBe('GROUNDED');
+    expect(third.answer?.text).toContain('cải ngọt');
+    expect(third.captureSessionId).toBeUndefined();
+    expect(world.memory.rows('captureSession')).toHaveLength(0);
+    const after = await businessSnapshot(world, seeded.householdId);
+    expect(after).toEqual(before);
+  });
+
   it('selects an update field from householdProfileUpdate chip and Assistant choice without re-asking', async () => {
     const world = await createEvalWorld();
     const seeded = seedHousehold(world, { displayName: 'Hộ cũ' });

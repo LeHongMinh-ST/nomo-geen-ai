@@ -125,6 +125,9 @@ function keysForDraft(draft: CaptureDraft): string[] {
 		}
 		if (Object.hasOwn(payload, 'goals')) keys.push('goals');
 		if (Object.hasOwn(payload, 'sensitiveGroups')) keys.push('sensitiveGroups');
+		for (const key of ['displayName', 'goals', 'sensitiveGroups']) {
+			if (!keys.includes(key)) keys.push(key);
+		}
 		return keys;
 	}
 	if (draft.entityType === 'SITE') return SITE_EDIT_KEYS.filter(has);

@@ -135,4 +135,88 @@ describe('Household profile proposal UI model (P3.1)', () => {
 		expect(byKey.get('provinceCode')?.text).toBe('Tỉnh/thành: 99');
 		expect(byKey.get('communeCode')?.text).toBe('Xã/phường: 99999');
 	});
+
+	it('renders deferred optional slots as ? and exposes them as chip/voice edit targets', () => {
+		const onboardingDraft: CaptureDraft = {
+			...householdDraft,
+			payload: {
+				intent: 'onboarding_conversation',
+				displayName: 'Nguyễn Thị Lan',
+				provinceCode: '01',
+				communeCode: '00004',
+			},
+			fieldProvenance: [
+				{ path: 'displayName', value: 'Nguyễn Thị Lan', source: 'context', status: 'confirmed' },
+				{ path: 'goals', value: null, source: 'user_skip', status: 'deferred' },
+				{ path: 'sensitiveGroups', value: null, source: 'user_skip', status: 'deferred' },
+			],
+		};
+		const targets = buildDraftEditTargets(sessionWith([onboardingDraft]), 0);
+		expect(targets.map((target) => target.path)).toEqual([
+			'displayName',
+			'location',
+			'goals',
+			'sensitiveGroups',
+		]);
+		expect(targets.find((target) => target.path === 'goals')?.options.length).toBeGreaterThan(0);
+
+		const rows = formatDraftRows({
+			draft_version: 2,
+			bundle: [
+				{
+					entity_type: 'HOUSEHOLD_PROFILE',
+					operation: 'update',
+					payload: onboardingDraft.payload,
+				},
+			],
+			field_provenance: onboardingDraft.fieldProvenance.map((entry) => ({
+				path: `bundle[0].payload.${entry.path}`,
+				value: entry.value,
+				source: entry.source as EntityDraft['field_provenance'][number]['source'],
+				status: entry.status as EntityDraft['field_provenance'][number]['status'],
+			})),
+		});
+		const byKey = new Map(rows[0]?.fieldLines.map((line) => [line.key, line]));
+		expect(byKey.get('goals')?.text).toBe('Mục tiêu: ?');
+		expect(byKey.get('sensitiveGroups')?.text).toBe('Nhóm cần chú ý: ?');
+		expect(byKey.get('goals')?.provenance).toMatchObject({
+			source: 'user_skip',
+			status: 'deferred',
+		});
+	});
+
+	it('renders deferred scale once on the production unit and not on the site', () => {
+		const rows = formatDraftRows({
+			draft_version: 3,
+			bundle: [
+				{
+					entity_type: 'SITE',
+					operation: 'create',
+					payload: { intent: 'create_crop_planting', siteType: 'LUONG', name: 'Luống Cải ngọt' },
+				},
+				{
+					entity_type: 'PRODUCTION_UNIT',
+					operation: 'create',
+					payload: {
+						intent: 'create_crop_planting',
+						speciesLabel: 'Cải ngọt',
+						domain: 'CROP',
+						startDate: '2026-12-18T00:00:00.000Z',
+					},
+				},
+			],
+			field_provenance: [
+				{ path: 'bundle[0].payload.areaM2', value: null, source: 'user_skip', status: 'deferred' },
+				{
+					path: 'bundle[1].payload.stockCount',
+					value: null,
+					source: 'user_skip',
+					status: 'deferred',
+				},
+			],
+		});
+		expect(rows[0]?.fieldLines.some((line) => line.key === 'areaM2')).toBe(false);
+		const byKey = new Map(rows[1]?.fieldLines.map((line) => [line.key, line]));
+		expect(byKey.get('productionScale')?.text).toBe('Quy mô: ?');
+	});
 });
