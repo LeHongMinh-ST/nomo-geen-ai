@@ -337,6 +337,6 @@
 			{/if}
 		{/if}
 	</main>
-	<PrimaryBottomNav active="farm" />
+	<PrimaryBottomNav active="profile" />
 	<Toast bind:open={toastOpen} message={toastMessage} />
 </div>
