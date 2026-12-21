@@ -1532,4 +1532,371 @@ describeDb('Capture farm profile + memory integration', () => {
       }),
     ).toBe(1);
   });
+
+  it('handles update field selection, equal-value clearing, missingRequired consistency, commune-first location and partial location defer on Postgres', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    await prisma.household.update({
+      where: { id: h.householdId },
+      data: {
+        displayName: 'Hộ cũ',
+        goals: ['market_sale'],
+        sensitiveGroups: ['children'],
+      },
+    });
+
+    const selectedSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        { intent: 'update_household_profile', slots: {}, confidence: 0.9 },
+      ],
+      ...modelMeta,
+    });
+    const selectionQuestion = await capture.submitTurn(
+      actor,
+      selectedSession.sessionId,
+      { modality: 'TEXT', text: 'Tôi muốn sửa thông tin cá nhân' },
+    );
+    expect(selectionQuestion.state).toBe('CLARIFYING');
+    expect(selectionQuestion.assistantQuestion).toMatch(
+      /muốn sửa thông tin nào/i,
+    );
+    const selectedField = await capture.submitTurn(
+      actor,
+      selectedSession.sessionId,
+      {
+        modality: 'CHIP',
+        chip: {
+          slot: 'householdProfileUpdate',
+          value: 'displayName',
+          label: 'Họ tên',
+        },
+      },
+    );
+    expect(selectedField.state).toBe('CLARIFYING');
+    expect(selectedField.assistantQuestion).toMatch(/tên hiển thị/i);
+    expect(selectedField.draftVersion).toBe(selectionQuestion.draftVersion + 1);
+    extractMock.mockResolvedValueOnce({
+      items: [],
+      confidence: 0.5,
+      ...modelMeta,
+    });
+    const named = await capture.submitTurn(actor, selectedSession.sessionId, {
+      modality: 'TEXT',
+      text: 'Hộ nhà Mận',
+    });
+    expect(named.state).toBe('CONFIRMING');
+    expect(
+      named.drafts.find((d) => d.entityType === 'HOUSEHOLD_PROFILE')?.payload,
+    ).toMatchObject({ displayName: 'Hộ nhà Mận' });
+    const renamedCommit = await capture.confirm(
+      actor,
+      selectedSession.sessionId,
+      {
+        draftVersion: named.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      },
+    );
+    expect(renamedCommit.status).toBe('COMMITTED');
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({ displayName: 'Hộ nhà Mận' });
+
+    const revertSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'update_household_profile',
+          slots: { goals: ['family_food'] },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const changedGoals = await capture.submitTurn(
+      actor,
+      revertSession.sessionId,
+      { modality: 'TEXT', text: 'Mục tiêu của tôi là tự cung tự cấp' },
+    );
+    expect(changedGoals.state).toBe('CONFIRMING');
+    expect(
+      changedGoals.drafts.find((d) => d.entityType === 'HOUSEHOLD_PROFILE')
+        ?.payload,
+    ).toMatchObject({ goals: ['family_food'] });
+    extractMock.mockResolvedValueOnce({
+      items: [],
+      confidence: 0.5,
+      ...modelMeta,
+    });
+    const reverted = await capture.submitTurn(actor, revertSession.sessionId, {
+      modality: 'TEXT',
+      text: 'À không, bán ra thị trường thôi',
+    });
+    expect(reverted.state).toBe('CLARIFYING');
+    const revertedDraft = reverted.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(revertedDraft?.payload.goals).toBeUndefined();
+    expect(revertedDraft?.missingRequired).toContain('householdProfileUpdate');
+    await expect(
+      capture.confirm(actor, revertSession.sessionId, {
+        draftVersion: reverted.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_CAPTURE_STATE' });
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({ goals: ['market_sale'] });
+
+    const equalSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        { intent: 'update_household_profile', slots: {}, confidence: 0.9 },
+      ],
+      ...modelMeta,
+    });
+    const asked = await capture.submitTurn(actor, equalSession.sessionId, {
+      modality: 'TEXT',
+      text: 'Tôi muốn sửa thông tin cá nhân',
+    });
+    const askedDraft = asked.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!askedDraft) throw new Error('Missing household draft');
+    const equalResponse = await capture.correctField(
+      actor,
+      equalSession.sessionId,
+      {
+        draftId: askedDraft.draftId,
+        path: 'displayName',
+        value: 'Hộ nhà Mận',
+        source: 'user_text',
+      },
+    );
+    expect(equalResponse.state).toBe('CLARIFYING');
+    const equalDraft = equalResponse.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(equalDraft?.missingRequired).toContain('householdProfileUpdate');
+    expect(equalDraft?.fieldProvenance).toEqual([]);
+
+    await prisma.household.update({
+      where: { id: h.householdId },
+      data: { provinceCode: '79', communeCode: '26743' },
+    });
+    const locationSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        { intent: 'update_household_profile', slots: {}, confidence: 0.9 },
+      ],
+      ...modelMeta,
+    });
+    const locationAsk = await capture.submitTurn(
+      actor,
+      locationSession.sessionId,
+      { modality: 'TEXT', text: 'Tôi muốn sửa thông tin cá nhân' },
+    );
+    let locationDraft = locationAsk.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!locationDraft) throw new Error('Missing household draft');
+    const communeFirst = await capture.correctField(
+      actor,
+      locationSession.sessionId,
+      {
+        draftId: locationDraft.draftId,
+        path: 'communeCode',
+        value: '00008',
+        source: 'user_text',
+      },
+    );
+    expect(communeFirst.state).toBe('CLARIFYING');
+    locationDraft = communeFirst.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!locationDraft) throw new Error('Missing household draft');
+    const provinceThen = await capture.correctField(
+      actor,
+      locationSession.sessionId,
+      {
+        draftId: locationDraft.draftId,
+        path: 'provinceCode',
+        value: '01',
+        source: 'user_text',
+      },
+    );
+    expect(provinceThen.state).toBe('CONFIRMING');
+    const locatedDraft = provinceThen.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(locatedDraft?.payload).toMatchObject({
+      provinceCode: '01',
+      communeCode: '00008',
+    });
+    expect(locatedDraft?.missingRequired).toEqual([]);
+    const locationCommit = await capture.confirm(
+      actor,
+      locationSession.sessionId,
+      {
+        draftVersion: provinceThen.draftVersion,
+        idempotencyKey: `idem-${uuidv7()}`,
+      },
+    );
+    expect(locationCommit.status).toBe('COMMITTED');
+    expect(
+      await prisma.household.findUniqueOrThrow({
+        where: { id: h.householdId },
+      }),
+    ).toMatchObject({ provinceCode: '01', communeCode: '00008' });
+
+    const partialSession = await capture.createSession(actor, {
+      screen: 'voice',
+    });
+    extractMock.mockResolvedValueOnce({
+      items: [
+        { intent: 'update_household_profile', slots: {}, confidence: 0.9 },
+      ],
+      ...modelMeta,
+    });
+    const partialAsk = await capture.submitTurn(
+      actor,
+      partialSession.sessionId,
+      {
+        modality: 'TEXT',
+        text: 'Tôi muốn sửa thông tin cá nhân',
+      },
+    );
+    let partialDraft = partialAsk.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    if (!partialDraft) throw new Error('Missing household draft');
+    const partial = await capture.correctField(
+      actor,
+      partialSession.sessionId,
+      {
+        draftId: partialDraft.draftId,
+        path: 'provinceCode',
+        value: '79',
+        source: 'user_text',
+      },
+    );
+    expect(partial.assistantQuestion).toMatch(/tỉnh\/thành/i);
+    expect(partial.options.length).toBeGreaterThan(0);
+    expect(partial.options.length).toBeLessThanOrEqual(4);
+    for (const option of partial.options) {
+      expect(option.value).toMatch(/^79\|/);
+    }
+    const deferred = await capture.submitTurn(actor, partialSession.sessionId, {
+      modality: 'TEXT',
+      text: 'Để sau',
+    });
+    expect(deferred.state).toBe('CLARIFYING');
+    expect(deferred.assistantQuestion).toMatch(/để lại sau/i);
+    partialDraft = deferred.drafts.find(
+      (d) => d.entityType === 'HOUSEHOLD_PROFILE',
+    );
+    expect(partialDraft?.missingRequired).toContain('householdLocation');
+    expect(
+      (
+        (partialDraft?.fieldProvenance ?? []) as Array<{
+          path: string;
+          status: string;
+        }>
+      ).some(
+        (entry) =>
+          entry.path === 'householdLocation' && entry.status === 'deferred',
+      ),
+    ).toBe(true);
+  });
+
+  it('updates speciesId on the second unit without renaming the first unit site on Postgres', async () => {
+    const localAi = new LocalAiProvider(new ConfigService({}));
+    extractMock.mockImplementation((value: string) => localAi.extract(value));
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const turn = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Khai báo sản xuất: tôi trồng cải ngọt 20m2 và nuôi 50 con gà ở Hà Nội, Ba Đình',
+    });
+    expect(turn.state).toBe('CONFIRMING');
+    const units = turn.drafts.filter(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    const sites = turn.drafts.filter((draft) => draft.entityType === 'SITE');
+    expect(units).toHaveLength(2);
+    expect(sites).toHaveLength(2);
+    const cropUnit = units.find(
+      (draft) => draft.payload.speciesLabel === 'Cải ngọt',
+    );
+    const chickenUnit = units.find(
+      (draft) => draft.payload.speciesLabel === 'Gà',
+    );
+    if (!cropUnit || !chickenUnit) throw new Error('Missing units');
+    const cropRef = cropUnit.payload.siteRef;
+    const chickenRef = chickenUnit.payload.siteRef;
+    const corrected = await capture.correctField(actor, session.sessionId, {
+      draftId: chickenUnit.draftId,
+      path: 'speciesId',
+      value: 'LIVESTOCK_DUCK',
+      source: 'user_text',
+    });
+    const correctedSites = corrected.drafts.filter(
+      (draft) => draft.entityType === 'SITE',
+    );
+    const correctedUnits = corrected.drafts.filter(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    );
+    expect(
+      correctedSites.find((draft) => draft.payload.localRef === cropRef)
+        ?.payload,
+    ).toMatchObject({ name: 'Luống Cải ngọt' });
+    expect(
+      correctedSites.find((draft) => draft.payload.localRef === chickenRef)
+        ?.payload,
+    ).toMatchObject({ name: 'Chuồng Vịt' });
+    expect(
+      correctedUnits.find((draft) => draft.payload.siteRef === cropRef)
+        ?.payload,
+    ).toMatchObject({
+      speciesId: 'CROP_CABBAGE_SWEET',
+      speciesLabel: 'Cải ngọt',
+    });
+    expect(
+      correctedUnits.find((draft) => draft.payload.siteRef === chickenRef)
+        ?.payload,
+    ).toMatchObject({
+      speciesId: 'LIVESTOCK_DUCK',
+      speciesLabel: 'Vịt',
+    });
+    const commit = await capture.confirm(actor, session.sessionId, {
+      draftVersion: corrected.draftVersion,
+      idempotencyKey: `idem-${uuidv7()}`,
+    });
+    expect(commit.status).toBe('COMMITTED');
+    const savedSites = await prisma.site.findMany({
+      where: { farm: { householdId: h.householdId } },
+      include: { units: true },
+    });
+    expect(savedSites).toHaveLength(2);
+    expect(
+      savedSites.find((site) => site.units[0]?.speciesLabel === 'Vịt')?.name,
+    ).toBe('Chuồng Vịt');
+    expect(
+      savedSites.find((site) => site.units[0]?.speciesLabel === 'Cải ngọt')
+        ?.name,
+    ).toBe('Luống Cải ngọt');
+  });
 });

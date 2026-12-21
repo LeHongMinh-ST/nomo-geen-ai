@@ -302,8 +302,7 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   householdProfileUpdate: {
-    question:
-      'Bạn muốn sửa thông tin nào của hồ sơ hộ (họ tên, nơi ở, mục tiêu, nhóm cần chú ý)?',
+    question: 'Bạn muốn sửa thông tin nào của hồ sơ hộ?',
     chip_source: 'static',
     chips: [
       { value: 'displayName', label: 'Họ tên' },
