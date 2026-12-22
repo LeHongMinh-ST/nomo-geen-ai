@@ -3,11 +3,7 @@ import type { AnswerKind, MessageModality } from '@prisma/client';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
-import {
-  HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES,
-  householdGoalLabel,
-  sensitiveGroupLabel,
-} from '../../../shared/household/household-profile.js';
+import { HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES } from '../../../shared/household/household-profile.js';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
@@ -16,13 +12,10 @@ import {
   hasQuestionCue,
   normalizeText,
 } from '../../../shared/text/text.util.js';
-import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import { displayDate } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
   AdvisoryService,
-  type DiagnosisFocus,
 } from '../../advisory/application/advisory.service.js';
 import {
   ADVISORY_REPOSITORY,
@@ -33,21 +26,16 @@ import type {
   IntentExtractionResult,
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
-import {
-  type IntentMode,
-  isCanonicalIntent,
-  isIntentMode,
-} from '../../ai-gateway/domain/intent.js';
+import type { IntentMode } from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
-import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
+import { guardPlannedCrops } from '../../capture/domain/planned-crop-guard.js';
 import {
   SAFETY_DECISION_PORT,
   type SafetyDecisionPort,
 } from '../../safety-decision/domain/safety-decision.port.js';
 import {
   ASSISTANT_POLICY_VERSION,
-  type AssistantAnswer,
   type AssistantAnswerKind,
   type AssistantResponse,
   type AssistantScreenContext,
@@ -67,6 +55,29 @@ import {
   sessionTurns,
 } from '../domain/follow-up.js';
 import {
+  type AdvisoryRequest,
+  answerHouseholdDataQuestion,
+  askExtraction,
+  askWhichUnit,
+  asRecord,
+  type CoreAnswer,
+  followUpClarify,
+  gardenCheckClarify,
+  isUniqueViolation,
+  isUseNowSkipReply,
+  mentionsSpecies,
+  modeForIntent,
+  namesUnit,
+  type RoutedAnswer,
+  type RouteInput,
+  resolveExtractionMode,
+  resolveModality,
+  selectPrimaryIntent,
+  stripUseNowTrigger,
+  withTasksSummary,
+} from './assistant-reply-support.js';
+import { ContextBuilder } from './context-builder.service.js';
+import {
   asksForPrescription,
   asksHowToPlant,
   type GardenCheckState,
@@ -76,8 +87,7 @@ import {
   resumeGardenCheck,
   unitAskedAbout,
   unitLabel,
-} from '../domain/garden-check.js';
-import { ContextBuilder } from './context-builder.service.js';
+} from './garden-check.js';
 import { SessionContextService } from './session-context.service.js';
 
 type AnswerKindEnum = AnswerKind;
@@ -349,12 +359,15 @@ export class AssistantService {
         kbVersion = routed.kbVersion;
         extraMetadata = routed.followUp ? { followUp: routed.followUp } : {};
       } else {
-        const extraction = await this.ai.extract(sourceText, {
-          householdId: actor.householdId,
-          conversationId: conversation.id,
-          policyVersion: ASSISTANT_POLICY_VERSION,
-          kbVersion: 'none',
-        });
+        const extraction = guardPlannedCrops(
+          sourceText,
+          await this.ai.extract(sourceText, {
+            householdId: actor.householdId,
+            conversationId: conversation.id,
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            kbVersion: 'none',
+          }),
+        );
         const captureExtraction: IntentExtractionResult = {
           ...extraction,
           items: extraction.items.filter((item) =>
@@ -418,15 +431,18 @@ export class AssistantService {
               modelVersion: 'policy.v1',
               promptVersion: 'assistant-profile-edit.v1',
             }
-          : await this.ai.extract(
+          : guardPlannedCrops(
               text,
-              {
-                householdId: actor.householdId,
-                conversationId: conversation.id,
-                policyVersion: ASSISTANT_POLICY_VERSION,
-                kbVersion: 'none',
-              },
-              sessionTurns(session),
+              await this.ai.extract(
+                text,
+                {
+                  householdId: actor.householdId,
+                  conversationId: conversation.id,
+                  policyVersion: ASSISTANT_POLICY_VERSION,
+                  kbVersion: 'none',
+                },
+                sessionTurns(session),
+              ),
             );
       const followUp =
         pendingReply ??
@@ -1619,422 +1635,4 @@ export class AssistantService {
         : {}),
     };
   }
-}
-
-function answerHouseholdDataQuestion(
-  text: string,
-  snapshot: ContextSnapshot,
-): {
-  core: CoreAnswer;
-  modelVersion: string;
-  promptVersion: string;
-  kbVersion: string;
-} | null {
-  const normalized = normalizeText(text);
-  if (
-    /\b(?:xu ly|the nao|lam sao|nhu the nao|nen|bi sau|bi benh|bi chua|phong tru|tri benh|cham soc|bon phan|thu hoach)\b/.test(
-      normalized,
-    )
-  ) {
-    return null;
-  }
-  const household = snapshot.household;
-  const farm = snapshot.farm;
-  const isAreaQuestion =
-    /\b(?:dien tich (?:cua )?(?:vuon|ho so|manh vuon|khu vuon|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la )?(?:gi|bao nhieu(?: m2|m²|met vuong)?)|(?:vuon|khu vuon|manh vuon)(?: nha)? (?:toi|minh|em)(?: rong| co dien tich)? (?:la )?bao nhieu(?: m2|m²|met vuong)?|bao nhieu (?:m2|m²|met vuong)(?![a-z0-9])|rong bao nhieu(?: m2|m²| met vuong)?)\b/.test(
-      normalized,
-    );
-  const isGroupQuestion =
-    /\b((?:nha )?(?:toi|minh) co (?:tre|tre nho|tre em|con nho|nguoi cao tuoi|ong ba|phu nu mang thai|ba bau|ai can chu y)|co (?:tre nho|nguoi cao tuoi|phu nu mang thai) khong|nhom can chu y(?: cua (?:toi|ho|gia dinh))?|nhom nao can chu y)\b/.test(
-      normalized,
-    );
-  const isGoalQuestion =
-    /\b(?:muc tieu(?: hien tai)?(?: cua)? (?:toi|minh|ho|gia dinh|san xuat)(?: hien tai)? (?:la|gom) (?:gi|nhung gi)|toi dang theo duoi muc tieu (?:gi|nao))\b/.test(
-      normalized,
-    );
-  const isCropQuestion =
-    /\b(?:(?:toi|minh|nha toi|vuon (?:nha )?toi) (?:dang )?(?:trong|nuoi) (?:gi|nhung gi|con gi|loai gi|nhung loai gi)|(?:cay trong|vat nuoi) cua (?:toi|minh|ho) (?:la|gom|co) (?:gi|nhung gi|nhung loai gi|loai gi|con gi)|don vi san xuat(?: cua (?:toi|minh|ho))? (?:la|gom|co) (?:gi|nhung gi|nhung loai gi))\b/.test(
-      normalized,
-    );
-  const isLocationQuestion =
-    /\b((?:toi|minh|nha toi) o (?:dau|tinh nao|xa nao|thanh pho nao)|dia ban(?: cua)? (?:toi|ho|gia dinh)|vi tri(?: cua)? (?:toi|ho|vuon)|dia chi(?: cua)? (?:toi|ho|gia dinh))\b/.test(
-      normalized,
-    );
-  const isFarmNameQuestion =
-    /\bten (?:vuon|khu vuon|manh vuon|ho so vuon)(?: cua (?:toi|minh|ho))? (?:la )?(?:gi|ten la gi|la gi)\b|\bvuon (?:nha )?(?:toi|minh) ten (?:la )?gi\b/.test(
-      normalized,
-    );
-  const isHouseholdNameQuestion =
-    /\bten (?:ho|gia dinh|nguoi dung)(?: cua (?:toi|ho|gia dinh))? (?:la )?gi\b|\btoi ten (?:la )?gi\b|\bho ten (?:cua )?toi (?:la )?gi\b/.test(
-      normalized,
-    );
-  const isSoilQuestion =
-    /\b(?:(?:loai dat|chat dat|dat trong|dat) (?:cua )?(?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|thuoc) (?:loai )?(?:dat )?(?:gi|nao)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:trong(?: tren)? |la )?(?:loai )?dat (?:gi|nao))\b/.test(
-      normalized,
-    );
-  const isWaterQuestion =
-    /\b(?:nguon nuoc(?: tuoi)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|lay tu|den tu) (?:dau|gi|nao)|nuoc tuoi (?:cua )?(?:vuon|toi|minh|ho)(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|lay tu|den tu) (?:gi|nao|dau)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:lay nuoc|tuoi nuoc|dung nguon nuoc)(?: tu)? (?:dau|gi|nao))\b/.test(
-      normalized,
-    );
-  const isFarmPurposeQuestion =
-    /\b(?:muc dich (?:san xuat|trong trot|trong rau|canh tac)?(?: cua)? (?:vuon|ho so|(?:toi|minh|ho))(?:(?: cua)? (?:nha )?(?:toi|minh|ho))? (?:la|dung de|de) (?:gi|nao)|vuon(?: nha)? (?:toi|minh)(?: dang)? (?:trong|canh tac) (?:de )?lam gi)\b/.test(
-      normalized,
-    );
-  if (
-    !isAreaQuestion &&
-    !isGroupQuestion &&
-    !isGoalQuestion &&
-    !isCropQuestion &&
-    !isLocationQuestion &&
-    !isFarmNameQuestion &&
-    !isHouseholdNameQuestion &&
-    !isSoilQuestion &&
-    !isWaterQuestion &&
-    !isFarmPurposeQuestion
-  ) {
-    return null;
-  }
-  const fallback = (field: string) => ({
-    core: {
-      kind: 'ANSWER' as const,
-      policyVersion: ASSISTANT_POLICY_VERSION,
-      answer: {
-        text: `Mình chưa có thông tin ${field} trong hồ sơ hộ. Bạn có thể nói để mình bổ sung trước khi cần dùng nhé.`,
-        citations: [],
-        answerKind: 'FALLBACK' as const,
-      },
-    },
-    modelVersion: 'policy.v1',
-    promptVersion: 'assistant-household-data.v1',
-    kbVersion: 'household:profile',
-  });
-  const grounded = (
-    message: string,
-    fields: string[],
-  ): {
-    core: CoreAnswer;
-    modelVersion: string;
-    promptVersion: string;
-    kbVersion: string;
-  } => ({
-    core: {
-      kind: 'ANSWER',
-      policyVersion: ASSISTANT_POLICY_VERSION,
-      answer: {
-        text: message,
-        citations: [
-          {
-            source: 'household_profile',
-            type: 'HOUSEHOLD',
-            id: household.householdId,
-            fields,
-          },
-        ],
-        answerKind: 'GROUNDED',
-      },
-    },
-    modelVersion: 'policy.v1',
-    promptVersion: 'assistant-household-data.v1',
-    kbVersion: 'household:profile',
-  });
-  if (isAreaQuestion) {
-    const area = snapshot.farm?.areaM2;
-    if (typeof area !== 'number') return fallback('diện tích vườn');
-    return grounded(`Theo hồ sơ vườn, diện tích là ${area} m².`, [
-      'farm.areaM2',
-    ]);
-  }
-  if (isGroupQuestion) {
-    const groups = household.sensitiveGroups;
-    if (!Array.isArray(groups) || groups.length === 0) {
-      return fallback('nhóm người cần chú ý');
-    }
-    return grounded(
-      `Hồ sơ hộ ghi nhận nhóm cần chú ý: ${groups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}.`,
-      ['household.sensitiveGroups'],
-    );
-  }
-  if (isGoalQuestion) {
-    const goals = household.goals;
-    if (!Array.isArray(goals) || goals.length === 0)
-      return fallback('mục tiêu sản xuất');
-    return grounded(
-      `Mục tiêu hiện tại của hộ: ${goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}.`,
-      ['household.goals'],
-    );
-  }
-  if (isCropQuestion) {
-    if (snapshot.units.length === 0)
-      return fallback('cây trồng/vật nuôi đang sản xuất');
-    return grounded(
-      `Hồ sơ đang ghi nhận: ${snapshot.units.map((unit) => unit.speciesLabel).join(', ')}.`,
-      ['units'],
-    );
-  }
-  if (isLocationQuestion) {
-    if (!household.provinceCode || !household.communeCode) {
-      return fallback('địa bàn');
-    }
-    return grounded(
-      `Hồ sơ hộ đang ghi nhận địa bàn mã ${household.communeCode}, ${household.provinceCode}.`,
-      ['household.provinceCode', 'household.communeCode'],
-    );
-  }
-  if (isFarmNameQuestion) {
-    if (!farm?.displayName) return fallback('tên vườn');
-    return grounded(`Tên vườn trong hồ sơ là ${farm.displayName}.`, [
-      'farm.displayName',
-    ]);
-  }
-  if (isHouseholdNameQuestion) {
-    if (!household.displayName) return fallback('tên hộ');
-    return grounded(`Hồ sơ hộ ghi nhận tên là ${household.displayName}.`, [
-      'household.displayName',
-    ]);
-  }
-  if (isSoilQuestion) {
-    if (!farm?.soilType) return fallback('loại đất vườn');
-    return grounded(`Theo hồ sơ vườn, loại đất là ${farm.soilType}.`, [
-      'farm.soilType',
-    ]);
-  }
-  if (isWaterQuestion) {
-    if (!farm?.waterSource) return fallback('nguồn nước vườn');
-    return grounded(`Theo hồ sơ vườn, nguồn nước là ${farm.waterSource}.`, [
-      'farm.waterSource',
-    ]);
-  }
-  if (isFarmPurposeQuestion) {
-    if (!farm?.purpose) return fallback('mục đích sản xuất của vườn');
-    return grounded(`Theo hồ sơ vườn, mục đích sản xuất là ${farm.purpose}.`, [
-      'farm.purpose',
-    ]);
-  }
-  return null;
-}
-
-interface RouteInput {
-  actor: AuthenticatedActor;
-  conversationId: string;
-  text: string;
-  modality: MessageModality;
-  snapshot: ContextSnapshot;
-  extraction: IntentExtractionResult;
-  primaryIntent: string;
-  screenContext?: AssistantScreenContext;
-  captureSessionId?: string;
-  requestedUnitId?: string;
-  requestedSiteId?: string;
-  session: SessionContext;
-  followUp: ResolvedFollowUp | null;
-}
-
-interface RoutedAnswer {
-  core: CoreAnswer;
-  modelVersion: string;
-  promptVersion: string;
-  kbVersion: string;
-  followUp?: FollowUpState;
-  gardenCheck?: GardenCheckState;
-}
-
-function gardenCheckClarify(
-  question: string,
-  options: Array<{ value: string; label: string }>,
-  gardenCheck: GardenCheckState,
-): RoutedAnswer {
-  return { ...followUpClarify(question, options), gardenCheck };
-}
-
-function askWhichUnit(
-  check: GardenCheckState,
-  choices: Array<{ value: string; label: string }>,
-): RoutedAnswer {
-  return gardenCheckClarify('Bạn đang hỏi cho cây hay con nào?', choices, {
-    ...check,
-    awaiting: 'UNIT',
-  });
-}
-
-/** The only crop is used for harvest questions, but not for "trồng" another. */
-function namesUnit(text: string, unit: { speciesLabel: string }): boolean {
-  return Boolean(
-    matchCareUnitByText(
-      [{ speciesLabel: unit.speciesLabel, site: { name: '' } }],
-      text,
-    ),
-  );
-}
-
-interface AdvisoryRequest {
-  actor: AuthenticatedActor;
-  conversationId: string;
-  question: string;
-  diagnosis?: DiagnosisFocus;
-  screenContext?: AssistantScreenContext;
-  snapshot: ContextSnapshot;
-  captureSessionId?: string;
-  requestedUnitId?: string;
-  requestedSiteId?: string;
-}
-
-function askExtraction(
-  text: string,
-  promptVersion: string,
-): IntentExtractionResult {
-  return {
-    mode: 'ASK',
-    confidence: 1,
-    items: [
-      {
-        intent: 'ask_question',
-        slots: { rawText: text },
-        confidence: 1,
-        rawQuote: text,
-      },
-    ],
-    modelVersion: 'policy.v1',
-    promptVersion,
-  };
-}
-
-function followUpClarify(
-  question: string,
-  options: Array<{ value: string; label: string }> = [],
-  followUp?: FollowUpState,
-) {
-  return {
-    core: {
-      kind: 'CLARIFY' as const,
-      policyVersion: ASSISTANT_POLICY_VERSION,
-      clarification: { question, options },
-    },
-    modelVersion: 'policy.v1',
-    promptVersion: 'assistant-follow-up.v1',
-    kbVersion: 'none',
-    ...(followUp ? { followUp } : {}),
-  };
-}
-
-interface CoreAnswer {
-  kind: AssistantResponse['kind'];
-  policyVersion: string;
-  answer?: AssistantAnswer;
-  clarification?: AssistantResponse['clarification'];
-  captureSessionId?: string;
-  draftVersion?: number;
-  blockedReason?: string;
-}
-
-function stripUseNowTrigger(text: string): {
-  triggered: boolean;
-  question: string;
-} {
-  if (!/^dung ngay\b/.test(normalizeText(text))) {
-    return { triggered: false, question: text };
-  }
-  const stripped = text.replace(/^\s*\S+\s+\S+\s*[:\-–]?\s*/u, '').trim();
-  return { triggered: true, question: stripped || text };
-}
-
-function isUseNowSkipReply(text: string): boolean {
-  return /\b(tra loi luon|bo qua|de sau|khong biet|chua biet|khong ro|chua ro)\b/.test(
-    normalizeText(text),
-  );
-}
-
-function mentionsSpecies(text: string): boolean {
-  const normalized = normalizeText(text);
-  return SPECIES_SEED.some((species) =>
-    [species.name, ...species.aliases].some((label) => {
-      const needle = normalizeText(label);
-      return (
-        needle.length > 0 &&
-        new RegExp(
-          `(?:^|[^a-z0-9])${escapeRegExp(needle)}(?:$|[^a-z0-9])`,
-        ).test(normalized)
-      );
-    }),
-  );
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function resolveModality(input: SendAssistantMessageInput): MessageModality {
-  if (input.modality === 'VOICE') return 'VOICE';
-  if (input.modality === 'CHIP') return 'CHIP';
-  if (input.modality === 'TEXT') return 'TEXT';
-  return input.transcript && !input.text ? 'VOICE' : 'TEXT';
-}
-
-function selectPrimaryIntent(extraction: IntentExtractionResult): string {
-  const canon = extraction.items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => isCanonicalIntent(item.intent))
-    .sort(
-      (left, right) =>
-        right.item.confidence - left.item.confidence ||
-        left.index - right.index,
-    );
-  return canon[0]?.item.intent ?? 'uncertain';
-}
-
-function modeForIntent(intent: string): IntentMode {
-  if (intent === 'safety_check') return 'SAFETY_CHECK';
-  if (intent === 'request_care_plan') return 'PLAN';
-  if (intent === 'ask_question') return 'ASK';
-  if (
-    intent === 'declare_farm_profile' ||
-    intent === 'update_farm_profile' ||
-    intent === 'update_production_unit' ||
-    intent === 'onboarding_conversation' ||
-    intent === 'update_household_profile'
-  ) {
-    return 'PROFILE';
-  }
-  if (isAllowedIntent(intent)) return 'LOG';
-  return 'UNCERTAIN';
-}
-
-function resolveExtractionMode(
-  extraction: IntentExtractionResult,
-  primaryIntent: string,
-): IntentMode {
-  if (isIntentMode(extraction.mode)) return extraction.mode;
-  return modeForIntent(primaryIntent);
-}
-
-function withTasksSummary(
-  summary: string,
-  tasks: Array<{ title: string; dueDate?: string; stage?: string }> = [],
-): string {
-  const stages = new Map<string, string[]>();
-  for (const task of tasks) {
-    const stage = task.stage ?? 'Việc cần làm';
-    const when = task.dueDate
-      ? `${displayDate(task.dueDate).slice(0, 5)} `
-      : '';
-    stages.set(stage, [...(stages.get(stage) ?? []), `${when}${task.title}`]);
-  }
-  const lines = [...stages].map(
-    ([stage, titles]) => `• ${stage}: ${titles.join('; ')}.`,
-  );
-  return [summary, ...lines].join('\n');
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === 'P2002'
-  );
 }

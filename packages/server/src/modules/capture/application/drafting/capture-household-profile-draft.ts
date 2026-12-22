@@ -1,14 +1,14 @@
 import type {
   CaptureDraftInput,
   FieldProvenance,
-} from '../../../shared/context/capture-draft.js';
-import { extractHouseholdSlots } from '../../../shared/text/slot-extraction.js';
-import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
-import { refreshMissingRequired } from '../domain/capture-flow.js';
+} from '../../../../shared/context/capture-draft.js';
+import { extractHouseholdSlots } from '../../../../shared/text/slot-extraction.js';
+import { normalizeHouseholdProfilePatch } from '../../../access-household/domain/household.js';
+import { refreshMissingRequired } from '../../domain/capture-flow.js';
 import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
-} from '../domain/household-planner.js';
+} from '../../domain/household-planner.js';
 import type { BuildContext } from './capture-build-context.js';
 import { slotEvidence } from './capture-draft-pure.js';
 import {

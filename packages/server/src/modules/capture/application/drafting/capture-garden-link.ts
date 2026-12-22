@@ -1,15 +1,13 @@
-import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
-import {
-  addDaysToDateString,
-  displayDate,
-} from '../../../shared/time/vietnam-time.js';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
+import { displayDate } from '../../../../shared/text/display-date.js';
+import { normalizeText } from '../../../../shared/text/text.util.js';
+import { addDaysToDateString } from '../../../../shared/time/vietnam-time.js';
 import {
   findDuplicateSite,
   type SiteLike,
   summarizeGardenArea,
-} from '../../farm-records/domain/farm-records.js';
-import { toVnDateString } from '../../safety-decision/domain/safety-time.js';
+} from '../../../farm-records/domain/farm-records.js';
+import { toVnDateString } from '../../../safety-decision/domain/safety-time.js';
 import {
   applyPlannedStart,
   renameAutoNamedSite,

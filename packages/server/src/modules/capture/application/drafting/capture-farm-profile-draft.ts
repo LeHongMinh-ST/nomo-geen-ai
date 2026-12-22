@@ -1,13 +1,13 @@
 import type {
   CaptureDraftInput,
   FieldProvenance,
-} from '../../../shared/context/capture-draft.js';
-import { householdGoalLabel } from '../../../shared/household/household-profile.js';
-import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
-import type { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
-import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
-import { refreshMissingRequired } from '../domain/capture-flow.js';
+} from '../../../../shared/context/capture-draft.js';
+import { householdGoalLabel } from '../../../../shared/household/household-profile.js';
+import { extractProfileSlots } from '../../../../shared/text/slot-extraction.js';
+import { normalizeText } from '../../../../shared/text/text.util.js';
+import type { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
+import { FARM_PROFILE_FIELDS } from '../../../farm-records/domain/farm-records.js';
+import { refreshMissingRequired } from '../../domain/capture-flow.js';
 import type { BuildContext } from './capture-build-context.js';
 import { slotEvidence, spokenArea } from './capture-draft-pure.js';
 

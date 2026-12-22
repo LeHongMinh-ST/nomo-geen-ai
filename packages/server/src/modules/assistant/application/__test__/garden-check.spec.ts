@@ -1,5 +1,5 @@
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
-import type { SessionContext } from '../follow-up.js';
+import type { SessionContext } from '../../domain/follow-up.js';
 import {
   asksForPrescription,
   asksHowToPlant,

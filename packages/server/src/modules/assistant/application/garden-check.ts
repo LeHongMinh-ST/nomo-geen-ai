@@ -5,7 +5,7 @@ import {
   normalizeText,
 } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import type { SessionContext } from './follow-up.js';
+import type { SessionContext } from '../domain/follow-up.js';
 
 /** A question answered from the household's own records, not from articles. */
 export type GardenCheckKind = 'HARVEST' | 'STANDARDS' | 'PRODUCT';

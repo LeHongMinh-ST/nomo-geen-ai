@@ -18,6 +18,7 @@ import {
 } from '../../../shared/household/household-profile.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { isEditIntent } from '../../../shared/text/edit-command.js';
+import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
@@ -33,7 +34,6 @@ import type {
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
-import { assertPlannedStartDate } from '../../farm-records/domain/farm-records.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import {
   ReferenceCatalogService,
@@ -61,20 +61,10 @@ import {
   type HouseholdProfileFieldFocus,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
+import { guardPlannedCrops } from '../domain/planned-crop-guard.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
 import { careTaskLinkOptions } from './capture-care-task-link.js';
 import { confirmCapture } from './capture-confirm.js';
-import { CaptureDraftBuilder } from './capture-draft-builder.js';
-import { renameAutoNamedSite } from './capture-draft-pure.js';
-import {
-  correctEditField,
-  isEditDraft,
-  openTaskOptions,
-} from './capture-edit-draft.js';
-import {
-  deferPlannedStart,
-  releasePlannedStart,
-} from './capture-garden-link.js';
 import { recordHarvest } from './capture-harvest-recorder.js';
 import {
   householdProvinceHint,
@@ -83,7 +73,21 @@ import {
   missingSlotLabels,
   presentCaptureSession,
 } from './capture-presenters.js';
-import { askForMissingSlot, plannedStartQuestion } from './capture-prompts.js';
+import { CaptureDraftBuilder } from './drafting/capture-draft-builder.js';
+import { renameAutoNamedSite } from './drafting/capture-draft-pure.js';
+import {
+  correctEditField,
+  isEditDraft,
+  openTaskOptions,
+} from './drafting/capture-edit-draft.js';
+import {
+  deferPlannedStart,
+  releasePlannedStart,
+} from './drafting/capture-garden-link.js';
+import {
+  askForMissingSlot,
+  plannedStartQuestion,
+} from './drafting/capture-prompts.js';
 import {
   asRecord,
   canonicalGoalValues,
@@ -99,7 +103,7 @@ import {
   setProfileDraftField,
   siteDraftForUnit,
   speciesCatalogStatus,
-} from './capture-support.js';
+} from './drafting/capture-support.js';
 
 const WHICH_SPECIES = 'Bạn muốn trồng/nuôi loại nào';
 
@@ -739,16 +743,18 @@ export class CaptureService {
         skipHandled = true;
       }
       if (!skipHandled) {
-        const extraction =
+        const extraction = guardPlannedCrops(
+          text,
           turnOptions?.preExtracted ??
-          (await this.ai.extract(text, {
-            householdId: actor.householdId,
-            ...(session.conversationId
-              ? { conversationId: session.conversationId }
-              : {}),
-            policyVersion: 'capture.policy.v1',
-            kbVersion: 'none',
-          }));
+            (await this.ai.extract(text, {
+              householdId: actor.householdId,
+              ...(session.conversationId
+                ? { conversationId: session.conversationId }
+                : {}),
+              policyVersion: 'capture.policy.v1',
+              kbVersion: 'none',
+            })),
+        );
         await this.recordAuditVersions(sessionId, {
           policyVersion: turnOptions?.auditVersions?.policyVersion,
           promptVersion:

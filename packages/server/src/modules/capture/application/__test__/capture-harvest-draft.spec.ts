@@ -1,5 +1,5 @@
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
-import { applyHarvestReply } from '../capture-harvest-draft.js';
+import { applyHarvestReply } from '../drafting/capture-harvest-draft.js';
 
 const harvest = (missing: string): CaptureDraftInput => ({
   operation: 'CREATE',

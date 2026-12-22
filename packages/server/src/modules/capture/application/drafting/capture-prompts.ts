@@ -1,5 +1,5 @@
-import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
-import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../shared/household/household-profile.js';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
+import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../../shared/household/household-profile.js';
 
 /** Asks for the day, plus what a new garden's profile still does not say. */
 export function plannedStartQuestion(drafts: CaptureDraftInput[]): string {

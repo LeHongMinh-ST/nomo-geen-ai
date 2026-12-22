@@ -1,4 +1,4 @@
-import type { IntentExtractionResult } from '../ai.ports.js';
+import type { IntentExtractionResult } from '../../../ai-gateway/domain/ai.ports.js';
 import { guardPlannedCrops } from '../planned-crop-guard.js';
 
 const read = (text: string, intent = 'uncertain') =>

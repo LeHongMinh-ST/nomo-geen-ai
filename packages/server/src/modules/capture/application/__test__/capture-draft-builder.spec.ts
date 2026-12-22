@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
 import { matchSpecies } from '../../../knowledge/domain/species-matcher.js';
-import { CaptureDraftBuilder } from '../capture-draft-builder.js';
-import { renameAutoNamedSite } from '../capture-draft-pure.js';
-import { describeDrafts } from '../capture-support.js';
+import { CaptureDraftBuilder } from '../drafting/capture-draft-builder.js';
+import { renameAutoNamedSite } from '../drafting/capture-draft-pure.js';
+import { describeDrafts } from '../drafting/capture-support.js';
 
 describe('CaptureDraftBuilder care events', () => {
   it('saves yesterday care events on yesterday and shows the date on confirm', async () => {

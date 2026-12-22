@@ -1,7 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import { type Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../../../app.module.js';
 import { CLOCK } from '../../../../shared/clock/clock.js';
@@ -15,30 +15,19 @@ import {
   toVnDateString,
 } from '../../domain/safety-time.js';
 import { SafetyDecisionService } from '../safety-decision.service.js';
+import {
+  SafetyIntegrationFixtures,
+  type TestHousehold,
+} from './safety-decision.integration-support.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
 const SAFETY_NOW = new Date('2026-12-21T03:00:00.000Z'); // 10:00 VN
 
-interface TestHousehold {
-  token: string;
-  accountId: string;
-  householdId: string;
-  headers: Record<string, string>;
-}
-
-interface TestUnit {
-  farmId: string;
-  siteId: string;
-  unitId: string;
-  speciesId: string;
-  speciesLabel: string;
-  domain: 'CROP' | 'LIVESTOCK' | 'AQUA';
-}
-
 describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   let app: NestFastifyApplication;
   let prisma: PrismaClient;
+  let fixtures: SafetyIntegrationFixtures;
   const runId = uuidv7().replace(/-/g, '').slice(-8);
   const households: TestHousehold[] = [];
   const createdFarmIds: string[] = [];
@@ -84,6 +73,17 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     configureApp(app);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
+    fixtures = new SafetyIntegrationFixtures({
+      app,
+      prisma,
+      runId,
+      households,
+      createdFarmIds,
+      createdSiteIds,
+      createdUnitIds,
+      createdCarePlanIds,
+      now: SAFETY_NOW,
+    });
 
     const cropProduct = await prisma.product.create({
       data: {
@@ -322,186 +322,11 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     await prisma?.$disconnect();
   });
 
-  async function registerHousehold(label: string): Promise<TestHousehold> {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/register',
-      payload: {
-        loginIdentifier: `safety-${runId}-${label}-${uuidv7()}@example.local`,
-        password: 'MatKhau123',
-        displayName: `Hộ test ${label}`,
-        provinceCode: '01',
-        communeCode: '00004',
-      },
-    });
-    expect(response.statusCode).toBe(201);
-    const body = response.json() as {
-      accessToken: string;
-      account: { accountId: string };
-      household: { householdId: string };
-    };
-    const household: TestHousehold = {
-      token: body.accessToken,
-      accountId: body.account.accountId,
-      householdId: body.household.householdId,
-      headers: { authorization: `Bearer ${body.accessToken}` },
-    };
-    households.push(household);
-    return household;
-  }
-
-  async function createUnit(
-    household: TestHousehold,
-    options: {
-      speciesId?: string;
-      speciesLabel?: string;
-      domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
-      siteName?: string;
-    } = {},
-  ): Promise<TestUnit> {
-    const farm = await prisma.farm.create({
-      data: {
-        id: uuidv7(),
-        householdId: household.householdId,
-        displayName: `Farm ${runId}`,
-        provinceCode: '01',
-        communeCode: '00004',
-        isDefault: true,
-      },
-    });
-    createdFarmIds.push(farm.id);
-    const site = await prisma.site.create({
-      data: {
-        id: uuidv7(),
-        farmId: farm.id,
-        type: options.domain === 'AQUA' ? 'AO' : 'LUONG',
-        name: options.siteName ?? `Khu ${runId}`,
-      },
-    });
-    createdSiteIds.push(site.id);
-    const speciesLabel = options.speciesLabel ?? 'Dưa leo';
-    const unit = await prisma.productionUnit.create({
-      data: {
-        id: uuidv7(),
-        siteId: site.id,
-        domain: options.domain ?? 'CROP',
-        speciesId: options.speciesId ?? 'CROP_CUCUMBER',
-        speciesLabel,
-        catalogStatus: 'VERIFIED',
-        startDate: SAFETY_NOW,
-      },
-    });
-    createdUnitIds.push(unit.id);
-    return {
-      farmId: farm.id,
-      siteId: site.id,
-      unitId: unit.id,
-      speciesId: options.speciesId ?? 'CROP_CUCUMBER',
-      speciesLabel,
-      domain: options.domain ?? 'CROP',
-    };
-  }
-
-  async function postCheck(
-    household: TestHousehold,
-    payload: Record<string, unknown>,
-  ) {
-    return app.inject({
-      method: 'POST',
-      url: '/api/v1/safety/checks',
-      headers: household.headers,
-      payload,
-    });
-  }
-
-  async function createCareTask(
-    household: TestHousehold,
-    unit: TestUnit,
-    taskType: string,
-    options: { status?: 'PENDING' | 'SKIPPED' | 'OVERDUE' } = {},
-  ) {
-    let plan = await prisma.carePlan.findFirst({
-      where: {
-        householdId: household.householdId,
-        unitId: unit.unitId,
-        status: 'ACTIVE',
-      },
-    });
-    if (!plan) {
-      plan = await prisma.carePlan.create({
-        data: {
-          id: uuidv7(),
-          householdId: household.householdId,
-          unitId: unit.unitId,
-          templateId: uuidv7(),
-          templateVersion: 1,
-          status: 'ACTIVE',
-          startDate: new Date('2026-12-20T00:00:00.000Z'),
-          confirmedAt: SAFETY_NOW,
-        },
-      });
-      createdCarePlanIds.push(plan.id);
-    }
-    const task = await prisma.careTask.create({
-      data: {
-        id: uuidv7(),
-        planId: plan.id,
-        unitId: unit.unitId,
-        title: `Việc ${taskType}`,
-        taskType,
-        dueDate: new Date('2026-12-21T00:00:00.000Z'),
-        status: options.status ?? 'PENDING',
-        safetyRequired: true,
-      },
-    });
-    return task;
-  }
-
-  async function createApplicationDraft(
-    household: TestHousehold,
-    unit: TestUnit,
-    text: string,
-    patch: Record<string, unknown>,
-  ) {
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/api/v1/capture/sessions',
-      headers: household.headers,
-      payload: { unitId: unit.unitId },
-    });
-    expect(sessionResponse.statusCode).toBe(201);
-    const sessionId = sessionResponse.json().sessionId as string;
-    const turnResponse = await app.inject({
-      method: 'POST',
-      url: `/api/v1/capture/sessions/${sessionId}/turns`,
-      headers: household.headers,
-      payload: { text },
-    });
-    expect(turnResponse.statusCode).toBe(201);
-    const turnBody = turnResponse.json();
-    expect(turnBody.state).toBe('CONFIRMING');
-    const drafts = await prisma.entityDraft.findMany({
-      where: { sessionId, entityType: 'EVENT_LOG' },
-    });
-    expect(drafts.length).toBeGreaterThan(0);
-    for (const draft of drafts) {
-      const payload = {
-        ...(draft.payload as Record<string, unknown>),
-        ...patch,
-      };
-      await prisma.entityDraft.update({
-        where: { id: draft.id },
-        data: { payload: payload as Prisma.InputJsonValue },
-      });
-    }
-    return { sessionId, draftVersion: turnBody.draftVersion as number };
-  }
-
   it('never returns A when withholdDays is null/missing, product unknown/unapproved or required data absent', async () => {
-    const household = await registerHousehold('missing');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('missing');
+    const unit = await fixtures.createUnit(household);
 
-    const nullPhi = await postCheck(household, {
+    const nullPhi = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: missingWithholdProductKey,
@@ -518,7 +343,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(nullPhi.json().safeFrom).toBeUndefined();
     expect(nullPhi.json().dataCompleteness).toBeLessThan(100);
 
-    const unapproved = await postCheck(household, {
+    const unapproved = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: unapprovedProductKey,
@@ -531,7 +356,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(unapproved.json().reasonCodes).toContain('PRODUCT_NOT_APPROVED');
     expect(unapproved.json().safeFrom).toBeUndefined();
 
-    const unknown = await postCheck(household, {
+    const unknown = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: `NO_SUCH_${runId}`,
@@ -541,7 +366,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(unknown.json().verdict).toBe('B');
     expect(unknown.json().reasonCodes).toContain('PRODUCT_NOT_FOUND');
 
-    const missingProduct = await postCheck(household, {
+    const missingProduct = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       outputType: 'PRODUCE',
@@ -550,7 +375,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(missingProduct.json().verdict).toBe('B');
     expect(missingProduct.json().reasonCodes).toContain('PRODUCT_REQUIRED');
 
-    const missingAppliedAt = await postCheck(household, {
+    const missingAppliedAt = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -562,7 +387,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       'APPLIED_AT_REQUIRED',
     );
 
-    const missingOutputType = await postCheck(household, {
+    const missingOutputType = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       productKey: cropProductKey,
       productVersion: 1,
@@ -586,10 +411,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('returns C with reasonCodes for contraindicated output types and never creates windows for API checks', async () => {
-    const household = await registerHousehold('contra');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('contra');
+    const unit = await fixtures.createUnit(household);
 
-    const response = await postCheck(household, {
+    const response = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -616,10 +441,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('evaluates multiple output types and multiple doses with date-only 23:59 VN rule', async () => {
-    const household = await registerHousehold('multi');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('multi');
+    const unit = await fixtures.createUnit(household);
 
-    const meat = await postCheck(household, {
+    const meat = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -627,7 +452,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       outputType: 'MEAT',
       appliedAt: '2026-12-15',
     });
-    const produce = await postCheck(household, {
+    const produce = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -635,7 +460,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       outputType: 'PRODUCE',
       appliedAt: '2026-12-15',
     });
-    const egg = await postCheck(household, {
+    const egg = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -652,7 +477,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(produce.json().appliedAt).toBe('2026-12-15T16:59:00.000Z');
     expect(egg.json().verdict).toBe('C');
 
-    const doses = await postCheck(household, {
+    const doses = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -666,7 +491,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(doses.json().remainingDays).toBeGreaterThanOrEqual(0);
 
     const recentIso = new Date(SAFETY_NOW.getTime() - DAY_MS).toISOString();
-    const preHarvestActive = await postCheck(household, {
+    const preHarvestActive = await fixtures.postCheck(household, {
       checkType: 'PRE_HARVEST',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -687,7 +512,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(produce.json().checkType).toBe('PRE_ACTION');
 
     const oldIso = new Date(SAFETY_NOW.getTime() - 30 * DAY_MS).toISOString();
-    const preHarvestSafe = await postCheck(household, {
+    const preHarvestSafe = await fixtures.postCheck(household, {
       checkType: 'PRE_HARVEST',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -704,9 +529,9 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('rejects impossible appliedAt calendar datetime with 400', async () => {
-    const household = await registerHousehold('baddate');
-    const unit = await createUnit(household);
-    const invalid = await postCheck(household, {
+    const household = await fixtures.registerHousehold('baddate');
+    const unit = await fixtures.createUnit(household);
+    const invalid = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: unit.unitId,
       productKey: cropProductKey,
@@ -719,11 +544,13 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('scopes siteId ownership and active windows by site, excluding SUPERSEDED', async () => {
-    const household = await registerHousehold('sitescope');
-    const unitA = await createUnit(household, { siteName: 'Khu A' });
-    const unitB = await createUnit(household, { siteName: 'Khu B' });
-    const other = await registerHousehold('sitescope-other');
-    const otherUnit = await createUnit(other, { siteName: 'Khu khác' });
+    const household = await fixtures.registerHousehold('sitescope');
+    const unitA = await fixtures.createUnit(household, { siteName: 'Khu A' });
+    const unitB = await fixtures.createUnit(household, { siteName: 'Khu B' });
+    const other = await fixtures.registerHousehold('sitescope-other');
+    const otherUnit = await fixtures.createUnit(other, {
+      siteName: 'Khu khác',
+    });
 
     const windowId = uuidv7();
     await prisma.safetyWindow.create({
@@ -743,7 +570,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       },
     });
 
-    const crossStandards = await postCheck(household, {
+    const crossStandards = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       siteId: otherUnit.siteId,
       criteriaKey,
@@ -751,14 +578,14 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(crossStandards.statusCode).toBe(404);
 
-    const crossPreHarvest = await postCheck(household, {
+    const crossPreHarvest = await fixtures.postCheck(household, {
       checkType: 'PRE_HARVEST',
       siteId: otherUnit.siteId,
       outputType: 'PRODUCE',
     });
     expect(crossPreHarvest.statusCode).toBe(404);
 
-    const crossPreAction = await postCheck(household, {
+    const crossPreAction = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       siteId: otherUnit.siteId,
       productKey: cropProductKey,
@@ -768,7 +595,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(crossPreAction.statusCode).toBe(404);
 
-    const siteBStandards = await postCheck(household, {
+    const siteBStandards = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       siteId: unitB.siteId,
       criteriaKey,
@@ -785,7 +612,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       );
     expect(harvestRuleB?.reasonCodes).not.toContain('ACTIVE_WITHHOLD_WINDOW');
 
-    const siteBPreHarvest = await postCheck(household, {
+    const siteBPreHarvest = await fixtures.postCheck(household, {
       checkType: 'PRE_HARVEST',
       siteId: unitB.siteId,
       outputType: 'PRODUCE',
@@ -800,7 +627,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(storedSiteBCheck.siteId).toBe(unitB.siteId);
 
-    const siteAStandards = await postCheck(household, {
+    const siteAStandards = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       siteId: unitA.siteId,
       criteriaKey,
@@ -819,7 +646,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       where: { id: windowId },
       data: { status: 'SUPERSEDED' },
     });
-    const afterSuperseded = await postCheck(household, {
+    const afterSuperseded = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       siteId: unitA.siteId,
       criteriaKey,
@@ -846,12 +673,12 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('captures cà chua/cà rốt as PRODUCE with windows and answers harvest question', async () => {
-    const household = await registerHousehold('produce');
-    const tomato = await createUnit(household, {
+    const household = await fixtures.registerHousehold('produce');
+    const tomato = await fixtures.createUnit(household, {
       siteName: 'Vườn cà chua',
       speciesLabel: 'Cà chua',
     });
-    const carrot = await createUnit(household, {
+    const carrot = await fixtures.createUnit(household, {
       siteName: 'Vườn cà rốt',
       speciesLabel: 'Cà rốt',
     });
@@ -931,8 +758,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('commits Capture record_input_application with EventLog + SafetyWindow + outbox, then answers harvest question with data', async () => {
-    const household = await registerHousehold('capture');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('capture');
+    const unit = await fixtures.createUnit(household);
 
     const sessionResponse = await app.inject({
       method: 'POST',
@@ -1067,7 +894,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(statusResponse.json().remainingDays).toBeGreaterThan(0);
     expect(statusResponse.json().windows).toHaveLength(1);
 
-    const preHarvestStatus = await postCheck(household, {
+    const preHarvestStatus = await fixtures.postCheck(household, {
       checkType: 'PRE_HARVEST',
       unitId: unit.unitId,
       outputType: 'PRODUCE',
@@ -1110,8 +937,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('CLARIFYs without discarding when product/time missing, and supports clarification before commit', async () => {
-    const household = await registerHousehold('clarify');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('clarify');
+    const unit = await fixtures.createUnit(household);
 
     const sessionResponse = await app.inject({
       method: 'POST',
@@ -1174,8 +1001,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('blocks contraindicated Capture commit (no EventLog/window) and blocks missing-withhold without fake window', async () => {
-    const contraHousehold = await registerHousehold('capture-contra');
-    const contraUnit = await createUnit(contraHousehold, {
+    const contraHousehold = await fixtures.registerHousehold('capture-contra');
+    const contraUnit = await fixtures.createUnit(contraHousehold, {
       speciesId: 'LIVESTOCK_CHICKEN',
       speciesLabel: 'Gà',
       domain: 'LIVESTOCK',
@@ -1234,8 +1061,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(stillSession.json().state).toBe('CONFIRMING');
 
-    const noPhiHousehold = await registerHousehold('capture-nophi');
-    const noPhiUnit = await createUnit(noPhiHousehold);
+    const noPhiHousehold = await fixtures.registerHousehold('capture-nophi');
+    const noPhiUnit = await fixtures.createUnit(noPhiHousehold);
     const noPhiSession = await app.inject({
       method: 'POST',
       url: '/api/v1/capture/sessions',
@@ -1313,8 +1140,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('returns CLARIFY/BLOCKED when no application was recorded instead of inventing a date', async () => {
-    const household = await registerHousehold('norecord');
-    await createUnit(household);
+    const household = await fixtures.registerHousehold('norecord');
+    await fixtures.createUnit(household);
     const ask = await app.inject({
       method: 'POST',
       url: '/api/v1/advisory/questions',
@@ -1331,10 +1158,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('evaluates VietGAP internal checklist from missing to sufficient data with disclaimer', async () => {
-    const household = await registerHousehold('standards');
-    const unit = await createUnit(household);
+    const household = await fixtures.registerHousehold('standards');
+    const unit = await fixtures.createUnit(household);
 
-    const missingResponse = await postCheck(household, {
+    const missingResponse = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       unitId: unit.unitId,
       criteriaKey,
@@ -1449,7 +1276,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(plantingEvent.id).toBeTruthy();
 
-    const okResponse = await postCheck(household, {
+    const okResponse = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       unitId: unit.unitId,
       criteriaKey,
@@ -1473,7 +1300,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       ]),
     );
 
-    const unapprovedCriteria = await postCheck(household, {
+    const unapprovedCriteria = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       unitId: unit.unitId,
       criteriaKey,
@@ -1505,10 +1332,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('isolates households for checks/status/windows/advisory', async () => {
-    const householdA = await registerHousehold('iso-a');
-    const householdB = await registerHousehold('iso-b');
-    const unitA = await createUnit(householdA);
-    const unitB = await createUnit(householdB);
+    const householdA = await fixtures.registerHousehold('iso-a');
+    const householdB = await fixtures.registerHousehold('iso-b');
+    const unitA = await fixtures.createUnit(householdA);
+    const unitB = await fixtures.createUnit(householdB);
 
     await prisma.safetyWindow.create({
       data: {
@@ -1541,7 +1368,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(windowsCross.statusCode).toBe(404);
 
-    const checkCross = await postCheck(householdB, {
+    const checkCross = await fixtures.postCheck(householdB, {
       checkType: 'PRE_ACTION',
       unitId: unitA.unitId,
       productKey: cropProductKey,
@@ -1551,7 +1378,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(checkCross.statusCode).toBe(404);
 
-    const standardsCross = await postCheck(householdB, {
+    const standardsCross = await fixtures.postCheck(householdB, {
       checkType: 'STANDARDS',
       unitId: unitA.unitId,
       criteriaKey,
@@ -1597,10 +1424,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('completes a PRE_ACTION safety task atomically through Capture confirm and replays idempotently', async () => {
-    const household = await registerHousehold('task-preaction');
-    const unit = await createUnit(household);
-    const task = await createCareTask(household, unit, 'fertilize');
-    const draft = await createApplicationDraft(
+    const household = await fixtures.registerHousehold('task-preaction');
+    const unit = await fixtures.createUnit(household);
+    const task = await fixtures.createCareTask(household, unit, 'fertilize');
+    const draft = await fixtures.createApplicationDraft(
       household,
       unit,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1681,10 +1508,10 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('rejects completing a PRE_HARVEST task through Capture confirm without committing', async () => {
-    const household = await registerHousehold('task-harvest-capture');
-    const unit = await createUnit(household);
-    const harvest = await createCareTask(household, unit, 'harvest');
-    const draft = await createApplicationDraft(
+    const household = await fixtures.registerHousehold('task-harvest-capture');
+    const unit = await fixtures.createUnit(household);
+    const harvest = await fixtures.createCareTask(household, unit, 'harvest');
+    const draft = await fixtures.createApplicationDraft(
       household,
       unit,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1729,13 +1556,13 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     ).toBe(0);
   });
   it('rejects Capture careTaskId across households, skipped tasks and verdict C without committing', async () => {
-    const householdA = await registerHousehold('task-owner-a');
-    const householdB = await registerHousehold('task-owner-b');
-    const unitA = await createUnit(householdA);
-    const unitB = await createUnit(householdB);
-    const taskA = await createCareTask(householdA, unitA, 'spray');
+    const householdA = await fixtures.registerHousehold('task-owner-a');
+    const householdB = await fixtures.registerHousehold('task-owner-b');
+    const unitA = await fixtures.createUnit(householdA);
+    const unitB = await fixtures.createUnit(householdB);
+    const taskA = await fixtures.createCareTask(householdA, unitA, 'spray');
 
-    const crossDraft = await createApplicationDraft(
+    const crossDraft = await fixtures.createApplicationDraft(
       householdB,
       unitB,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1762,10 +1589,15 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       }),
     ).toBe(0);
 
-    const skippedTask = await createCareTask(householdB, unitB, 'spray', {
-      status: 'SKIPPED',
-    });
-    const skippedDraft = await createApplicationDraft(
+    const skippedTask = await fixtures.createCareTask(
+      householdB,
+      unitB,
+      'spray',
+      {
+        status: 'SKIPPED',
+      },
+    );
+    const skippedDraft = await fixtures.createApplicationDraft(
       householdB,
       unitB,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1790,8 +1622,12 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       ).status,
     ).toBe('SKIPPED');
 
-    const contraTask = await createCareTask(householdB, unitB, 'spray');
-    const contraDraft = await createApplicationDraft(
+    const contraTask = await fixtures.createCareTask(
+      householdB,
+      unitB,
+      'spray',
+    );
+    const contraDraft = await fixtures.createApplicationDraft(
       householdB,
       unitB,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1828,9 +1664,9 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('blocks PRE_HARVEST task completion until safety check passes, then completes idempotently', async () => {
-    const household = await registerHousehold('task-harvest');
-    const unit = await createUnit(household);
-    const harvest = await createCareTask(household, unit, 'harvest');
+    const household = await fixtures.registerHousehold('task-harvest');
+    const unit = await fixtures.createUnit(household);
+    const harvest = await fixtures.createCareTask(household, unit, 'harvest');
 
     const blocked = await app.inject({
       method: 'POST',
@@ -1858,9 +1694,9 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       }),
     ).toBe(0);
 
-    const safeHousehold = await registerHousehold('task-harvest-safe');
-    const safeUnit = await createUnit(safeHousehold);
-    const draft = await createApplicationDraft(
+    const safeHousehold = await fixtures.registerHousehold('task-harvest-safe');
+    const safeUnit = await fixtures.createUnit(safeHousehold);
+    const draft = await fixtures.createApplicationDraft(
       safeHousehold,
       safeUnit,
       `Hôm qua phun ${cropProductName} cho dưa leo`,
@@ -1876,7 +1712,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       },
     });
     expect(capture.statusCode).toBe(201);
-    const safeHarvest = await createCareTask(
+    const safeHarvest = await fixtures.createCareTask(
       safeHousehold,
       safeUnit,
       'harvest',
@@ -1931,8 +1767,8 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
   });
 
   it('evaluates AQUA output withhold and uses the domain-specific standards checklist', async () => {
-    const household = await registerHousehold('domains');
-    const aquaUnit = await createUnit(household, {
+    const household = await fixtures.registerHousehold('domains');
+    const aquaUnit = await fixtures.createUnit(household, {
       speciesId: 'AQUA_TILAPIA',
       speciesLabel: 'Cá rô phi',
       domain: 'AQUA',
@@ -1962,7 +1798,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     createdProductIds.push(aquaProduct.id);
 
-    const aquaCheck = await postCheck(household, {
+    const aquaCheck = await fixtures.postCheck(household, {
       checkType: 'PRE_ACTION',
       unitId: aquaUnit.unitId,
       productKey: aquaProduct.productKey,
@@ -1999,7 +1835,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     createdCriteriaIds.push(criteria.id);
 
-    const standards = await postCheck(household, {
+    const standards = await fixtures.postCheck(household, {
       checkType: 'STANDARDS',
       unitId: aquaUnit.unitId,
     });

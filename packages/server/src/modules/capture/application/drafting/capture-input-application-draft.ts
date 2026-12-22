@@ -1,11 +1,11 @@
 import type {
   CaptureDraftInput,
   FieldProvenance,
-} from '../../../shared/context/capture-draft.js';
-import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
-import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import type { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
-import { refreshMissingRequired } from '../domain/capture-flow.js';
+} from '../../../../shared/context/capture-draft.js';
+import { inferOutputTypeFromText } from '../../../../shared/text/output-type.util.js';
+import { matchCareUnitByText } from '../../../../shared/text/unit-match.js';
+import type { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
+import { refreshMissingRequired } from '../../domain/capture-flow.js';
 import type { BuildContext } from './capture-build-context.js';
 import {
   detectInputEventType,

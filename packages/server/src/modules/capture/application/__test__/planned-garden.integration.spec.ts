@@ -11,7 +11,6 @@ import {
 } from '../../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
-import { guardPlannedCrops } from '../../../ai-gateway/domain/planned-crop-guard.js';
 import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';
 import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
@@ -21,6 +20,7 @@ import { ReferenceCatalogService } from '../../../knowledge/application/referenc
 import { PrismaKnowledgeRepository } from '../../../knowledge/infrastructure/prisma-knowledge.repository.js';
 import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../../safety-decision/infrastructure/prisma-safety.repository.js';
+import { guardPlannedCrops } from '../../domain/planned-crop-guard.js';
 import { PrismaCaptureRepository } from '../../infrastructure/prisma-capture.repository.js';
 import { CaptureService } from '../capture.service.js';
 

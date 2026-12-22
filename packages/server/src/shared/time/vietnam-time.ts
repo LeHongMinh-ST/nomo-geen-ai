@@ -13,13 +13,6 @@ export function addDaysToDateString(date: string, days: number): string {
   return base.toISOString().slice(0, 10);
 }
 
-export function daysBetweenDateStrings(from: string, to: string): number {
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
-      86_400_000,
-  );
-}
-
 /** Prisma `@db.Date` values are stored as UTC midnight of the business date. */
 export function dateStringToUtcDate(date: string): Date {
   return new Date(`${date}T00:00:00.000Z`);
@@ -41,10 +34,6 @@ export function isValidDateString(value: unknown): value is string {
 }
 
 export const TIME_STRING_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-/** Formats a YYYY-MM-DD business date for Vietnamese display: 22/12/2026. */
-export function displayDate(value: string): string {
-  return value.split('-').reverse().join('/');
-}
 
 export function isValidTimeString(value: unknown): value is string {
   return typeof value === 'string' && TIME_STRING_PATTERN.test(value);

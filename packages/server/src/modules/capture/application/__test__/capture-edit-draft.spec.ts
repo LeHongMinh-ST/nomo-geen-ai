@@ -5,7 +5,7 @@ import {
   buildEditDrafts,
   correctEditField,
   type EditDraftInput,
-} from '../capture-edit-draft.js';
+} from '../drafting/capture-edit-draft.js';
 
 function unit(id: string, speciesLabel: string, domain = 'CROP') {
   return {

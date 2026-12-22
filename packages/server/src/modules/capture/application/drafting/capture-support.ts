@@ -2,7 +2,7 @@ import type { EntityDraft } from '@prisma/client';
 import type {
   CaptureDraftInput,
   FieldProvenance,
-} from '../../../shared/context/capture-draft.js';
+} from '../../../../shared/context/capture-draft.js';
 import {
   describeHouseholdProfilePayload,
   HOUSEHOLD_GOAL_LABELS,
@@ -10,24 +10,22 @@ import {
   resolveHouseholdGoalInput,
   resolveSensitiveGroupInput,
   SENSITIVE_GROUP_LABELS,
-} from '../../../shared/household/household-profile.js';
-import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
+} from '../../../../shared/household/household-profile.js';
+import { displayDate } from '../../../../shared/text/display-date.js';
+import { extractProfileSlots } from '../../../../shared/text/slot-extraction.js';
 import {
   normalizeText,
   parseVietnameseNumber,
   VI_NUMBER_TOKEN_SOURCE,
-} from '../../../shared/text/text.util.js';
-import {
-  addDaysToDateString,
-  displayDate,
-} from '../../../shared/time/vietnam-time.js';
+} from '../../../../shared/text/text.util.js';
+import { addDaysToDateString } from '../../../../shared/time/vietnam-time.js';
 import {
   DAY_MS,
   formatVnDateTime,
   parseSingleAppliedAt,
   toVnDateString,
-} from '../../safety-decision/domain/safety-time.js';
-import type { CaptureSessionContext } from '../domain/capture.types.js';
+} from '../../../safety-decision/domain/safety-time.js';
+import type { CaptureSessionContext } from '../../domain/capture.types.js';
 
 type DbDraft = EntityDraft;
 

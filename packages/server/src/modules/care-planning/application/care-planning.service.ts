@@ -20,13 +20,13 @@ import {
 } from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { displayDate } from '../../../shared/text/display-date.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
+import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
-  daysBetweenDateStrings,
-  displayDate,
   isValidDateString,
   isValidTimeString,
   toVietnamDateString,
@@ -34,7 +34,6 @@ import {
   VIETNAM_TIMEZONE,
 } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import { assertPlannedStartDate } from '../../farm-records/domain/farm-records.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
 import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
@@ -50,7 +49,7 @@ import {
   parseCareTemplate,
 } from '../domain/care-planning.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
-import { growthOf } from '../domain/growth-stage.js';
+import { daysBetweenDateStrings, growthOf } from '../domain/growth-stage.js';
 import { parseDailyForecast } from './care-forecast.js';
 import { CareReminderScheduler } from './care-reminder.scheduler.js';
 import { vietnamDayRangeUtc } from './care-reminder-time.js';

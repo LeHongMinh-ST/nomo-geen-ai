@@ -17,7 +17,7 @@ import { SafetyDecisionService } from '../../safety-decision/application/safety-
 import {
   inferOutputTypeFromDomain,
   isUniqueViolation,
-} from './capture-support.js';
+} from './drafting/capture-support.js';
 
 export interface HarvestServices {
   prisma: PrismaService;

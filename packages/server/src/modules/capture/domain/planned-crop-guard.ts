@@ -1,10 +1,10 @@
-import {
-  declaresGarden,
-  isPlantingPlan,
-} from '../../../shared/text/planned-crop.js';
+import type {
+  ExtractedIntent,
+  IntentExtractionResult,
+} from '../../ai-gateway/domain/ai.ports.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import { matchSpecies } from '../../knowledge/domain/species-matcher.js';
-import type { ExtractedIntent, IntentExtractionResult } from './ai.ports.js';
+import { declaresGarden, isPlantingPlan } from './planned-crop.js';
 
 const CATALOG = SPECIES_SEED.map((species) => ({
   ...species,

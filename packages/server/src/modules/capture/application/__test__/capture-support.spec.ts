@@ -4,7 +4,7 @@ import {
   detectInputEventType,
   parseAppliedAtFromText,
   parseQuantityFromText,
-} from '../capture-support.js';
+} from '../drafting/capture-support.js';
 
 describe('Capture support parsing', () => {
   const now = new Date('2026-12-22T03:00:00.000Z');

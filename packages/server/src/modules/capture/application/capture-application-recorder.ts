@@ -20,7 +20,7 @@ import {
   SafetyDecisionService,
 } from '../../safety-decision/application/safety-decision.service.js';
 import { REASON } from '../../safety-decision/domain/safety-policy.js';
-import { isUniqueViolation } from './capture-support.js';
+import { isUniqueViolation } from './drafting/capture-support.js';
 
 const CARE_TASK_APPLICATION_EVENTS: Record<string, EventType> = {
   fertilize: 'FERTILIZING',

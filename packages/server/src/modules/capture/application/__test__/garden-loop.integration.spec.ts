@@ -32,7 +32,8 @@ const url = integrationDatabaseUrl();
   }) as unknown as PrismaService;
   const extract = vi.fn();
   const templateId = uuidv7();
-  const today = toVietnamDateString(new Date());
+  const NOW = new Date('2026-12-18T03:00:00.000Z');
+  const today = toVietnamDateString(NOW);
   const day = (offset: number) => addDaysToDateString(today, offset);
   let actor: { accountId: string; householdId: string };
   let unitId: string;
@@ -42,6 +43,7 @@ const url = integrationDatabaseUrl();
   let care: CarePlanningService;
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     actor = { accountId: uuidv7(), householdId: uuidv7() };
     await prisma.account.create({
       data: {
@@ -128,7 +130,7 @@ const url = integrationDatabaseUrl();
         ],
       } as never,
     });
-    const clock = { now: () => new Date() };
+    const clock = { now: () => NOW };
     const households = new HouseholdService(new PrismaAccessRepository(prisma));
     const knowledge = new PrismaKnowledgeRepository(prisma);
     const catalog = new ReferenceCatalogService(knowledge);
@@ -189,6 +191,7 @@ const url = integrationDatabaseUrl();
     await prisma.household.deleteMany({ where: { id: actor.householdId } });
     await prisma.account.deleteMany({ where: { id: actor.accountId } });
     await prisma.$disconnect();
+    vi.useRealTimers();
   });
 
   async function say(intent: string, text: string, answers: string[] = []) {
@@ -307,7 +310,7 @@ const url = integrationDatabaseUrl();
         unitId,
         siteId,
         eventType: 'PESTICIDE_APPLICATION',
-        occurredAt: new Date(Date.now() - 2 * 86_400_000),
+        occurredAt: new Date(NOW.getTime() - 2 * 86_400_000),
         timePrecision: 'EXACT',
         source: 'MANUAL',
         payload: { outputType: 'PRODUCE' },
@@ -324,8 +327,8 @@ const url = integrationDatabaseUrl();
         productKey: 'TEST',
         productVersion: 1,
         withholdDays: 7,
-        appliedAt: new Date(Date.now() - 2 * 86_400_000),
-        safeFrom: new Date(Date.now() + 5 * 86_400_000),
+        appliedAt: new Date(NOW.getTime() - 2 * 86_400_000),
+        safeFrom: new Date(NOW.getTime() + 5 * 86_400_000),
         policyVersion: 'test',
       },
     });

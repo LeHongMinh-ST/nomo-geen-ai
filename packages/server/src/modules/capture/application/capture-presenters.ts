@@ -7,7 +7,11 @@ import type {
 import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import type { HouseholdService } from '../../access-household/application/household.service.js';
 import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
-import { asArray, asRecord, asStringArray } from './capture-support.js';
+import {
+  asArray,
+  asRecord,
+  asStringArray,
+} from './drafting/capture-support.js';
 
 export async function householdSnapshot(
   households: HouseholdService,

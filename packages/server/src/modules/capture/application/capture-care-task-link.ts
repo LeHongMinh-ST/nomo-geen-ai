@@ -1,8 +1,8 @@
 import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
+import { displayDate } from '../../../shared/text/display-date.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   addDaysToDateString,
-  displayDate,
   toVietnamDateString,
 } from '../../../shared/time/vietnam-time.js';
 import type { OpenCareTask } from '../../care-planning/application/care-planning.service.js';

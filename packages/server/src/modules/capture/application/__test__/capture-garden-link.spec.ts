@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import type { SiteLike } from '../../../farm-records/domain/farm-records.js';
 import { refreshMissingRequired } from '../../domain/capture-flow.js';
-import { applySiteChoice, linkGardenDrafts } from '../capture-garden-link.js';
-import { describeDrafts, pastDateFromText } from '../capture-support.js';
+import {
+  applySiteChoice,
+  linkGardenDrafts,
+} from '../drafting/capture-garden-link.js';
+import {
+  describeDrafts,
+  pastDateFromText,
+} from '../drafting/capture-support.js';
 
 const now = new Date('2026-12-22T03:00:00.000Z');
 

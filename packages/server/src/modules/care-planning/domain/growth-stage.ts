@@ -1,11 +1,15 @@
-import {
-  addDaysToDateString,
-  daysBetweenDateStrings,
-} from '../../../shared/time/vietnam-time.js';
+import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
 import {
   type CareTemplateStageDef,
   isPreHarvestCareTaskType,
 } from './care-planning.js';
+
+export function daysBetweenDateStrings(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86_400_000,
+  );
+}
 
 export interface GrowthView {
   /** Always an estimate: counted from the start day and the approved template. */

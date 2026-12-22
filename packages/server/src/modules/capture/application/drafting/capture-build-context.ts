@@ -1,9 +1,9 @@
-import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
+import type { ExtractedIntent } from '../../../ai-gateway/domain/ai.ports.js';
 import type {
   CaptureIntentCode,
   CaptureSessionContext,
-} from '../domain/capture.types.js';
-import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
+} from '../../domain/capture.types.js';
+import type { ExistingHouseholdProfile } from '../../domain/household-planner.js';
 
 export interface CaptureUnitContext {
   id: string;
