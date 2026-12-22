@@ -23,8 +23,14 @@ export {
 	setScanField,
 } from './scan-mode.svelte';
 export {
+	CACHED_WEATHER_POSITION_MAX_AGE_MS,
 	currentWeatherPosition,
+	readCachedWeatherPosition,
 	roundWeatherCoordinate,
 	WEATHER_POSITION_DECIMALS,
+	WEATHER_POSITION_STALE_MS,
+	type WeatherGeoFailure,
 	type WeatherPosition,
+	type WeatherPositionSource,
+	type WeatherPositionState,
 } from './weather-location';

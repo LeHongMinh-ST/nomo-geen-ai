@@ -158,4 +158,19 @@ describe('offline read cache query wrapper', () => {
 			offlineCacheKey('hh-a', resource, 'gps:21.03:105.83'),
 		);
 	});
+
+	it('serves a fresh cache on mount and forces the network after mutations', async () => {
+		const fetcher = vi.fn(async () => ({ name: 'Vườn A' }));
+		expect(
+			await fetchWithOfflineCache('hh-a', 'farmProfile', fetcher, { preferFresh: true }),
+		).toEqual({ name: 'Vườn A' });
+		fetcher.mockResolvedValueOnce({ name: 'Vườn B' });
+		expect(
+			await fetchWithOfflineCache('hh-a', 'farmProfile', fetcher, { preferFresh: true }),
+		).toEqual({ name: 'Vườn A' });
+		expect(fetcher).toHaveBeenCalledTimes(1);
+
+		expect(await fetchWithOfflineCache('hh-a', 'farmProfile', fetcher)).toEqual({ name: 'Vườn B' });
+		expect(fetcher).toHaveBeenCalledTimes(2);
+	});
 });

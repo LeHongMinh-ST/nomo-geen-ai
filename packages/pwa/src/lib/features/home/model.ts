@@ -8,6 +8,7 @@ import type {
 } from '#lib/kernel/api';
 import { formatDateLabel, formatWeekdayLabel } from '#lib/utils/time';
 import { homeCopy, locationCatalog, weatherImpactSeverityLabels } from './constants';
+import type { WeatherPosition, WeatherPositionState } from './weather-location';
 
 export interface WeatherMetric {
 	label: string;
@@ -142,6 +143,45 @@ export function householdLocationLabel(
 ): string {
 	if (!household) return homeCopy.locationFallback;
 	return resolveLocationLabel(household.provinceCode, household.communeCode);
+}
+
+export interface WeatherLocationPresentation {
+	label: string;
+	usingDevicePosition: boolean;
+	failureNote: string | null;
+}
+
+function formatPosition(position: WeatherPosition): string {
+	return `${position.latitude.toFixed(2)}, ${position.longitude.toFixed(2)}`;
+}
+
+/** Label + fallback note for the header and weather screen location source. */
+export function weatherLocationPresentation(
+	household: Pick<HouseholdRecord, 'provinceCode' | 'communeCode'> | null | undefined,
+	state: WeatherPositionState | null | undefined,
+	pending = false,
+): WeatherLocationPresentation {
+	const householdLabel = householdLocationLabel(household);
+	if (state?.position) {
+		const prefix =
+			state.source === 'cached' ? homeCopy.weatherLastKnownLocation : homeCopy.weatherGpsLocation;
+		return {
+			label: `${prefix} (${formatPosition(state.position)})`,
+			usingDevicePosition: true,
+			failureNote: state.failure ? homeCopy.weatherGpsUsingLastKnown : null,
+		};
+	}
+	if (pending) {
+		return { label: homeCopy.weatherLocating, usingDevicePosition: false, failureNote: null };
+	}
+	if (state?.failure) {
+		return {
+			label: `${householdLabel} (${homeCopy.weatherHouseholdPositionTag})`,
+			usingDevicePosition: false,
+			failureNote: homeCopy.weatherGpsUnavailable,
+		};
+	}
+	return { label: householdLabel, usingDevicePosition: false, failureNote: null };
 }
 
 export function weatherWarning(view: WeatherView | null): WeatherWarning | null {

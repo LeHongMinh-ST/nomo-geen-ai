@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
+	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, StatusEdge, Toast } from '#lib/components';
 	import { AiAnswerCard, type AiAnswerData, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup, takeCapturedPhoto } from '#lib/features/capture';
@@ -601,46 +601,44 @@
 		? 'background:linear-gradient(rgb(238,247,252) 0%,rgb(228,245,232) 60%,rgb(246,249,247) 100%);'
 		: 'background:#F6F9F7;'}
 >
+	<StatusEdge color={stage === 'listening' ? '#EEF7FC' : '#F6F9F7'} />
 	{#if stage === 'listening'}
-		<div style="position:absolute;inset:0;">
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label={aiCenterCopy.backLabel}
-				onclick={() => goBack(resolve(aiCenterRoutes.home))}
-				style="position:absolute;left:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
-			>
-				<NgIcon name="chevron-left" size={22} stroke="#10261A" strokeWidth={1.85} />
-			</button>
+		<div class="voice-listen-shell">
+			<div class="voice-top-row">
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label={aiCenterCopy.backLabel}
+					onclick={() => goBack(resolve(aiCenterRoutes.home))}
+					style="position:absolute;left:12px;top:2px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;"
+				>
+					<NgIcon name="chevron-left" size={22} stroke="#10261A" strokeWidth={1.85} />
+				</button>
 
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
-				aria-pressed={greetingSpeaking}
-				title={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
-				onclick={readGreeting}
-				style="position:absolute;right:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;box-shadow:0 1px 3px rgba(16,38,26,0.06);"
-			>
-				<Icon name="loa" size={18} strokeWidth={1.85} />
-			</button>
+				<button
+					type="button"
+					class="ng-btn"
+					aria-label={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
+					aria-pressed={greetingSpeaking}
+					title={greetingSpeaking ? screenCopy.greetingStop : screenCopy.greetingReplay}
+					onclick={readGreeting}
+					style="position:absolute;right:12px;top:2px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;border:0;padding:0;box-shadow:0 1px 3px rgba(16,38,26,0.06);"
+				>
+					<Icon name="loa" size={18} strokeWidth={1.85} />
+				</button>
 
-			<div
-				aria-hidden="true"
-				style="position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center;pointer-events:none;"
-			>
-				<Logo width={168} />
+				<div aria-hidden="true" style="display:flex;justify-content:center;pointer-events:none;">
+					<Logo width={168} />
+				</div>
 			</div>
 
-			<div
-				style="position:absolute;left:50%;top:150px;width:260px;height:260px;margin-left:-130px;border-radius:999px;background:rgba(46,158,71,0.07);display:flex;align-items:center;justify-content:center;"
-			>
-				<div
-					style="width:190px;height:190px;border-radius:999px;background:rgba(46,158,71,0.12);display:flex;align-items:center;justify-content:center;"
-				>
-					<button
+			<div class="voice-center">
+				<div class="voice-center-inner">
+				<div class="voice-hero">
+					<div class="voice-hero-inner">
+						<button
 						type="button"
-						class="ng-btn"
+						class="ng-btn voice-hero-button"
 						aria-label={typing
 							? screenCopy.sendQuestion
 							: recording
@@ -650,7 +648,6 @@
 									: screenCopy.startSpeaking}
 						disabled={voiceInput.status === 'transcribing'}
 						onclick={primaryAction}
-						style="width:128px;height:128px;border-radius:999px;background:#1E8B3C;box-shadow:0 12px 30px rgba(30,139,60,0.35);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
 						{#if typing}
 							<svg
@@ -673,10 +670,7 @@
 				</div>
 			</div>
 
-			<div
-				style="position:absolute;left:0;right:0;top:428px;display:flex;justify-content:center;align-items:center;gap:5px;height:48px;"
-				aria-hidden="true"
-			>
+			<div class="voice-wave" aria-hidden="true">
 				{#each [[10, 0.7], [22, 0.7], [34, 0.7], [18, 0.55], [40, 0.7], [26, 0.85], [14, 0.85], [30, 0.55], [44, 0.85], [20, 0.85], [32, 0.85], [12, 0.55], [24, 0.55], [16, 0.7]] as [height, opacity], index (index)}
 					<span
 						class="animate-voice-wave"
@@ -685,9 +679,7 @@
 				{/each}
 			</div>
 
-			<section
-				style="position:absolute;left:20px;right:20px;top:494px;padding:16px 18px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);box-sizing:border-box;"
-			>
+			<section class="voice-listen-card">
 				<span style="font-size:14px;color:#5F6F66;">
 					{typing ? screenCopy.typingLabel : screenCopy.listeningLabel(listenTimeLabel)}
 				</span>
@@ -731,9 +723,7 @@
 				{/if}
 			</section>
 
-			<p
-				style="position:absolute;left:0;right:0;top:626px;margin:0;text-align:center;font-size:15px;color:#3F5560;"
-			>
+			<p class="voice-listen-hint">
 				{#if typing}
 					{screenCopy.hintTyping}
 				{:else if recording}
@@ -744,9 +734,7 @@
 			</p>
 
 			{#if !recording && !typing && !question}
-				<div
-					style="position:absolute;left:0;right:0;top:654px;display:flex;gap:8px;overflow-x:auto;padding:0 16px 4px;box-sizing:border-box;"
-				>
+				<div class="voice-suggestions">
 					{#each suggestions as suggestion (suggestion.value)}
 						<button
 							type="button"
@@ -760,9 +748,10 @@
 				</div>
 			{/if}
 
-			<div
-				style="position:absolute;left:0;right:0;bottom:44px;display:grid;grid-template-columns:1fr 1fr 1fr;justify-items:center;align-items:start;"
-			>
+				</div>
+			</div>
+
+			<div class="voice-actions">
 				<button
 					type="button"
 					class="ng-btn"
@@ -770,9 +759,7 @@
 					onclick={() => goBackTo(resolve(aiCenterRoutes.home))}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
 				>
-					<span
-						style="width:60px;height:60px;border-radius:999px;background:#FFFFFF;box-shadow:0 2px 8px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;"
-					>
+					<span class="voice-action-circle">
 						<NgIcon name="x" size={24} stroke="#10261A" strokeWidth={2} />
 					</span>
 					{screenCopy.cancel}
@@ -788,9 +775,7 @@
 					onclick={primaryAction}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#1B7A34;background:transparent;border:0;padding:0;"
 				>
-					<span
-						style="width:76px;height:76px;margin-top:-8px;border-radius:999px;background:#1E8B3C;box-shadow:0 6px 16px rgba(30,139,60,0.35);display:flex;align-items:center;justify-content:center;"
-					>
+					<span class="voice-action-circle voice-action-circle--primary">
 						<svg
 							aria-hidden="true"
 							width="30"
@@ -815,9 +800,7 @@
 					onclick={typing ? () => (typing = false) : startTyping}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;color:#10261A;background:transparent;border:0;padding:0;"
 				>
-					<span
-						style="width:60px;height:60px;border-radius:999px;background:#FFFFFF;box-shadow:0 2px 8px rgba(16,38,26,0.08);display:flex;align-items:center;justify-content:center;"
-					>
+					<span class="voice-action-circle">
 						<NgIcon name="keyboard" size={24} stroke="#10261A" strokeWidth={1.8} />
 					</span>
 					{screenCopy.type}
@@ -825,9 +808,9 @@
 			</div>
 		</div>
 	{:else}
-		<div style="position:absolute;inset:0;">
+		<div style="display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;">
 			<div
-				style="position:absolute;left:14px;right:14px;top:48px;display:flex;justify-content:space-between;align-items:center;gap:6px;z-index:6;"
+				style="flex:0 0 auto;padding:max(clamp(16px, 5dvh, 48px), env(safe-area-inset-top, 0px)) 14px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;z-index:6;box-sizing:border-box;"
 			>
 				<button
 					type="button"
@@ -871,7 +854,7 @@
 
 			<main
 				bind:this={scrollEl}
-				style="position:absolute;left:0;right:0;top:100px;bottom:104px;overflow-y:auto;scrollbar-width:none;padding:12px 16px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;"
+				style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:12px 16px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;"
 			>
 				{#if !online}
 					<InlineBanner
@@ -1086,7 +1069,7 @@
 			</main>
 
 			<footer
-				style="position:absolute;left:0;right:0;bottom:0;z-index:5;padding:10px 14px 28px;background:#FFFFFF;box-shadow:0 -1px 0 #EEF3EF;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
+				style="flex:0 0 auto;z-index:5;padding:10px 14px max(28px, calc(env(safe-area-inset-bottom, 0px) + 12px));background:#FFFFFF;box-shadow:0 -1px 0 #EEF3EF;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 			>
 				{#if voiceInput.status === 'recording'}
 					<div
@@ -1240,3 +1223,206 @@
 		/>
 	</div>
 </BottomSheet>
+
+<style>
+	.voice-listen-shell {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+		box-sizing: border-box;
+		padding: max(clamp(16px, 5dvh, 48px), env(safe-area-inset-top, 0px)) 0
+			max(8px, calc(env(safe-area-inset-bottom, 0px) + 4px));
+	}
+
+	.voice-top-row {
+		position: relative;
+		flex: 0 0 auto;
+		height: 48px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 12px;
+		box-sizing: border-box;
+	}
+
+	.voice-center {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		box-sizing: border-box;
+		overflow-y: auto;
+		overflow-x: hidden;
+		padding: 0 20px;
+	}
+
+	.voice-center-inner {
+		margin: auto 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: clamp(6px, 1.4dvh, 14px);
+		width: 100%;
+	}
+
+	.voice-hero {
+		width: clamp(130px, 31dvh, 260px);
+		aspect-ratio: 1;
+		flex: 0 0 auto;
+		border-radius: 999px;
+		background: rgba(46, 158, 71, 0.07);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.voice-hero-inner {
+		width: 73%;
+		aspect-ratio: 1;
+		border-radius: 999px;
+		background: rgba(46, 158, 71, 0.12);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.voice-hero-button {
+		width: 49.2%;
+		aspect-ratio: 1;
+		border-radius: 999px;
+		background: #1e8b3c;
+		box-shadow: 0 12px 30px rgba(30, 139, 60, 0.35);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: 0;
+		padding: 0;
+	}
+
+	.voice-wave {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 5px;
+		height: 40px;
+		flex: 0 0 auto;
+	}
+
+	.voice-listen-card {
+		width: 100%;
+		flex: 0 0 auto;
+		padding: 16px 18px;
+		background: #ffffff;
+		border-radius: 22px;
+		box-shadow:
+			0 1px 2px rgba(16, 38, 26, 0.05),
+			0 6px 18px rgba(16, 38, 26, 0.07);
+		box-sizing: border-box;
+	}
+
+	.voice-listen-hint {
+		margin: 0;
+		text-align: center;
+		font-size: 15px;
+		color: #3f5560;
+		flex: 0 0 auto;
+	}
+
+	.voice-suggestions {
+		display: flex;
+		gap: 8px;
+		overflow-x: auto;
+		padding: 0 0 4px;
+		box-sizing: border-box;
+		width: 100%;
+		flex: 0 0 auto;
+	}
+
+	.voice-actions {
+		flex: 0 0 auto;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		justify-items: center;
+		align-items: start;
+		padding-top: 4px;
+	}
+
+	.voice-action-circle {
+		width: 60px;
+		height: 60px;
+		border-radius: 999px;
+		background: #ffffff;
+		box-shadow: 0 2px 8px rgba(16, 38, 26, 0.08);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.voice-action-circle--primary {
+		width: 76px;
+		height: 76px;
+		margin-top: -8px;
+		background: #1e8b3c;
+		box-shadow: 0 6px 16px rgba(30, 139, 60, 0.35);
+	}
+
+	@media (max-height: 700px) {
+		.voice-center-inner {
+			gap: 6px;
+		}
+
+		.voice-hero {
+			width: clamp(120px, 27dvh, 210px);
+		}
+
+		.voice-wave {
+			height: 32px;
+		}
+
+		.voice-listen-card {
+			padding: 12px 14px;
+		}
+
+		.voice-action-circle {
+			width: 54px;
+			height: 54px;
+		}
+
+		.voice-action-circle--primary {
+			width: 68px;
+			height: 68px;
+			margin-top: -6px;
+		}
+	}
+
+	@media (max-height: 600px) {
+		.voice-listen-shell {
+			padding-top: max(clamp(12px, 3dvh, 24px), env(safe-area-inset-top, 0px));
+		}
+
+		.voice-center-inner {
+			gap: 4px;
+		}
+
+		.voice-hero {
+			width: clamp(104px, 24dvh, 170px);
+		}
+
+		.voice-wave {
+			height: 24px;
+		}
+
+		.voice-listen-card {
+			padding: 10px 12px;
+		}
+
+		.voice-listen-card p {
+			margin-top: 2px;
+			font-size: 18px;
+			line-height: 24px;
+		}
+	}
+</style>

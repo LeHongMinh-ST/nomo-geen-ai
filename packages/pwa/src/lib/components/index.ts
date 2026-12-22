@@ -53,6 +53,7 @@ export { default as ShareSheet } from './ShareSheet.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as SkeletonRow } from './SkeletonRow.svelte';
 export { default as Sparkline } from './Sparkline.svelte';
+export { default as StatusEdge } from './StatusEdge.svelte';
 export { default as Switch } from './Switch.svelte';
 export { default as TextAreaField } from './TextAreaField.svelte';
 export { default as TextField } from './TextField.svelte';

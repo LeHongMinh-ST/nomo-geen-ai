@@ -84,7 +84,7 @@
 
 <div
 	class="ng-frame ng-frame--flow"
-	style="height:844px;min-height:100dvh;background:#FFFFFF;display:flex;flex-direction:column;"
+	style="min-height:100dvh;background:#FFFFFF;display:flex;flex-direction:column;"
 >
 	<svg
 		aria-hidden="true"

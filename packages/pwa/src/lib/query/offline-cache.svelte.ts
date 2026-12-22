@@ -135,11 +135,23 @@ export function createOfflineCachedQueryFn<T>(
 	return () => runWithOfflineCache(householdId, resource, fetcher, discriminator, true);
 }
 
+export interface FetchWithOfflineCacheOptions {
+	/** Serve a fresh cached read without calling the network (default: network first). */
+	preferFresh?: boolean;
+}
+
 /** Direct fetch wrapper with the same cache/TTL semantics (e.g. direct farm profile load). */
 export function fetchWithOfflineCache<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
+	options: FetchWithOfflineCacheOptions = {},
 ): Promise<T> {
-	return runWithOfflineCache(householdId, resource, fetcher);
+	return runWithOfflineCache(
+		householdId,
+		resource,
+		fetcher,
+		undefined,
+		options.preferFresh ?? false,
+	);
 }

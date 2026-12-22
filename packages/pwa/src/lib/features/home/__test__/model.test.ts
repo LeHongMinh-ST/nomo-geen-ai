@@ -8,6 +8,7 @@ import {
 	householdLocationLabel,
 	resolveLocationLabel,
 	weatherImpactSeverityLabel,
+	weatherLocationPresentation,
 	weatherViewModel,
 	weatherWarning,
 } from '../model';
@@ -58,6 +59,44 @@ describe('home model', () => {
 		expect(resolveLocationLabel('01', '00001')).toBe('00001, Hà Nội');
 		expect(resolveLocationLabel('99', '99999')).toBe('99999, 99');
 		expect(householdLocationLabel(null)).toBe('Địa bàn của hộ');
+	});
+
+	it('labels whether weather uses GPS, the last point, or the household location', () => {
+		const household = { provinceCode: '01', communeCode: '00004' };
+		const device = weatherLocationPresentation(household, {
+			position: { latitude: 21.03, longitude: 105.8 },
+			source: 'device',
+			failure: null,
+		});
+		expect(device).toEqual({
+			label: 'Vị trí hiện tại (21.03, 105.80)',
+			usingDevicePosition: true,
+			failureNote: null,
+		});
+
+		const cached = weatherLocationPresentation(household, {
+			position: { latitude: 21.03, longitude: 105.8 },
+			source: 'cached',
+			failure: 'denied',
+		});
+		expect(cached).toMatchObject({
+			label: 'Vị trí gần nhất (21.03, 105.80)',
+			usingDevicePosition: true,
+			failureNote: 'Chưa lấy được GPS, đang dùng vị trí gần nhất.',
+		});
+
+		const fallback = weatherLocationPresentation(household, {
+			position: null,
+			source: null,
+			failure: 'denied',
+		});
+		expect(fallback).toEqual({
+			label: 'Ba Đình, Hà Nội (vị trí hộ)',
+			usingDevicePosition: false,
+			failureNote: 'Chưa lấy được GPS, đang dùng địa bàn của hộ.',
+		});
+
+		expect(weatherLocationPresentation(household, undefined, true).label).toBe('Đang lấy vị trí…');
 	});
 
 	it('maps weather snapshot and alert from API without static forecast data', () => {

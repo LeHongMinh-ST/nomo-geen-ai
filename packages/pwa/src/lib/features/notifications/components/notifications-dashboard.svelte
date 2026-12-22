@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { Icon } from '#lib/components';
+	import { Icon, StatusEdge } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
@@ -97,8 +97,9 @@
 
 <div
 	class="ng-frame ng-frame--fixed"
-	style="max-width: 390px; background: #F6F9F7; color: #10261A"
+	style="background: #F6F9F7; color: #10261A"
 >
+	<StatusEdge color="#EEF7FC" />
 	<header
 		style="position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 48px 16px 10px; background: linear-gradient(180deg, #EEF7FC 0%, #F6F9F7 100%)"
 	>

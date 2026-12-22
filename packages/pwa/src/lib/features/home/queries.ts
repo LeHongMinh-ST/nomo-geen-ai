@@ -1,7 +1,11 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { api, type WeatherCurrentQuery } from '#lib/kernel/api';
 import { createOfflineCachedQueryFn } from '#lib/query/offline-cache.svelte';
-import { currentWeatherPosition } from './weather-location';
+import {
+	currentWeatherPosition,
+	readCachedWeatherPosition,
+	WEATHER_POSITION_STALE_MS,
+} from './weather-location';
 
 export interface WeatherQueryLocation {
 	latitude?: number;
@@ -11,7 +15,6 @@ export interface WeatherQueryLocation {
 }
 
 const WEATHER_STALE_MS = 15 * 60_000;
-const WEATHER_POSITION_STALE_MS = 10 * 60_000;
 
 function weatherLocationSegment(location: WeatherQueryLocation | null): string {
 	if (!location) return 'default';
@@ -33,11 +36,26 @@ export const homeQueryKeys = {
 	careToday: (householdId: string | null) => ['care', householdId ?? 'anonymous', 'today'] as const,
 };
 
-/** Device position query: cached for ten minutes, never blocks the page. */
+/**
+ * Device position query: the last saved position is available immediately
+ * (so a reload shows cached weather without asking the browser again); GPS
+ * refreshes after ten minutes or when the cached point expires.
+ */
 export function weatherPositionQueryOptions() {
+	const cachedWeatherPosition = readCachedWeatherPosition();
 	return queryOptions({
 		queryKey: homeQueryKeys.weatherPosition(),
 		queryFn: () => currentWeatherPosition(),
+		...(cachedWeatherPosition
+			? {
+					initialData: {
+						position: cachedWeatherPosition.position,
+						source: 'cached' as const,
+						failure: null,
+					},
+					initialDataUpdatedAt: cachedWeatherPosition.savedAt,
+				}
+			: {}),
 		staleTime: WEATHER_POSITION_STALE_MS,
 		gcTime: 30 * 60_000,
 		retry: false,

@@ -146,12 +146,15 @@
 
 	const cardShadow =
 		'0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
-	async function loadProfile(showLoading = true): Promise<void> {
+	async function loadProfile(showLoading = true, force = false): Promise<void> {
 		if (showLoading) profileLoading = true;
 		profileError = null;
 		try {
-			profile = await fetchWithOfflineCache(householdId, 'farmProfile', () =>
-				api.getFarmProfile(),
+			profile = await fetchWithOfflineCache(
+				householdId,
+				'farmProfile',
+				() => api.getFarmProfile(),
+				{ preferFresh: !force },
 			);
 		} catch (error) {
 			profileError = apiErrorMessage(error);
@@ -253,7 +256,7 @@
 		sheetError = null;
 		try {
 			await api.patchFarmProfile(patch);
-			await loadProfile(false);
+			await loadProfile(false, true);
 			editingProfile = false;
 			notify(copy.forms.saved);
 		} catch (error) {
@@ -270,7 +273,7 @@
 		completingTask = true;
 		try {
 			await api.completeCareTask(task.id);
-			await loadProfile(false);
+			await loadProfile(false, true);
 			notify(copy.plan.completed);
 		} catch (error) {
 			notify(apiErrorMessage(error));
@@ -309,7 +312,7 @@
 				...(value.finished ? { finished: true } : {}),
 				...(value.note ? { note: value.note } : {}),
 			});
-			await loadProfile(false);
+			await loadProfile(false, true);
 			harvestOpen = false;
 			notify(
 				result.safety?.status === 'WITHIN_WITHHOLD' ? copy.harvest.savedEarly : copy.harvest.saved,
@@ -324,7 +327,7 @@
 	async function reloadProfile(): Promise<void> {
 		staleMessage = null;
 		sheetError = null;
-		await loadProfile(false);
+		await loadProfile(false, true);
 		editingProfile = false;
 	}
 
@@ -335,7 +338,7 @@
 		sheetError = null;
 		try {
 			await api.patchProductionUnit(editingUnit.unit.id, patch);
-			await loadProfile(false);
+			await loadProfile(false, true);
 			unitOpen = false;
 			notify(copy.forms.saved);
 		} catch (error) {
@@ -352,7 +355,7 @@
 		sheetError = null;
 		try {
 			await api.patchFarmSite(editingSite.id, patch);
-			await loadProfile(false);
+			await loadProfile(false, true);
 			siteOpen = false;
 			notify(copy.forms.saved);
 		} catch (error) {
@@ -476,7 +479,7 @@
 							safety={{ ...profile.safety, windows: ofSite(profile.safety.windows) }}
 							{unitNames}
 							units={vietGapUnits}
-							onEvaluated={() => void loadProfile(false)}
+							onEvaluated={() => void loadProfile(false, true)}
 							harvests={ofSite(profile.harvest?.units)}
 						/>
 					{/key}
@@ -567,7 +570,7 @@
 						title={copy.errorTitle}
 						description={profileError || copy.errorDetail}
 						actionLabel="Thử lại"
-						onAction={() => void loadProfile()}
+						onAction={() => void loadProfile(true, true)}
 					/>
 				</div>
 			{/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
-	import { PrimaryBottomNav } from '#lib/components';
+	import { PrimaryBottomNav, StatusEdge } from '#lib/components';
 	import { authState } from '#lib/features/auth';
 	import { notificationsQueryOptions } from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
@@ -11,7 +11,7 @@
 		type CareGroupView,
 		type CareTaskView,
 		careTodayViewModel,
-		resolveLocationLabel,
+		weatherLocationPresentation,
 		weatherViewModel,
 		weatherWarning,
 	} from '../model';
@@ -27,9 +27,6 @@
 	const householdId = $derived(household?.householdId ?? null);
 	const userName = $derived(household?.displayName?.trim() || 'Người dùng NomoGreen');
 	const avatarInitial = $derived(userName.charAt(0).toUpperCase() || 'N');
-	const locationLabel = $derived(
-		household ? resolveLocationLabel(household.provinceCode, household.communeCode) : 'Chưa cập nhật địa bàn',
-	);
 	const greeting = $derived.by(() => {
 		const hour = new Date().getHours();
 		if (hour < 11) return 'Chào buổi sáng,';
@@ -38,9 +35,13 @@
 	});
 
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const locationPresentation = $derived(
+		weatherLocationPresentation(household, positionQuery.data, positionQuery.isPending),
+	);
+	const locationLabel = $derived(locationPresentation.label);
 	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
 		if (positionQuery.isPending) return undefined;
-		const position = positionQuery.data ?? null;
+		const position = positionQuery.data?.position ?? null;
 		if (position) {
 			return {
 				...position,
@@ -189,6 +190,7 @@
 </style>
 
 <div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<StatusEdge color="#EEF7FC" />
 	<main
 		style="position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:120px;box-sizing:border-box;background:#F6F9F7;"
 	>
@@ -252,7 +254,7 @@
 			</svg>
 
 			<div
-				style="position:absolute;left:16px;right:16px;top:52px;display:flex;align-items:center;gap:10px;"
+				style="position:absolute;left:16px;right:16px;top:max(52px, calc(env(safe-area-inset-top, 0px) + 12px));display:flex;align-items:center;gap:10px;"
 			>
 				<button
 					type="button"
@@ -360,6 +362,11 @@
 					<span style="font-size:14px;line-height:normal;color:#3F5560;">
 						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
 					</span>
+					{#if locationPresentation.failureNote}
+						<span style="font-size:12px;line-height:16px;color:#9A5B00;">
+							{locationPresentation.failureNote}
+						</span>
+					{/if}
 				</span>
 				<span
 					style="display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:normal;color:#3F5560;text-align:right;"

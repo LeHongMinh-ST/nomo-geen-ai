@@ -3,7 +3,8 @@
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
-	import { weatherViewModel, weatherWarning } from '../model';
+	import { homeCopy } from '../constants';
+	import { weatherLocationPresentation, weatherViewModel, weatherWarning } from '../model';
 	import {
 		type WeatherQueryLocation,
 		weatherPositionQueryOptions,
@@ -13,9 +14,12 @@
 	const household = $derived(authState.session?.household);
 	const householdId = $derived(household?.householdId ?? null);
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const locationPresentation = $derived(
+		weatherLocationPresentation(household, positionQuery.data, positionQuery.isPending),
+	);
 	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
 		if (positionQuery.isPending) return undefined;
-		const position = positionQuery.data ?? null;
+		const position = positionQuery.data?.position ?? null;
 		if (position) {
 			return {
 				...position,
@@ -75,6 +79,21 @@
 	<main
 		style="position:absolute;left:0;right:0;top:102px;bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:6px 16px 30px;box-sizing:border-box;"
 	>
+		{#if locationPresentation.failureNote && !positionQuery.isFetching}
+			<div
+				style="margin-bottom:12px;padding:10px 12px;border-radius:14px;background:#FFF6DF;display:flex;align-items:center;gap:8px;font-size:14px;line-height:19px;color:#7A4A00;"
+			>
+				<span style="flex:1;">{locationPresentation.failureNote}</span>
+				<button
+					type="button"
+					class="ng-btn"
+					onclick={() => void positionQuery.refetch()}
+					style="min-height:36px;padding:0 12px;border-radius:999px;background:#FFFFFF;color:#1E8B3C;font-size:14px;font-weight:500;white-space:nowrap;"
+				>
+					{homeCopy.weatherGpsRetry}
+				</button>
+			</div>
+		{/if}
 		{#if loading}
 			<div
 				role="status"
@@ -124,7 +143,7 @@
 							d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
 						/>
 					</svg>
-					{weather.locationLabel}{#if today?.weekday} · {today.weekday} {today.date}{/if}
+					{locationPresentation.label}{#if today?.weekday} · {today.weekday} {today.date}{/if}
 				</span>
 				<div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
 					<svg aria-hidden="true" width="64" height="64" viewBox="0 0 40 40" style="flex-shrink:0;">

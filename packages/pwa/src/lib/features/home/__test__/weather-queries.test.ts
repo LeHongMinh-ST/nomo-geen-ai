@@ -13,6 +13,7 @@ vi.mock('#lib/kernel/api', async (importOriginal) => {
 import { homeQueryKeys, weatherPositionQueryOptions, weatherQueryOptions } from '../queries';
 import {
 	currentWeatherPosition,
+	readCachedWeatherPosition,
 	roundWeatherCoordinate,
 	type WeatherPosition,
 } from '../weather-location';
@@ -28,6 +29,7 @@ function setGeolocation(value: unknown): void {
 
 afterEach(() => {
 	vi.clearAllMocks();
+	window.localStorage.clear();
 	if (geolocationDescriptor) {
 		Object.defineProperty(navigator, 'geolocation', geolocationDescriptor);
 	} else {
@@ -41,7 +43,7 @@ describe('weather position lookup', () => {
 		expect(roundWeatherCoordinate(105.804817)).toBe(105.8);
 	});
 
-	it('returns a rounded position from browser geolocation', async () => {
+	it('returns, rounds and saves a device position', async () => {
 		const getCurrentPosition = vi.fn(
 			(success: (position: { coords: { latitude: number; longitude: number } }) => void) => {
 				success({ coords: { latitude: 10.7769, longitude: 106.7009 } });
@@ -49,24 +51,55 @@ describe('weather position lookup', () => {
 		);
 		setGeolocation({ getCurrentPosition });
 
-		await expect(currentWeatherPosition()).resolves.toEqual({ latitude: 10.78, longitude: 106.7 });
+		await expect(currentWeatherPosition()).resolves.toEqual({
+			position: { latitude: 10.78, longitude: 106.7 },
+			source: 'device',
+			failure: null,
+		});
 		expect(getCurrentPosition).toHaveBeenCalledWith(
 			expect.any(Function),
 			expect.any(Function),
-			expect.objectContaining({ timeout: 4_000, maximumAge: 10 * 60_000 }),
+			expect.objectContaining({
+				enableHighAccuracy: true,
+				timeout: 10_000,
+				maximumAge: 10 * 60_000,
+			}),
 		);
+		expect(readCachedWeatherPosition()?.position).toEqual({ latitude: 10.78, longitude: 106.7 });
 	});
 
-	it('falls back with null when permission is denied or unsupported', async () => {
+	it('reports why GPS failed and falls back to the last saved position', async () => {
 		setGeolocation({
-			getCurrentPosition: vi.fn((_success, failure: (error: unknown) => void) => {
-				failure(new Error('denied'));
+			getCurrentPosition: vi.fn((success: (position: unknown) => void) => {
+				success({ coords: { latitude: 10.7769, longitude: 106.7009 } });
 			}),
 		});
-		await expect(currentWeatherPosition()).resolves.toBeNull();
+		await currentWeatherPosition();
+
+		setGeolocation({
+			getCurrentPosition: vi.fn((_success, failure: (error: { code: number }) => void) => {
+				failure({ code: 1 });
+			}),
+		});
+		await expect(currentWeatherPosition()).resolves.toEqual({
+			position: { latitude: 10.78, longitude: 106.7 },
+			source: 'cached',
+			failure: 'denied',
+		});
+
+		window.localStorage.clear();
+		await expect(currentWeatherPosition()).resolves.toEqual({
+			position: null,
+			source: null,
+			failure: 'denied',
+		});
 
 		Reflect.deleteProperty(navigator, 'geolocation');
-		await expect(currentWeatherPosition()).resolves.toBeNull();
+		await expect(currentWeatherPosition()).resolves.toEqual({
+			position: null,
+			source: null,
+			failure: 'unsupported',
+		});
 	});
 });
 
@@ -122,10 +155,24 @@ describe('weather query options', () => {
 		});
 	});
 
-	it('caches the device position lookup for ten minutes and tolerates failure', () => {
+	it('caches the device position lookup for ten minutes and reuses the saved point', async () => {
+		window.localStorage.clear();
+		setGeolocation({
+			getCurrentPosition: vi.fn((success: (position: unknown) => void) => {
+				success({ coords: { latitude: 21.0285, longitude: 105.8048 } });
+			}),
+		});
+		await currentWeatherPosition();
+
 		const options = weatherPositionQueryOptions();
 		expect(options.queryKey).toEqual(homeQueryKeys.weatherPosition());
 		expect(options.staleTime).toBe(10 * 60_000);
 		expect(options.retry).toBe(false);
+		expect(options.initialData).toEqual({
+			position: { latitude: 21.03, longitude: 105.8 },
+			source: 'cached',
+			failure: null,
+		});
+		expect(options.initialDataUpdatedAt).toBeTypeOf('number');
 	});
 });
