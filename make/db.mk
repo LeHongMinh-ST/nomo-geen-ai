@@ -2,7 +2,7 @@
 
 DB_COMPOSE = $(COMPOSE) -f infra/compose.yml
 
-.PHONY: db-build db-up db-down db-down-v db-restart db-ps db-logs db-setup db-deploy db-migrate db-generate db-seed-master db-seed db-psql db-studio db-reset
+.PHONY: db-build db-up db-down db-down-v db-restart db-ps db-logs db-setup db-deploy db-migrate db-generate db-seed-master db-seed db-rag-ingest db-psql db-studio db-reset
 
 db-build: env ## Build the Postgres 16 + pgvector image
 	$(DB_COMPOSE) build postgres
@@ -50,6 +50,10 @@ db-seed-master: env ## Seed initial master data: admin units/locations, species,
 
 db-seed: env ## Seed sample catalog, knowledge and editor/admin dev accounts (idempotent)
 	set -a; source $(CURDIR)/$(ENV_FILE); set +a; cd packages/server && pnpm prisma:seed
+
+db-rag-ingest: env ## Ingest rag-data/md on host and embed (default ARGS="--approve --embed"; ARGS="--dry-run" to validate)
+	set -a; source $(CURDIR)/$(ENV_FILE); set +a; cd packages/server && \
+	args="$(ARGS)"; [ -n "$$args" ] || args="--approve --embed"; pnpm rag:ingest-data -- $$args
 
 db-psql: env ## Open psql in the Postgres container
 	$(DB_COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

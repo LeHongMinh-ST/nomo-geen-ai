@@ -12,6 +12,7 @@ import {
   chunkKnowledgeItem,
   DEFAULT_KNOWLEDGE_CHUNKER_POLICY,
 } from '../domain/knowledge-chunker.js';
+import { parseKnowledgeMarkdownDocument } from '../domain/knowledge-markdown.js';
 import { KnowledgeService } from './knowledge.service.js';
 
 export type KnowledgeImportFormat = 'json' | 'jsonl' | 'markdown';
@@ -470,71 +471,7 @@ function parseImportItems(
       }
     });
   }
-  return [parseMarkdownItem(content)];
-}
-
-function parseMarkdownItem(content: string): unknown {
-  let body = content.trim();
-  const fields: Record<string, unknown> = {};
-  if (body.startsWith('---')) {
-    const end = body.indexOf('\n---', 3);
-    if (end > 0) {
-      const front = body.slice(3, end).trim();
-      body = body.slice(end + 4).trim();
-      for (const line of front.split(/\r?\n/)) {
-        const separator = line.indexOf(':');
-        if (separator <= 0) continue;
-        const key = line.slice(0, separator).trim();
-        const rawValue = line.slice(separator + 1).trim();
-        try {
-          fields[key] = JSON.parse(rawValue);
-        } catch {
-          fields[key] = rawValue;
-        }
-      }
-    }
-  }
-  const blocks: unknown[] = [];
-  let title = typeof fields.title === 'string' ? fields.title : '';
-  let summary = typeof fields.summary === 'string' ? fields.summary : '';
-  const paragraphs: string[] = [];
-  for (const line of body.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed);
-    if (heading) {
-      const text = heading[2]?.trim() ?? '';
-      if (heading[1]?.length === 1 && !title) {
-        title = text;
-      } else {
-        blocks.push({ type: 'heading', text });
-      }
-      continue;
-    }
-    if (!summary) {
-      summary = trimmed;
-      continue;
-    }
-    paragraphs.push(trimmed);
-  }
-  if (paragraphs.length > 0) {
-    blocks.push({ type: 'paragraph', text: paragraphs.join('\n') });
-  }
-  return {
-    ...(typeof fields.externalId === 'string'
-      ? { externalId: fields.externalId }
-      : {}),
-    kind: typeof fields.kind === 'string' ? fields.kind : 'GUIDE',
-    title,
-    summary,
-    content: blocks,
-    scope: fields.scope ?? { all: true },
-    sources: fields.sources ?? [],
-    ...(typeof fields.validFrom === 'string'
-      ? { validFrom: fields.validFrom }
-      : {}),
-    ...(typeof fields.validTo === 'string' ? { validTo: fields.validTo } : {}),
-  };
+  return [parseKnowledgeMarkdownDocument(content)];
 }
 
 export const KNOWLEDGE_IMPORT_DEFAULT_POLICY = DEFAULT_KNOWLEDGE_CHUNKER_POLICY;

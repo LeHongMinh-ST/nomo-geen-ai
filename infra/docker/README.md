@@ -129,14 +129,15 @@ make prod-pwa-up       # rebuild PWA and reload PM2 frontend
 
 Data setup commands:
 
-| Target                                   | Action                                                                                   |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `make prod-migrate`                      | Apply pending Prisma migrations in the API image.                                        |
-| `make prod-seed-master`                  | Seed master data: admin units/locations, species, care templates (required, idempotent). |
-| `make prod-seed`                         | Optional sample catalog/knowledge and demo accounts (dev-style seed, idempotent).        |
-| `make prod-rag-sample ARGS="--approve"`  | Seed sample RAG knowledge items; `--approve` queues embedding ingestion.                 |
-| `make prod-rag-reindex ARGS="--dry-run"` | Backfill/reindex RAG embeddings; remove `--dry-run` to run (see `docs/runbook-rag.md`).  |
-| `make prod-psql`                         | Open `psql` inside the production Postgres container.                                    |
+| Target                                   | Action                                                                                                                                                                                                                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make prod-migrate`                      | Apply pending Prisma migrations in the API image.                                                                                                                                                                     |
+| `make prod-seed-master`                  | Seed master data: admin units/locations, species, care templates (required, idempotent).                                                                                                                              |
+| `make prod-seed`                         | Optional sample catalog/knowledge and demo accounts (dev-style seed, idempotent).                                                                                                                                     |
+| `make prod-rag-sample ARGS="--approve"`  | Seed sample RAG knowledge items; `--approve` queues embedding ingestion.                                                                                                                                              |
+| `make prod-rag-ingest`                   | Ingest `rag-data/md` (mounted read-only into the API container), approve and embed synchronously. Defaults to `--approve --embed`; use `ARGS="--dry-run"` to validate only or `ARGS="--approve"` to queue via outbox. |
+| `make prod-rag-reindex ARGS="--dry-run"` | Backfill/reindex RAG embeddings; remove `--dry-run` to run (see `docs/runbook-rag.md`).                                                                                                                               |
+| `make prod-psql`                         | Open `psql` inside the production Postgres container.                                                                                                                                                                 |
 
 Frontend (PM2) commands:
 
@@ -171,6 +172,7 @@ Notes:
 - `API_BASE_URL` is baked into the static PWA at build time on the host. Change it in `.env.prod` and run `make prod-pwa-up` whenever the public API URL changes.
 - `ecosystem.config.cjs` reads `.env.prod`; set `FRONTEND_HOST=127.0.0.1` when Cloudflare Tunnel runs on the same host (use `0.0.0.0` only if the tunnel runs elsewhere).
 - For `store.nomo.vn` (PWA) + `api-store.nomo.vn` (API), set `API_BASE_URL=https://api-store.nomo.vn/api/v1`, `CORS_ORIGIN=https://store.nomo.vn`, `COOKIE_SECURE=true` and `COOKIE_DOMAIN=.nomo.vn`. Route `cloudflared` hostnames to `127.0.0.1:3005` and `127.0.0.1:8005`.
-- `api` uses the Compose service names `postgres:5432` and `vieneu-tts:8000`; `.env.prod` values are overridden inside Compose.
+- `api` uses the Compose service names `postgres:5432` and `vieneu-tts:8000`; `.env.prod` values are overridden inside Compose. `./rag-data` is mounted read-only at `/app/rag-data` for `make prod-rag-ingest`.
+- Run `make prod-build` after pulling code that adds/changes CLI scripts before `make prod-rag-ingest` or `make prod-rag-reindex`.
 - Postgres data (`postgres_data_prod`), TTS weights (`vieneu_models_prod`) and uploaded media (`media_data_prod`) are named volumes; back them up with `pg_dump`/volume snapshots.
 - To stop production backend: `make prod-down` (volumes are kept). Use `make prod-pwa-stop` for the PM2 frontend.

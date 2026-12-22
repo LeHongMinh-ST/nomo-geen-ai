@@ -111,7 +111,7 @@ pnpm --dir packages/pwa dev
 
 `make` không tham số liệt kê toàn bộ target: `db-*` (`db-up`, `db-down`, `db-down-v`, `db-restart`, `db-ps`, `db-logs`, `db-deploy`, `db-migrate NAME=...`, `db-generate`, `db-seed-master`, `db-seed`, `db-psql`, `db-studio`, `db-reset CONFIRM=yes`), `test*`, `build`, `verify`. `make seed` (alias của `db-seed-master`) nạp master data ban đầu; `make db-seed` nạp thêm dữ liệu mẫu/dev. E2E chạy với API host đang bật: `make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"`. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
 
-Production: backend chạy Docker Compose (`compose.prod.yml`: PostgreSQL 16 + pgvector, VieNeu-TTS, API) publish loopback `127.0.0.1:8005`; PWA build trên host và chạy bằng PM2 (`ecosystem.config.cjs`, `nomogreen-frontend`) ở `127.0.0.1:3005`; cả hai trỏ thẳng từ Cloudflare Tunnel. Dùng `make prod-setup` + `make prod-pwa-up` cho lần deploy đầu, `make prod-up`/`make prod-build`/`make prod-migrate`/`make prod-pwa-up` cho các lần sau và `make prod-seed-master`/`make prod-seed`/`make prod-rag-reindex` để nạp dữ liệu. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
+Production: backend chạy Docker Compose (`compose.prod.yml`: PostgreSQL 16 + pgvector, VieNeu-TTS, API) publish loopback `127.0.0.1:8005`; PWA build trên host và chạy bằng PM2 (`ecosystem.config.cjs`, `nomogreen-frontend`) ở `127.0.0.1:3005`; cả hai trỏ thẳng từ Cloudflare Tunnel. Dùng `make prod-setup` + `make prod-pwa-up` cho lần deploy đầu, `make prod-up`/`make prod-build`/`make prod-migrate`/`make prod-pwa-up` cho các lần sau và `make prod-seed-master`/`make prod-seed`/`make prod-rag-ingest`/`make prod-rag-reindex` để nạp dữ liệu/tri thức. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
 
 ### Tooling lint & hook commit (root)
 
@@ -202,6 +202,7 @@ make prod-up           # các lần sau: build lại và khởi động Docker b
 make prod-migrate      # áp migration mới trong container api
 make prod-seed-master
 make prod-seed         # tuỳ chọn: dữ liệu mẫu + tài khoản demo
+make prod-rag-ingest   # ingest rag-data/md + duyệt APPROVED + embed
 make prod-rag-reindex ARGS="--dry-run"
 make prod-ps
 ```

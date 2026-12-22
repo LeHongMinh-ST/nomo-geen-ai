@@ -27,6 +27,7 @@
     "data:seed:north-vietnam": "tsx scripts/seed-north-vietnam-dataset.ts",
     "data:validate:vision": "tsx scripts/validate-vision-dataset.ts",
     "prisma:studio": "prisma studio",
+    "rag:ingest-data": "tsx scripts/rag-ingest-data.ts",
     "rag:reindex": "tsx scripts/rag-reindex.ts",
     "rag:sample": "tsx scripts/seed-rag-sample.ts",
     "rag:sync-qdrant": "tsx scripts/sync-qdrant.ts",

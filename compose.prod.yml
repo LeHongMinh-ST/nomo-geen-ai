@@ -95,6 +95,8 @@ services:
       - "127.0.0.1:${PORT:-8005}:8005"
     volumes:
       - media_data_prod:/app/storage/media
+      # Markdown knowledge corpus for `make prod-rag-ingest` (read-only).
+      - ./rag-data:/app/rag-data:ro
       # Optional local ONNX vision artifacts (gitignored; see docs/runbook-onnx-vision.md):
       # - ./packages/server/models/onnx-vision:/app/models/onnx-vision:ro
     depends_on:

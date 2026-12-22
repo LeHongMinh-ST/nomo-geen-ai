@@ -90,6 +90,53 @@ Việc cấu hình thuộc phần #71: đặt route `rag.embed.documents` và `r
   Rollback gỡ bảng state/audit, enum và partial unique index; chunk/vector vẫn còn để search cũ hoạt động. Nếu rollback schema không đủ (dữ liệu sai), restore bản backup đã chụp ở bước 1.
 - **Không xóa cứng chunk**: mọi thay đổi version/retire chỉ set `isActive=false` để audit; nếu cần khôi phục bản cũ, dùng backup hoặc reindex lại từ `KnowledgeItem`.
 
+## 4b. Nhập corpus `rag-data` (Markdown)
+
+Corpus tài liệu nông nghiệp nằm ở `rag-data/md/**/*.md` (88 tài liệu kèm
+`manifest.json`); mỗi file có frontmatter JSON/JSON5 (`externalId`, `kind`,
+`title`, `summary`, `scope`, `sources` nhiều dòng có trailing comma). CLI
+`rag:ingest-data` parse frontmatter, validate qua `KnowledgeImportService`
+(chunk theo policy `2026.12.3`), tạo item theo `externalId` idempotent, có thể
+duyệt `APPROVED` và embed đồng bộ qua `KnowledgeReindexService`.
+
+```bash
+# Xem trước: parse/validate, không ghi DB, không gọi embedding
+make prod-rag-ingest ARGS="--dry-run"
+make prod-rag-ingest ARGS="--dry-run --limit 5 --json"
+
+# Mặc định: ingest + duyệt APPROVED + embed đồng bộ toàn bộ rag-data/md
+make prod-rag-ingest
+
+# Chỉ ingest + duyệt, xếp hàng embedding qua outbox worker của API
+make prod-rag-ingest ARGS="--approve"
+
+# Re-embed / retry các item đã duyệt (kể cả --force nếu đổi model/chunker)
+make prod-rag-reindex ARGS="--limit 100 --json"
+make prod-rag-reindex ARGS="--force"
+```
+
+Trên dev host (sau `make db-setup`): `make db-rag-ingest ARGS="--dry-run"`,
+`make db-rag-ingest` (mặc định `--approve --embed`).
+
+Lưu ý vận hành:
+
+- `make prod-rag-ingest` chạy trong image API, đọc `./rag-data` được mount
+  read-only vào `/app/rag-data`. Sau khi pull code mới phải `make prod-build`
+  để image có script mới.
+- `--embed` gọi provider embedding theo cấu hình `AI_EMBEDDING_*` /
+  `AI_ROUTING_JSON` (1024 chiều, `rag.embed.documents`); toàn bộ 88 tài liệu
+  có thể mất nhiều phút và tốn quota. Nếu bị rate limit, đặt
+  `RAG_EMBED_MIN_INTERVAL_MS` phù hợp rồi chạy lại `make prod-rag-reindex`.
+- Item đã tồn tại theo `externalId` được bỏ qua; item đã `APPROVED` được giữ
+  nguyên; item đã `EMBEDDED` đúng descriptor được skip (trừ `--force`), nên
+  chạy lại an toàn để resume sau lỗi.
+- Lỗi embed được ghi vào `KnowledgeIngestionState.lastError`; script exit code
+  `1` nếu có item lỗi. Sửa cấu hình/provider rồi chạy lại
+  `make prod-rag-reindex`, sau đó kiểm tra `GET /api/v1/knowledge/embeddings/status`
+  (`activeChunks`, `ingestionStates.EMBEDDED`).
+- Có thể truyền `RAG_IMPORT_AUTHOR_ID` / `RAG_IMPORT_REVIEWER_ID` nếu muốn ghi
+  nhận audit bằng UUID tài khoản biên tập/admin thật trong DB.
+
 ## 5. Nhập embedding bên ngoài
 
 Endpoint admin vẫn giữ nguyên: `POST /api/v1/knowledge/items/:id/embeddings` (EDITOR/ADMIN). Payload gồm `knowledgeVersion` (phải trùng version hiện tại), `embedding` descriptor đầy đủ và `chunks[]` (`chunkIndex`, `text`, `contentHash` khớp text, `vector`). Chỉ nhận item `APPROVED` còn hiệu lực; sai dimension/descriptor/vector/hash bị trả 400/409; upsert thay toàn bộ chunk active của item trong cùng transaction nên không trộn descriptor cũ/mới. Descriptor khác với cấu hình hiện tại sẽ không được dùng bởi vector search cho tới khi cấu hình/query khớp lại.

@@ -4,7 +4,7 @@ PROD_ENV_FILE ?= .env.prod
 PROD_ENV_EXAMPLE := .env.prod.example
 PROD_COMPOSE := $(COMPOSE) --env-file $(PROD_ENV_FILE) -f compose.prod.yml
 
-.PHONY: prod-env prod-check prod-build prod-up prod-setup prod-migrate prod-seed-master prod-seed prod-rag-sample prod-rag-reindex prod-pwa-build prod-pwa-up prod-pwa-logs prod-pwa-stop prod-psql prod-ps prod-logs prod-restart prod-down prod-down-v
+.PHONY: prod-env prod-check prod-build prod-up prod-setup prod-migrate prod-seed-master prod-seed prod-rag-sample prod-rag-ingest prod-rag-reindex prod-pwa-build prod-pwa-up prod-pwa-logs prod-pwa-stop prod-psql prod-ps prod-logs prod-restart prod-down prod-down-v
 
 prod-env: ## Create .env.prod from .env.prod.example when missing
 	@if [ ! -f $(PROD_ENV_FILE) ]; then \
@@ -53,6 +53,11 @@ prod-seed: prod-check ## Seed sample catalog, knowledge and demo accounts (optio
 prod-rag-sample: prod-check ## Seed sample RAG knowledge items; pass ARGS="--approve" to approve and queue embedding
 	@$(PROD_COMPOSE) up -d --wait postgres
 	$(PROD_COMPOSE) run --rm --no-deps api pnpm run rag:sample -- $(ARGS)
+
+prod-rag-ingest: prod-check ## Ingest rag-data/md, approve and embed (default ARGS="--approve --embed"; use ARGS="--dry-run" to validate)
+	@$(PROD_COMPOSE) up -d --wait postgres
+	@args="$(ARGS)"; [ -n "$$args" ] || args="--approve --embed"; \
+	$(PROD_COMPOSE) run --rm --no-deps api pnpm run rag:ingest-data -- $$args
 
 prod-rag-reindex: prod-check ## Reindex RAG embeddings; e.g. make prod-rag-reindex ARGS="--dry-run --limit 100 --json"
 	@$(PROD_COMPOSE) up -d --wait postgres
