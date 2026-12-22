@@ -159,6 +159,37 @@ describe('offline read cache query wrapper', () => {
 		);
 	});
 
+	it('bypasses fresh cache when TanStack refetches existing in-memory data', async () => {
+		const key = offlineCacheKey('hh-a', resource) ?? '';
+		const fetcher = vi.fn(async () => ({ temp: 27 }));
+		const query = createOfflineCachedQueryFn('hh-a', resource, fetcher);
+		expect(await query()).toEqual({ temp: 27 });
+
+		fetcher.mockResolvedValueOnce({ temp: 29 });
+		const context = {
+			client: { getQueryData: () => ({ temp: 27 }) },
+			queryKey: ['weather', 'hh-a', 'current', 'default'],
+		};
+		expect(await query(context)).toEqual({ temp: 29 });
+		expect(fetcher).toHaveBeenCalledTimes(2);
+		expect(offlineCacheStatus(key)?.fromCache).toBe(false);
+	});
+
+	it('does not store or serve an unusable cached value', async () => {
+		const key = offlineCacheKey('hh-a', resource) ?? '';
+		const fetcher = vi.fn(async () => ({ available: false }));
+		const query = createOfflineCachedQueryFn('hh-a', resource, fetcher, undefined, {
+			isUsable: (value) => value.available,
+		});
+		expect(await query()).toEqual({ available: false });
+		expect(await readCache.read(key)).toBeNull();
+
+		fetcher.mockResolvedValueOnce({ available: true });
+		expect(await query()).toEqual({ available: true });
+		expect(await query()).toEqual({ available: true });
+		expect(fetcher).toHaveBeenCalledTimes(2);
+	});
+
 	it('serves a fresh cache on mount and forces the network after mutations', async () => {
 		const fetcher = vi.fn(async () => ({ name: 'Vườn A' }));
 		expect(

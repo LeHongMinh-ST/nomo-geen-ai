@@ -23,7 +23,9 @@ export const WEATHER_POSITION_STALE_MS = 10 * 60_000;
 export const CACHED_WEATHER_POSITION_MAX_AGE_MS = 2 * 60 * 60_000;
 
 const WEATHER_POSITION_CACHE_KEY = 'nomogreen.weather-position-v1';
-const POSITION_TIMEOUT_MS = 10_000;
+// Coarse weather cells (~1 km) do not need high-accuracy fixes, which are slow
+// or fail indoors on phones.
+const POSITION_TIMEOUT_MS = 5_000;
 const POSITION_MAX_AGE_MS = 10 * 60_000;
 
 export function roundWeatherCoordinate(value: number): number {
@@ -131,7 +133,7 @@ export function currentWeatherPosition(
 			},
 			(error) => resolve(fallbackPositionState(geoFailureOf(error.code))),
 			{
-				enableHighAccuracy: true,
+				enableHighAccuracy: false,
 				timeout: timeoutMs,
 				maximumAge: POSITION_MAX_AGE_MS,
 			},

@@ -10,7 +10,12 @@ vi.mock('#lib/kernel/api', async (importOriginal) => {
 	return { ...actual, api: { ...actual.api, ...apiMock } };
 });
 
-import { homeQueryKeys, weatherPositionQueryOptions, weatherQueryOptions } from '../queries';
+import {
+	homeQueryKeys,
+	weatherPositionQueryOptions,
+	weatherQueryLocation,
+	weatherQueryOptions,
+} from '../queries';
 import {
 	currentWeatherPosition,
 	readCachedWeatherPosition,
@@ -60,8 +65,8 @@ describe('weather position lookup', () => {
 			expect.any(Function),
 			expect.any(Function),
 			expect.objectContaining({
-				enableHighAccuracy: true,
-				timeout: 10_000,
+				enableHighAccuracy: false,
+				timeout: 5_000,
 				maximumAge: 10 * 60_000,
 			}),
 		);
@@ -104,6 +109,26 @@ describe('weather position lookup', () => {
 });
 
 describe('weather query options', () => {
+	it('returns a location immediately while GPS is still resolving', () => {
+		const household = { provinceCode: '01', communeCode: '00004' };
+		expect(weatherQueryLocation(household, undefined)).toEqual(household);
+		expect(
+			weatherQueryLocation(household, { position: null, source: null, failure: null }),
+		).toEqual(household);
+		expect(
+			weatherQueryLocation(household, {
+				position: { latitude: 21.03, longitude: 105.8 },
+				source: 'device',
+				failure: null,
+			}),
+		).toEqual({
+			latitude: 21.03,
+			longitude: 105.8,
+			provinceCode: '01',
+			communeCode: '00004',
+		});
+		expect(weatherQueryLocation(null, undefined)).toBeNull();
+	});
 	it('keys the cache by rounded device position and requests that location', async () => {
 		const location = {
 			latitude: 10.78,

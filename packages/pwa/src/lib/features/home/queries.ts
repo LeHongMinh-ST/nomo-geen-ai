@@ -5,6 +5,7 @@ import {
 	currentWeatherPosition,
 	readCachedWeatherPosition,
 	WEATHER_POSITION_STALE_MS,
+	type WeatherPositionState,
 } from './weather-location';
 
 export interface WeatherQueryLocation {
@@ -12,6 +13,35 @@ export interface WeatherQueryLocation {
 	longitude?: number;
 	provinceCode?: string;
 	communeCode?: string;
+}
+
+export interface WeatherLocationHousehold {
+	provinceCode: string;
+	communeCode: string;
+}
+
+/**
+ * Location for the weather query, available immediately: the GPS point when
+ * known, otherwise the declared household location. GPS may update later and
+ * the query key follows it.
+ */
+export function weatherQueryLocation(
+	household: WeatherLocationHousehold | null | undefined,
+	positionState: WeatherPositionState | null | undefined,
+): WeatherQueryLocation | null {
+	const position = positionState?.position ?? null;
+	if (position) {
+		return {
+			...position,
+			...(household
+				? { provinceCode: household.provinceCode, communeCode: household.communeCode }
+				: {}),
+		};
+	}
+	if (household) {
+		return { provinceCode: household.provinceCode, communeCode: household.communeCode };
+	}
+	return null;
 }
 
 const WEATHER_STALE_MS = 15 * 60_000;
@@ -105,6 +135,8 @@ export function weatherQueryOptions(
 			'weather',
 			() => api.currentWeather(query),
 			segment,
+			// An unavailable response must not hide a later successful refresh for 15 minutes.
+			{ isUsable: (response) => response.available },
 		),
 		enabled,
 		networkMode: 'always',

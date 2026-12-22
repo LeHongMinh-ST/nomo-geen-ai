@@ -17,8 +17,8 @@
 	} from '../model';
 	import {
 		careTodayQueryOptions,
-		type WeatherQueryLocation,
 		weatherPositionQueryOptions,
+		weatherQueryLocation,
 		weatherQueryOptions,
 	} from '../queries';
 	import { getScanField, parseScanField, type ScanField } from '../scan-mode.svelte';
@@ -35,28 +35,17 @@
 	});
 
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const weatherLocation = $derived(weatherQueryLocation(household, positionQuery.data));
 	const locationPresentation = $derived(
-		weatherLocationPresentation(household, positionQuery.data, positionQuery.isPending),
+		weatherLocationPresentation(
+			household,
+			positionQuery.data,
+			positionQuery.isPending && weatherLocation === null,
+		),
 	);
 	const locationLabel = $derived(locationPresentation.label);
-	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
-		if (positionQuery.isPending) return undefined;
-		const position = positionQuery.data?.position ?? null;
-		if (position) {
-			return {
-				...position,
-				...(household
-					? { provinceCode: household.provinceCode, communeCode: household.communeCode }
-					: {}),
-			};
-		}
-		if (household) {
-			return { provinceCode: household.provinceCode, communeCode: household.communeCode };
-		}
-		return null;
-	});
 	const weatherQuery = createQuery(() =>
-		weatherQueryOptions(householdId, weatherLocation ?? null, weatherLocation !== undefined),
+		weatherQueryOptions(householdId, weatherLocation, householdId !== null && weatherLocation !== null),
 	);
 	const careQuery = createQuery(() => careTodayQueryOptions(householdId));
 	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));

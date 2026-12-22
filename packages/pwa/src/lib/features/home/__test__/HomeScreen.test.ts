@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/svelte-query';
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
 
 const task = (id: string, title: string) => ({
@@ -31,7 +31,16 @@ vi.mock('#lib/kernel/api', () => ({
 	apiErrorMessage: () => '',
 }));
 vi.mock('#lib/features/auth', () => ({
-	authState: { session: null },
+	authState: {
+		session: {
+			household: {
+				householdId: 'hh-a',
+				provinceCode: '01',
+				communeCode: '00004',
+				displayName: 'Nguyễn Văn A',
+			},
+		},
+	},
 	refreshHousehold: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -45,7 +54,17 @@ function createClient(): QueryClient {
 	});
 }
 
+const geolocationDescriptor = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+
 describe('HomeScreen notification deep link', () => {
+	afterEach(() => {
+		if (geolocationDescriptor) {
+			Object.defineProperty(navigator, 'geolocation', geolocationDescriptor);
+		} else {
+			Reflect.deleteProperty(navigator, 'geolocation');
+		}
+	});
+
 	beforeEach(() => {
 		goto.mockReset();
 		vi.clearAllMocks();
@@ -73,6 +92,40 @@ describe('HomeScreen notification deep link', () => {
 		expect(screen.getByText('Ngày mai')).toBeTruthy();
 		expect(screen.getByText('Gieo hạt')).toBeTruthy();
 		expect(screen.queryByText('Hôm nay')).toBeNull();
+	});
+
+	it('shows household weather while the GPS permission prompt is still pending', async () => {
+		Object.defineProperty(navigator, 'geolocation', {
+			configurable: true,
+			value: { getCurrentPosition: vi.fn() },
+		});
+		apiMocks.currentWeather.mockResolvedValue({
+			available: true,
+			location: { provinceCode: '01', communeCode: '00004' },
+			snapshot: {
+				snapshotId: 'weather-1',
+				location: { provinceCode: '01', communeCode: '00004' },
+				observedAt: '2026-12-22T10:00:00.000Z',
+				validFrom: '2026-12-22T10:00:00.000Z',
+				validUntil: '2026-12-22T12:00:00.000Z',
+				current: {
+					temperature_2m: 24.5,
+					relative_humidity_2m: 70,
+					precipitation: 0,
+					wind_speed_10m: 5,
+				},
+				hourly: [],
+				daily: [],
+				source: 'open-meteo',
+				fetchedAt: '2026-12-22T10:00:00.000Z',
+			},
+			alerts: [],
+		});
+
+		render(HomeScreenHarness, { props: { client: createClient() } });
+
+		await waitFor(() => expect(apiMocks.currentWeather).toHaveBeenCalledTimes(1));
+		expect(await screen.findByText('24.5°C')).toBeTruthy();
 	});
 
 	it('reuses cached weather, care and notifications when Home remounts', async () => {

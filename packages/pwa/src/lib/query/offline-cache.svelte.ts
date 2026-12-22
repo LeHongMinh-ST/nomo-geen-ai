@@ -77,21 +77,30 @@ function isCacheFallbackError(error: unknown): boolean {
 	return error instanceof TypeError;
 }
 
+interface OfflineCacheRunOptions<T> {
+	/** Serve a fresh cached read without calling the network (default: network first). */
+	preferFresh?: boolean;
+	/** Whether a value may be stored or served from cache (e.g. skip unavailable weather). */
+	isUsable?: (value: T) => boolean;
+}
+
 async function runWithOfflineCache<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
 	discriminator?: string,
-	preferFreshCache = false,
+	options: OfflineCacheRunOptions<T> = {},
 ): Promise<T> {
 	const key = offlineCacheKey(householdId, resource, discriminator);
 	if (!key || !householdId) return fetcher();
 	if (!isOfflineCacheHouseholdActive(householdId)) return fetcher();
 	const { ttlMs, staleMs } = offlineCacheResources[resource];
-	if (preferFreshCache) {
+	const isUsable = (cached: { value: T } | null): cached is { value: T; updatedAt: number } =>
+		cached !== null && (options.isUsable ? options.isUsable(cached.value) : true);
+	if (options.preferFresh) {
 		const cached = await readCache.read<T>(key);
 		if (
-			cached &&
+			isUsable(cached) &&
 			isOfflineCacheHouseholdActive(householdId) &&
 			Date.now() - cached.updatedAt < staleMs
 		) {
@@ -103,6 +112,11 @@ async function runWithOfflineCache<T>(
 		const data = await fetcher();
 		if (!isOfflineCacheHouseholdActive(householdId)) return data;
 		const now = Date.now();
+		if (options.isUsable && !options.isUsable(data)) {
+			await readCache.remove(key);
+			statusByKey[key] = { updatedAt: now, fromCache: false };
+			return data;
+		}
 		await readCache.write(key, data, ttlMs, now);
 		if (!isOfflineCacheHouseholdActive(householdId)) {
 			// Logout/switch raced the cache write; do not leave the old household's data behind.
@@ -116,23 +130,40 @@ async function runWithOfflineCache<T>(
 			throw error;
 		}
 		const cached = await readCache.read<T>(key);
-		if (!cached || !isOfflineCacheHouseholdActive(householdId)) throw error;
+		if (!isUsable(cached) || !isOfflineCacheHouseholdActive(householdId)) throw error;
 		statusByKey[key] = { updatedAt: cached.updatedAt, fromCache: true };
 		return cached.value;
 	}
 }
 
+interface OfflineQueryContext {
+	client?: { getQueryData(queryKey: readonly unknown[]): unknown };
+	queryKey?: readonly unknown[];
+}
+
 /**
  * TanStack queryFn wrapper: serve fresh cached reads across reloads, otherwise
- * fetch and cache; fall back to the scoped cache when offline.
+ * fetch and cache; fall back to the scoped cache when offline. Refetches of a
+ * query that already holds in-memory data bypass the fresh-cache shortcut so
+ * "Thử lại" and interval refreshes actually hit the network.
  */
 export function createOfflineCachedQueryFn<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
 	discriminator?: string,
-): () => Promise<T> {
-	return () => runWithOfflineCache(householdId, resource, fetcher, discriminator, true);
+	cacheOptions: Omit<OfflineCacheRunOptions<T>, 'preferFresh'> = {},
+): (context?: OfflineQueryContext) => Promise<T> {
+	return (context) => {
+		const hasInMemoryData =
+			context?.client !== undefined &&
+			context.queryKey !== undefined &&
+			context.client.getQueryData(context.queryKey) !== undefined;
+		return runWithOfflineCache(householdId, resource, fetcher, discriminator, {
+			...cacheOptions,
+			preferFresh: !hasInMemoryData,
+		});
+	};
 }
 
 export interface FetchWithOfflineCacheOptions {
@@ -147,11 +178,7 @@ export function fetchWithOfflineCache<T>(
 	fetcher: () => Promise<T>,
 	options: FetchWithOfflineCacheOptions = {},
 ): Promise<T> {
-	return runWithOfflineCache(
-		householdId,
-		resource,
-		fetcher,
-		undefined,
-		options.preferFresh ?? false,
-	);
+	return runWithOfflineCache(householdId, resource, fetcher, undefined, {
+		preferFresh: options.preferFresh ?? false,
+	});
 }

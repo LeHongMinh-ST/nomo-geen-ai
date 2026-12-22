@@ -5,36 +5,21 @@
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { homeCopy } from '../constants';
 	import { weatherLocationPresentation, weatherViewModel, weatherWarning } from '../model';
-	import {
-		type WeatherQueryLocation,
-		weatherPositionQueryOptions,
-		weatherQueryOptions,
-	} from '../queries';
+	import { weatherPositionQueryOptions, weatherQueryLocation, weatherQueryOptions } from '../queries';
 
 	const household = $derived(authState.session?.household);
 	const householdId = $derived(household?.householdId ?? null);
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const weatherLocation = $derived(weatherQueryLocation(household, positionQuery.data));
 	const locationPresentation = $derived(
-		weatherLocationPresentation(household, positionQuery.data, positionQuery.isPending),
+		weatherLocationPresentation(
+			household,
+			positionQuery.data,
+			positionQuery.isPending && weatherLocation === null,
+		),
 	);
-	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
-		if (positionQuery.isPending) return undefined;
-		const position = positionQuery.data?.position ?? null;
-		if (position) {
-			return {
-				...position,
-				...(household
-					? { provinceCode: household.provinceCode, communeCode: household.communeCode }
-					: {}),
-			};
-		}
-		if (household) {
-			return { provinceCode: household.provinceCode, communeCode: household.communeCode };
-		}
-		return null;
-	});
 	const weatherQuery = createQuery(() =>
-		weatherQueryOptions(householdId, weatherLocation ?? null, weatherLocation !== undefined),
+		weatherQueryOptions(householdId, weatherLocation, householdId !== null && weatherLocation !== null),
 	);
 	const weather = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
 	const weatherError = $derived(weatherQuery.error ? apiErrorMessage(weatherQuery.error) : '');
