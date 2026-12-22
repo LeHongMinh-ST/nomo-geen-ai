@@ -16,7 +16,6 @@
 		safetyVerdictLabel,
 		safetyWindowToData,
 	} from '../profile-model';
-	import ProfileContextNote from './ProfileContextNote.svelte';
 	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
@@ -24,8 +23,7 @@
 		unitNames?: Map<string, string>;
 		units?: VietGapUnit[];
 		harvests?: FarmUnitHarvest[];
-		number?: number;
-		contextLabel?: string;
+		onEvaluated?: () => void;
 	}
 
 	let {
@@ -33,8 +31,7 @@
 		unitNames = new Map<string, string>(),
 		units = [],
 		harvests = [],
-		number = 7,
-		contextLabel
+		onEvaluated
 	}: Props = $props();
 
 	const copy = productionProfileCopy.safety;
@@ -56,11 +53,10 @@
 
 <section
 	aria-labelledby="farm-safety-heading"
-	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	style="margin: 0 16px 14px; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
 >
 	<ProfileSectionHeader
 		id="farm-safety-heading"
-		{number}
 		title={productionProfileCopy.sections.product}
 	/>
 
@@ -89,12 +85,24 @@
 		<div>
 			<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
 				<b style="font-size: 15px; font-weight: 600">{productCopy.vietGapTitle}</b>
-				{#if latestCheck}
-					<span style="font-size: 14px; font-weight: 600; color: #1B7A34">
-						{Number(latestCheck.dataCompleteness)}%
-					</span>
-				{/if}
 			</div>
+			{#each units as unit (unit.id)}
+				{@const rating = safety?.standards?.find((item) => item.unitId === unit.id)}
+				<div style="display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 14px">
+					<span>{unit.label}</span>
+					<span
+						style="font-weight: 600; color: {!rating
+							? '#5F6F66'
+							: rating.passed === rating.total
+								? '#1B7A34'
+								: '#9A5B00'}"
+					>
+						{rating
+							? productionProfileCopy.main.passed(rating.passed, rating.total)
+							: productionProfileCopy.main.notRated}
+					</span>
+				</div>
+			{/each}
 			<details style="margin-top: 4px">
 				<summary
 					style="cursor: pointer; font-size: 14px; font-weight: 500; color: #1B7A34; min-height: 32px; display: flex; align-items: center"
@@ -102,7 +110,7 @@
 					Chi tiết VietGAP & an toàn
 				</summary>
 				<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px">
-					<VietGapAssessment {units} class={embeddedShell} />
+					<VietGapAssessment {units} {onEvaluated} class={embeddedShell} />
 					<div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #EEF3EF; padding-top: 10px">
 						<h3 style="margin: 0; font-size: 15px; font-weight: 600; color: #10261A">{copy.profileTitle}</h3>
 						{#if groups.length === 0}
@@ -148,7 +156,5 @@
 				</div>
 			</details>
 		</div>
-
-		<ProfileContextNote label={contextLabel} />
 	</div>
 </section>

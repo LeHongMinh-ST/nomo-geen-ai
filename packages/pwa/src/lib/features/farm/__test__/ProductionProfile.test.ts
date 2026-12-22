@@ -2,7 +2,12 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
-import { ApiError, type FarmProfileFarm, type FarmProfileResponse } from '#lib/kernel/api';
+import {
+	ApiError,
+	type FarmProfileFarm,
+	type FarmProfileResponse,
+	type FarmUnitGrowth,
+} from '#lib/kernel/api';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import FarmProfileScreen from '../components/FarmProfileScreen.svelte';
@@ -19,6 +24,10 @@ import FarmProfileHarness from './FarmProfileHarness.svelte';
 
 function setPageUrl(url: string): void {
 	Object.assign(page, { url: new URL(url) });
+}
+
+function openView(view: string): void {
+	setPageUrl(`http://localhost/farm?view=${view}`);
 }
 
 const apiMock = vi.hoisted(() => ({
@@ -251,6 +260,28 @@ function makeProfile(overrides: Partial<FarmProfileResponse> = {}): FarmProfileR
 	};
 }
 
+function growthOfUnit(): FarmUnitGrowth {
+	return {
+		unitId: 'unit-1',
+		speciesLabel: 'Cải ngọt',
+		siteName: 'Luống cải',
+		startDate: '2026-12-01',
+		ageDays: 10,
+		hasPlan: false,
+		canPlan: true,
+		growth: {
+			estimated: true,
+			ageDays: 10,
+			stages: [
+				{ label: 'Gieo trồng', startDay: 0 },
+				{ label: 'Chăm sóc', startDay: 7 },
+			],
+			stageIndex: 1,
+			expectedHarvestDate: '2026-12-31',
+		},
+	};
+}
+
 function mockSuccess(profile = makeProfile()): void {
 	apiMock.getFarmProfile.mockResolvedValue(profile);
 }
@@ -285,85 +316,105 @@ describe('Hồ sơ sản xuất /farm', () => {
 		};
 	});
 
-	it('render đủ 5 khối, provenance, kế hoạch/sức khỏe/an toàn từ dữ liệu thật', async () => {
-		mockSuccess();
-		const { getByRole, getByText, getAllByText, findByText } = render(FarmProfileHarness);
+	it('trang chính gọn: nơi trồng, giai đoạn, việc cần làm, chỉ số và lối vào từng màn', async () => {
+		mockSuccess(
+			makeProfile({
+				growth: [growthOfUnit()],
+				safety: {
+					...makeProfile().safety,
+					standards: [{ unitId: 'unit-1', passed: 2, total: 4, checkedAt: recent }],
+				},
+			}),
+		);
+		const { getByRole, findByText, queryByText } = render(FarmProfileHarness);
 
 		expect(await findByText('Vườn E2E')).toBeTruthy();
-		for (const heading of [
-			'Khu vườn của bạn',
-			'Nhật ký chăm sóc',
-			'Kế hoạch sản xuất',
-			'Lịch nhắc chăm sóc',
-			'Báo cáo sức khỏe',
-			'Sản lượng thu hoạch',
-			'Đánh giá sản phẩm',
-		]) {
-			expect(getByRole('heading', { level: 2, name: heading })).toBeTruthy();
+		expect(getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Luống cải', pressed: true })).toBeTruthy();
+		expect(getByRole('heading', { level: 2, name: 'Cải ngọt, 10 ngày' })).toBeTruthy();
+		expect(getByRole('list', { name: 'Giai đoạn phát triển' }).textContent).toContain('Hôm nay');
+		expect(getByRole('button', { name: 'Đã làm: Tưới sáng cho cải' })).toBeTruthy();
+		expect(getByRole('button', { name: /Có bệnh/ })).toBeTruthy();
+		expect(getByRole('button', { name: 'Chưa có Đã thu' })).toBeTruthy();
+		expect(getByRole('button', { name: /2\/4 đạt/ })).toBeTruthy();
+		expect(getByRole('button', { name: /^Nhật ký chăm sóc/ })).toBeTruthy();
+		// The details live on their own screens.
+		for (const detail of ['Trồng rau sạch', 'tưới sáng', 'Ca gần nhất', 'Nhóm cần chú ý']) {
+			expect(queryByText(detail)).toBeNull();
 		}
 
-		expect(getByText('120 m²')).toBeTruthy();
-		expect(getByText('Trồng rau sạch')).toBeTruthy();
-		expect(getByText('Giọng nói')).toBeTruthy();
-		expect(getByText('AI đọc ảnh')).toBeTruthy();
-		expect(getByText('Luống cải')).toBeTruthy();
-		expect(getAllByText('Cải ngọt').length).toBeGreaterThan(0);
-		expect(getAllByText('Tưới nước').length).toBeGreaterThan(0);
-		expect(getByText('tưới sáng')).toBeTruthy();
+		await fireEvent.click(getByRole('button', { name: /^Kế hoạch và lịch nhắc/ }));
+		expect(goto).toHaveBeenCalledWith('/farm?view=plan&siteId=site-1', {
+			state: { fromGarden: true },
+		});
+	});
 
-		expect(getByText('Kế hoạch đang chạy')).toBeTruthy();
-		expect(getByText('Tưới sáng cho cải')).toBeTruthy();
+	it('mỗi màn con hiện đủ chi tiết từ dữ liệu thật', async () => {
+		mockSuccess();
+		openView('garden');
+		const garden = render(FarmProfileHarness);
+		expect(await garden.findByText('Vườn E2E')).toBeTruthy();
+		expect(garden.getByRole('heading', { level: 1, name: 'Khu vườn của bạn' })).toBeTruthy();
+		for (const text of ['~120 m²', 'Trồng rau sạch', 'Giọng nói', 'AI đọc ảnh', 'Luống cải']) {
+			expect(garden.getByText(text)).toBeTruthy();
+		}
+		garden.unmount();
 
-		expect(getByText('Bệnh sương mai')).toBeTruthy();
-		expect(getByText(/82%/)).toBeTruthy();
-		expect(getByText(/Đã chọn đề xuất này/)).toBeTruthy();
-		expect(getByText('Hữu ích')).toBeTruthy();
-		expect(getByText(/Đỡ sau 3 ngày/)).toBeTruthy();
-		expect(getAllByText('Cần chụp lại').length).toBeGreaterThan(0);
-		expect(getAllByText('Đang phân tích').length).toBeGreaterThan(0);
-		expect(getByText('Trung bình')).toBeTruthy();
+		openView('care');
+		const care = render(FarmProfileHarness);
+		expect(await care.findByText('Tưới nước')).toBeTruthy();
+		expect(care.getByText('tưới sáng')).toBeTruthy();
+		care.unmount();
 
-		expect(getByText('Trẻ nhỏ')).toBeTruthy();
-		expect(getByText('Người cao tuổi')).toBeTruthy();
-		expect(await findByText('Mức A — An toàn')).toBeTruthy();
-		expect(await findByText(/ABAGREEN_3_6EC/)).toBeTruthy();
-		expect(getByText(/không thay thế xét nghiệm dư lượng/)).toBeTruthy();
+		openView('plan');
+		const plan = render(FarmProfileHarness);
+		expect(await plan.findByText('Kế hoạch đang chạy')).toBeTruthy();
+		expect(plan.getByText('Tưới sáng cho cải')).toBeTruthy();
+		expect(plan.getByRole('heading', { level: 2, name: 'Lịch nhắc chăm sóc' })).toBeTruthy();
+		plan.unmount();
+
+		openView('health');
+		const health = render(FarmProfileHarness);
+		expect(await health.findByText('Bệnh sương mai')).toBeTruthy();
+		for (const text of [/82%/, /Đã chọn đề xuất này/, 'Hữu ích', /Đỡ sau 3 ngày/, 'Trung bình']) {
+			expect(health.getByText(text)).toBeTruthy();
+		}
+		expect(health.getAllByText('Cần chụp lại').length).toBeGreaterThan(0);
+		expect(health.getAllByText('Đang phân tích').length).toBeGreaterThan(0);
+		health.unmount();
+
+		openView('product');
+		const product = render(FarmProfileHarness);
+		expect(await product.findByText('Mức A — An toàn')).toBeTruthy();
+		for (const text of ['Trẻ nhỏ', 'Người cao tuổi', /không thay thế xét nghiệm dư lượng/]) {
+			expect(product.getByText(text)).toBeTruthy();
+		}
+		expect(product.getByText(/ABAGREEN_3_6EC/)).toBeTruthy();
 		expect(
-			getByRole('heading', { level: 3, name: 'Đánh giá sản phẩm (VietGAP nội bộ)' }),
+			product.getByRole('heading', { level: 3, name: 'Đánh giá sản phẩm (VietGAP nội bộ)' }),
 		).toBeTruthy();
-		expect(getByRole('button', { name: 'Đánh giá VietGAP nội bộ' })).toBeTruthy();
-		expect(getAllByText('Cải ngọt').length).toBeGreaterThan(0);
+		expect(product.getByRole('button', { name: 'Đánh giá VietGAP nội bộ' })).toBeTruthy();
 		expect(apiMock.patchFarmProfile).not.toHaveBeenCalled();
 	});
 
-	it('đọc unitId, cuộn tới khối sức khỏe sau lazy load và làm nổi ca của đơn vị', async () => {
+	it('link cũ tới khối sức khỏe mở đúng màn và làm nổi ca của đơn vị', async () => {
 		mockSuccess();
 		setPageUrl('http://localhost/farm?unitId=unit-1#farm-health-heading');
-		const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
-		let scrolledElementId = '';
-		HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
-			scrolledElementId = this.id;
-		});
-		try {
-			const { findByRole, findByText } = render(FarmProfileScreen);
-			expect(await findByText('Vườn E2E')).toBeTruthy();
-			const healthHeading = await findByRole('heading', { level: 2, name: 'Báo cáo sức khỏe' });
-			expect(healthHeading.id).toBe('farm-health-heading');
-			await waitFor(() => expect(scrolledElementId).toBe('farm-health-heading'));
-			const focusedCase = await findByRole('article', { name: 'Ca gần nhất' });
-			expect(focusedCase.getAttribute('aria-current')).toBe('true');
-		} finally {
-			HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
-		}
+		const { findByRole } = render(FarmProfileScreen);
+		expect(await findByRole('heading', { level: 1, name: 'Sức khỏe cây, con' })).toBeTruthy();
+		const focusedCase = await findByRole('article', { name: 'Ca gần nhất' });
+		expect(focusedCase.getAttribute('aria-current')).toBe('true');
+		// Opened by a link, so Back shows the garden instead of leaving the app.
+		await fireEvent.click(await findByRole('button', { name: 'Quay lại' }));
+		expect(goto).toHaveBeenCalledWith('/farm', { replaceState: true });
 	});
 
 	it('highlights the task from a /farm?taskId deep link', async () => {
 		setPageUrl('http://localhost/farm?taskId=task-1');
 		mockSuccess();
-		const { findByText, getByText } = render(FarmProfileHarness);
+		const { findByText } = render(FarmProfileHarness);
 
-		expect(await findByText('Vườn E2E')).toBeTruthy();
-		const task = getByText('Tưới sáng cho cải').closest('article');
+		const task = (await findByText('Tưới sáng cho cải')).closest('article');
 		expect(task?.getAttribute('data-task-id')).toBe('task-1');
 		expect(task?.getAttribute('data-highlighted')).toBe('true');
 	});
@@ -391,16 +442,28 @@ describe('Hồ sơ sản xuất /farm', () => {
 			},
 		});
 
-		const { findByText, getAllByText, getByText } = render(FarmProfileHarness);
-
-		expect(await findByText('Chưa có hồ sơ vườn')).toBeTruthy();
-		expect(getByText('Chưa có nơi trồng, nuôi')).toBeTruthy();
-		expect(getByText('Chưa có ghi nhận nào')).toBeTruthy();
-		expect(getByText('Chưa có kế hoạch chăm sóc đang chạy')).toBeTruthy();
-		expect(getAllByText('Chưa có ca chẩn đoán nào').length).toBeGreaterThan(0);
-		expect(getByText('Hộ chưa khai báo nhóm cần chú ý.')).toBeTruthy();
-		expect(getByText('Chưa có cửa sổ cách ly đang hiệu lực')).toBeTruthy();
-		expect(getByText('Chưa có đơn vị sản xuất để đánh giá')).toBeTruthy();
+		const main = render(FarmProfileHarness);
+		expect(await main.findByText('Chưa có hồ sơ vườn')).toBeTruthy();
+		main.unmount();
+		const expected = {
+			garden: ['Chưa có hồ sơ vườn', 'Chưa có nơi trồng, nuôi'],
+			care: ['Chưa có ghi nhận nào'],
+			plan: ['Chưa có kế hoạch chăm sóc đang chạy'],
+			health: ['Chưa có ca chẩn đoán nào'],
+			product: [
+				'Hộ chưa khai báo nhóm cần chú ý.',
+				'Chưa có cửa sổ cách ly đang hiệu lực',
+				'Chưa có đơn vị sản xuất để đánh giá',
+			],
+		};
+		for (const [view, texts] of Object.entries(expected)) {
+			openView(view);
+			const screen = render(FarmProfileHarness);
+			for (const text of texts) {
+				expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+			}
+			screen.unmount();
+		}
 	});
 
 	it('lỗi tải hồ sơ có thông báo và nút thử lại', async () => {
@@ -418,6 +481,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 
 	it('validate form, sửa trường có gửi profileVersion, reload giữ dữ liệu mới và xử lý 409 không ghi đè', async () => {
 		const profile = makeProfile();
+		openView('garden');
 		mockSuccess(profile);
 		const updatedFarm = makeFarm({ areaM2: 150, purpose: 'Rau sạch', profileVersion: 4 });
 		apiMock.getFarmProfile
@@ -456,7 +520,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 				expect.objectContaining({ profileVersion: 3, areaM2: 150, purpose: 'Rau sạch' }),
 			);
 		});
-		expect(await findByText('150 m²')).toBeTruthy();
+		expect(await findByText('~150 m²')).toBeTruthy();
 		expect(getByText('Rau sạch')).toBeTruthy();
 
 		// Stale: another change happened server-side before this save.
@@ -476,6 +540,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 	});
 
 	it('sửa unit/site qua PATCH đúng endpoint và validate số/ngày', async () => {
+		openView('garden');
 		mockSuccess();
 		apiMock.patchProductionUnit.mockResolvedValue({});
 		apiMock.patchFarmSite.mockResolvedValue({});
@@ -562,6 +627,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 	});
 
 	it('không hiện sản lượng hay điểm đánh giá khi chưa có nguồn thật', async () => {
+		openView('product');
 		mockSuccess();
 		const { findByText, queryByText } = render(FarmProfileHarness);
 		expect(await findByText('Chưa ghi lần thu hoạch nào')).toBeTruthy();
@@ -573,27 +639,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 	it('hiện giai đoạn ước tính, tổng thu thật và trạng thái an toàn từng đợt', async () => {
 		mockSuccess(
 			makeProfile({
-				growth: [
-					{
-						unitId: 'unit-1',
-						speciesLabel: 'Cải ngọt',
-						siteName: 'Luống cải',
-						startDate: '2026-12-01',
-						ageDays: 10,
-						hasPlan: false,
-						canPlan: true,
-						growth: {
-							estimated: true,
-							ageDays: 10,
-							stages: [
-								{ label: 'Gieo trồng', startDay: 0 },
-								{ label: 'Chăm sóc', startDay: 7 },
-							],
-							stageIndex: 1,
-							expectedHarvestDate: '2026-12-31',
-						},
-					},
-				],
+				growth: [growthOfUnit()],
 				harvest: {
 					units: [
 						{
@@ -627,15 +673,20 @@ describe('Hồ sơ sản xuất /farm', () => {
 				},
 			}),
 		);
-		const { findByText, getByText, getByRole } = render(FarmProfileHarness);
-		expect(await findByText('Giai đoạn: Chăm sóc')).toBeTruthy();
-		expect(getByText('Dự kiến thu 31/12/2026')).toBeTruthy();
-		expect(getByText('Ước tính theo ngày trồng và quy trình mẫu.')).toBeTruthy();
-		expect(getByText('~8 kg + 10 bó')).toBeTruthy();
+		openView('plan');
+		const plan = render(FarmProfileHarness);
+		expect(await plan.findByText('Giai đoạn: Chăm sóc')).toBeTruthy();
+		expect(plan.getByText('Dự kiến thu 31/12/2026')).toBeTruthy();
+		expect(plan.getByText('Ước tính theo ngày trồng và quy trình mẫu.')).toBeTruthy();
+		expect(plan.getByRole('button', { name: 'Tạo lịch chăm sóc Cải ngọt' })).toBeTruthy();
+		plan.unmount();
+
+		openView('product');
+		const { findByText, getByText } = render(FarmProfileHarness);
+		expect(await findByText('~8 kg + 10 bó')).toBeTruthy();
 		expect(getByText(/Năng suất 0,4 kg\/m²/)).toBeTruthy();
 		expect(getByText('Thu khi chưa hết cách ly')).toBeTruthy();
 		expect(getByText('Tốt: 2')).toBeTruthy();
-		expect(getByRole('button', { name: 'Tạo lịch chăm sóc Cải ngọt' })).toBeTruthy();
 	});
 
 	it('không bao giờ kết luận cây tốt khi thiếu kết quả hoặc thiếu mức độ', () => {
@@ -662,6 +713,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		if (!profile.health) throw new Error('missing health');
 		const [diseased, retake] = profile.health.cases;
 		profile.health.cases = [retake, diseased];
+		openView('health');
 		mockSuccess(profile);
 		const { findByText, getByText, queryByText, queryByRole } = render(FarmProfileHarness);
 		expect(await findByText('Ca trước đó')).toBeTruthy();
@@ -701,6 +753,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 	});
 
 	it('mở trợ lý từ form để sửa vườn bằng giọng nói', async () => {
+		openView('garden');
 		mockSuccess();
 		const { findByRole, getByRole } = render(FarmProfileHarness);
 		await fireEvent.click(await findByRole('button', { name: 'Sửa hồ sơ vườn' }));
@@ -717,6 +770,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 			speciesLabel: 'Cà chua',
 			status: 'HARVESTED',
 		});
+		openView('garden');
 		mockSuccess(profile);
 		const { findByText, getByRole } = render(FarmProfileHarness);
 		const growing = (await findByText('Đang nuôi trồng')).parentElement;
@@ -732,7 +786,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		mockSuccess();
 		apiMock.completeCareTask.mockResolvedValue({});
 		const { findByRole } = render(FarmProfileHarness);
-		await fireEvent.click(await findByRole('button', { name: /Tưới sáng cho cải/ }));
+		await fireEvent.click(await findByRole('button', { name: 'Đã làm: Tưới sáng cho cải' }));
 		expect(apiMock.completeCareTask).not.toHaveBeenCalled();
 		await fireEvent.click(await findByRole('button', { name: 'Đã làm xong' }));
 		await waitFor(() => expect(apiMock.completeCareTask).toHaveBeenCalledWith('task-1'));
@@ -745,16 +799,5 @@ describe('Hồ sơ sản xuất /farm', () => {
 		expect(await findByText('Chưa tải được hồ sơ sản xuất')).toBeTruthy();
 		expect(getByRole('button', { name: 'Cài đặt' })).toBeTruthy();
 		expect(getByRole('button', { name: 'Đăng xuất' })).toBeTruthy();
-	});
-
-	it('ngày hôm nay theo giờ Việt Nam vào sáng sớm', async () => {
-		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T23:00:00.000Z') });
-		try {
-			mockSuccess();
-			const { findByText } = render(FarmProfileHarness);
-			expect(await findByText('Hôm nay 22/12/2026')).toBeTruthy();
-		} finally {
-			vi.useRealTimers();
-		}
 	});
 });

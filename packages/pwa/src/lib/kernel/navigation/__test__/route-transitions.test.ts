@@ -197,4 +197,17 @@ describe('route transitions', () => {
 		).toBeUndefined();
 		expect(samePath.startViewTransition).not.toHaveBeenCalled();
 	});
+
+	it('animates between the screens that share one address', () => {
+		const opened = createDocument();
+		createRouteTransitionHandler(opened.targetDocument)(
+			createNavigation({ toPath: '/?view=care' }),
+		);
+		expect(opened.startViewTransition).toHaveBeenCalledTimes(1);
+
+		const closed = createDocument();
+		setNextRouteDirection('back');
+		createRouteTransitionHandler(closed.targetDocument)(createNavigation({ toPath: '/' }));
+		expect(closed.startViewTransition).toHaveBeenCalledTimes(1);
+	});
 });

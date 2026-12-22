@@ -2,6 +2,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import HealthScoreGauge from '#lib/components/HealthScoreGauge.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { DiagnosisHealthCase, DiagnosisHealthView } from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
 	import {
@@ -16,20 +17,15 @@
 		healthStatusMeta,
 		healthWarningLabel,
 	} from '../profile-model';
-	import ProfileContextNote from './ProfileContextNote.svelte';
-	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		health?: DiagnosisHealthView;
 		focusUnitId?: string;
-		number?: number;
-		contextLabel?: string;
 	}
 
-	let { health, focusUnitId = '', number = 5, contextLabel }: Props = $props();
+	let { health, focusUnitId = '' }: Props = $props();
 
 	const copy = productionProfileCopy.health;
-	const overview = productionProfileCopy.overview;
 
 	const bannerStyles: Record<BadgeTone, { bg: string; icon: string; text: string; path: string }> = {
 		danger: { bg: '#FDECEA', icon: '#B42318', text: '#B42318', path: 'M12 6v7 M12 17.5h.01' },
@@ -86,28 +82,15 @@
 </script>
 
 <section
-	aria-labelledby="farm-health-heading"
-	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	aria-label={productionProfileCopy.sections.health}
+	style="margin: 0 16px 14px; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
 >
-	<ProfileSectionHeader
-		id="farm-health-heading"
-		{number}
-		title={productionProfileCopy.sections.health}
-	>
-		<a
-			href="/history"
-			style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; text-decoration: none; white-space: nowrap; box-sizing: border-box"
-		>
-			{overview.historyAction}
-		</a>
-	</ProfileSectionHeader>
-
 	{#if !health?.available}
 		<div style="margin-top: 8px">
 			<EmptyState title={copy.notAvailable} description={productionProfileCopy.errorDetail} />
 		</div>
 	{:else}
-		<div style="margin-top: 10px; padding: 12px; border-radius: 16px; background: {banner.bg}; display: flex; align-items: center; gap: 12px">
+		<div style="padding: 12px; border-radius: 16px; background: {banner.bg}; display: flex; align-items: center; gap: 12px">
 			<span
 				style="width: 40px; height: 40px; border-radius: 999px; background: {banner.icon}; display: flex; align-items: center; justify-content: center; flex-shrink: 0"
 			>
@@ -156,6 +139,7 @@
 			{/each}
 		</div>
 
+		{#if health.summary.totalCases > 0}
 		<details style="margin-top: 10px">
 			<summary
 				style="cursor: pointer; font-size: 14px; font-weight: 500; color: #1B7A34; min-height: 32px; display: flex; align-items: center"
@@ -278,7 +262,20 @@
 				{/each}
 			</div>
 		</details>
-
-		<ProfileContextNote label={contextLabel} />
+		{/if}
 	{/if}
 </section>
+
+<a
+	href="/capture"
+	style="margin: 0 16px; min-height: 52px; border-radius: 999px; background: #1E8B3C; color: #FFFFFF; font-size: 16px; font-weight: 500; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px"
+>
+	<Icon name="may-anh" size={20} />
+	{health?.summary.totalCases ? productionProfileCopy.main.rescanLong : productionProfileCopy.main.scanLong}
+</a>
+<a
+	href="/history"
+	style="margin: 4px 16px 0; min-height: 44px; color: #1B7A34; font-size: 15px; text-decoration: none; display: flex; align-items: center; justify-content: center"
+>
+	{productionProfileCopy.overview.historyAction}
+</a>

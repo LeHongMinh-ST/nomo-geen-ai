@@ -47,7 +47,16 @@ export function createRouteTransitionHandler(targetDocument?: Document) {
 
 		const from = navigation.from?.url;
 		const to = navigation.to?.url;
-		if (from && to && from.pathname === to.pathname) return;
+		// `?view=` opens another full screen on the same address, so it moves like a route.
+		if (
+			!hintedDirection &&
+			from &&
+			to &&
+			from.pathname === to.pathname &&
+			from.searchParams.get('view') === to.searchParams.get('view')
+		) {
+			return;
+		}
 
 		const view = doc.defaultView;
 		const reducedMotion =

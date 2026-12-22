@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The detail screen was opened from the garden, so Back returns to it. */
+			fromGarden?: boolean;
+		}
 		// interface Platform {}
 	}
 }

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { FarmProfileFarm, FarmProfileSite } from '#lib/kernel/api';
 import GardenProfileSection from '../components/GardenProfileSection.svelte';
+import SiteChips from '../components/SiteChips.svelte';
 import { unitAgeDays } from '../profile-model';
 
 const now = new Date('2026-12-22T01:00:00.000Z');
@@ -48,10 +49,14 @@ describe('garden area on the farm profile', () => {
 		expect(screen.getByText('20 m² · 1 nơi chưa có diện tích')).toBeTruthy();
 		expect(screen.getByText('Còn lại chưa chia')).toBeTruthy();
 		expect(screen.getByText('30 m²')).toBeTruthy();
-		expect(screen.getByText('· ~20 m²')).toBeTruthy();
 		for (const text of ['Giống F1', '100 cây', 'Trồng được 7 ngày']) {
 			expect(screen.getByText(text)).toBeTruthy();
 		}
+	});
+
+	it('marks an estimated area on the button of the place', () => {
+		render(SiteChips, { sites: [site], selectedId: 'site-1', onSelect: () => {} });
+		expect(screen.getByText('· ~20 m²')).toBeTruthy();
 	});
 
 	it('warns when the places are larger than the garden', () => {

@@ -162,7 +162,7 @@ async function seedCarePlan(request: APIRequestContext, token: string, unitId: s
 }
 
 test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
-	test('hiển thị 5 khối, sửa hồ sơ + đơn vị qua PATCH và reload giữ dữ liệu mới', async ({
+	test('trang chính gọn, mở từng màn con, sửa hồ sơ + đơn vị qua PATCH và reload giữ dữ liệu mới', async ({
 		page,
 		authSession,
 	}) => {
@@ -178,31 +178,43 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		expect((await profileResponse).status()).toBe(200);
 
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-		for (const section of [
-			'Khu vườn của bạn',
-			'Nhật ký chăm sóc',
-			'Kế hoạch sản xuất',
-			'Lịch nhắc chăm sóc',
-			'Báo cáo sức khỏe',
-			'Sản lượng thu hoạch',
-			'Đánh giá sản phẩm',
-		]) {
-			await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
-		}
 		await expect(page.getByText('Vườn E2E Hồ sơ')).toBeVisible();
-		await expect(page.getByText('120 m²')).toBeVisible();
-		await expect(page.getByText('Trồng rau E2E')).toBeVisible();
-		await expect(page.getByText('Bạn nhập').first()).toBeVisible();
-		await expect(page.getByText('Luống Cải ngọt').first()).toBeVisible();
-		await expect(page.getByText('Cải ngọt').first()).toBeVisible();
-		await expect(page.getByText('Ghi nhận gần đây')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Luống Cải ngọt', exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: /^Cải ngọt/ })).toBeVisible();
+		await expect(page.getByRole('list', { name: 'Giai đoạn phát triển' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Chưa quét Sức khỏe' })).toBeVisible();
+		// Everything about the crop fits on one phone screen, above the bottom bar.
+		const plan = page.getByRole('button', { name: /^Kế hoạch và lịch nhắc/ });
+		const planBox = await plan.boundingBox();
+		if (!planBox) throw new Error('Missing plan row');
+		expect(planBox.y + planBox.height).toBeLessThanOrEqual(844 - 92);
+
+		const openDetail = async (row: RegExp, title: string) => {
+			await page.getByRole('button', { name: row }).click();
+			await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+		};
+		const back = page.getByRole('button', { name: 'Quay lại' });
+		await openDetail(/^Nhật ký chăm sóc/, 'Nhật ký chăm sóc');
+		await expect(page.getByText('Tuần này')).toBeVisible();
+		await back.click();
+		await openDetail(/^Kế hoạch và lịch nhắc/, 'Kế hoạch và lịch nhắc');
 		await expect(page.getByText('Kế hoạch đang chạy')).toBeVisible();
 		await expect(page.getByText(/^\d+ việc$/)).toBeVisible();
 		await expect(page.getByText('Tưới nước lần đầu').first()).toBeVisible();
+		await page.goBack();
+		await openDetail(/Sức khỏe$/, 'Sức khỏe cây, con');
 		await expect(page.getByText('Chưa có ca chẩn đoán nào').first()).toBeVisible();
+		await back.click();
+		await openDetail(/VietGAP$/, 'Sản lượng và đánh giá');
 		await expect(
-			page.getByText('Ca chẩn đoán ảnh gần nhất và phản hồi sẽ hiện ở đây.'),
+			page.getByRole('heading', { level: 2, name: 'Sản lượng thu hoạch' }),
 		).toBeVisible();
+		await expect(page.getByRole('heading', { level: 2, name: 'Đánh giá sản phẩm' })).toBeVisible();
+		await back.click();
+		await openDetail(/^Xem khu vườn$/, 'Khu vườn của bạn');
+		await expect(page.getByText('120 m²')).toBeVisible();
+		await expect(page.getByText('Trồng rau E2E')).toBeVisible();
+		await expect(page.getByText('Bạn nhập').first()).toBeVisible();
 
 		await page.getByRole('button', { name: 'Sửa hồ sơ vườn' }).click();
 		await page.getByLabel('Diện tích (m²)').fill('180');
@@ -263,7 +275,7 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		const profileGet = page.waitForResponse((response) =>
 			isApiResponse(response, '/farm-records/profile', 'GET'),
 		);
-		await page.goto('/farm');
+		await page.goto('/farm?view=garden');
 		expect((await profileGet).status()).toBe(200);
 		await expect(page.getByText('Vườn E2E Stale')).toBeVisible();
 

@@ -6,7 +6,6 @@
 	import { productionProfileCopy } from '../constants';
 	import { formatDateLabel, profilePlanTaskToTodayTask } from '../profile-model';
 	import type { TodayTask } from '../types';
-	import ProfileContextNote from './ProfileContextNote.svelte';
 	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 	import TodayTaskList from './TodayTaskList.svelte';
 	import UnitGrowthList from './UnitGrowthList.svelte';
@@ -16,8 +15,6 @@
 		growth?: FarmUnitGrowth[];
 		unitNames?: Map<string, string>;
 		highlightTaskId?: string | null;
-		number?: number;
-		contextLabel?: string;
 		onCompleteTask?: (task: TodayTask) => void;
 		completing?: boolean;
 	}
@@ -27,22 +24,24 @@
 		growth = [],
 		unitNames = new Map<string, string>(),
 		highlightTaskId = null,
-		number = 3,
-		contextLabel,
 		onCompleteTask,
 		completing = false
 	}: Props = $props();
 
 	const copy = productionProfileCopy.plan;
-	const firstTasks = 8;
+	const firstTasks = 5;
 	// Profiles cached offline by older versions only have one plan.
 	const activePlans = $derived(
 		profilePlan.activePlans ?? (profilePlan.activePlan ? [profilePlan.activePlan] : []),
 	);
+	const severalUnits = $derived(new Set(profilePlan.tasks.map((task) => task.unitId)).size > 1);
 	const tasks = $derived(
 		profilePlan.available
 			? profilePlan.tasks.map((task) =>
-					profilePlanTaskToTodayTask(task, unitNames.get(task.unitId)),
+					profilePlanTaskToTodayTask(
+						task,
+						severalUnits ? unitNames.get(task.unitId) : undefined,
+					),
 				)
 			: [],
 	);
@@ -53,7 +52,7 @@
 	);
 	const visibleTasks = $derived(showAll ? tasks : tasks.slice(0, firstTasks));
 	const cardStyle =
-		'margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
+		'margin: 0 16px 14px; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
 </script>
 
 <section
@@ -62,7 +61,6 @@
 >
 	<ProfileSectionHeader
 		id="farm-plan-heading"
-		{number}
 		title={productionProfileCopy.sections.plan}
 	/>
 
@@ -96,7 +94,6 @@
 				{/each}
 			{/if}
 		{/if}
-		<ProfileContextNote label={contextLabel} />
 	</div>
 </section>
 
@@ -106,7 +103,6 @@
 >
 	<ProfileSectionHeader
 		id="farm-reminders-heading"
-		number={number + 1}
 		title={productionProfileCopy.sections.reminders}
 	>
 		<button
@@ -148,11 +144,10 @@
 				type="button"
 				class="ng-btn"
 				onclick={() => (showAllTasks = true)}
-				style="width: 100%; min-height: 44px; margin-top: 8px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500"
+				style="width: 100%; min-height: 44px; margin-top: 8px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; text-align: center"
 			>
 				{copy.showAll(tasks.length - visibleTasks.length)}
 			</button>
 		{/if}
-		<ProfileContextNote label={contextLabel} />
 	</div>
 </section>

@@ -375,18 +375,19 @@ export function formatVietnamDate(date: Date): string {
 	return vnDateFormatter.format(date);
 }
 
-function vnDateKey(date: Date): string {
+/** YYYY-MM-DD of that moment in Vietnam. */
+export function vietnamDateKey(date: Date): string {
 	return vnDateKeyFormatter.format(date);
 }
 
 function dateGroupLabel(value: string, now: Date): string {
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return '';
-	const todayKey = vnDateKey(now);
+	const todayKey = vietnamDateKey(now);
 	const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-	const key = vnDateKey(date);
+	const key = vietnamDateKey(date);
 	if (key === todayKey) return 'Hôm nay';
-	if (key === vnDateKey(yesterday)) return 'Hôm qua';
+	if (key === vietnamDateKey(yesterday)) return 'Hôm qua';
 	return vnDateFormatter.format(date);
 }
 
@@ -412,7 +413,7 @@ export function vietnamNowInput(now = new Date()): string {
 export function unitAgeDays(startDate: string, now = new Date()): number | null {
 	const start = new Date(startDate);
 	if (Number.isNaN(start.getTime())) return null;
-	const days = (Date.parse(vnDateKey(now)) - Date.parse(vnDateKey(start))) / 86_400_000;
+	const days = (Date.parse(vietnamDateKey(now)) - Date.parse(vietnamDateKey(start))) / 86_400_000;
 	return days >= 0 ? days : null;
 }
 
@@ -567,7 +568,7 @@ export function profilePlanTaskToTodayTask(
 	now = new Date(),
 ): TodayTask {
 	const dueDateKey = task.dueOn.slice(0, 10);
-	const todayKey = vnDateKey(now);
+	const todayKey = vietnamDateKey(now);
 	const timeLabel = dueDateKey === todayKey ? 'Hôm nay' : formatDateLabel(task.dueOn);
 	return {
 		id: task.id,
@@ -584,7 +585,7 @@ export function profilePlanTaskToTodayTask(
 
 export function careTaskToTodayTask(task: CareTaskApiItem, now = new Date()): TodayTask {
 	const dueDateKey = task.dueDate.slice(0, 10);
-	const todayKey = vnDateKey(now);
+	const todayKey = vietnamDateKey(now);
 	const isToday = dueDateKey === todayKey;
 	const timePart = task.dueTime ? ` · ${task.dueTime}` : '';
 	const timeLabel = isToday ? `Hôm nay${timePart}` : `${formatDateLabel(task.dueDate)}${timePart}`;

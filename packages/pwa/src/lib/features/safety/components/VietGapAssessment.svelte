@@ -20,6 +20,7 @@
 
 	interface Props {
 		units?: VietGapUnit[];
+		onEvaluated?: () => void;
 		class?: string;
 	}
 
@@ -30,7 +31,8 @@
 		result: SafetyCheckResponse;
 	}
 
-	let { units = [], class: className = '' }: Props = $props();
+	let { units = [],
+		onEvaluated, class: className = '' }: Props = $props();
 
 	const copy = safetyCopy.vietgap;
 	const unitOptions = $derived(
@@ -201,6 +203,7 @@
 			};
 			runs = [run, ...runs.filter((item) => item.id !== run.id)].slice(0, 3);
 			selectedRunId = run.id;
+			onEvaluated?.();
 		} catch (cause) {
 			error = apiErrorMessage(cause);
 		} finally {

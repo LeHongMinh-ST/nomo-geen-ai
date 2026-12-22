@@ -17,14 +17,13 @@
 		unitAgeDays,
 	} from '../profile-model';
 	import ProfileFieldRow from './ProfileFieldRow.svelte';
-	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		farm?: FarmProfileFarm | null;
 		sites?: FarmProfileSite[];
 		areaSummary?: GardenAreaSummary;
-		number?: number;
-		onEdit?: () => void;
+		/** The place on screen; the first one when nothing was chosen. */
+		siteId?: string | null;
 		onEditSite?: (site: FarmProfileSite) => void;
 		onEditUnit?: (site: FarmProfileSite, unit: FarmProfileUnit) => void;
 		now?: Date;
@@ -34,19 +33,16 @@
 		farm,
 		sites = [],
 		areaSummary,
-		number = 1,
-		onEdit,
+		siteId = null,
 		onEditSite,
 		onEditUnit,
 		now,
 	}: Props = $props();
 
 	const copy = productionProfileCopy.garden;
-	const overview = productionProfileCopy.overview;
-	let selectedSiteId = $state<string | null>(null);
 
 	const activeSite = $derived(
-		sites.find((site) => site.id === selectedSiteId) ?? sites[0] ?? null,
+		sites.find((site) => site.id === siteId) ?? sites[0] ?? null,
 	);
 
 	const plantedLabel = $derived.by(() => {
@@ -87,6 +83,10 @@
 		return provenanceBadge(farm.profileProvenance?.find((entry) => entry.path === path));
 	}
 
+	const areaIsEstimate = $derived(
+		farm?.profileProvenance?.find((entry) => entry.path === 'areaM2')?.status === 'approx',
+	);
+
 	function locationLabel(): string {
 		if (!farm?.location) return copy.notUpdated;
 		return resolveLocationLabel(farm.location.provinceCode, farm.location.communeCode);
@@ -101,39 +101,9 @@
 </script>
 
 <section
-	aria-labelledby="farm-garden-heading"
-	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	aria-label={productionProfileCopy.sections.garden}
+	style="margin: 0 16px 14px; padding: 4px 16px 14px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
 >
-	<ProfileSectionHeader id="farm-garden-heading" {number} title={productionProfileCopy.sections.garden}>
-		{#if onEdit}
-			<button
-				type="button"
-				class="ng-btn"
-				aria-label={farm ? copy.edit : copy.declare}
-				onclick={onEdit}
-				style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
-			>
-				<svg
-					aria-hidden="true"
-					width="15"
-					height="15"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="#1B7A34"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				>
-					<path
-						d={farm
-							? 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'
-							: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3'}
-					/>
-				</svg>{farm ? overview.editAction : copy.declareAction}
-			</button>
-		{/if}
-	</ProfileSectionHeader>
-
 	{#if !farm}
 		<div style="margin-top: 8px">
 			<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
@@ -142,32 +112,7 @@
 			</p>
 		</div>
 	{:else}
-		<div style="margin-top: 8px">
-			{#if sites.length > 0}
-				<fieldset
-					style="display: flex; gap: 8px; margin: 0 0 4px; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none"
-					aria-label={productionProfileCopy.care.sitesTitle}
-				>
-					{#each sites as site (site.id)}
-						{@const active = activeSite?.id === site.id}
-						<button
-							type="button"
-							class="ng-btn"
-							aria-pressed={active}
-							onclick={() => (selectedSiteId = site.id)}
-							style="height: 36px; padding: 0 14px; border-radius: 999px; {active
-								? 'background: #1E8B3C; color: #FFFFFF;'
-								: 'border: 1px solid #DCE6DF; box-sizing: border-box; background: #FFFFFF; color: #10261A;'} font-size: 14px; font-weight: {active
-								? 500
-								: 400}; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;"
-						>
-							<span>{site.name}</span>{#if site.areaM2 !== null && site.areaM2 !== undefined}
-								<span>· {areaLabel(site.areaM2, site.areaPrecision === 'APPROX')}</span>{/if}
-						</button>
-					{/each}
-				</fieldset>
-			{/if}
-
+		<div>
 			<dl style="margin: 0">
 				<ProfileFieldRow
 					label={copy.fields.displayName}
@@ -175,6 +120,13 @@
 					provenance={provenanceFor('displayName')}
 				/>
 				<ProfileFieldRow label={copy.locationLabel} value={locationLabel()} />
+				{#if farm.areaM2 !== null && farm.areaM2 !== undefined}
+					<ProfileFieldRow
+						label={copy.fields.areaM2}
+						value={areaLabel(farm.areaM2, areaIsEstimate)}
+						provenance={provenanceFor('areaM2')}
+					/>
+				{/if}
 				{#if areaSummary && sites.length > 0 && areaSummary.allocatedM2 > 0}
 					<ProfileFieldRow
 						label={copy.area.allocated}
@@ -272,14 +224,14 @@
 				</p>
 			{:else if onEditSite || onEditUnit}
 				<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px">
-					{#each sites as site (site.id)}
+					{#each activeSite ? [activeSite] : [] as site (site.id)}
 						{#if onEditSite}
 							<button
 								type="button"
 								class="ng-btn"
 								aria-label={productionProfileCopy.care.editSite(site.name)}
 								onclick={() => onEditSite?.(site)}
-								style="height: 30px; padding: 0 10px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 12px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
+								style="min-height: 40px; padding: 0 14px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
 							>
 								Sửa {site.name}
 							</button>
@@ -291,7 +243,7 @@
 									class="ng-btn"
 									aria-label={productionProfileCopy.care.editUnit(unit.speciesLabel)}
 									onclick={() => onEditUnit?.(site, unit)}
-									style="height: 30px; padding: 0 10px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 12px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
+									style="min-height: 40px; padding: 0 14px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; box-sizing: border-box;"
 								>
 									Sửa {unit.speciesLabel}
 								</button>

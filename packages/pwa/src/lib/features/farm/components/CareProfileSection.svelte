@@ -1,20 +1,16 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import type { FarmProfileSite, FarmRecordEvent } from '#lib/kernel/api';
-	import { goto } from '$app/navigation';
 	import { farmCopy, productionProfileCopy } from '../constants';
+	import { weekLabel } from '../overview-model';
 	import { eventToLogEntry } from '../profile-model';
-	import ProfileContextNote from './ProfileContextNote.svelte';
-	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		sites: FarmProfileSite[];
 		events: FarmRecordEvent[];
-		number?: number;
-		contextLabel?: string;
 	}
 
-	let { sites, events, number = 2, contextLabel }: Props = $props();
+	let { sites, events }: Props = $props();
 
 	const copy = productionProfileCopy.care;
 
@@ -30,9 +26,13 @@
 		for (const site of sites) lookup.set(site.id, site.name);
 		return lookup;
 	});
+	const firstEntries = 8;
+	let showAll = $state(false);
+	const shown = $derived(showAll ? events : events.slice(0, firstEntries));
 	const logEntries = $derived(
-		events.map((event) =>
-			eventToLogEntry(event, {
+		shown.map((event) => ({
+			week: weekLabel(event.occurredAt),
+			...eventToLogEntry(event, {
 				...(event.unitId && unitLookup.has(event.unitId)
 					? { unitName: unitLookup.get(event.unitId) }
 					: {}),
@@ -40,64 +40,38 @@
 					? { siteName: siteLookup.get(event.siteId) }
 					: {}),
 			}),
-		),
+		})),
 	);
+	const weeks = $derived([...new Set(logEntries.map((entry) => entry.week))]);
 </script>
 
-<section
-	aria-labelledby="farm-care-heading"
-	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
->
-	<ProfileSectionHeader
-		id="farm-care-heading"
-		{number}
-		title={productionProfileCopy.sections.care}
-	>
-		<button
-			type="button"
-			class="ng-btn"
-			aria-label="Ghi thêm nhật ký chăm sóc"
-			onclick={() => void goto('/voice')}
-			style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
-		>
-			<svg
-				aria-hidden="true"
-				width="15"
-				height="15"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="#1B7A34"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3" />
-			</svg>Ghi thêm
-		</button>
-	</ProfileSectionHeader>
-
-	<h3 style="margin: 8px 0 0; font-size: 13px; font-weight: 600; color: #5F6F66">
-		{copy.logsTitle}
-	</h3>
-
+<div>
 	{#if logEntries.length === 0}
-		<p style="margin: 8px 0 0; font-size: 15px; line-height: 21px; color: #10261A">
-			{copy.emptyLogsTitle}
-		</p>
-		<p style="margin: 4px 0 0; font-size: 13px; line-height: 18px; color: #5F6F66">
-			{copy.emptyLogsDescription}
-		</p>
-	{:else}
-		<div style="margin-top: 4px">
-			{#each logEntries as entry, index (entry.id)}
-				<div
-					style="display: flex; align-items: center; gap: 12px; min-height: 62px; {index ===
-					logEntries.length - 1
+		<section
+			style="margin: 0 16px 14px; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+		>
+			<p style="margin: 0; font-size: 15px; line-height: 21px; color: #10261A">{copy.emptyLogsTitle}</p>
+			<p style="margin: 4px 0 0; font-size: 13px; line-height: 18px; color: #5F6F66">
+				{copy.emptyLogsDescription}
+			</p>
+		</section>
+	{/if}
+	{#each weeks as week (week)}
+		<h2 style="margin: 0 20px 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: #5F6F66">
+			{week}
+		</h2>
+		<ul
+			aria-label={week}
+			style="margin: 0 16px 14px; padding: 4px 16px; list-style: none; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+		>
+			{#each logEntries.filter((entry) => entry.week === week) as entry, index (entry.id)}
+				<li
+					style="display: flex; align-items: center; gap: 12px; min-height: 62px; {index === 0
 						? ''
-						: 'border-bottom: 1px solid #EEF3EF;'}"
+						: 'border-top: 1px solid #EEF3EF;'}"
 				>
 					<span
-						style="width: 40px; height: 40px; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #D6EEDC; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #1B7A34"
+						style="width: 40px; height: 40px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #D6EEDC; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #1B7A34"
 					>
 						<Icon name={farmCopy.journal.kindIcons[entry.kind]} size={20} strokeWidth={1.8} />
 					</span>
@@ -109,10 +83,18 @@
 							<span>{entry.occurredAtLabel}</span>{#if entry.detail}{' · '}<span>{entry.detail}</span>{/if}
 						</span>
 					</span>
-				</div>
+				</li>
 			{/each}
-		</div>
+		</ul>
+	{/each}
+	{#if events.length > shown.length}
+		<button
+			type="button"
+			class="ng-btn"
+			onclick={() => (showAll = true)}
+			style="width: calc(100% - 32px); min-height: 44px; margin: 0 16px 14px; border-radius: 999px; background: #E4F5E8; color: #1B7A34; font-size: 14px; font-weight: 500; text-align: center"
+		>
+			{productionProfileCopy.main.showOlder(events.length - shown.length)}
+		</button>
 	{/if}
-
-	<ProfileContextNote label={contextLabel} />
-</section>
+</div>

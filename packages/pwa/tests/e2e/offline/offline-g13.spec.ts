@@ -81,10 +81,10 @@ test.describe('Offline G-13 — giao diện cũ và cache hồ sơ theo hộ', (
 		page,
 		context,
 	}) => {
-		await page.goto('/farm');
-		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await page.goto('/farm?view=care');
+		await expect(page.getByRole('heading', { level: 1, name: 'Nhật ký chăm sóc' })).toBeVisible();
 		await prepareOfflineReload(page);
-		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Nhật ký chăm sóc' })).toBeVisible();
 
 		await context.setOffline(true);
 		await expect(page.getByText('Đang offline').first()).toBeVisible();
@@ -99,7 +99,7 @@ test.describe('Offline G-13 — giao diện cũ và cache hồ sơ theo hộ', (
 		);
 		expect(backHit).toBe('Quay lại');
 		await back.click();
-		await expect(page).toHaveURL(/\/home$/);
+		await expect(page).toHaveURL(/\/farm$/);
 
 		await context.setOffline(false);
 		await page.goto('/home');

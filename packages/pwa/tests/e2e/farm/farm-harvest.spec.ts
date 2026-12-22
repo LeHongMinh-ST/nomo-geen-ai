@@ -38,8 +38,10 @@ test('trồng → lịch → thu hoạch bằng lời và bằng form → sản 
 		.first()
 		.click();
 	await page.waitForURL((url) => !url.pathname.includes('login'));
-	await page.goto('/farm');
+	await page.goto('/farm?view=plan');
 	await expect(page.getByText('Giai đoạn: Gieo trồng')).toBeVisible();
+	await page.goto('/farm');
+	await page.getByRole('button', { name: '5 kg Đã thu' }).click();
 	await expect(page.getByText('1 lần thu · Năng suất 0,25 kg/m²')).toBeVisible();
 	await expect(page.getByText('Chưa đủ dữ liệu an toàn')).toBeVisible();
 
@@ -56,5 +58,6 @@ test('trồng → lịch → thu hoạch bằng lời và bằng form → sản 
 	await expect(page.getByText('2 lần thu · Năng suất 0,4 kg/m²')).toBeVisible();
 	await expect(page.getByText('Khá: 1')).toBeVisible();
 	await expect(page.getByText('Tốt: 1')).toBeVisible();
-	await expect(page.getByText('Kế hoạch đang chạy')).toBeHidden();
+	await page.goto('/farm?view=plan');
+	await expect(page.getByText('Chưa có kế hoạch chăm sóc đang chạy')).toBeVisible();
 });

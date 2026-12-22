@@ -176,7 +176,7 @@ test.describe('Đánh giá VietGAP nội bộ trên /farm (G-10)', () => {
 		const profileResponsePromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/farm-records/profile', 'GET'),
 		);
-		await page.goto('/farm');
+		await page.goto('/farm?view=product');
 		expect((await profileResponsePromise).status()).toBe(200);
 
 		await page.getByText('Chi tiết VietGAP & an toàn').click();

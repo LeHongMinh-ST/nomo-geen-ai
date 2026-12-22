@@ -10,7 +10,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
 		await expect(page).toHaveURL(/\/farm$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Sửa hồ sơ' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Thêm nơi trồng, nuôi' })).toBeVisible();
 		for (const label of ['Thông tin cá nhân', 'Cài đặt', 'Hỗ trợ', 'Đăng xuất']) {
 			await expect(page.getByRole('button', { name: new RegExp(`^${label}`) })).toBeVisible();
 		}
@@ -24,7 +24,7 @@ test.describe('Cá nhân, thông tin, cài đặt và hỗ trợ', () => {
 		page,
 	}) => {
 		await page.goto('/profile');
-		await page.getByRole('button', { name: 'Thông tin cá nhân' }).click();
+		await page.getByRole('button', { name: /^Thông tin cá nhân/ }).click();
 		await expect(page).toHaveURL(/\/profile\/info$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông tin cá nhân' })).toBeVisible();
 

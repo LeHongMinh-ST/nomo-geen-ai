@@ -9,11 +9,10 @@
 	interface Props {
 		harvests: FarmUnitHarvest[];
 		unitNames: Map<string, string>;
-		number?: number;
 		onAdd?: () => void;
 	}
 
-	let { harvests, unitNames, number = 6, onAdd }: Props = $props();
+	let { harvests, unitNames, onAdd }: Props = $props();
 
 	const copy = productionProfileCopy.harvest;
 	const safetyTone = { CLEAR: 'safe', UNKNOWN: 'neutral', WITHIN_WITHHOLD: 'danger' } as const;
@@ -22,11 +21,10 @@
 
 <section
 	aria-labelledby="farm-yield-heading"
-	style="margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+	style="margin: 0 16px 14px; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
 >
 	<ProfileSectionHeader
 		id="farm-yield-heading"
-		{number}
 		title={productionProfileCopy.sections.yield}
 	>
 		{#if onAdd}
@@ -75,7 +73,7 @@
 					</p>
 					<ul style="margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px">
 						{#each item.records.slice(0, shown) as record (record.eventId)}
-							<li style="display: grid; gap: 4px; font-size: 14px; color: #3F5560">
+							<li style="display: grid; justify-items: start; gap: 4px; font-size: 14px; color: #3F5560">
 								<span>{formatDateLabel(record.harvestedAt)} · {harvestFacts(record)}</span>
 								<Badge tone={safetyTone[record.safety]} compact>
 									{copy.safetyLabels[record.safety]}

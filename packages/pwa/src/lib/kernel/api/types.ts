@@ -976,6 +976,8 @@ export interface FarmProfileSafetyBlock {
 	items: unknown[];
 	windows: FarmProfileSafetyWindow[];
 	latestCheck: FarmProfileLatestCheck | null;
+	/** Newest VietGAP checklist per crop or herd; missing in older cached profiles. */
+	standards?: { unitId: string; passed: number; total: number; checkedAt: string }[];
 	disclaimer?: string;
 }
 

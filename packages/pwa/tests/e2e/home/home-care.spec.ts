@@ -234,7 +234,7 @@ test.describe('Care backend qua E2E và Home cũ', () => {
 		const seeded = await seedCarePlanWithTodayTask(page.request, token);
 		const eventsBefore = await apiGet<unknown[]>(page.request, token, '/farm-records/events');
 
-		await page.goto('/farm');
+		await page.goto('/farm?view=plan');
 		await page.getByRole('button', { name: 'Sửa lịch nhắc chăm sóc' }).click();
 		await expect(page.getByText('Bạn muốn dời lịch việc nào?').first()).toBeVisible();
 		await page
