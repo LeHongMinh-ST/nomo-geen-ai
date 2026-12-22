@@ -33,6 +33,9 @@ import {
   validateGroundedAnswer,
 } from '../domain/advisory-policy.js';
 
+const ASK_SPECIES_HINT =
+  'Bạn vui lòng nêu rõ cây trồng hoặc vật nuôi đang hỏi để mình tìm đúng hướng dẫn.';
+
 export interface AskQuestionInput {
   question: string;
   conversationId?: string;
@@ -217,13 +220,11 @@ export class AdvisoryService {
       };
     }
 
-    let speciesId = input.speciesId;
-    if (!speciesId) {
-      const mentioned = await this.catalog.resolveSpeciesText(question);
-      if (mentioned.length === 1 && !mentioned[0]?.isGeneric) {
-        speciesId = mentioned[0]?.speciesId;
-      }
-    }
+    const species = await this.resolveSpeciesScope(question, input);
+    const speciesHint =
+      species.speciesIds.length === 0 && !species.unknownSpecies
+        ? ` ${ASK_SPECIES_HINT}`
+        : '';
     const location = await this.resolveRequestedLocation({
       question,
       householdProvinceCode: household.provinceCode,
@@ -257,7 +258,7 @@ export class AdvisoryService {
     }
     const retrieved = await this.search.search({
       question,
-      speciesId,
+      ...species,
       regionCode: location.provinceCode,
       ...(location.communeCode ? { communeCode: location.communeCode } : {}),
     });
@@ -280,7 +281,7 @@ export class AdvisoryService {
       return {
         text: location.crossRegion
           ? `${FALLBACK_ANSWER} Khu vực bạn hỏi (mã tỉnh ${location.provinceCode}) chưa có dữ liệu đã được duyệt riêng.`
-          : FALLBACK_ANSWER,
+          : `${FALLBACK_ANSWER}${speciesHint}`,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: retrieved.kbVersion,
@@ -340,7 +341,7 @@ export class AdvisoryService {
         },
       });
       return {
-        text: FALLBACK_ANSWER,
+        text: `${FALLBACK_ANSWER}${speciesHint}`,
         answerKind: 'FALLBACK',
         citations: [],
         kbVersion: retrieved.kbVersion,
@@ -354,9 +355,18 @@ export class AdvisoryService {
       location.provinceCode,
       household.provinceCode,
     );
+    const inferredSpecies =
+      species.speciesIds.length === 0
+        ? await this.citedSpeciesNames(validated.citations)
+        : [];
     const answerText = [
       validated.conclusion,
       ...validated.steps.map((step) => `• ${step}`),
+      ...(inferredSpecies.length > 0
+        ? [
+            `• Câu hỏi chưa nêu rõ cây/con; hướng dẫn này áp dụng cho: ${inferredSpecies.join(', ')}.`,
+          ]
+        : []),
       ...(scopeLine ? [`• Phạm vi dữ liệu: ${scopeLine}`] : []),
     ].join('\n');
     return {
@@ -425,6 +435,68 @@ export class AdvisoryService {
     }
     if (conversation.status === 'CLOSED') return conversation;
     return this.repo.closeConversation(id);
+  }
+
+  /**
+   * Species named in the question win over the open screen. A generic name is
+   * searched as a group, preferring what the household grows. Without any name,
+   * household species are only a hint, never treated as stated by the user.
+   */
+  private async resolveSpeciesScope(
+    question: string,
+    input: AskQuestionInput,
+  ): Promise<{
+    speciesIds: string[];
+    likelySpeciesIds: string[];
+    unknownSpecies?: boolean;
+  }> {
+    const mentioned = await this.catalog.resolveQuestionSpecies(question);
+    if (mentioned.unknownSpecies) {
+      return { speciesIds: [], likelySpeciesIds: [], unknownSpecies: true };
+    }
+    const active = (input.contextSnapshot?.units ?? []).filter(
+      (unit) => unit.status === 'ACTIVE',
+    );
+    const focused = active.filter((unit) => unit.id === input.unitId);
+    const household = (focused.length > 0 ? focused : active).flatMap((unit) =>
+      unit.speciesId ? [unit.speciesId] : [],
+    );
+    if (
+      mentioned.speciesIds.length === 0 &&
+      mentioned.groupSpeciesIds.length === 0
+    ) {
+      return {
+        speciesIds: input.speciesId ? [input.speciesId] : [],
+        likelySpeciesIds: [
+          ...new Set([...household, ...mentioned.uncertainSpeciesIds]),
+        ],
+      };
+    }
+    const known = input.speciesId ? [input.speciesId, ...household] : household;
+    const owned = mentioned.groupSpeciesIds.filter((id) => known.includes(id));
+    return {
+      speciesIds: [
+        ...mentioned.speciesIds,
+        ...(owned.length > 0 ? owned : mentioned.groupSpeciesIds),
+      ],
+      likelySpeciesIds: [],
+    };
+  }
+
+  private async citedSpeciesNames(
+    citations: Array<{ scope?: Record<string, unknown> }>,
+  ): Promise<string[]> {
+    const ids = new Set(
+      citations.flatMap((citation) =>
+        Array.isArray(citation.scope?.speciesIds)
+          ? citation.scope.speciesIds
+          : [],
+      ),
+    );
+    if (ids.size === 0) return [];
+    return (await this.catalog.listSpecies())
+      .filter((item) => ids.has(item.speciesId))
+      .map((item) => item.name);
   }
 
   private async resolveRequestedLocation(input: {

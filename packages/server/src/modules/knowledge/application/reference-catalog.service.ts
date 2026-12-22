@@ -14,6 +14,11 @@ import {
   type KnowledgeRepository,
 } from '../domain/knowledge.repository.js';
 import { SPECIES_SEED } from '../domain/species-catalog.js';
+import {
+  matchSpecies,
+  namesUnknownHost,
+  speciesInMentionedGroups,
+} from '../domain/species-matcher.js';
 
 export interface SpeciesCandidate {
   speciesId: string;
@@ -21,6 +26,18 @@ export interface SpeciesCandidate {
   isGeneric: boolean;
   matchedAlias: string;
   domain?: ProductionDomain;
+  uncertain?: boolean;
+}
+
+export interface QuestionSpecies {
+  /** Specific species clearly named in the question. */
+  speciesIds: string[];
+  /** Members of a generic name used in the question. */
+  groupSpeciesIds: string[];
+  /** Possible names typed without (or with other) diacritics. */
+  uncertainSpeciesIds: string[];
+  /** The question names a crop/animal that is not in the catalog. */
+  unknownSpecies: boolean;
 }
 
 export interface LocationCoordinates {
@@ -189,47 +206,60 @@ export class ReferenceCatalogService implements OnModuleInit {
     });
   }
 
-  /** Match species names/aliases inside free text; longest match wins. */
+  /**
+   * Species named in free text. More than one result means the text is
+   * ambiguous; callers must not pick one on their own.
+   */
   async resolveSpeciesText(text: string): Promise<SpeciesCandidate[]> {
-    const entries = await this.repo.listReferenceEntries('SPECIES', true);
-    const normalizedText = ` ${normalizeText(text)} `;
-    const matches: Array<{
-      entry: ReferenceEntry;
-      alias: string;
-      length: number;
-    }> = [];
+    return matchSpecies(text, await this.speciesNames()).map(
+      ({ species, alias, uncertain }) => ({
+        speciesId: species.id,
+        name: species.name,
+        isGeneric: species.isGeneric,
+        matchedAlias: alias,
+        ...(species.domain ? { domain: species.domain } : {}),
+        ...(uncertain ? { uncertain } : {}),
+      }),
+    );
+  }
 
-    for (const entry of entries) {
-      for (const alias of [entry.name, ...aliasesOf(entry)]) {
-        const normalizedAlias = normalizeText(alias);
-        if (normalizedAlias.length < 2) continue;
-        const exactWord = normalizedText.includes(` ${normalizedAlias} `);
-        const longerPrefix =
-          normalizedAlias.length >= 3 &&
-          (normalizedText.includes(` ${normalizedAlias}`) ||
-            normalizedText.includes(`${normalizedAlias} `));
-        if (exactWord || longerPrefix) {
-          matches.push({ entry, alias, length: normalizedAlias.length });
-        }
-      }
-    }
-    if (matches.length === 0) return [];
-    const longest = Math.max(...matches.map((match) => match.length));
-    const selected = new Map<string, SpeciesCandidate>();
-    for (const match of matches) {
-      if (match.length !== longest) continue;
-      const id = match.entry.code ?? match.entry.id;
-      if (!selected.has(id)) {
-        selected.set(id, {
-          speciesId: id,
-          name: match.entry.name,
-          isGeneric: match.entry.isGeneric,
-          matchedAlias: match.alias,
-          ...speciesDomain(match.entry),
-        });
-      }
-    }
-    return [...selected.values()];
+  /**
+   * Species scope of a knowledge question. A generic name ("rau cải") yields
+   * its whole group for searching; it is never narrowed to one species here.
+   */
+  async resolveQuestionSpecies(text: string): Promise<QuestionSpecies> {
+    const catalog = await this.speciesNames();
+    const matches = matchSpecies(text, catalog);
+    const idsOf = (uncertain: boolean) =>
+      matches
+        .filter(
+          (match) => match.uncertain === uncertain && !match.species.isGeneric,
+        )
+        .map((match) => match.species.id);
+    const specific = idsOf(false);
+    const generic = matches.some((match) => match.species.isGeneric);
+    const group =
+      specific.length === 0 || generic
+        ? speciesInMentionedGroups(text, catalog).map((species) => species.id)
+        : [];
+    return {
+      speciesIds: specific,
+      groupSpeciesIds: group.filter((id) => !specific.includes(id)),
+      uncertainSpeciesIds: idsOf(true),
+      unknownSpecies:
+        matches.length === 0 && group.length === 0 && namesUnknownHost(text),
+    };
+  }
+
+  private async speciesNames() {
+    const entries = await this.repo.listReferenceEntries('SPECIES', true);
+    return entries.map((entry) => ({
+      id: entry.code ?? entry.id,
+      name: entry.name,
+      aliases: aliasesOf(entry),
+      isGeneric: entry.isGeneric,
+      ...speciesDomain(entry),
+    }));
   }
 
   /**

@@ -13,6 +13,7 @@ import {
 import {
   chatTextOfContent,
   isKnowledgeItemEffective,
+  isKnowledgeNamedIn,
   type KnowledgeScope,
   type KnowledgeSource,
   relevanceScore,
@@ -34,6 +35,30 @@ import {
   type KnowledgeSearchResult,
   type RetrievedKnowledgeChunk,
 } from '../domain/knowledge-search.port.js';
+
+function isInQueryScope(
+  item: { title: string; content: unknown; scope: unknown },
+  query: KnowledgeSearchQuery,
+): boolean {
+  const scope = item.scope as KnowledgeScope;
+  const region = {
+    regionCode: query.regionCode,
+    communeCode: query.communeCode,
+    question: query.question,
+  };
+  const matchesAny = (speciesIds: string[]) =>
+    speciesIds.some((speciesId) =>
+      scopeMatches(scope, { ...region, speciesId }),
+    );
+  if (!scope.speciesIds?.length) return scopeMatches(scope, region);
+  if (query.speciesIds?.length) return matchesAny(query.speciesIds);
+  if (query.unknownSpecies) return false;
+  return (
+    matchesAny(query.likelySpeciesIds ?? []) ||
+    (scopeMatches({ ...scope, speciesIds: undefined }, region) &&
+      isKnowledgeNamedIn(query.question, item))
+  );
+}
 
 interface RankedCandidate {
   chunk: RetrievedKnowledgeChunk;
@@ -62,12 +87,7 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     const allowed = approved.filter((item) => {
       if (item.status !== 'APPROVED') return false;
       if (!isKnowledgeItemEffective(item, now)) return false;
-      return scopeMatches(item.scope as KnowledgeScope, {
-        speciesId: query.speciesId,
-        regionCode: query.regionCode,
-        communeCode: query.communeCode,
-        question: query.question,
-      });
+      return isInQueryScope(item, query);
     });
     if (allowed.length === 0) {
       return {

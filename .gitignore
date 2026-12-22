@@ -18,6 +18,9 @@ build/
 out/
 *.tsbuildinfo
 
+# Local ONNX vision artifact (mounted read-only in deploy; do not commit)
+packages/server/models/onnx-vision/
+
 # Tests / coverage
 coverage/
 playwright-report/

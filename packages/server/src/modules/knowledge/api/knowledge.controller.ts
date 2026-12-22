@@ -203,7 +203,7 @@ export class KnowledgeController {
   async searchDebug(@Body() body: KnowledgeSearchDebugDto) {
     const result = await this.search.search({
       question: body.question,
-      speciesId: body.speciesId,
+      ...(body.speciesId ? { speciesIds: [body.speciesId] } : {}),
       regionCode: body.regionCode,
       limit: body.limit,
     });

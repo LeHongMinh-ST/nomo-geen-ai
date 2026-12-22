@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { badRequest, forbidden } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import { mentionsPhrase } from './species-matcher.js';
 
 export type KnowledgeScopeLevel = 'COMMUNE' | 'PROVINCE' | 'NATIONAL';
 
@@ -214,6 +215,20 @@ export function relevanceScore(
     if (haystack.has(token)) score += 1;
   }
   return score;
+}
+
+const ALIAS_LINE_PREFIX = 'Tên gọi khác:';
+
+/** True when the text contains the title or an approved alias of the item. */
+export function isKnowledgeNamedIn(
+  text: string,
+  item: { title: string; content: unknown },
+): boolean {
+  const aliases = chatTextOfContent(item.content)
+    .split('\n')
+    .filter((line) => line.startsWith(ALIAS_LINE_PREFIX))
+    .flatMap((line) => line.slice(ALIAS_LINE_PREFIX.length).split(','));
+  return [item.title, ...aliases].some((name) => mentionsPhrase(text, name));
 }
 
 export function filterDisplayableIpmSteps(steps: IpmStep[]): IpmStep[] {

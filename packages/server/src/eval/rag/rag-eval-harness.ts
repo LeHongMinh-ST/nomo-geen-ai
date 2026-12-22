@@ -11,7 +11,7 @@ import type {
 } from '../../modules/ai-gateway/domain/ai.ports.js';
 import type { KnowledgeService } from '../../modules/knowledge/application/knowledge.service.js';
 import { KnowledgeSearchService } from '../../modules/knowledge/application/knowledge-search.service.js';
-import type { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
+import { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
 import {
   chatTextOfContent,
   SEARCH_STOPWORDS,
@@ -855,50 +855,11 @@ function normalizeLocationName(value: string): string {
 }
 
 function createCatalogMock(): ReferenceCatalogService {
-  const resolveSpeciesText = async (text: string) => {
-    const normalizedText = ` ${normalizeText(text)} `;
-    const matches: Array<{
-      speciesId: string;
-      name: string;
-      isGeneric: boolean;
-      matchedAlias: string;
-      length: number;
-    }> = [];
-    for (const species of SPECIES) {
-      for (const alias of [species.name, ...species.aliases]) {
-        const normalizedAlias = normalizeText(alias);
-        if (normalizedAlias.length < 3) continue;
-        if (
-          normalizedText.includes(` ${normalizedAlias} `) ||
-          normalizedText.includes(` ${normalizedAlias}`) ||
-          normalizedText.includes(`${normalizedAlias} `)
-        ) {
-          matches.push({
-            speciesId: species.id,
-            name: species.name,
-            isGeneric: species.isGeneric,
-            matchedAlias: alias,
-            length: normalizedAlias.length,
-          });
-        }
-      }
-    }
-    if (matches.length === 0) return [];
-    const longest = Math.max(...matches.map((match) => match.length));
-    const selected = new Map<string, (typeof matches)[number]>();
-    for (const match of matches) {
-      if (match.length !== longest) continue;
-      if (!selected.has(match.speciesId)) selected.set(match.speciesId, match);
-    }
-    return [...selected.values()].map(
-      ({ speciesId, name, isGeneric, matchedAlias }) => ({
-        speciesId,
-        name,
-        isGeneric,
-        matchedAlias,
-      }),
-    );
-  };
+  // Real species resolution over the eval species, so the gate covers it.
+  const species = new ReferenceCatalogService({
+    listReferenceEntries: async () =>
+      SPECIES.map((item) => ({ ...item, code: item.id })),
+  } as unknown as KnowledgeRepository);
   const resolveProvinceMentions = async (text: string) => {
     const normalizedText = ` ${normalizeLocationName(text)} `;
     const mentions = new Map<
@@ -923,7 +884,8 @@ function createCatalogMock(): ReferenceCatalogService {
     return [...mentions.values()];
   };
   return {
-    resolveSpeciesText: vi.fn(resolveSpeciesText),
+    resolveQuestionSpecies: species.resolveQuestionSpecies.bind(species),
+    listSpecies: species.listSpecies.bind(species),
     resolveProvinceMentions: vi.fn(resolveProvinceMentions),
     resolveLocationText: vi.fn(async () => ({
       match: null,

@@ -37,12 +37,23 @@ const DATA_DIR = resolve(
   process.cwd(),
   'prisma/seed-data/north-vietnam/vision',
 );
-const plan = JSON.parse(
-  readFileSync(resolve(DATA_DIR, 'collection-plan.json'), 'utf8'),
-) as CollectionPlan;
-const manifestPath = resolve(DATA_DIR, 'manifest.jsonl');
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const cliArgs = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
+const args = new Set(cliArgs);
+function argValue(flag: string, fallback: string): string {
+  const index = cliArgs.indexOf(flag);
+  if (index >= 0 && cliArgs[index + 1]) return cliArgs[index + 1] ?? fallback;
+  return fallback;
+}
+const planPath = resolve(
+  argValue('--plan', resolve(DATA_DIR, 'collection-plan.json')),
+);
+const manifestPath = resolve(
+  argValue('--manifest', resolve(DATA_DIR, 'manifest.jsonl')),
+);
+const allowReviewed = args.has('--allow-expert-reviewed');
 const jsonOutput = args.has('--json');
+const plan = JSON.parse(readFileSync(planPath, 'utf8')) as CollectionPlan;
 
 const errors: string[] = [];
 const rows: ManifestRow[] = [];
@@ -132,7 +143,11 @@ for (const [index, row] of rows.entries()) {
       row.split === 'test'
     ) {
       if (row.isOutOfCatalog === true) bucket.hardNegative += 1;
-      else if (row.labelStatus === 'EXPERT_CONFIRMED') bucket[row.split] += 1;
+      else if (
+        row.labelStatus === 'EXPERT_CONFIRMED' ||
+        (allowReviewed && row.labelStatus === 'EXPERT_REVIEWED')
+      )
+        bucket[row.split] += 1;
     }
   }
   if (typeof row.sessionId === 'string' && typeof row.split === 'string') {
@@ -182,6 +197,11 @@ const summary = {
   missingProfiles: missing.length,
   errorCount: errors.length,
   readyForTraining: errors.length === 0 && missing.length === 0,
+  planPath,
+  manifestPath,
+  labelPolicy: allowReviewed
+    ? 'EXPERT_CONFIRMED or EXPERT_REVIEWED (pilot)'
+    : 'EXPERT_CONFIRMED',
   missingPreview: missing.slice(0, 10),
   errors: errors.slice(0, 20),
 };

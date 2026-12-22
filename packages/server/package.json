@@ -30,7 +30,8 @@
     "rag:reindex": "tsx scripts/rag-reindex.ts",
     "rag:sample": "tsx scripts/seed-rag-sample.ts",
     "rag:sync-qdrant": "tsx scripts/sync-qdrant.ts",
-    "rag:benchmark": "tsx scripts/rag-benchmark.ts"
+    "rag:benchmark": "tsx scripts/rag-benchmark.ts",
+    "vision:eval": "tsx scripts/eval-onnx-vision.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",

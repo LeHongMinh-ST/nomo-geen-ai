@@ -1,5 +1,7 @@
 # Bộ ảnh tham chiếu & kiểm thử vision — Bắc Bộ
 
+> **Pilot kỹ thuật #93:** manifest/plan của đợt pilot 174 ảnh công khai (Apache-2.0) nằm ở `pilot/`; xem `docs/vision-eval-report.md` và `docs/vision-model-card.md`. Đây là pilot, chưa thay thế bộ ảnh Bắc Bộ có `EXPERT_CONFIRMED`.
+
 Thư mục này chứa **kế hoạch và schema** cho lớp ảnh. Repo chưa có ảnh thật vì không thể
 tự tạo hoặc tải ảnh bệnh thiếu giấy phép; mọi ảnh đưa vào phải có nguồn và quyền sử dụng rõ ràng.
 

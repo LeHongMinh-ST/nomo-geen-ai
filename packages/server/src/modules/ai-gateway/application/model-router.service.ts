@@ -23,6 +23,11 @@ export interface RouterExecutionOptions<T> {
   useCase: AiUseCase;
   context?: AiCallContext;
   invoke: (adapter: ProviderAdapter, profile: ProviderProfile) => Promise<T>;
+  /**
+   * Cho phép route thử provider dự phòng khi primary trả kết quả hợp lệ
+   * nhưng không đủ tin cậy (ví dụ ONNX vision abstain), thay vì trả ngay.
+   */
+  shouldFallbackOnResult?: (result: T, profile: ProviderProfile) => boolean;
   metaOf?: (result: T) => {
     model?: string;
     modelVersion?: string;
@@ -76,6 +81,7 @@ export class ModelRouterService {
     const forbidLocalFallback =
       FORBIDDEN_LOCAL_FALLBACK_USE_CASES[options.useCase] === true;
     let lastError: unknown;
+    let fallbackOnResult: T | undefined;
 
     for (const providerId of providerIds) {
       const registered = this.registry.get(providerId);
@@ -154,6 +160,10 @@ export class ModelRouterService {
             inputTokens: meta?.usage?.inputTokens,
             outputTokens: meta?.usage?.outputTokens,
           });
+          if (options.shouldFallbackOnResult?.(result, profile)) {
+            fallbackOnResult ??= result;
+            break;
+          }
           return result;
         } catch (error) {
           lastError = error;
@@ -183,6 +193,9 @@ export class ModelRouterService {
       }
     }
 
+    if (fallbackOnResult !== undefined) {
+      return fallbackOnResult;
+    }
     if (lastError instanceof DomainError) {
       throw lastError;
     }

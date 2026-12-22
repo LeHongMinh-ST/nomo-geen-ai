@@ -83,6 +83,17 @@ function visionResult(modelVersion: string) {
   };
 }
 
+function abstainResult(retakeReason: string) {
+  return {
+    candidates: [],
+    providerAvailable: true,
+    needsRetake: true,
+    retakeReason,
+    modelVersion: 'onnx-effnet-v1',
+    promptVersion: 'onnx-vision.v1',
+  };
+}
+
 function makeRouterGateway(options: {
   adapters: Record<string, ProviderAdapter>;
   profiles: ProviderProfile[];
@@ -367,6 +378,118 @@ describe('ONNX vision routing (issue #93)', () => {
     expect(cloudAnalyze).toHaveBeenCalledTimes(4);
   });
 
+  it.each(['LOW_CONFIDENCE', 'NO_CATALOG_MATCH'])(
+    'falls back to cloud when ONNX abstains with %s',
+    async (retakeReason) => {
+      const onnxAnalyze = vi
+        .fn()
+        .mockResolvedValue(abstainResult(retakeReason));
+      const cloudAnalyze = vi
+        .fn()
+        .mockResolvedValue(visionResult('gpt-4o-mini'));
+      const { gateway, callLogs } = makeRouterGateway({
+        adapters: {
+          'onnx-vision': { analyze: onnxAnalyze },
+          'cloud-vision': { analyze: cloudAnalyze },
+        },
+        profiles: [onnxProfile, cloudProfile],
+        route: {
+          primary: 'onnx-vision',
+          fallback: ['cloud-vision'],
+        },
+      });
+
+      const input = visionInput();
+      const result = await gateway.analyze(input);
+
+      expect(result.modelVersion).toBe('gpt-4o-mini');
+      expect(result.needsRetake).toBeUndefined();
+      expect(onnxAnalyze).toHaveBeenCalledTimes(1);
+      expect(cloudAnalyze).toHaveBeenCalledTimes(1);
+      expect(cloudAnalyze).toHaveBeenCalledWith(input, undefined);
+      const record = vi.mocked(callLogs.record);
+      expect(record.mock.calls[0]?.[0]).toMatchObject({
+        provider: 'onnx-vision',
+        status: 'SUCCESS',
+      });
+      expect(record.mock.calls[1]?.[0]).toMatchObject({
+        provider: 'cloud-vision',
+        status: 'SUCCESS',
+      });
+    },
+  );
+
+  it.each(['IMAGE_INVALID', 'NO_IMAGES', 'NO_APPROVED_CATALOG'])(
+    'does not fall back to cloud when ONNX abstains with %s',
+    async (retakeReason) => {
+      const onnxAnalyze = vi
+        .fn()
+        .mockResolvedValue(abstainResult(retakeReason));
+      const cloudAnalyze = vi
+        .fn()
+        .mockResolvedValue(visionResult('gpt-4o-mini'));
+      const { gateway } = makeRouterGateway({
+        adapters: {
+          'onnx-vision': { analyze: onnxAnalyze },
+          'cloud-vision': { analyze: cloudAnalyze },
+        },
+        profiles: [onnxProfile, cloudProfile],
+        route: {
+          primary: 'onnx-vision',
+          fallback: ['cloud-vision'],
+        },
+      });
+
+      const result = await gateway.analyze(visionInput());
+
+      expect(result).toMatchObject({
+        needsRetake: true,
+        retakeReason,
+        modelVersion: 'onnx-effnet-v1',
+      });
+      expect(cloudAnalyze).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns the ONNX abstention when cloud fallback fails', async () => {
+    const onnxAnalyze = vi
+      .fn()
+      .mockResolvedValue(abstainResult('LOW_CONFIDENCE'));
+    const cloudAnalyze = vi
+      .fn()
+      .mockRejectedValue(
+        serviceUnavailable('AI_PROVIDER_FAILED', 'cloud down'),
+      );
+    const { gateway, callLogs } = makeRouterGateway({
+      adapters: {
+        'onnx-vision': { analyze: onnxAnalyze },
+        'cloud-vision': { analyze: cloudAnalyze },
+      },
+      profiles: [onnxProfile, cloudProfile],
+      route: {
+        primary: 'onnx-vision',
+        fallback: ['cloud-vision'],
+      },
+    });
+
+    const result = await gateway.analyze(visionInput());
+
+    expect(result).toMatchObject({
+      needsRetake: true,
+      retakeReason: 'LOW_CONFIDENCE',
+      modelVersion: 'onnx-effnet-v1',
+    });
+    const record = vi.mocked(callLogs.record);
+    expect(record.mock.calls[0]?.[0]).toMatchObject({
+      provider: 'onnx-vision',
+      status: 'SUCCESS',
+    });
+    expect(record.mock.calls[1]?.[0]).toMatchObject({
+      provider: 'cloud-vision',
+      status: 'FAILED',
+      errorCode: 'AI_PROVIDER_FAILED',
+    });
+  });
   it('never falls back to local provider for diagnosis.vision', async () => {
     const onnxAnalyze = vi
       .fn()

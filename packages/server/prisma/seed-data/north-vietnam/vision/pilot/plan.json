@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "generatedFrom": ["crop-diseases.json"],
+  "note": "Pilot eval plan (3 rice diseases) dùng dataset công khai minhhungg/rice-disease-dataset (Apache-2.0); nhãn kế thừa từ dataset, chưa thay thế collection-plan 81 bệnh Bắc Bộ và chưa phải xác nhận chuyên gia NomoGreen.",
+  "targets": {
+    "trainPerDisease": 15,
+    "validationPerDisease": 5,
+    "testPerDisease": 5,
+    "hardNegativePerDisease": 3
+  },
+  "status": "PILOT",
+  "diseases": [
+    {
+      "externalId": "crop-rice-blast",
+      "domain": "CROP",
+      "commonName": "Bệnh đạo ôn lúa",
+      "speciesIds": ["CROP_RICE"],
+      "source": "open-pilot",
+      "trainTarget": 15,
+      "validationTarget": 5,
+      "testTarget": 5,
+      "hardNegativeTarget": 3,
+      "status": "PILOT"
+    },
+    {
+      "externalId": "crop-rice-sheath-blight",
+      "domain": "CROP",
+      "commonName": "Bệnh khô vằn lúa",
+      "speciesIds": ["CROP_RICE"],
+      "source": "open-pilot",
+      "trainTarget": 15,
+      "validationTarget": 5,
+      "testTarget": 5,
+      "hardNegativeTarget": 3,
+      "status": "PILOT"
+    },
+    {
+      "externalId": "crop-rice-bacterial-blight",
+      "domain": "CROP",
+      "commonName": "Bệnh bạc lá vi khuẩn lúa",
+      "speciesIds": ["CROP_RICE"],
+      "source": "open-pilot",
+      "trainTarget": 15,
+      "validationTarget": 5,
+      "testTarget": 5,
+      "hardNegativeTarget": 3,
+      "status": "PILOT"
+    }
+  ]
+}

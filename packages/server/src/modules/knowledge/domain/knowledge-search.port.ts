@@ -25,7 +25,15 @@ export interface RetrievedKnowledgeChunk {
 
 export interface KnowledgeSearchQuery {
   question: string;
-  speciesId?: string;
+  /** Species the question is about; other species' knowledge is excluded. */
+  speciesIds?: string[];
+  /**
+   * Household species, used only when `speciesIds` is empty. Knowledge whose
+   * own name appears in the question is then searchable too.
+   */
+  likelySpeciesIds?: string[];
+  /** The question is about a species outside the catalog: use none of the above. */
+  unknownSpecies?: boolean;
   regionCode?: string;
   communeCode?: string;
   limit?: number;

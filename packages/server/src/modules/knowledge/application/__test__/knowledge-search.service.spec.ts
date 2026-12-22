@@ -701,7 +701,7 @@ describe('KnowledgeSearchService', () => {
     const result = await service.search({
       question: 'Phòng trừ sâu tơ trên cải ngọt',
       regionCode: '01',
-      speciesId: 'CROP_CABBAGE_SWEET',
+      speciesIds: ['CROP_CABBAGE_SWEET'],
     });
 
     expect(result.retrievalMode).toBe('fallback');

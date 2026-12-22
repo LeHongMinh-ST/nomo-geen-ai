@@ -101,6 +101,11 @@ export class AiGatewayService
         }
         return adapter.analyze(input, context);
       },
+      shouldFallbackOnResult: (result, profile) =>
+        profile.kind === 'onnx' &&
+        result.needsRetake === true &&
+        (result.retakeReason === 'LOW_CONFIDENCE' ||
+          result.retakeReason === 'NO_CATALOG_MATCH'),
       metaOf: (result) => ({
         modelVersion: result.modelVersion,
         promptVersion: result.promptVersion,

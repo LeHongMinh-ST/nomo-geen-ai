@@ -156,7 +156,7 @@ describe('KnowledgeController search debug API (#75)', () => {
     expect(editor.body).not.toContain('0912345678');
     expect(search).toHaveBeenCalledWith({
       question,
-      speciesId: 'CROP_CABBAGE_SWEET',
+      speciesIds: ['CROP_CABBAGE_SWEET'],
       regionCode: '01',
       limit: 5,
     });
