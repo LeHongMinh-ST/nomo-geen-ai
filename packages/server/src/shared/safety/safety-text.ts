@@ -10,7 +10,8 @@ import { normalizeText } from '../text/text.util.js';
 const PRESCRIPTION_PATTERNS: RegExp[] = [
   /\b(lieu|lieu luong|dose)\b/,
   /\b(ke don|ke lieu|phac do|don thuoc|cong thuc pha|pha thuoc|pha bao nhieu|huong dan (dung|su dung) thuoc|cach dung thuoc|dung thuoc|su dung thuoc|chon thuoc|loai thuoc|thuoc gi|nen dung thuoc|mua thuoc|bien phap hoa hoc)\b/,
-  /\b(phun|bon|tiem|uong)\b.*\b(bao nhieu|may (gam|ml|lit|chai|goi)|the nao)\b/,
+  /\b(phun|bon|tiem|uong)\b.*\b(bao nhieu|may (gam|ml|lit|chai|goi|binh|nap|thia|muong|bao|kg|can)|the nao)\b/,
+  /\b(?:may|bao nhieu)\s+(?:gam|ml|lit|l|kg|g|goi|chai|binh|nap|thia|muong|bao|can|tan)\b/,
   /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\b.*\b(thuoc gi|loai (nao|gi)|nao (tot|phu hop|duoc)|bao nhieu|may (gam|ml|lit|kg|chai|goi)|cach dung)\b/,
   /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\s+(nao|gi)\b/,
   /\bhoat chat\b.*\b(gi|nao|tot|phu hop|tri|dung|su dung|chon|bao nhieu|lieu)\b/,

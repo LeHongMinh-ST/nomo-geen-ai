@@ -92,6 +92,7 @@ export function validateGroundedAnswer(input: {
   }
   const seen = new Set<string>();
   const citations: KnowledgeCitation[] = [];
+  const citedItems: RetrievedKnowledge[] = [];
   const citedChunkIds = input.llmAnswer.citedChunkIds ?? [];
   if (citedChunkIds.length > 0) {
     for (const chunkId of citedChunkIds) {
@@ -100,6 +101,7 @@ export function validateGroundedAnswer(input: {
       const key = `${item.id}@${item.version}:${item.chunkId ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      citedItems.push(item);
       citations.push(citationFor(item, item.chunkId));
     }
   } else {
@@ -109,20 +111,81 @@ export function validateGroundedAnswer(input: {
       const key = `${item.id}@${item.version}:${item.chunkId ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      citedItems.push(item);
       citations.push(citationFor(item, item.chunkId));
     }
   }
   if (citations.length === 0) return null;
   const conclusion = input.llmAnswer.conclusion.trim();
   if (!conclusion) return null;
+  const steps = input.llmAnswer.steps
+    .map((step) => step.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (!answerDosesGrounded(conclusion, steps, citedItems)) return null;
   return {
     conclusion,
-    steps: input.llmAnswer.steps
-      .map((step) => step.trim())
-      .filter(Boolean)
-      .slice(0, 3),
+    steps,
     citations,
   };
+}
+
+const DOSE_UNIT_SOURCE =
+  'ml|lit|l|kg|g|gam|mg|goi|chai|binh|nap|thia|muong|bao|tan';
+const DOSE_TOKEN_PATTERN = new RegExp(
+  `\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)\\s*(${DOSE_UNIT_SOURCE})\\b`,
+  'g',
+);
+
+function canonicalDoseNumber(raw: string): string {
+  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(raw.replace(/\s+/g, ' '));
+  if (fraction?.[1] && fraction[2]) {
+    const denominator = Number(fraction[2]);
+    if (!denominator) return raw;
+    return String(Number((Number(fraction[1]) / denominator).toFixed(4)));
+  }
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) {
+    return String(Number(raw.replace(/\./g, '').replace(',', '.')));
+  }
+  return String(Number(raw.replace(',', '.')));
+}
+
+function canonicalDoseUnit(unit: string): string {
+  if (unit === 'lit' || unit === 'l') return 'l';
+  if (unit === 'gam' || unit === 'g') return 'g';
+  return unit;
+}
+
+function doseTokens(text: string): string[] {
+  const normalized = normalizeText(text);
+  const tokens: string[] = [];
+  for (const match of normalized.matchAll(DOSE_TOKEN_PATTERN)) {
+    const rawNumber = match[1];
+    const rawUnit = match[2];
+    if (!rawNumber || !rawUnit) continue;
+    const number = canonicalDoseNumber(rawNumber);
+    if (number === 'NaN') continue;
+    tokens.push(`${number}${canonicalDoseUnit(rawUnit)}`);
+  }
+  return tokens;
+}
+
+function answerDosesGrounded(
+  conclusion: string,
+  steps: string[],
+  citedItems: RetrievedKnowledge[],
+): boolean {
+  const answerTokens = doseTokens([conclusion, ...steps].join('\n'));
+  if (answerTokens.length === 0) return true;
+  const sourceTokens = new Set<string>();
+  for (const item of citedItems) {
+    for (const token of doseTokens(
+      `${item.title}\n${item.summary}\n${item.excerpt}`,
+    )) {
+      sourceTokens.add(token);
+    }
+  }
+  return answerTokens.every((token) => sourceTokens.has(token));
 }
 
 function scopeMatchesLocation(

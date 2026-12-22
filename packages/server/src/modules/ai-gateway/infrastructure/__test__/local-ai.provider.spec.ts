@@ -410,4 +410,80 @@ describe('LocalAiProvider intent extraction (P2.1 #57)', () => {
       'onboarding_conversation',
     );
   });
+
+  it('normalizes dotted thousands, area units and dimension squares', async () => {
+    const dottedArea = await provider().extract('Trồng 1.000 m2 cải ngọt');
+    expect(dottedArea.items[0]?.intent).toBe('create_crop_planting');
+    expect(dottedArea.items[0]?.slots).toMatchObject({
+      areaM2: 1000,
+      speciesLabel: 'cải ngọt',
+    });
+    expectSlotProvenance(
+      dottedArea.items[0] as ExtractedIntent,
+      'Trồng 1.000 m2 cải ngọt',
+    );
+
+    const dottedCount = await provider().extract('Nuôi 1.500 con gà');
+    expect(dottedCount.items[0]?.slots).toMatchObject({ stockCount: 1500 });
+    expectSlotProvenance(
+      dottedCount.items[0] as ExtractedIntent,
+      'Nuôi 1.500 con gà',
+    );
+
+    const sao = await provider().extract('Trồng 2 sào lúa');
+    expect(sao.items[0]?.slots).toMatchObject({
+      speciesLabel: 'lúa',
+      areaM2: 720,
+    });
+    expectSlotProvenance(sao.items[0] as ExtractedIntent, 'Trồng 2 sào lúa');
+
+    const halfSao = await provider().extract('Trồng nửa sào cải ngọt ở Hà Nội');
+    expect(halfSao.items[0]?.slots).toMatchObject({
+      speciesLabel: 'cải ngọt',
+      areaM2: 180,
+    });
+    expectSlotProvenance(
+      halfSao.items[0] as ExtractedIntent,
+      'Trồng nửa sào cải ngọt ở Hà Nội',
+    );
+
+    const cong = await provider().extract('Trồng 1 công lúa');
+    expect(cong.items[0]?.slots).toMatchObject({ areaM2: 1000 });
+
+    const mau = await provider().extract('Trồng 1 mẫu lúa');
+    expect(mau.items[0]?.slots).toMatchObject({ areaM2: 3600 });
+
+    const ha = await provider().extract('Trồng 1 ha lúa');
+    expect(ha.items[0]?.slots).toMatchObject({ areaM2: 10000 });
+
+    const dimensions = await provider().extract(
+      'Trồng dài 10m rộng 5m cải ngọt',
+    );
+    expect(dimensions.items[0]?.slots).toMatchObject({
+      speciesLabel: 'cải ngọt',
+      areaM2: 50,
+    });
+    expectSlotProvenance(
+      dimensions.items[0] as ExtractedIntent,
+      'Trồng dài 10m rộng 5m cải ngọt',
+    );
+  });
+
+  it('does not record negated local care or fertilizer actions', async () => {
+    const negatedCare = await provider().extract('Chưa tưới rau');
+    expect(negatedCare.items.map((item) => item.intent)).not.toContain(
+      'log_care_event',
+    );
+    const negatedSpray = await provider().extract('Chưa phun thuốc trừ sâu');
+    expect(negatedSpray.items.map((item) => item.intent)).not.toContain(
+      'record_input_application',
+    );
+    const negatedFertilizer = await provider().extract('Chưa bón phân cho rau');
+    expect(negatedFertilizer.items.map((item) => item.intent)).not.toContain(
+      'record_input_application',
+    );
+    const positive = await provider().extract('Hôm qua tôi tưới rau');
+    expect(positive.items[0]?.intent).toBe('log_care_event');
+    expect(positive.items[0]?.slots.eventType).toBe('watering');
+  });
 });

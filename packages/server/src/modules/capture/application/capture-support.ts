@@ -12,10 +12,15 @@ import {
   SENSITIVE_GROUP_LABELS,
 } from '../../../shared/household-profile.js';
 import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
+import {
+  normalizeText,
+  parseVietnameseNumber,
+  VI_NUMBER_TOKEN_SOURCE,
+} from '../../../shared/text/text.util.js';
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import {
   DAY_MS,
+  formatVnDateTime,
   parseSingleAppliedAt,
   toVnDateString,
 } from '../../safety-decision/domain/safety-time.js';
@@ -443,8 +448,20 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       );
     } else if (draft.entityType === 'EVENT_LOG') {
       const eventType = String(payload.eventType ?? '');
+      const occurredAtRaw =
+        typeof payload.occurredAt === 'string' ? payload.occurredAt : '';
+      const occurredAt = occurredAtRaw ? new Date(occurredAtRaw) : null;
+      let when = '';
+      if (occurredAt && !Number.isNaN(occurredAt.getTime())) {
+        when =
+          payload.timePrecision === 'EXACT'
+            ? ` lúc ${formatVnDateTime(occurredAt)}`
+            : ` ngày ${toVnDateString(occurredAt).split('-').reverse().join('/')}`;
+      } else if (occurredAtRaw) {
+        when = ` ngày ${occurredAtRaw}`;
+      }
       lines.push(
-        `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/khu vực đã chọn.`,
+        `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/khu vực đã chọn${when}.`,
       );
     }
   }
@@ -588,13 +605,21 @@ export function asStringArray(value: unknown): string[] {
     : [];
 }
 
-export function detectInputEventType(normalizedText: string): string {
-  if (/\b(tiem phong|tiem vac|vac xin|vaccine)\b/.test(normalizedText)) {
+export function detectInputEventType(text: string): string {
+  const normalized = normalizeText(text);
+  if (/\b(tiem phong|tiem vac|vac xin|vaccine)\b/.test(normalized)) {
     return 'vaccination';
   }
-  return /\b(bon phan|phan bon|bon)\b/.test(normalizedText)
-    ? 'fertilizing'
-    : 'pesticide_application';
+  const rawLower = text.normalize('NFC').toLowerCase();
+  const hasSprayCue =
+    /\b(phun|thuoc tru|thuoc bao ve|hoa chat|thuoc sau)\b/.test(normalized);
+  const hasFertilizerCue =
+    /\b(?:bon phan|phan bon|bon lot|bon thuc|bon goc|bon la|bon voi)\b/.test(
+      normalized,
+    ) ||
+    /\bbón\b/.test(rawLower) ||
+    (!hasSprayCue && /\bbon\b/.test(normalized));
+  return hasFertilizerCue ? 'fertilizing' : 'pesticide_application';
 }
 
 export function inferOutputTypeFromDomain(
@@ -613,14 +638,17 @@ export function inferProductOutputType(
   return types.length === 1 ? types[0] : undefined;
 }
 
-export function parseQuantityFromText(
-  normalizedText: string,
-): string | undefined {
-  const match = /(\d+(?:[.,]\d+)?)\s*(ml|lit|l|kg|g|gam|muong|nap|binh)\b/.exec(
-    normalizedText,
-  );
+export function parseQuantityFromText(text: string): string | undefined {
+  const normalized = normalizeText(text);
+  const match = new RegExp(
+    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(ml|lit|l|kg|gam|g|muong|nap|binh|goi|chai|bao)\\b`,
+  ).exec(normalized);
   if (!match?.[1] || !match[2]) return undefined;
-  return `${match[1].replace(',', '.')} ${match[2]}`;
+  const value = parseVietnameseNumber(match[1]);
+  if (value === null || !Number.isFinite(value) || value <= 0) {
+    return undefined;
+  }
+  return `${value} ${match[2]}`;
 }
 
 export function parseAppliedAtFromText(
@@ -629,10 +657,14 @@ export function parseAppliedAtFromText(
 ): { value: string; at: Date; timePrecision: 'EXACT' | 'DAY' } | null {
   const normalized = normalizeText(text);
   let dateStr: string | undefined;
-  if (/\bhom qua\b/.test(normalized)) {
+  if (/\b(?:hom|toi|sang|chieu|trua)\s+qua\b/.test(normalized)) {
     dateStr = toVnDateString(new Date(now.getTime() - DAY_MS));
+  } else if (/\b(?:hom|toi|sang|chieu|trua)\s+kia\b/.test(normalized)) {
+    dateStr = toVnDateString(new Date(now.getTime() - 2 * DAY_MS));
   } else if (
-    /\b(hom nay|toi nay|sang nay|chieu nay|bay gio)\b/.test(normalized)
+    /\b(?:hom nay|toi nay|sang nay|chieu nay|trua nay|bay gio|vua)\b/.test(
+      normalized,
+    )
   ) {
     dateStr = toVnDateString(now);
   } else {
@@ -640,14 +672,30 @@ export function parseAppliedAtFromText(
     if (iso?.[1]) {
       dateStr = iso[1];
     } else {
-      const dmy = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(text);
-      if (dmy?.[1] && dmy[2]) {
+      const dmyPattern = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
+      for (const dmy of normalized.matchAll(dmyPattern)) {
+        if (!dmy[1] || !dmy[2]) continue;
+        const hasYear = Boolean(dmy[3]);
+        const start = dmy.index ?? 0;
+        const after = normalized.slice(
+          start + dmy[0].length,
+          start + dmy[0].length + 20,
+        );
+        const before = normalized.slice(Math.max(0, start - 20), start);
+        const followedByMeasure =
+          /^\s*(?:binh|lit|l|ml|kg|gam|g|sao|cong|mau|ha|hecta|met|luong|con|chai|goi|bao|muong|nap|thia|phan|can|ngay|gio|tuan|thang|nam|tram)\b/.test(
+            after,
+          );
+        const hasDateCue =
+          /\b(?:ngay|hom|toi|sang|chieu|trua|vao|tu|den|thang)\b/.test(before);
+        if (!hasYear && (followedByMeasure || !hasDateCue)) continue;
         const day = dmy[1].padStart(2, '0');
         const month = dmy[2].padStart(2, '0');
-        let year = dmy[3]
-          ? dmy[3].length === 2
-            ? `20${dmy[3]}`
-            : dmy[3]
+        const rawYear = dmy[3];
+        let year = rawYear
+          ? rawYear.length === 2
+            ? `20${rawYear}`
+            : rawYear
           : toVnDateString(now).slice(0, 4);
         const candidate = `${year}-${month}-${day}`;
         const parsed = new Date(`${candidate}T00:00:00+07:00`);
@@ -658,14 +706,43 @@ export function parseAppliedAtFromText(
           year = String(Number(year) - 1);
         }
         dateStr = `${year}-${month}-${day}`;
+        break;
       }
     }
   }
   if (!dateStr) return null;
-  const timeMatch = /\b(\d{1,2})(?::|h|gio)\s*(\d{1,2})?\b/.exec(normalized);
+  const timeMatch =
+    /\b(\d{1,2})\s*(?::|h(?![a-z])|gio(?![a-z]))\s*(\d{1,2})?/.exec(normalized);
   if (timeMatch?.[1]) {
-    const hour = Number(timeMatch[1]);
+    let hour = Number(timeMatch[1]);
     const minute = timeMatch[2] ? Number(timeMatch[2]) : 0;
+    const after = normalized.slice(
+      (timeMatch.index ?? 0) + timeMatch[0].length,
+    );
+    const before = normalized.slice(
+      Math.max(0, (timeMatch.index ?? 0) - 20),
+      timeMatch.index,
+    );
+    const periodAfter = /^\s*(sang|trua|chieu|toi|dem)\b/.exec(after)?.[1];
+    const rawLower = text.normalize('NFC').toLowerCase();
+    const period =
+      periodAfter ??
+      (/\bchiều\b/.test(rawLower)
+        ? 'chieu'
+        : /\btối\b/.test(rawLower)
+          ? 'toi'
+          : /\btrưa\b/.test(rawLower)
+            ? 'trua'
+            : /(?:^|\s)đêm(?=\s|$)/.test(rawLower)
+              ? 'dem'
+              : /\b(chieu|trua|dem)\b/.exec(before)?.[1]);
+    if (period === 'chieu' || period === 'toi') {
+      if (hour > 0 && hour < 12) hour += 12;
+    } else if (period === 'trua') {
+      if (hour >= 1 && hour <= 3) hour += 12;
+    } else if (period === 'dem') {
+      if (hour >= 6 && hour < 12) hour += 12;
+    }
     if (hour <= 23 && minute <= 59) {
       const value = `${dateStr}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
       try {

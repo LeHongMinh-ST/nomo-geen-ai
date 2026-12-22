@@ -11,6 +11,7 @@ describe('isPrescriptionRequest', () => {
     'Phun thuốc trừ sâu nào để trị rầy nâu?',
     'Thuốc trừ sâu nào phun cho lúa?',
     'Phun thuốc liều bao nhiêu cho cải?',
+    'Dùng Regent mấy gói một sào?',
   ])('blocks prescription/usage request: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(true);
   });

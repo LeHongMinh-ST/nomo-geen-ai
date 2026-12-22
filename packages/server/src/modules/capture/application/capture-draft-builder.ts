@@ -11,6 +11,8 @@ import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.j
 import {
   extractHouseholdSlots,
   extractProfileSlots,
+  parseAreaFromText,
+  parseCountFromText,
 } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
@@ -110,8 +112,8 @@ export class CaptureDraftBuilder {
   private async buildInputApplicationDraft(
     ctx: BuildContext,
   ): Promise<CaptureDraftInput[]> {
-    const normalized = normalizeText(ctx.text);
-    const eventType = detectInputEventType(normalized);
+    const eventText = ctx.item.rawQuote?.trim() || ctx.text;
+    const eventType = detectInputEventType(eventText);
     let unitId =
       typeof ctx.sessionContext.unitId === 'string'
         ? ctx.sessionContext.unitId
@@ -135,12 +137,12 @@ export class CaptureDraftBuilder {
       siteId = matchedUnit.siteId;
     }
     const product = await this.products.findApprovedProductByText(ctx.text);
-    const applied = parseAppliedAtFromText(ctx.text, new Date());
+    const applied = parseAppliedAtFromText(eventText, new Date());
     const domainOutputType = inferOutputTypeFromDomain(matchedUnit?.domain);
     const productOutputType = inferProductOutputType(product);
     const textOutputType = inferOutputTypeFromText(ctx.text);
     const outputType = domainOutputType ?? productOutputType ?? textOutputType;
-    const quantity = parseQuantityFromText(normalized);
+    const quantity = parseQuantityFromText(eventText);
     const careTaskId =
       typeof ctx.sessionContext.careTaskId === 'string' &&
       ctx.sessionContext.careTaskId.trim()
@@ -594,7 +596,11 @@ export class CaptureDraftBuilder {
         targetSource = ctx.source;
       }
     }
-    const now = new Date().toISOString();
+    const eventText = ctx.item.rawQuote?.trim() || ctx.text;
+    const reference = new Date();
+    const applied = parseAppliedAtFromText(eventText, reference);
+    const now = reference.toISOString();
+    const occurredAt = applied ? applied.at.toISOString() : now;
     const provenance: FieldProvenance[] = [
       {
         path: 'eventType',
@@ -603,7 +609,23 @@ export class CaptureDraftBuilder {
         status: 'auto',
         confidence: ctx.confidence,
       },
-      { path: 'occurredAt', value: now, source: 'default', status: 'auto' },
+      {
+        path: 'occurredAt',
+        value: occurredAt,
+        source: applied ? ctx.source : 'default',
+        status: applied ? 'confirmed' : 'auto',
+        ...(applied ? { confidence: ctx.confidence } : {}),
+      },
+      ...(applied
+        ? [
+            {
+              path: 'timePrecision',
+              value: applied.timePrecision,
+              source: ctx.source,
+              status: 'confirmed' as const,
+            },
+          ]
+        : []),
       { path: 'note', value: ctx.text, source: ctx.source, status: 'auto' },
     ];
     if (unitId) {
@@ -630,7 +652,8 @@ export class CaptureDraftBuilder {
           eventType,
           ...(unitId ? { unitId } : {}),
           ...(siteId && !unitId ? { siteId } : {}),
-          occurredAt: now,
+          occurredAt,
+          ...(applied ? { timePrecision: applied.timePrecision } : {}),
           note: ctx.text,
           body: { note: ctx.text },
         },
@@ -1123,52 +1146,44 @@ export class CaptureDraftBuilder {
     const normalized = normalizeText(rawText);
     const approx =
       /(?:~|≈|khoang|chung|tam)\b/.test(normalized) || /~|≈/.test(rawText);
-    const areaMatch =
-      /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong)/i.exec(rawText) ??
-      /(\d+(?:[.,]\d+)?)\s*(?:m2|met vuong)/i.exec(normalized);
-    if (areaMatch?.[1]) {
-      const areaM2 = Number(areaMatch[1].replace(',', '.'));
-      if (Number.isFinite(areaM2) && areaM2 > 0) {
-        const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
-        const target =
-          siteDraft ??
-          drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
-        if (!target) return false;
-        if (target.payload.areaM2 === areaM2) return false;
-        invalidateCropDependents(drafts, target, 'scale');
-        setProfileDraftField(
-          target,
-          'areaM2',
-          areaM2,
-          source,
-          approx ? 'approx' : 'confirmed',
-          { confidence: 1, rawValue: rawQuote ?? rawText },
-        );
-        return true;
-      }
+    const area = parseAreaFromText(rawText);
+    if (area) {
+      const areaM2 = area.value;
+      const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
+      const target =
+        siteDraft ??
+        drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
+      if (!target) return false;
+      if (target.payload.areaM2 === areaM2) return false;
+      invalidateCropDependents(drafts, target, 'scale');
+      setProfileDraftField(
+        target,
+        'areaM2',
+        areaM2,
+        source,
+        approx ? 'approx' : 'confirmed',
+        { confidence: 1, rawValue: rawQuote ?? rawText },
+      );
+      return true;
     }
-    const countMatch =
-      /\b(\d+)\s*(?:con|dan)\b/i.exec(rawText) ??
-      /\b(\d+)\s*(?:con|dan)\b/.exec(normalized);
-    if (countMatch?.[1]) {
-      const stockCount = Number(countMatch[1]);
-      if (Number.isInteger(stockCount) && stockCount > 0) {
-        const unitDraft = drafts.find(
-          (draft) => draft.entityType === 'PRODUCTION_UNIT',
-        );
-        if (!unitDraft) return false;
-        if (unitDraft.payload.stockCount === stockCount) return false;
-        invalidateCropDependents(drafts, unitDraft, 'scale');
-        setProfileDraftField(
-          unitDraft,
-          'stockCount',
-          stockCount,
-          source,
-          approx ? 'approx' : 'confirmed',
-          { confidence: 1, rawValue: rawQuote ?? rawText },
-        );
-        return true;
-      }
+    const count = parseCountFromText(rawText);
+    if (count) {
+      const stockCount = count.value;
+      const unitDraft = drafts.find(
+        (draft) => draft.entityType === 'PRODUCTION_UNIT',
+      );
+      if (!unitDraft) return false;
+      if (unitDraft.payload.stockCount === stockCount) return false;
+      invalidateCropDependents(drafts, unitDraft, 'scale');
+      setProfileDraftField(
+        unitDraft,
+        'stockCount',
+        stockCount,
+        source,
+        approx ? 'approx' : 'confirmed',
+        { confidence: 1, rawValue: rawQuote ?? rawText },
+      );
+      return true;
     }
     return false;
   }

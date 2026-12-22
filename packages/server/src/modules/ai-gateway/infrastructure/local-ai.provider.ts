@@ -56,6 +56,35 @@ const CARE_EVENT_PATTERNS: Array<[RegExp, string]> = [
 const DEFER_PATTERN =
   /\b(de sau|nhac sau|luc khac|khong biet|chua biet|khong ro|chua ro)\b/;
 
+function lastClauseBreak(prefix: string): number {
+  let last = 0;
+  for (const match of prefix.matchAll(/[,;.!?]|\b(?:nhung|ma)\b/g)) {
+    last = (match.index ?? 0) + match[0].length;
+  }
+  return last;
+}
+
+/** True when `pattern` matches at least once without a negation cue before it. */
+function hasPositiveMatch(normalized: string, pattern: RegExp): boolean {
+  const flags = pattern.flags.includes('g')
+    ? pattern.flags
+    : `${pattern.flags}g`;
+  const scan = new RegExp(pattern.source, flags);
+  for (
+    let match = scan.exec(normalized);
+    match;
+    match = scan.exec(normalized)
+  ) {
+    const prefix = normalized.slice(0, match.index);
+    const segment = prefix
+      .slice(lastClauseBreak(prefix))
+      .replace(/\bkhong\s+chi\b/g, ' ');
+    if (!/\b(?:khong|chua|chang)\b/.test(segment)) return true;
+    if (match[0].length === 0) scan.lastIndex += 1;
+  }
+  return false;
+}
+
 interface SlotDraft {
   set(path: string, value: unknown, rawQuote?: string): void;
   finish(rawQuote?: string): ExtractedIntent;
@@ -177,8 +206,16 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
 
   const prescription = isPrescriptionRequest(clause);
   const applicationPattern =
-    /\b(phun thuoc|thuoc tru|thuoc bao ve|bon phan|tiem vac|vac xin|khang sinh|hoa chat|phun|bon)\b/;
-  if (!safetyCheck && !asksAdvice && applicationPattern.test(normalized)) {
+    /\b(phun thuoc|thuoc tru|thuoc bao ve|tiem vac|vac xin|khang sinh|hoa chat|phun|bon phan|phan bon|bon lot|bon thuc|bon goc|bon la)\b/;
+  const hasAccentedFertilizer = /\bbón\b/.test(clause.toLowerCase());
+  const positiveAccentedFertilizer =
+    hasAccentedFertilizer && hasPositiveMatch(normalized, /\bbon\b/);
+  if (
+    !safetyCheck &&
+    !asksAdvice &&
+    (hasPositiveMatch(normalized, applicationPattern) ||
+      positiveAccentedFertilizer)
+  ) {
     const draft = buildIntentDraft('record_input_application', clause, 0.88);
     if (prescription) draft.set('requestedDose', true);
     items.push(draft.finish());
@@ -284,7 +321,7 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
 
   if (!profileTrigger && !onboarding && !householdTriggered && !asksAdvice) {
     for (const [pattern, eventType] of CARE_EVENT_PATTERNS) {
-      if (!pattern.test(normalized)) continue;
+      if (!hasPositiveMatch(normalized, pattern)) continue;
       if (
         eventType === 'watering' &&
         /\b(?:cao|thang|ngay|nam)\s+tuoi\b/.test(normalized)

@@ -49,4 +49,4 @@ export interface CaptureSessionContext {
 export { SAFETY_BLOCK_PATTERN } from '../../../shared/safety/safety-text.js';
 
 export const INPUT_APPLICATION_PATTERN =
-  /\b(phun|bon phan|phan bon|bon|thuoc tru|thuoc bao ve|hoa chat|che pham sinh hoc)\b/;
+  /\b(phun|bon phan|phan bon|bon lot|bon thuc|bon goc|bon la|thuoc tru|thuoc bao ve|hoa chat|che pham sinh hoc)\b/;

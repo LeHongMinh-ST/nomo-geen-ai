@@ -8,7 +8,11 @@ import {
   isValidDateString,
   toVietnamDateString,
 } from '../time/vietnam-time.js';
-import { normalizeText } from './text.util.js';
+import {
+  normalizeText,
+  parseVietnameseNumber,
+  VI_NUMBER_TOKEN_SOURCE,
+} from './text.util.js';
 
 interface ExtractedSlotSet {
   slots: Record<string, unknown>;
@@ -138,7 +142,96 @@ const PLANTING_NEXT_NON_SPECIES: Record<string, true> = {
   mien: true,
 };
 const SPECIES_BOUNDARY =
-  /\b(?:dien tich|quy mo|so luong|nha toi|nha minh|gia dinh|hom nay|hom qua|tu luc|bat dau|xuong ao|trong chuong|thang tuoi|ngay tuoi|nam tuoi|o|tai|ve|den|va|voi|xuong|trong|nuoi|tha|gieo)\b|[,.;:!?]|(?:\s|^)\d/;
+  /\b(?:dien tich|quy mo|so luong|nha toi|nha minh|gia dinh|hom nay|hom qua|tu luc|bat dau|xuong ao|trong chuong|thang tuoi|ngay tuoi|nam tuoi|chieu dai|dai|rong|sao|cong|mau|ha|hecta|met vuong|o|tai|ve|den|va|voi|xuong|trong|nuoi|tha|gieo)\b|[,.;:!?]|(?:\s|^)\d/;
+
+type VnAreaRegion = 'BAC' | 'TRUNG' | 'NAM';
+
+const AREA_UNIT_PATTERN = 'met vuong|m2|m²|hec ta|hecta|ha|sao|cong|mau';
+const AREA_FACTORS: Record<
+  VnAreaRegion,
+  Record<'sao' | 'cong' | 'mau', number>
+> = {
+  BAC: { sao: 360, cong: 360, mau: 3600 },
+  TRUNG: { sao: 500, cong: 500, mau: 5000 },
+  NAM: { sao: 1000, cong: 1000, mau: 10000 },
+};
+const DEFAULT_AREA_FACTORS: Record<'sao' | 'cong' | 'mau', number> = {
+  sao: 360,
+  cong: 1000,
+  mau: 3600,
+};
+const PROVINCE_AREA_REGIONS: Record<string, VnAreaRegion> = {
+  'ha noi': 'BAC',
+  'cao bang': 'BAC',
+  'tuyen quang': 'BAC',
+  'dien bien': 'BAC',
+  'lai chau': 'BAC',
+  'son la': 'BAC',
+  'lao cai': 'BAC',
+  'thai nguyen': 'BAC',
+  'lang son': 'BAC',
+  'quang ninh': 'BAC',
+  'bac ninh': 'BAC',
+  'phu tho': 'BAC',
+  'hai phong': 'BAC',
+  'hung yen': 'BAC',
+  'ninh binh': 'BAC',
+  'thanh hoa': 'TRUNG',
+  'nghe an': 'TRUNG',
+  'ha tinh': 'TRUNG',
+  'quang tri': 'TRUNG',
+  hue: 'TRUNG',
+  'da nang': 'TRUNG',
+  'quang ngai': 'TRUNG',
+  'gia lai': 'TRUNG',
+  'khanh hoa': 'TRUNG',
+  'dak lak': 'TRUNG',
+  'lam dong': 'TRUNG',
+  'dong nai': 'NAM',
+  'ho chi minh': 'NAM',
+  'tay ninh': 'NAM',
+  'dong thap': 'NAM',
+  'vinh long': 'NAM',
+  'an giang': 'NAM',
+  'can tho': 'NAM',
+  'ca mau': 'NAM',
+};
+
+function areaRegionFromText(text: string): VnAreaRegion | null {
+  const normalized = normalizeText(text);
+  if (/\b(?:mien nam|nam bo|dong bang song cuu long)\b/.test(normalized)) {
+    return 'NAM';
+  }
+  if (/\b(?:mien trung|trung bo|tay nguyen)\b/.test(normalized)) {
+    return 'TRUNG';
+  }
+  if (/\b(?:mien bac|bac bo|dong bang song hong)\b/.test(normalized)) {
+    return 'BAC';
+  }
+  for (const [province, region] of Object.entries(PROVINCE_AREA_REGIONS)) {
+    if (new RegExp(`\\b${province}\\b`).test(normalized)) return region;
+  }
+  return null;
+}
+
+function normalizeAreaUnit(unit: string): string {
+  const normalized = normalizeText(unit);
+  if (
+    normalized === 'm2' ||
+    normalized === 'm²' ||
+    normalized === 'met vuong'
+  ) {
+    return 'm2';
+  }
+  if (
+    normalized === 'ha' ||
+    normalized === 'hecta' ||
+    normalized === 'hec ta'
+  ) {
+    return 'ha';
+  }
+  return normalized;
+}
 const AGE_PATTERNS: Array<{
   key: 'ageDays' | 'ageMonths';
   pattern: RegExp;
@@ -673,16 +766,10 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
   const slots: Record<string, unknown> = {};
   const quotes: Record<string, string> = {};
 
-  const areaMatch = aligned.execRaw(
-    /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong)(?![a-z0-9])/d,
-    1,
-  );
-  if (areaMatch) {
-    const value = Number(areaMatch.value.replace(',', '.'));
-    if (Number.isFinite(value) && value > 0) {
-      slots.areaM2 = value;
-      quotes.areaM2 = areaMatch.quote;
-    }
+  const area = parseAreaFromText(text);
+  if (area) {
+    slots.areaM2 = area.value;
+    quotes.areaM2 = area.quote;
   }
   const soil = aligned.execRaw(
     /\b(dat thit|dat set|dat cat|dat phu sa|dat bazan|dat man|dat phen)\b/d,
@@ -719,25 +806,93 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
   return { slots, quotes };
 }
 
-function parseAreaFromText(
+export function parseAreaFromText(
   text: string,
 ): { value: number; quote: string } | null {
-  const match = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|met vuong|mét vuông)/i.exec(text);
-  if (!match?.[1]) return null;
-  const value = Number(match[1].replace(',', '.'));
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return { value, quote: match[0] };
+  const aligned = alignText(text);
+  const number = VI_NUMBER_TOKEN_SOURCE;
+  const dimensionPatterns = [
+    new RegExp(
+      `\\b(?:chieu\\s+)?dai\\s+(${number})\\s*(?:m|met)?\\s*,?\\s*(?:chieu\\s+)?rong\\s+(${number})\\s*(?:m|met)?`,
+      'd',
+    ),
+    new RegExp(
+      `\\b(${number})\\s*(?:m|met)?\\s*(?:x|×|\\*)\\s*(${number})\\s*(?:m|met)?\\b`,
+      'd',
+    ),
+  ];
+  for (const pattern of dimensionPatterns) {
+    const match = pattern.exec(aligned.normalized);
+    const first = match?.indices?.[1];
+    const second = match?.indices?.[2];
+    if (!match || !first || !second) continue;
+    const length = parseVietnameseNumber(match[1] ?? '');
+    const width = parseVietnameseNumber(match[2] ?? '');
+    if (
+      length === null ||
+      width === null ||
+      length <= 0 ||
+      width <= 0 ||
+      !Number.isFinite(length * width)
+    ) {
+      continue;
+    }
+    const span = match.indices?.[0];
+    return {
+      value: length * width,
+      quote: span ? aligned.raw(span[0], span[1]) : match[0],
+    };
+  }
+  const areaMatch = new RegExp(
+    `\\b(${number})\\s*(${AREA_UNIT_PATTERN})(?![a-z0-9])`,
+    'd',
+  ).exec(aligned.normalized);
+  if (
+    !areaMatch?.[1] ||
+    !areaMatch[2] ||
+    !areaMatch.indices?.[0] ||
+    !areaMatch.indices[1]
+  ) {
+    return null;
+  }
+  const value = parseVietnameseNumber(areaMatch[1]);
+  if (value === null || !Number.isFinite(value) || value <= 0) return null;
+  const unit = normalizeAreaUnit(areaMatch[2]);
+  let areaM2: number | null = null;
+  if (unit === 'm2') areaM2 = value;
+  else if (unit === 'ha') areaM2 = value * 10000;
+  else if (unit === 'sao' || unit === 'cong' || unit === 'mau') {
+    const region = areaRegionFromText(text);
+    const factor = region
+      ? AREA_FACTORS[region][unit]
+      : DEFAULT_AREA_FACTORS[unit];
+    areaM2 = value * factor;
+  }
+  if (areaM2 === null || !Number.isFinite(areaM2) || areaM2 <= 0) return null;
+  const span = areaMatch.indices[0];
+  return {
+    value: areaM2,
+    quote: aligned.raw(span[0], span[1]),
+  };
 }
 
-function parseCountFromText(
+export function parseCountFromText(
   text: string,
 ): { value: number; quote: string } | null {
-  const match = /\b(\d+)\s*(?:con|dan)\b/i.exec(normalizeText(text));
-  if (!match?.[1]) return null;
-  const value = Number(match[1]);
-  if (!Number.isInteger(value) || value <= 0) return null;
-  const rawMatch = /(\d+)\s*(?:con|đàn|dan)/i.exec(text);
-  return { value, quote: rawMatch?.[0] ?? match[0] };
+  const aligned = alignText(text);
+  const pattern = new RegExp(
+    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(?:con|dan)\\b`,
+    'd',
+  );
+  const match = pattern.exec(aligned.normalized);
+  if (!match?.[1] || !match.indices?.[0] || !match.indices[1]) return null;
+  const value = parseVietnameseNumber(match[1]);
+  if (value === null || !Number.isInteger(value) || value <= 0) return null;
+  const span = match.indices[0];
+  return {
+    value,
+    quote: aligned.raw(span[0], span[1]),
+  };
 }
 
 function parseStartDate(
@@ -837,10 +992,19 @@ function speciesPhrase(
   tailEnd: number,
 ): { value: string; quote: string; normalized: string } | null {
   const tail = aligned.normalized.slice(tailStart, tailEnd);
-  const strip =
-    /^\s*(?:\d+(?:[.,]\d+)?\s*)?(?:(?:luong|chau|gian|nha mang|ruong|manh|thung|khay|con|dan|ao|chuong|be|ho)\s+)?/.exec(
-      tail,
-    );
+  const number = VI_NUMBER_TOKEN_SOURCE;
+  const siteNoun =
+    'luong|chau|gian|nha mang|ruong|manh|thung|khay|con|dan|ao|chuong|be|ho';
+  const leadingPattern = new RegExp(
+    `^\\s*(?:` +
+      `(?:chieu\\s+)?dai\\s+${number}\\s*(?:m|met)?\\s*,?\\s*(?:chieu\\s+)?rong\\s+${number}\\s*(?:m|met)?` +
+      `|${number}\\s*(?:m|met)?\\s*(?:x|×|\\*)\\s*${number}\\s*(?:m|met)?` +
+      `|${number}\\s*(?:${AREA_UNIT_PATTERN})` +
+      `|${number}\\s*(?:${siteNoun})` +
+      `|(?:${siteNoun})` +
+      `)\\s+`,
+  );
+  const strip = leadingPattern.exec(tail);
   const remainingStart = tailStart + (strip?.[0]?.length ?? 0);
   const remaining = aligned.normalized.slice(remainingStart, tailEnd);
   const lead = remaining.length - remaining.trimStart().length;

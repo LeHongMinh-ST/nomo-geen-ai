@@ -22,6 +22,111 @@ export function normalizeSlug(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/**
+ * Số tiếng Việt dạng chữ số (1.000; 1,5; 1/2) hoặc chữ (nửa, hai chục,
+ * một nghìn...). Dùng cho mọi parser text thay vì tự đoán dấu chấm.
+ */
+export const VI_NUMBER_TOKEN_SOURCE =
+  '(?:\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?|nua|ruoi|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi|lam|linh|chuc|tram|nghin)(?:\\s+(?:muoi|lam|linh|chuc|tram|nghin|nua|ruoi|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin))*';
+
+const VI_NUMBER_WORD_UNITS: Record<string, number> = {
+  mot: 1,
+  hai: 2,
+  ba: 3,
+  bon: 4,
+  tu: 4,
+  nam: 5,
+  sau: 6,
+  bay: 7,
+  tam: 8,
+  chin: 9,
+};
+
+export function parseVietnameseNumber(raw: string): number | null {
+  const text = normalizeText(raw).replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(text)) {
+    const value = Number(text.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(value) ? value : null;
+  }
+  if (/^\d+(?:[.,]\d+)?$/.test(text)) {
+    const value = Number(text.replace(',', '.'));
+    return Number.isFinite(value) ? value : null;
+  }
+  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(text);
+  if (fraction?.[1] && fraction[2]) {
+    const denominator = Number(fraction[2]);
+    if (!denominator) return null;
+    const value = Number(fraction[1]) / denominator;
+    return Number.isFinite(value) ? value : null;
+  }
+  const tokens = text.split(' ');
+  if (tokens.some((token) => !isNumberWordToken(token))) return null;
+  let total = 0;
+  let current = 0;
+  let seen = false;
+  for (const token of tokens) {
+    const unit = VI_NUMBER_WORD_UNITS[token];
+    if (unit !== undefined) {
+      if (seen && current >= 10 && current % 10 === 0) current += unit;
+      else current = unit;
+      seen = true;
+      continue;
+    }
+    if (token === 'nua') {
+      if (!seen) current = 0.5;
+      else if (current === 1) current = 0.5;
+      else current += 0.5;
+      seen = true;
+      continue;
+    }
+    if (token === 'ruoi') {
+      if (!seen) return null;
+      current += 0.5;
+      continue;
+    }
+    if (token === 'linh') continue;
+    if (token === 'lam') {
+      if (!seen) return null;
+      current += 5;
+      continue;
+    }
+    if (token === 'muoi' || token === 'chuc') {
+      current = (current || 1) * 10;
+      seen = true;
+      continue;
+    }
+    if (token === 'tram') {
+      total += (current || 1) * 100;
+      current = 0;
+      seen = true;
+      continue;
+    }
+    if (token === 'nghin') {
+      total += (current || 1) * 1000;
+      current = 0;
+      seen = true;
+      continue;
+    }
+    return null;
+  }
+  return seen ? total + current : null;
+}
+
+function isNumberWordToken(token: string): boolean {
+  return (
+    token === 'nua' ||
+    token === 'ruoi' ||
+    token === 'muoi' ||
+    token === 'lam' ||
+    token === 'linh' ||
+    token === 'chuc' ||
+    token === 'tram' ||
+    token === 'nghin' ||
+    VI_NUMBER_WORD_UNITS[token] !== undefined
+  );
+}
+
 const QUESTION_CUE_PATTERN =
   /\?|\b(?:the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau|co nen|bao gio|duoc khong)\b/;
 const ADVICE_CUE_PATTERN =

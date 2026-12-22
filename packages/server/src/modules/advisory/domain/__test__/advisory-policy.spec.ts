@@ -171,6 +171,41 @@ describe('Advisory policy', () => {
     ]);
   });
 
+  it('rejects ungrounded dose instructions even when the citation is valid', () => {
+    const baseItem = {
+      id: 'kb-sau-to',
+      version: 1,
+      title: 'Phòng trừ sâu tơ',
+      summary: 'Bắt sâu thủ công và vệ sinh đồng ruộng.',
+      excerpt: 'Kiểm tra mặt dưới lá, ngắt bỏ lá bị sâu.',
+      kind: 'PEST_DISEASE',
+    };
+    const ungrounded = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Pha 25 ml Regent để phun cho rau.',
+        steps: [],
+        citedKnowledgeIds: ['kb-sau-to'],
+      },
+      retrieved: [baseItem],
+    });
+    expect(ungrounded).toBeNull();
+
+    const grounded = validateGroundedAnswer({
+      llmAnswer: {
+        conclusion: 'Theo nguồn: pha 25 ml Regent cho bình 16 lít.',
+        steps: [],
+        citedKnowledgeIds: ['kb-sau-to'],
+      },
+      retrieved: [
+        {
+          ...baseItem,
+          excerpt: 'Pha 25 ml Regent cho bình 16 lít nước.',
+        },
+      ],
+    });
+    expect(grounded).not.toBeNull();
+  });
+
   it('rejects citations from non-approved, non-retrieved or out-of-region items', () => {
     const result = validateGroundedAnswer({
       llmAnswer: {
