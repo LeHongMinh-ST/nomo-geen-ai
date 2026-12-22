@@ -56,6 +56,10 @@ export class PrismaKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
         `KnowledgeChunk chỉ hỗ trợ vector ${KNOWLEDGE_VECTOR_DIMENSION} chiều; nhận ${input.descriptor.dimension}.`,
       );
     }
+    if (input.chunks.length === 0) {
+      await this.deactivateItem(input.knowledgeItemId);
+      return { chunks: 0 };
+    }
     const vectorStrings = input.chunks.map((chunk) =>
       formatVectorLiteral(
         assertValidVector(
@@ -66,54 +70,50 @@ export class PrismaKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
       ),
     );
     const descriptorJson = JSON.stringify(input.descriptor);
-    const chunks = input.chunks.map((chunk, index) => ({
-      chunk,
-      vector: vectorStrings[index] ?? '[]',
-    }));
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        UPDATE "KnowledgeChunk"
-        SET "isActive" = false, "updatedAt" = now()
-        WHERE "knowledgeItemId" = ${input.knowledgeItemId}::uuid
-      `;
-      for (const item of chunks) {
-        const id = uuidv7();
-        const metadataJson = JSON.stringify(item.chunk.metadata ?? {});
-        await tx.$executeRaw`
-          INSERT INTO "KnowledgeChunk" (
-            "id", "knowledgeItemId", "knowledgeVersion", "chunkIndex",
-            "content", "normalizedContent", "contentHash", "embedding",
-            "embeddingDescriptor", "metadata", "isActive", "createdAt", "updatedAt"
-          )
-          VALUES (
-            ${id}::uuid,
-            ${input.knowledgeItemId}::uuid,
-            ${input.knowledgeVersion},
-            ${item.chunk.chunkIndex},
-            ${item.chunk.text},
-            ${normalizeText(item.chunk.text)},
-            ${item.chunk.contentHash},
-            CAST(${item.vector} AS vector),
-            CAST(${descriptorJson} AS jsonb),
-            CAST(${metadataJson} AS jsonb),
-            true,
-            now(),
-            now()
-          )
-          ON CONFLICT ("knowledgeItemId", "knowledgeVersion", "chunkIndex", "contentHash")
-          DO UPDATE SET
-            "content" = EXCLUDED."content",
-            "normalizedContent" = EXCLUDED."normalizedContent",
-            "embedding" = EXCLUDED."embedding",
-            "embeddingDescriptor" = EXCLUDED."embeddingDescriptor",
-            "metadata" = EXCLUDED."metadata",
-            "isActive" = true,
-            "updatedAt" = now()
-        `;
-      }
+    const rows = input.chunks.map((chunk, index) => {
+      const metadataJson = JSON.stringify(chunk.metadata ?? {});
+      return Prisma.sql`(
+        ${uuidv7()}::uuid,
+        ${input.knowledgeItemId}::uuid,
+        ${input.knowledgeVersion},
+        ${chunk.chunkIndex},
+        ${chunk.text},
+        ${normalizeText(chunk.text)},
+        ${chunk.contentHash},
+        CAST(${vectorStrings[index] ?? '[]'} AS vector),
+        CAST(${descriptorJson} AS jsonb),
+        CAST(${metadataJson} AS jsonb),
+        now()
+      )`;
     });
-    return { chunks: chunks.length };
+
+    // One set-based INSERT per item instead of one round-trip per chunk:
+    // a 500-chunk item exceeds Prisma's 5s interactive transaction timeout
+    // when inserted row by row; the batched transaction avoids that limit.
+    const deactivate = this.prisma.$executeRaw`
+      UPDATE "KnowledgeChunk"
+      SET "isActive" = false, "updatedAt" = now()
+      WHERE "knowledgeItemId" = ${input.knowledgeItemId}::uuid
+    `;
+    const insert = this.prisma.$executeRaw`
+      INSERT INTO "KnowledgeChunk" (
+        "id", "knowledgeItemId", "knowledgeVersion", "chunkIndex",
+        "content", "normalizedContent", "contentHash", "embedding",
+        "embeddingDescriptor", "metadata", "updatedAt"
+      )
+      VALUES ${Prisma.join(rows)}
+      ON CONFLICT ("knowledgeItemId", "knowledgeVersion", "chunkIndex", "contentHash")
+      DO UPDATE SET
+        "content" = EXCLUDED."content",
+        "normalizedContent" = EXCLUDED."normalizedContent",
+        "embedding" = EXCLUDED."embedding",
+        "embeddingDescriptor" = EXCLUDED."embeddingDescriptor",
+        "metadata" = EXCLUDED."metadata",
+        "isActive" = true,
+        "updatedAt" = now()
+    `;
+    await this.prisma.$transaction([deactivate, insert]);
+    return { chunks: rows.length };
   }
 
   async deactivateItem(knowledgeItemId: string): Promise<void> {

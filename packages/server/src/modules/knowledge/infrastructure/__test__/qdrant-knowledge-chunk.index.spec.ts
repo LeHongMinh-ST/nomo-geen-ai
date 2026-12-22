@@ -376,8 +376,11 @@ describe('QdrantKnowledgeChunkIndex (#76)', () => {
     const tx = { $executeRaw: vi.fn().mockResolvedValue(1) };
     const prisma = {
       $transaction: vi.fn(
-        async (callback: (client: typeof tx) => Promise<unknown>) =>
-          callback(tx),
+        async (
+          input:
+            | ((client: typeof tx) => Promise<unknown>)
+            | Array<Promise<unknown>>,
+        ) => (typeof input === 'function' ? input(tx) : Promise.all(input)),
       ),
       $executeRaw: vi.fn().mockResolvedValue(1),
       $queryRaw: vi.fn(),
