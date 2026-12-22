@@ -235,7 +235,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		expect(first.body.kind).toBe('CLARIFY');
 		const options = (first.body.clarification?.options ?? []).map((option) => option.label);
 		expect(options.length).toBeGreaterThanOrEqual(4);
-		expect(options).toEqual(expect.arrayContaining(['Cải ngọt', 'Cà chua']));
+		expect(options).toEqual(expect.arrayContaining(['Cải ngọt', 'Cải xanh']));
 		await expect(page.getByText('Trợ lý cần hỏi thêm')).toBeVisible();
 		for (const label of options) {
 			await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
@@ -256,7 +256,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 
 		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
 		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
-		await page.getByRole('button', { name: /Tên khu vực/ }).click();
+		await page.getByRole('button', { name: /Tên nơi trồng/ }).click();
 		await page.getByRole('textbox', { name: 'Hoặc nhập khác' }).fill('Luống cải kiểm thử');
 		await page.getByRole('button', { name: 'Xong' }).click();
 		await expect(page.getByText('Tên: Luống cải kiểm thử')).toBeVisible();

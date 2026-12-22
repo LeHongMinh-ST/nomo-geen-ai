@@ -37,8 +37,26 @@ export function askForMissingSlot(
   }
   if (slot === 'target') {
     return {
-      question: 'Bạn muốn ghi việc này cho khu vực hoặc cây nào?',
+      question: 'Bạn muốn ghi việc này cho luống, chuồng, ao hay cây nào?',
       options,
+    };
+  }
+  if (slot === 'careTask') {
+    return {
+      question:
+        options.length > 0
+          ? 'Bạn muốn dời lịch việc nào?'
+          : 'Lịch chăm sóc của bạn chưa có việc nào đang chờ để dời.',
+      options,
+    };
+  }
+  if (slot === 'dueDate') {
+    return { question: 'Bạn muốn dời việc này sang ngày nào?', options };
+  }
+  if (slot === 'unitUpdate') {
+    return {
+      question: 'Bạn muốn sửa diện tích hay số lượng thành bao nhiêu?',
+      options: [],
     };
   }
   if (slot === 'eventType') {

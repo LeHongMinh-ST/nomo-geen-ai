@@ -301,13 +301,19 @@ export class PrismaFarmRecordsRepository {
   ): Promise<CreatedRef> {
     const targetId = draftTargetId(draft, 'site');
     if (!targetId) {
-      throw badRequest('TARGET_REQUIRED', 'Cần xác định khu vực cần cập nhật.');
+      throw badRequest(
+        'TARGET_REQUIRED',
+        'Cần xác định nơi trồng, nuôi cần cập nhật.',
+      );
     }
     const site = await tx.site.findFirst({
       where: { id: targetId, farm: { householdId: input.householdId } },
     });
     if (!site) {
-      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+      throw notFound(
+        'SITE_NOT_FOUND',
+        'Không tìm thấy nơi trồng, nuôi thuộc hộ.',
+      );
     }
     const raw: Record<string, unknown> = { ...draft.payload };
     if (raw.siteType !== undefined && raw.type === undefined) {
@@ -408,7 +414,10 @@ export class PrismaFarmRecordsRepository {
         where: { id: payload.reuseSiteId, farmId: farm.id },
       });
       if (!existing) {
-        throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực để dùng lại.');
+        throw notFound(
+          'SITE_NOT_FOUND',
+          'Không tìm thấy nơi trồng, nuôi để dùng lại.',
+        );
       }
       return { draftId: draft.id, entityType: 'SITE', id: existing.id };
     }
@@ -445,7 +454,10 @@ export class PrismaFarmRecordsRepository {
       localRefs.get(siteRef) ??
       (typeof payload.siteId === 'string' ? payload.siteId : undefined);
     if (!siteId) {
-      throw badRequest('SITE_REF_REQUIRED', 'Đơn vị sản xuất cần khu vực.');
+      throw badRequest(
+        'SITE_REF_REQUIRED',
+        'Đơn vị sản xuất cần nơi trồng, nuôi.',
+      );
     }
     const parsed = parseNewProductionUnitInput(payload);
     const unit = await tx.productionUnit.create({
@@ -529,13 +541,16 @@ export class PrismaFarmRecordsRepository {
         },
       });
       if (!owned) {
-        throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+        throw notFound(
+          'SITE_NOT_FOUND',
+          'Không tìm thấy nơi trồng, nuôi thuộc hộ.',
+        );
       }
     }
     if (!unitId && !siteId) {
       throw badRequest(
         'EVENT_TARGET_REQUIRED',
-        'Sự kiện cần gắn với khu vực hoặc đơn vị sản xuất.',
+        'Sự kiện cần gắn với nơi trồng, nuôi hoặc đơn vị sản xuất.',
       );
     }
 
@@ -735,7 +750,10 @@ export class PrismaFarmRecordsRepository {
       where: { id: siteId, farm: { householdId } },
     });
     if (!site) {
-      throw notFound('SITE_NOT_FOUND', 'Không tìm thấy khu vực thuộc hộ.');
+      throw notFound(
+        'SITE_NOT_FOUND',
+        'Không tìm thấy nơi trồng, nuôi thuộc hộ.',
+      );
     }
     const patch = normalizeSitePatch(input);
     if (Object.keys(patch).length === 0) return site;

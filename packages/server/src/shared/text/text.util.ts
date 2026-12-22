@@ -128,7 +128,7 @@ function isNumberWordToken(token: string): boolean {
 }
 
 const QUESTION_CUE_PATTERN =
-  /\?|\b(?:the nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau|co nen|bao gio|duoc khong)\b/;
+  /\?|\b(?:the nao|nhu nao|tai sao|la gi|bao nhieu|lam sao|co phai|khi nao|o dau|co nen|bao gio|duoc khong)\b/;
 const ADVICE_CUE_PATTERN =
   /\bnen\s+(?:lam|tuoi|bon|phun|trong|cham soc|thu hoach|dung|mua|chon|tia|bat|phong|thay|doi)\b/;
 const NEGATED_QUESTION_TAIL = /\bkhong\s*\??$/;

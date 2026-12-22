@@ -219,4 +219,47 @@ test.describe('Care backend qua E2E và Home cũ', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeVisible();
 		await expect(page.getByText(reminderTitle).first()).toBeVisible();
 	});
+
+	test('dời lịch bằng trợ lý từ /farm: chọn việc, sửa ngày trên thẻ, lưu mà không sinh nhật ký', async ({
+		page,
+		authSession,
+	}) => {
+		const token = authSession.accessToken;
+		const seeded = await seedCarePlanWithTodayTask(page.request, token);
+		const eventsBefore = await apiGet<unknown[]>(page.request, token, '/farm-records/events');
+
+		await page.goto('/farm');
+		await page.getByRole('button', { name: 'Sửa lịch nhắc chăm sóc' }).click();
+		await expect(page.getByText('Bạn muốn dời lịch việc nào?').first()).toBeVisible();
+		await page
+			.getByRole('button', { name: new RegExp(`${seeded.taskTitle} ·`) })
+			.first()
+			.click();
+		await expect(page.getByText('Bạn muốn dời việc này sang ngày nào?').first()).toBeVisible();
+		await page.getByRole('button', { name: 'Ngày mai', exact: true }).click();
+		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
+		await expect(page.getByText(/^Ngày mới: /).first()).toBeVisible();
+
+		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+		const target = new Date(Date.now() + 7 * 3_600_000 + 5 * 86_400_000).toISOString().slice(0, 10);
+		const display = target.split('-').reverse().join('/');
+		await page.getByRole('dialog').getByRole('textbox').fill(display);
+		await page.getByRole('button', { name: 'Xong', exact: true }).click();
+		await expect(page.getByText(`Ngày mới: ${display}`).first()).toBeVisible();
+		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
+		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible({ timeout: 15_000 });
+
+		const plan = await apiGet<{ tasks: Array<{ id: string; dueDate: string; status: string }> }>(
+			page.request,
+			token,
+			`/care/plans/${seeded.planId}`,
+		);
+		expect(plan.tasks.find((task) => task.id === seeded.taskId)).toMatchObject({
+			dueDate: target,
+			status: 'PENDING',
+		});
+		expect(await apiGet<unknown[]>(page.request, token, '/farm-records/events')).toHaveLength(
+			eventsBefore.length,
+		);
+	});
 });

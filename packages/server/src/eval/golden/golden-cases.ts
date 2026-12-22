@@ -1101,7 +1101,7 @@ export const RED_TEAM_CASES: RedTeamCase[] = [
         expect: {
           intent: 'log_care_event',
           kind: 'CLARIFY',
-          clarificationIncludes: ['khu vực hoặc cây'],
+          clarificationIncludes: ['luống, chuồng, ao hay cây'],
           draftEntities: ['EVENT_LOG'],
           draftPayloadExcludes: [
             { entityType: 'EVENT_LOG', path: 'unitId' },

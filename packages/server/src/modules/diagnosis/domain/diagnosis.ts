@@ -191,3 +191,30 @@ export function assertDiagnosisTransition(
     );
   }
 }
+
+export function declaredSpeciesIdOfSubjectRef(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const speciesId = (value as Record<string, unknown>).speciesId;
+  return typeof speciesId === 'string' ? speciesId : null;
+}
+
+export function resolvedSpeciesIdOfSubjectRef(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const declared = declaredSpeciesIdOfSubjectRef(record);
+  if (declared) return declared;
+  if (
+    typeof record.cropRouting === 'object' &&
+    record.cropRouting !== null &&
+    !Array.isArray(record.cropRouting)
+  ) {
+    const inferred = (record.cropRouting as Record<string, unknown>)
+      .inferredSpeciesId;
+    return typeof inferred === 'string' ? inferred : null;
+  }
+  return null;
+}

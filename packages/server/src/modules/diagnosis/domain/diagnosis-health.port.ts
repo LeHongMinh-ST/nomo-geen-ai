@@ -63,9 +63,24 @@ export interface DiagnosisHealthView {
   cases: DiagnosisHealthCaseView[];
 }
 
+/** A photo diagnosed inside a conversation; no label until it has a result. */
+export interface ConversationDiagnosisView {
+  caseId: string;
+  createdAt: Date;
+  label?: string;
+  confidence?: number;
+  speciesId?: string;
+  profileId?: string;
+}
+
 export interface DiagnosisHealthReadPort {
   getHouseholdHealth(
     householdId: string,
     options?: { limit?: number },
   ): Promise<DiagnosisHealthView>;
+  /** Newest first. */
+  listConversationCases(
+    householdId: string,
+    conversationId: string,
+  ): Promise<ConversationDiagnosisView[]>;
 }

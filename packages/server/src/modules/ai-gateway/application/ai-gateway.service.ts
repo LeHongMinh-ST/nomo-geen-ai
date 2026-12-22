@@ -3,6 +3,7 @@ import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
 import type {
   AsrPort,
   AsrResult,
+  ConversationTurn,
   EmbeddingInput,
   EmbeddingPort,
   EmbeddingResult,
@@ -22,6 +23,7 @@ import type {
   VisionAnalyzerPort,
 } from '../domain/ai.ports.js';
 import type { AiCallContext } from '../domain/ai-routing.types.js';
+import { guardEditCommands } from '../domain/edit-command-guard.js';
 import { ModelRouterService } from './model-router.service.js';
 
 @Injectable()
@@ -61,11 +63,12 @@ export class AiGatewayService
     });
   }
 
-  extract(
+  async extract(
     text: string,
     context?: AiCallContext,
+    history?: ConversationTurn[],
   ): Promise<IntentExtractionResult> {
-    return this.router.execute({
+    const result = await this.router.execute({
       useCase: 'capture.intent',
       context,
       invoke: (adapter) => {
@@ -75,7 +78,7 @@ export class AiGatewayService
             'Provider không hỗ trợ intent.extract.',
           );
         }
-        return adapter.extract(text, context);
+        return adapter.extract(text, context, history);
       },
       metaOf: (result) => ({
         modelVersion: result.modelVersion,
@@ -83,6 +86,7 @@ export class AiGatewayService
         usage: result.usage,
       }),
     });
+    return guardEditCommands(text, result);
   }
 
   analyze(

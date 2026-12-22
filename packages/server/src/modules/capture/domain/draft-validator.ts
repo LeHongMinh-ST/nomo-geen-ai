@@ -23,6 +23,7 @@ import {
   FARM_PROFILE_FIELDS,
   FARM_PROFILE_META_KEYS,
   normalizeProfilePatch,
+  normalizeUnitPatch,
 } from '../../farm-records/domain/farm-records.js';
 import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.js';
 import {
@@ -94,6 +95,22 @@ export function recomputeMissingRequired(
         payload.catalogStatus === 'UNVERIFIED' && hasLabel;
       if (!hasLabel || (!verifiedLike && !unverifiedSpecies)) {
         missing.push('species');
+      }
+    }
+    if (intent === 'reschedule_care_task') {
+      if (!draft.targetId || typeof draft.baseVersion !== 'number') {
+        missing.push('careTask');
+      }
+      if (!isValidDateString(payload.dueDate)) missing.push('dueDate');
+    }
+    if (intent === 'update_production_unit') {
+      if (!draft.targetId) missing.push('target');
+      if (
+        !['areaM2', 'plantCount', 'stockCount', 'status', 'count'].some(
+          (field) => payload[field] !== undefined,
+        )
+      ) {
+        missing.push('unitUpdate');
       }
     }
     if (intent === 'log_care_event' && draft.entityType === 'EVENT_LOG') {
@@ -279,7 +296,12 @@ export function assertValidDrafts(
         { missing: draft.missingRequired },
       );
     }
-    if (intent === 'create_crop_planting') {
+    if (
+      intent === 'update_production_unit' ||
+      intent === 'reschedule_care_task'
+    ) {
+      validateEditDraft(draft, intent);
+    } else if (intent === 'create_crop_planting') {
       validatePlantingDraft(draft);
     } else if (intent === 'log_care_event') {
       validateCareDraft(draft);
@@ -299,6 +321,21 @@ export function assertValidDrafts(
       validateHouseholdProfileDraft(draft, intent, options?.existingHousehold);
     }
   }
+}
+
+function validateEditDraft(
+  draft: CaptureDraftInput,
+  intent: 'update_production_unit' | 'reschedule_care_task',
+): void {
+  const entityType =
+    intent === 'update_production_unit' ? 'PRODUCTION_UNIT' : 'CARE_PLAN';
+  if (draft.operation !== 'UPDATE' || draft.entityType !== entityType) {
+    throw badRequest(
+      'OPERATION_MISMATCH',
+      'Bản nháp chỉnh sửa cần thao tác cập nhật đúng loại dữ liệu.',
+    );
+  }
+  if (intent === 'update_production_unit') normalizeUnitPatch(draft.payload);
 }
 
 function validateProvenance(provenance: FieldProvenance[]): void {
@@ -350,7 +387,10 @@ function validatePlantingDraft(draft: CaptureDraftInput): void {
       draft.operation !== 'UPDATE' &&
       (typeof payload.name !== 'string' || !payload.name.trim())
     ) {
-      throw badRequest('SITE_NAME_REQUIRED', 'Tên khu vực không được rỗng.');
+      throw badRequest(
+        'SITE_NAME_REQUIRED',
+        'Tên nơi trồng, nuôi không được rỗng.',
+      );
     }
     if (
       payload.areaM2 !== undefined &&
@@ -526,7 +566,7 @@ function validateCareDraft(draft: CaptureDraftInput): void {
   ) {
     throw badRequest(
       'TARGET_REQUIRED',
-      'Cần chọn khu vực hoặc cây để ghi sự kiện.',
+      'Cần chọn nơi trồng, nuôi hoặc cây để ghi sự kiện.',
     );
   }
 }

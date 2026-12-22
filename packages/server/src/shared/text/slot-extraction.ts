@@ -272,14 +272,20 @@ const LIVESTOCK_WORDS: Record<string, true> = {
   tam: true,
 };
 const SITE_TYPE_CUES: Array<[RegExp, string]> = [
-  [/nha mang/, 'NHA_MANG'],
-  [/chuong/, 'CHUONG'],
-  [/luong/, 'LUONG'],
-  [/chau/, 'CHAU'],
-  [/gian/, 'GIAN'],
-  [/ruong/, 'RUONG'],
-  [/ao/, 'AO'],
+  [/\bnha mang\b/, 'NHA_MANG'],
+  [/\bchuong\b/, 'CHUONG'],
+  [/(?<!\b(?:so|san|chat) )\bluong\b/, 'LUONG'],
+  [/\bchau\b/, 'CHAU'],
+  [/(?<!\bthoi )\bgian\b/, 'GIAN'],
+  [/\bruong\b/, 'RUONG'],
+  [/\bao\b/, 'AO'],
 ];
+
+/** Loại khu vực người dùng nói thẳng trong câu ("1 luống", "2 chậu"). */
+export function siteTypeFromText(text: string): string | undefined {
+  const normalized = normalizeText(text);
+  return SITE_TYPE_CUES.find(([pattern]) => pattern.test(normalized))?.[1];
+}
 
 function alignText(text: string): AlignedText {
   let normalized = '';
@@ -766,7 +772,14 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
   const slots: Record<string, unknown> = {};
   const quotes: Record<string, string> = {};
 
-  const area = parseAreaFromText(text);
+  // "từ 100 m2 thành 180 m2": the new value is the one after the connector.
+  const changedTo =
+    /(?<!\p{L})(?:từ|tu)\s.+?\s(?:thành|thanh|lên|len|xuống|xuong)\s+(.+)$/iu.exec(
+      text.normalize('NFC'),
+    )?.[1];
+  const area =
+    (changedTo ? parseAreaFromText(changedTo) : null) ??
+    parseAreaFromText(text);
   if (area) {
     slots.areaM2 = area.value;
     quotes.areaM2 = area.quote;
@@ -785,15 +798,22 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
     slots.waterSource = water.quote.toLowerCase();
     quotes.waterSource = water.quote;
   }
-  const purpose = aligned.execRaw(
-    /\b(trong rau|trong an trai|trong hoa|nuoi ca|chan nuoi|tu cung tu cap)\b/d,
+  const statedPurpose = aligned.execRaw(
+    /\bmuc dich\b[^,.;\n]*?\b(?:la|thanh|sang)\s+(.+?)(?=[,.;\n]|\s+va\s+(?:dien tich|nguon nuoc|loai dat|ten|dia chi)\b|$)/d,
+    1,
   );
+  const purpose =
+    statedPurpose && statedPurpose.quote.trim().length <= 160
+      ? statedPurpose
+      : aligned.execRaw(
+          /\b(trong rau|trong an trai|trong hoa|nuoi ca|chan nuoi|tu cung tu cap)\b/d,
+        );
   if (purpose) {
     slots.purpose = purpose.quote.toLowerCase();
     quotes.purpose = purpose.quote;
   }
   const nameMatch = aligned.execRaw(
-    /(?:ten\s+(?:ho\s+so\s+)?vuon|dat\s+ten(?:\s+vuon)?)\s*(?:la|:|=)?\s*([^,.;\n]+)/d,
+    /(?:ten\s+(?:ho\s+so\s+)?vuon|dat\s+ten(?:\s+vuon)?)\s*(?:tu\s+[^,.;\n]+?\s+(?=thanh\s))?(?:moi\s+)?(?:lai\s+)?(?:la|thanh|sang|:|=)?\s*([^,.;\n]+)/d,
     1,
   );
   if (nameMatch) {
@@ -1111,9 +1131,7 @@ export function extractProductionUnits(
       slots[age.key] = age.value;
       quotes[age.key] = age.quote;
     }
-    const siteType = SITE_TYPE_CUES.find(([pattern]) =>
-      pattern.test(lowerSegment),
-    )?.[1];
+    const siteType = siteTypeFromText(lowerSegment);
     if (siteType) {
       slots.siteType = siteType;
       quotes.siteType = rawSegment;

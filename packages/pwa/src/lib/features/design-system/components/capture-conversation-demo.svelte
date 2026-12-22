@@ -110,7 +110,7 @@
 	<div class="flex flex-col gap-1">
 		<h2 id="capture-flow-demo-title" class="type-section m-0 text-ink">Hội thoại 0-text mẫu</h2>
 		<p class="m-0 type-caption text-ink-2">
-			Câu nói → hỏi thiếu slot → thẻ xác nhận → lưu. Không tự lưu trước khi cô bấm “Đúng, lưu”.
+			Câu nói → hỏi thiếu slot → thẻ xác nhận → lưu. Không tự lưu trước khi bạn bấm “Đúng, lưu”.
 		</p>
 	</div>
 

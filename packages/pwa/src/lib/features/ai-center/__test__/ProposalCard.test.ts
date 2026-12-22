@@ -86,6 +86,12 @@ const householdResponse: HouseholdResponse = {
 	consents: [],
 };
 
+/** Label and value are separate elements; match the pair as it reads. */
+const pair = (text: string) => (_: string, element: Element | null) =>
+	element?.tagName === 'SPAN' &&
+	element.textContent?.trim() === text &&
+	!Array.from(element.children).some((child) => child.textContent?.trim() === text);
+
 function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 	return {
 		getCaptureSession: vi.fn().mockResolvedValue(householdSession()),
@@ -112,9 +118,9 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		});
 
 		expect(await findByText('Chưa lưu')).toBeTruthy();
-		expect(await findByText('Tỉnh/thành: Hà Nội')).toBeTruthy();
-		expect(await findByText('Xã/phường: Ba Đình')).toBeTruthy();
-		expect(await findByText('Họ và tên: Nguyễn Thị Lan')).toBeTruthy();
+		expect(await findByText(pair('Tỉnh/thành: Hà Nội'))).toBeTruthy();
+		expect(await findByText(pair('Xã/phường: Ba Đình'))).toBeTruthy();
+		expect(await findByText(pair('Họ và tên: Nguyễn Thị Lan'))).toBeTruthy();
 
 		const button = await findByRole('button', { name: 'Nghe đọc thẻ xác nhận' });
 		expect(button.getAttribute('aria-pressed')).toBe('false');
@@ -181,6 +187,7 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		const original = householdSession();
 		const updated = householdSession({
 			draftVersion: 3,
+			assistantQuestion: 'Bạn xác nhận lưu: Cập nhật hồ sơ hộ.',
 			drafts: [
 				{
 					...(original.drafts[0] as (typeof original.drafts)[number]),
@@ -192,10 +199,13 @@ describe('ProposalCard (AI Center household proposal)', () => {
 			],
 		});
 		const correctCaptureField = vi.fn().mockResolvedValue(updated);
+		const onAnnounce = vi.fn();
 		const { findByText, findByRole, getByRole } = render(ProposalCard, {
 			props: {
 				captureSessionId: 'sess-hh',
 				client: fakeClient({ correctCaptureField }),
+				onReadAloud: vi.fn(),
+				onAnnounce,
 			},
 		});
 		await findByText('Chưa lưu');
@@ -212,7 +222,9 @@ describe('ProposalCard (AI Center household proposal)', () => {
 			value: 'Nguyễn Thị Hoa',
 			source: 'user_text',
 		});
-		expect(await findByText('Họ và tên: Nguyễn Thị Hoa')).toBeTruthy();
+		expect(await findByText(pair('Họ và tên: Nguyễn Thị Hoa'))).toBeTruthy();
+		expect(onAnnounce).toHaveBeenCalledOnce();
+		expect(onAnnounce.mock.calls[0]?.[0]).toContain('bạn bấm Đúng, lưu');
 	});
 
 	it('adds a deferred optional household field via chip instead of a text form', async () => {
@@ -270,7 +282,7 @@ describe('ProposalCard (AI Center household proposal)', () => {
 				}),
 			},
 		});
-		expect(await findByText('Mục tiêu: ?')).toBeTruthy();
+		expect(await findByText(pair('Mục tiêu: ?'))).toBeTruthy();
 
 		await fireEvent.click(await findByRole('button', { name: 'Sửa' }));
 		await fireEvent.click(await findByRole('button', { name: /Mục tiêu/ }));
@@ -283,7 +295,7 @@ describe('ProposalCard (AI Center household proposal)', () => {
 			value: ['market_sale'],
 			source: 'user_chip',
 		});
-		expect(await findByText('Mục tiêu: Bán ra thị trường')).toBeTruthy();
+		expect(await findByText(pair('Mục tiêu: Bán ra thị trường'))).toBeTruthy();
 	});
 
 	it('shows per-field 422 errors and keeps the edited draft intact', async () => {
@@ -312,7 +324,7 @@ describe('ProposalCard (AI Center household proposal)', () => {
 
 		expect(await findByText('Mục tiêu: Mục tiêu không hợp lệ')).toBeTruthy();
 		expect(await findByText('Nhóm cần chú ý: Nhóm cần chú ý không hợp lệ')).toBeTruthy();
-		expect(await findByText('Họ và tên: Nguyễn Thị Lan')).toBeTruthy();
+		expect(await findByText(pair('Họ và tên: Nguyễn Thị Lan'))).toBeTruthy();
 		expect(await findByText('Chưa lưu')).toBeTruthy();
 		expect(getCaptureSession).toHaveBeenCalledTimes(1);
 	});
@@ -350,7 +362,7 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		expect(disabledConfirm.hasAttribute('disabled')).toBe(true);
 
 		await fireEvent.click(await findByRole('button', { name: 'Xem bản mới nhất' }));
-		expect(await findByText('Mục tiêu: Tự cung tự cấp')).toBeTruthy();
+		expect(await findByText(pair('Mục tiêu: Tự cung tự cấp'))).toBeTruthy();
 		expect(getCaptureSession).toHaveBeenCalledTimes(2);
 
 		await fireEvent.click(await findByRole('button', { name: 'Đúng, lưu' }));

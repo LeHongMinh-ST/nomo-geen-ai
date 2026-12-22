@@ -516,14 +516,14 @@ export function normalizeSitePatch(
       raw.name,
       160,
       'INVALID_SITE_NAME',
-      'Tên khu vực cần từ 1 đến 160 ký tự.',
+      'Tên nơi trồng, nuôi cần từ 1 đến 160 ký tự.',
     );
   }
   if (Object.hasOwn(raw, 'type')) {
     if (typeof raw.type !== 'string' || !ALLOWED_SITE_TYPES[raw.type]) {
       throw badRequest(
         'UNSUPPORTED_SITE_TYPE',
-        'Loại khu vực chưa được hỗ trợ trong MVP-1.',
+        'Kiểu nơi trồng, nuôi chưa được hỗ trợ trong MVP-1.',
       );
     }
     out.type = raw.type;
@@ -542,7 +542,7 @@ export function normalizeSitePatch(
     if (typeof raw.status !== 'string' || !SITE_STATUSES[raw.status]) {
       throw badRequest(
         'INVALID_SITE_STATUS',
-        'Trạng thái khu vực không hợp lệ.',
+        'Trạng thái nơi trồng, nuôi không hợp lệ.',
       );
     }
     out.status = raw.status;
@@ -570,11 +570,14 @@ export function assertSiteInput(input: {
   if (!ALLOWED_SITE_TYPES[input.type]) {
     throw badRequest(
       'UNSUPPORTED_SITE_TYPE',
-      'Loại khu vực chưa được hỗ trợ trong MVP-1.',
+      'Kiểu nơi trồng, nuôi chưa được hỗ trợ trong MVP-1.',
     );
   }
   if (!input.name.trim()) {
-    throw badRequest('SITE_NAME_REQUIRED', 'Tên khu vực không được rỗng.');
+    throw badRequest(
+      'SITE_NAME_REQUIRED',
+      'Tên nơi trồng, nuôi không được rỗng.',
+    );
   }
   if (input.areaM2 !== undefined && input.areaM2 !== null) {
     if (!Number.isFinite(input.areaM2) || input.areaM2 <= 0) {
@@ -804,7 +807,7 @@ export function findDuplicateSite(
 export function duplicateSiteError(candidates: SiteLike[]) {
   return conflict(
     'DUPLICATE_SITE',
-    'Đã có khu vực tương tự. Chọn dùng lại khu vực cũ hoặc xác nhận tạo mới.',
+    'Đã có nơi trồng, nuôi tương tự. Chọn dùng lại nơi trồng, nuôi cũ hoặc xác nhận tạo mới.',
     { candidates },
   );
 }

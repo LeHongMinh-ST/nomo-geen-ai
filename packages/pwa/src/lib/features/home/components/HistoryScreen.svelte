@@ -232,7 +232,7 @@
 				Chưa có lượt quét
 			</p>
 			<p style="margin:0;font-size:15px;line-height:1.45;color:#3F5560;">
-				Ảnh cô chụp và kết quả chẩn đoán sẽ được lưu tại đây.
+				Ảnh bạn chụp và kết quả chẩn đoán sẽ được lưu tại đây.
 			</p>
 		{:else}
 			{#each visibleGroups as group (group.label)}

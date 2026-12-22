@@ -710,4 +710,41 @@ describe('KnowledgeSearchService', () => {
       general.id,
     ]);
   });
+
+  it('puts the item the question is known to be about first, even when not retrieved', async () => {
+    const named = {
+      ...approvedItem,
+      id: '01900000-0000-7000-8000-000000000204',
+      title: 'Phòng trừ bệnh thán thư',
+      summary: 'Cắt bỏ lá bệnh.',
+    };
+    const hit = {
+      chunkId: 'chunk-a',
+      knowledgeItemId: approvedItem.id,
+      knowledgeVersion: 1,
+      content: 'Nội dung A',
+      metadata: {},
+      vectorScore: 0.9,
+    };
+    const search = (focus: string, item: unknown = named) =>
+      makeSearch({
+        items: [approvedItem, item as KnowledgeItem],
+        index: { vectorSearch: vi.fn().mockResolvedValue([hit]) },
+      }).search({
+        question: 'Bệnh thán thư chữa như nào',
+        focusKnowledgeItemIds: ['missing', focus],
+      });
+
+    const result = await search(named.id);
+    expect(result.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      named.id,
+      approvedItem.id,
+    ]);
+    expect(result.chunks[0]?.excerpt).toContain('Cắt bỏ lá bệnh.');
+
+    const retired = await search(named.id, { ...named, status: 'RETIRED' });
+    expect(retired.chunks.map((chunk) => chunk.knowledgeItemId)).toEqual([
+      approvedItem.id,
+    ]);
+  });
 });

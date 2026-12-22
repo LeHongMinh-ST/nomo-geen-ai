@@ -163,6 +163,7 @@ describe('species scope of knowledge questions', () => {
       'CROP_BOK_CHOY',
       'CROP_CABBAGE',
       'CROP_CABBAGE_SWEET',
+      'CROP_MUSTARD_GREEN',
     ]);
     const soil = await catalog.resolveQuestionSpecies('Cải tạo đất thế nào?');
     expect(soil.groupSpeciesIds).toEqual([]);

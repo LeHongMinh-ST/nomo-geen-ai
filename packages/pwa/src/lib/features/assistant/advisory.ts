@@ -43,12 +43,10 @@ function formatScopeLabel(scope: Record<string, unknown>): string {
 	const communes = scopeCodes(scope.communeCodes);
 	const provinces = scopeCodes(scope.provinceCodes);
 	const provinceCodes = provinces.length > 0 ? provinces : scopeCodes(scope.regionCodes);
-	const species = scopeCodes(scope.speciesIds);
 	const parts: string[] = [];
 	if (communes.length === 0 && provinceCodes.length === 0) parts.push('Toàn quốc');
 	if (communes.length > 0) parts.push(`Cấp xã ${communes.join(', ')}`);
 	if (provinceCodes.length > 0) parts.push(`Cấp tỉnh ${provinceCodes.join(', ')}`);
-	if (species.length > 0) parts.push(`Loài ${species.join(', ')}`);
 	return parts.length > 0 ? parts.join(' · ') : 'Phạm vi đã duyệt';
 }
 
@@ -132,7 +130,10 @@ export function toConversationAnswerData(
 }
 
 export function answerSpeechText(answer: AiAnswerData): string {
-	return [answer.conclusion, ...(answer.details ?? []).slice(0, 3)].filter(Boolean).join('. ');
+	return [answer.conclusion, ...(answer.details ?? []).slice(0, 3)]
+		.filter(Boolean)
+		.join('. ')
+		.replace(/([.!?;:])\. /g, '$1 ');
 }
 
 export function formatConversationTime(iso: string): string {

@@ -266,6 +266,39 @@ describe('SpeechService ASR', () => {
 });
 
 describe('SpeechService TTS', () => {
+  it('falls back to the configured voice when the client sends none', async () => {
+    const { service, tts } = makeHarness({
+      config: { AI_TTS_VOICE_BAC: 'Minh Quân' },
+    });
+
+    await service.synthesize(
+      { householdId: 'household-1' },
+      { text: 'Xin chào' },
+    );
+
+    expect(tts).toHaveBeenCalledWith(
+      'Xin chào',
+      { voice: 'Minh Quân' },
+      { requestId: expect.any(String), householdId: 'household-1' },
+    );
+  });
+
+  it('accepts Vietnamese voice names with diacritics and spaces', async () => {
+    const { service, tts } = makeHarness();
+
+    const result = await service.synthesize(
+      { householdId: 'household-1' },
+      { text: 'Xin chào', voice: 'Minh Quân' },
+    );
+
+    expect(result.audio.mediaId).toBeDefined();
+    expect(tts).toHaveBeenCalledWith(
+      'Xin chào',
+      { voice: 'Minh Quân' },
+      { requestId: expect.any(String), householdId: 'household-1' },
+    );
+  });
+
   it('synthesizes, stores audio with TTL, returns a signed url and caches repeats', async () => {
     const { service, tts } = makeHarness();
 

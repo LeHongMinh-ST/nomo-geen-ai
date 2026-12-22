@@ -20,6 +20,7 @@ import { HouseholdService } from '../../access-household/application/household.s
 import {
   type AdvisoryAnswer,
   AdvisoryService,
+  type DiagnosisFocus,
 } from '../../advisory/application/advisory.service.js';
 import {
   ADVISORY_REPOSITORY,
@@ -54,7 +55,17 @@ import {
   CARE_PLANNING_PORT,
   type CarePlanningPort,
 } from '../domain/care-planning.port.js';
+import {
+  dependsOnSession,
+  type FollowUpState,
+  type ResolvedFollowUp,
+  resolveFollowUp,
+  resolvePendingReply,
+  type SessionContext,
+  sessionTurns,
+} from '../domain/follow-up.js';
 import { ContextBuilder } from './context-builder.service.js';
+import { SessionContextService } from './session-context.service.js';
 
 type AnswerKindEnum = AnswerKind;
 
@@ -66,6 +77,10 @@ const OPEN_DRAFT_REMINDER =
   'Bạn còn bản nháp hồ sơ chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const OPEN_DRAFT_GENERIC_REMINDER =
   'Bạn còn bản nháp chưa lưu — nói tiếp để mình hoàn tất nhé.';
+const TOPIC_QUESTION =
+  'Bạn đang hỏi về bệnh hay vấn đề gì, trên cây/con nào? Bạn có thể nói tên, mô tả dấu hiệu hoặc gửi ảnh.';
+const PHOTO_RESULT_MISSING_QUESTION =
+  'Ảnh bạn gửi chưa có kết quả chẩn đoán nên mình chưa biết đó là bệnh gì. Bạn chờ có kết quả hoặc chụp lại ảnh rõ hơn rồi hỏi tiếp nhé.';
 const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
 const USE_NOW_INTERRUPT_INTENTS = new Set([
   'safety_check',
@@ -74,6 +89,8 @@ const USE_NOW_INTERRUPT_INTENTS = new Set([
   'update_household_profile',
   'declare_farm_profile',
   'update_farm_profile',
+  'update_production_unit',
+  'reschedule_care_task',
 ]);
 
 interface UseNowState {
@@ -97,6 +114,7 @@ export class AssistantService {
     private readonly safety: SafetyDecisionPort,
     @Inject(CARE_PLANNING_PORT)
     private readonly carePlanning: CarePlanningPort,
+    private readonly sessionContext: SessionContextService,
   ) {}
 
   async sendMessage(
@@ -187,6 +205,10 @@ export class AssistantService {
     let promptVersion = 'assistant.v1';
     let kbVersion = 'none';
     let extraMetadata: Record<string, unknown> = {};
+    const session = await this.sessionContext.load(
+      actor.householdId,
+      conversation.id,
+    );
 
     if (isPrescriptionRequest(text)) {
       primaryMode = 'SAFETY_CHECK';
@@ -213,21 +235,10 @@ export class AssistantService {
           text: sourceText,
           modality,
           snapshot,
-          extraction: {
-            mode: 'ASK',
-            confidence: 1,
-            items: [
-              {
-                intent: 'ask_question',
-                slots: { rawText: sourceText },
-                confidence: 1,
-                rawQuote: sourceText,
-              },
-            ],
-            modelVersion: 'policy.v1',
-            promptVersion: 'assistant-clarify-choice.v1',
-          },
+          extraction: askExtraction(sourceText, 'assistant-clarify-choice.v1'),
           primaryIntent,
+          session,
+          followUp: resolveFollowUp(session, sourceText),
           screenContext: input.screenContext,
           captureSessionId: input.captureSessionId,
           requestedUnitId: built.requestedUnitId,
@@ -237,6 +248,7 @@ export class AssistantService {
         modelVersion = routed.modelVersion;
         promptVersion = routed.promptVersion;
         kbVersion = routed.kbVersion;
+        extraMetadata = routed.followUp ? { followUp: routed.followUp } : {};
       } else {
         const extraction = await this.ai.extract(sourceText, {
           householdId: actor.householdId,
@@ -289,34 +301,57 @@ export class AssistantService {
         /^(?:(?:toi|minh|em)\s+)?(?:muon\s+)?(?:sua|cap nhat|doi|thay doi)\s+thong tin\s+ca nhan[.!?]*$/.test(
           normalizeText(text),
         );
-      const extraction: IntentExtractionResult = profileEditPrompt
-        ? {
-            mode: 'PROFILE',
-            confidence: 0.95,
-            items: [
+      const pendingReply = resolvePendingReply(session, text);
+      let extraction: IntentExtractionResult = pendingReply
+        ? askExtraction(text, 'assistant-follow-up.v1')
+        : profileEditPrompt
+          ? {
+              mode: 'PROFILE',
+              confidence: 0.95,
+              items: [
+                {
+                  intent: 'update_household_profile',
+                  slots: { rawText: text },
+                  confidence: 0.95,
+                  rawQuote: text,
+                },
+              ],
+              modelVersion: 'policy.v1',
+              promptVersion: 'assistant-profile-edit.v1',
+            }
+          : await this.ai.extract(
+              text,
               {
-                intent: 'update_household_profile',
-                slots: { rawText: text },
-                confidence: 0.95,
-                rawQuote: text,
+                householdId: actor.householdId,
+                conversationId: conversation.id,
+                policyVersion: ASSISTANT_POLICY_VERSION,
+                kbVersion: 'none',
               },
-            ],
-            modelVersion: 'policy.v1',
-            promptVersion: 'assistant-profile-edit.v1',
-          }
-        : await this.ai.extract(text, {
-            householdId: actor.householdId,
-            conversationId: conversation.id,
-            policyVersion: ASSISTANT_POLICY_VERSION,
-            kbVersion: 'none',
-          });
+              sessionTurns(session),
+            );
+      const followUp =
+        pendingReply ??
+        resolveFollowUp(
+          session,
+          text,
+          extraction.standaloneQuestion,
+          mentionsSpecies(text) &&
+            !/^(?:the|con|vay)\b/.test(normalizeText(text)),
+        );
+      if (
+        !pendingReply &&
+        dependsOnSession(text) &&
+        selectPrimaryIntent(extraction) === 'uncertain'
+      ) {
+        extraction = askExtraction(text, 'assistant-follow-up.v1');
+      }
       primaryIntent = selectPrimaryIntent(extraction);
       primaryMode = resolveExtractionMode(extraction, primaryIntent);
       if (isApplicationConsequenceQuestion(text)) {
         primaryIntent = 'safety_check';
         primaryMode = 'SAFETY_CHECK';
       }
-      const pendingUseNow = await this.pendingUseNow(conversation.id);
+      const pendingUseNow = this.pendingUseNow(session);
       const useNowQuestion = input.choice
         ? { triggered: false, question: text }
         : stripUseNowTrigger(text);
@@ -416,6 +451,8 @@ export class AssistantService {
           snapshot,
           extraction,
           primaryIntent,
+          session,
+          followUp,
           screenContext: input.screenContext,
           captureSessionId: input.captureSessionId,
           requestedUnitId: built.requestedUnitId,
@@ -425,6 +462,7 @@ export class AssistantService {
         modelVersion = routed.modelVersion;
         promptVersion = routed.promptVersion;
         kbVersion = routed.kbVersion;
+        extraMetadata = routed.followUp ? { followUp: routed.followUp } : {};
       }
     }
 
@@ -496,11 +534,14 @@ export class AssistantService {
     captureSessionId?: string;
     requestedUnitId?: string;
     requestedSiteId?: string;
+    session: SessionContext;
+    followUp: ResolvedFollowUp | null;
   }): Promise<{
     core: CoreAnswer;
     modelVersion: string;
     promptVersion: string;
     kbVersion: string;
+    followUp?: FollowUpState;
   }> {
     const { actor, text, snapshot, primaryIntent, extraction } = input;
     const screen = input.screenContext;
@@ -780,7 +821,7 @@ export class AssistantService {
     }
 
     if (mode === 'ASK' || primaryIntent === 'ask_question' || hasAskItem) {
-      return this.advisoryWithDraftReminder({
+      return this.answerInSession(input.session, input.followUp, {
         actor,
         conversationId: input.conversationId,
         question: text,
@@ -1000,10 +1041,7 @@ export class AssistantService {
     };
   }
 
-  private async pendingUseNow(
-    conversationId: string,
-  ): Promise<UseNowState | null> {
-    const messages = await this.repo.listMessages(conversationId);
+  private pendingUseNow({ messages }: SessionContext): UseNowState | null {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index];
       if (message?.role !== 'ASSISTANT') continue;
@@ -1126,16 +1164,80 @@ export class AssistantService {
     return routed;
   }
 
-  private async advisoryWithDraftReminder(input: {
-    actor: AuthenticatedActor;
-    conversationId: string;
-    question: string;
-    screenContext?: AssistantScreenContext;
-    snapshot: ContextSnapshot;
-    captureSessionId?: string;
-    requestedUnitId?: string;
-    requestedSiteId?: string;
-  }): Promise<{
+  /**
+   * Answers with what the conversation is already about; asks for the one
+   * missing piece when the session does not say it.
+   */
+  private async answerInSession(
+    session: SessionContext,
+    followUp: ResolvedFollowUp | null,
+    input: AdvisoryRequest,
+  ): Promise<{
+    core: CoreAnswer;
+    modelVersion: string;
+    promptVersion: string;
+    kbVersion: string;
+    followUp?: FollowUpState;
+  }> {
+    if (!followUp) return this.advisoryWithDraftReminder(input);
+    if (followUp.missing === 'PHOTO_RESULT') {
+      return followUpClarify(PHOTO_RESULT_MISSING_QUESTION);
+    }
+    if (followUp.missing) {
+      return followUpClarify(TOPIC_QUESTION, [], {
+        question: followUp.question,
+        awaiting: 'TOPIC',
+      });
+    }
+    const { question, caseId, crop } = followUp;
+    const state: FollowUpState = {
+      question,
+      ...(caseId ? { caseId } : {}),
+      ...(crop !== undefined ? { crop } : {}),
+    };
+    const photo = session.diagnoses.find((item) => item.caseId === caseId);
+    if (!photo?.label) {
+      return {
+        ...(await this.advisoryWithDraftReminder({ ...input, question })),
+        followUp: state,
+      };
+    }
+    const { focus, needsSpecies, domain } = await this.sessionContext.focus(
+      photo,
+      followUp,
+    );
+    // A refusal does not depend on the crop, so do not ask for it first.
+    if (needsSpecies && !isPrescriptionRequest(question)) {
+      const labels = input.snapshot.units
+        .filter(
+          (unit) =>
+            unit.status === 'ACTIVE' &&
+            unit.speciesId?.startsWith(`${domain}_`),
+        )
+        .map((unit) => unit.speciesLabel);
+      const kind = domain === 'CROP' ? 'cây' : 'con';
+      return followUpClarify(
+        `Ảnh vừa chẩn đoán là ${photo.label} (độ tin cậy ${Math.round((photo.confidence ?? 0) * 100)}%). Đây là ${kind} gì để mình hướng dẫn cho đúng?`,
+        [
+          ...[...new Set(labels)]
+            .slice(0, 3)
+            .map((label) => ({ value: `species:${label}`, label })),
+          { value: 'species:unknown', label: `Chưa rõ ${kind} gì` },
+        ],
+        { ...state, awaiting: 'CROP' },
+      );
+    }
+    return {
+      ...(await this.advisoryWithDraftReminder({
+        ...input,
+        question,
+        diagnosis: focus,
+      })),
+      followUp: state,
+    };
+  }
+
+  private async advisoryWithDraftReminder(input: AdvisoryRequest): Promise<{
     core: CoreAnswer;
     modelVersion: string;
     promptVersion: string;
@@ -1155,6 +1257,13 @@ export class AssistantService {
       unitId: input.requestedUnitId,
       siteId: input.requestedSiteId,
       contextSnapshot: input.snapshot,
+      ...(input.diagnosis
+        ? { diagnosis: input.diagnosis }
+        : {
+            focusKnowledgeItemIds: await this.sessionContext.knowledgeNamedIn(
+              input.question,
+            ),
+          }),
     });
     return this.appendOpenDraftReminder(
       this.advisoryCore(answer, ASSISTANT_POLICY_VERSION),
@@ -1482,6 +1591,56 @@ function answerHouseholdDataQuestion(
   return null;
 }
 
+interface AdvisoryRequest {
+  actor: AuthenticatedActor;
+  conversationId: string;
+  question: string;
+  diagnosis?: DiagnosisFocus;
+  screenContext?: AssistantScreenContext;
+  snapshot: ContextSnapshot;
+  captureSessionId?: string;
+  requestedUnitId?: string;
+  requestedSiteId?: string;
+}
+
+function askExtraction(
+  text: string,
+  promptVersion: string,
+): IntentExtractionResult {
+  return {
+    mode: 'ASK',
+    confidence: 1,
+    items: [
+      {
+        intent: 'ask_question',
+        slots: { rawText: text },
+        confidence: 1,
+        rawQuote: text,
+      },
+    ],
+    modelVersion: 'policy.v1',
+    promptVersion,
+  };
+}
+
+function followUpClarify(
+  question: string,
+  options: Array<{ value: string; label: string }> = [],
+  followUp?: FollowUpState,
+) {
+  return {
+    core: {
+      kind: 'CLARIFY' as const,
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      clarification: { question, options },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-follow-up.v1',
+    kbVersion: 'none',
+    ...(followUp ? { followUp } : {}),
+  };
+}
+
 interface CoreAnswer {
   kind: AssistantResponse['kind'];
   policyVersion: string;
@@ -1554,6 +1713,7 @@ function modeForIntent(intent: string): IntentMode {
   if (
     intent === 'declare_farm_profile' ||
     intent === 'update_farm_profile' ||
+    intent === 'update_production_unit' ||
     intent === 'onboarding_conversation' ||
     intent === 'update_household_profile'
   ) {

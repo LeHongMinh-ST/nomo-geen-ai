@@ -266,7 +266,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
 
 		expect(
-			await view.findByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'),
+			await view.findByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…'),
 		).toBeTruthy();
 		expect(await view.findByText('Tin cậy 86%')).toBeTruthy();
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
@@ -302,7 +302,7 @@ describe('DiagnosisScreen real backend flow', () => {
 
 		expect(await view.findByText('Không tải được kết quả chẩn đoán')).toBeTruthy();
 		expect(await view.findByText('Mất kết nối phân tích')).toBeTruthy();
-		expect(view.queryByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…')).toBeNull();
+		expect(view.queryByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…')).toBeNull();
 
 		allowResult = true;
 		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
@@ -333,7 +333,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(await view.findByRole('button', { name: /AI đang phân tích ảnh/ }));
 		await waitFor(() => expect(apiMock.getDiagnosisCase).toHaveBeenCalledWith('case-2'));
 		expect(
-			await view.findByText('Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'),
+			await view.findByText('Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…'),
 		).toBeTruthy();
 		expect(view.queryByRole('img', { name: 'Ảnh cây vừa chụp để chẩn đoán' })).toBeNull();
 	});
@@ -634,7 +634,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		['QUEUED', 'Ảnh đang chờ máy chủ phân tích…'],
 		['DRAFT', 'Đang chuẩn bị phân tích ảnh…'],
 		['QUALITY_CHECK', 'Đang kiểm tra chất lượng ảnh…'],
-		['ANALYZING', 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…'],
+		['ANALYZING', 'Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…'],
 	])('renders %s processing state with its status message', async (status, message) => {
 		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
 		apiMock.createDiagnosisCase.mockResolvedValue(
@@ -684,7 +684,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		await fireEvent.click(failed.getByRole('button', { name: 'Dùng ảnh này' }));
 		expect(await failed.findByText('Chưa phân tích được ảnh')).toBeTruthy();
 		expect(
-			await failed.findByText('Dịch vụ AI đang lỗi. Cô thử lại sau hoặc chụp ảnh mới nhé.'),
+			await failed.findByText('Dịch vụ AI đang lỗi. Bạn thử lại sau hoặc chụp ảnh mới nhé.'),
 		).toBeTruthy();
 		expect(failed.queryByText('Sâu tơ')).toBeNull();
 	});
@@ -768,7 +768,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
 		await fireEvent.click(view.getByRole('button', { name: 'Chọn ảnh từ thư viện' }));
 		expect(
-			await view.findByText('Ảnh vượt quá dung lượng 5MB. Cô chọn ảnh nhỏ hơn hoặc chụp lại nhé.'),
+			await view.findByText('Ảnh vượt quá dung lượng 5MB. Bạn chọn ảnh nhỏ hơn hoặc chụp lại nhé.'),
 		).toBeTruthy();
 		expect(view.queryByRole('button', { name: 'Dùng ảnh này' })).toBeNull();
 		expect(apiMock.uploadMediaAsset).not.toHaveBeenCalled();

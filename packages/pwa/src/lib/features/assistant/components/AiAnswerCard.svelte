@@ -2,15 +2,8 @@
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
-	import NgIcon from '#lib/components/NgIcon.svelte';
 	import { advisoryCopy } from '../constants';
-	import type {
-		AdvisoryAnswerKind,
-		AiAction,
-		AiAnswerData,
-		AiSourceItem,
-		SuggestedQuestion,
-	} from '../types';
+	import type { AiAction, AiAnswerData, SuggestedQuestion } from '../types';
 	import AiSources from './AiSources.svelte';
 	import SuggestedQuestionChips from './SuggestedQuestionChips.svelte';
 
@@ -50,15 +43,6 @@
 	const confidenceLabel = $derived(
 		data?.confidence !== undefined ? `Tin cậy ${Math.round(data.confidence * 100)}%` : null
 	);
-	const answerKindLabel = $derived(
-		data?.answerKind ? advisoryCopy.answerKindLabels[data.answerKind] : null
-	);
-	const answerKindClass: Record<AdvisoryAnswerKind, string> = {
-		GROUNDED: 'bg-mint-100 text-green-700',
-		FALLBACK: 'bg-yellow-50 text-yellow-ink',
-		ESCALATE: 'bg-blue-50 text-blue-600',
-		REFUSED: 'bg-red-50 text-red-ink',
-	};
 	const feedbackStatus = $derived(
 		feedback && !feedbackPending && !feedbackError
 			? feedback === 'useful'
@@ -85,30 +69,28 @@
 </script>
 
 {#snippet feedbackRow()}
-	<div
-		class={variant === 'voice'
-			? 'mt-3 flex flex-col gap-1'
-			: 'flex flex-col gap-2 border-t border-line-soft pt-3'}
-	>
-		<div class="flex flex-wrap items-center gap-2">
+	<div class={variant === 'voice' ? 'mt-3 flex flex-col gap-1' : 'flex flex-col gap-2'}>
+		<div class="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
 			{#if onReadAloud && variant !== 'voice'}
 				<button
 					type="button"
-					class="flex size-9 shrink-0 items-center justify-center rounded-pill border border-mint-200 bg-mint-50 text-green-700 active:bg-mint-100"
+					class="flex size-11 shrink-0 items-center justify-center rounded-pill border border-mint-200 bg-mint-50 text-green-700 active:bg-mint-100"
 					aria-label={speaking ? 'Dừng đọc câu trả lời' : 'Nghe lại câu trả lời'}
 					aria-pressed={speaking}
 					title={speaking ? 'Dừng đọc câu trả lời' : 'Nghe lại câu trả lời'}
 					onclick={onReadAloud}
 				>
-					<Icon name="loa" size={16} strokeWidth={1.85} />
+					<Icon name="loa" size={17} strokeWidth={1.85} />
 				</button>
 			{/if}
-			<div class="flex flex-1 items-center justify-end gap-2">
+			<div
+				class={`flex flex-1 items-center justify-end gap-2 ${variant === 'voice' ? 'w-full' : ''}`}
+			>
 				<button
 					type="button"
 					aria-pressed={feedback === 'useful'}
 					disabled={!onFeedback || feedbackPending !== null}
-					class="inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-13 text-ink-2 aria-pressed:bg-mint-100 aria-pressed:text-green-700 disabled:opacity-60"
+					class="inline-flex min-h-11 items-center gap-1.5 rounded-pill border border-line-soft bg-white px-3.5 text-13 font-medium text-ink-2 transition-colors active:bg-surface-fill aria-pressed:border-mint-200 aria-pressed:bg-mint-100 aria-pressed:text-green-700 disabled:opacity-60"
 					onclick={() => void chooseFeedback('useful')}
 				>
 					<Icon name="check" size={15} strokeWidth={2.25} />
@@ -118,7 +100,7 @@
 					type="button"
 					aria-pressed={feedback === 'not-useful'}
 					disabled={!onFeedback || feedbackPending !== null}
-					class="inline-flex min-h-11 items-center gap-1 rounded-pill px-3 text-13 text-ink-2 aria-pressed:bg-red-50 aria-pressed:text-red-ink disabled:opacity-60"
+					class="inline-flex min-h-11 items-center gap-1.5 rounded-pill border border-line-soft bg-white px-3.5 text-13 font-medium text-ink-2 transition-colors active:bg-surface-fill aria-pressed:border-red-border aria-pressed:bg-red-50 aria-pressed:text-red-ink disabled:opacity-60"
 					onclick={() => void chooseFeedback('not-useful')}
 				>
 					<Icon name="x" size={15} strokeWidth={2.25} />
@@ -132,17 +114,6 @@
 			<p role="status" class="m-0 text-13 text-ink-2">{feedbackStatus}</p>
 		{/if}
 	</div>
-{/snippet}
-
-{#snippet sourcePill(source: AiSourceItem)}
-	<span
-		style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#EAF4FB;color:#0A5A9C;font-size:13px;line-height:18px;max-width:100%;"
-	>
-		<NgIcon name="folder" size={14} stroke="#0A5A9C" strokeWidth={1.8} />
-		<span>Dựa trên: {source.title}</span>
-		{#if source.subtitle}<span>· {source.subtitle}</span>{/if}
-		{#if source.chunkId}<span>Mã đoạn: {source.chunkId}</span>{/if}
-	</span>
 {/snippet}
 
 <article
@@ -177,21 +148,11 @@
 			</span>
 			NomoGreen AI
 		</span>
-		{#if answerKindLabel || confidenceLabel}
+		{#if confidenceLabel}
 			<div class="mt-2 flex flex-wrap items-center gap-1.5">
-				{#if data.answerKind && answerKindLabel}
-					<span
-						data-answer-kind-label={data.answerKind}
-						class={`inline-flex w-fit items-center rounded-pill px-2 py-0.5 text-12 font-medium ${answerKindClass[data.answerKind]}`}
-					>
-						{answerKindLabel}
-					</span>
-				{/if}
-				{#if confidenceLabel}
-					<span class="rounded-md bg-blue-50 px-2 py-0.5 text-12 font-medium text-blue-600">
-						{confidenceLabel}
-					</span>
-				{/if}
+				<span class="rounded-md bg-blue-50 px-2 py-0.5 text-12 font-medium text-blue-600">
+					{confidenceLabel}
+				</span>
 			</div>
 		{/if}
 		<h2 style="margin:12px 0 0;font-size:20px;line-height:27px;font-weight:600;color:#10261A;">
@@ -219,25 +180,9 @@
 			</ul>
 		{/if}
 		{#if data.sources?.length}
-			<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;">
-				{#each data.sources as source (`${source.title}-${source.chunkId ?? source.url ?? ''}-${source.version ?? ''}`)}
-					{#if source.url}
-						<a
-							href={source.url}
-							target="_blank"
-							rel="noreferrer"
-							style="text-decoration:none;"
-						>
-							{@render sourcePill(source)}
-						</a>
-					{:else}
-						{@render sourcePill(source)}
-					{/if}
-				{/each}
-			</div>
-		{/if}
-		{#if data.disclaimer}
-			<p style="margin:10px 0 0;font-size:12px;line-height:17px;color:#5F6F66;">
+			<AiSources sources={data.sources} note={data.disclaimer} class="mt-4" />
+		{:else if data.disclaimer}
+			<p class="m-0 mt-3 rounded-block bg-surface-tint px-3 py-2.5 type-caption text-ink-2">
 				{data.disclaimer}
 			</p>
 		{/if}
@@ -263,14 +208,6 @@
 				<Icon name="leaf" size={18} strokeWidth={1.75} />
 			</span>
 			<div class="flex min-w-0 flex-1 flex-col gap-1">
-				{#if data.answerKind && answerKindLabel}
-					<span
-						data-answer-kind-label={data.answerKind}
-						class={`inline-flex w-fit items-center rounded-pill px-2 py-0.5 text-12 font-medium ${answerKindClass[data.answerKind]}`}
-					>
-						{answerKindLabel}
-					</span>
-				{/if}
 				<p class="m-0 text-17 leading-6 font-semibold text-ink">{data.conclusion}</p>
 			</div>
 			{#if confidenceLabel}
@@ -301,12 +238,8 @@
 		{/if}
 
 		{#if data.sources?.length}
-			<div class="rounded-block border border-line-soft bg-surface-tint p-3">
-				<AiSources sources={data.sources} />
-			</div>
-		{/if}
-
-		{#if data.disclaimer}
+			<AiSources sources={data.sources} note={data.disclaimer} />
+		{:else if data.disclaimer}
 			<p class="m-0 rounded-block bg-surface-fill px-3 py-2 type-caption text-ink-2">{data.disclaimer}</p>
 		{/if}
 

@@ -73,4 +73,46 @@ describe('PrismaDiagnosisHealthReader', () => {
     );
     expect(noUnit.summary.riskLevel).toBe('HIGH');
   });
+
+  it('reads the photos of one conversation, using the result the user picked', async () => {
+    const wheres: unknown[] = [];
+    const candidates = [
+      { id: 'c1', label: 'Bệnh đốm lá', confidence: 0.6, profileId: 'p1' },
+      { id: 'c2', label: 'Bệnh thán thư', confidence: 0.5, profileId: 'p2' },
+    ];
+    const createdAt = new Date('2026-12-22T00:00:00.000Z');
+    const reader = new PrismaDiagnosisHealthReader({
+      diagnosisCase: {
+        findMany: async ({ where }: { where: unknown }) => {
+          wheres.push(where);
+          return [
+            { id: 'b', status: 'ANALYZING', createdAt, candidates: [] },
+            {
+              id: 'a',
+              status: 'COMPLETED',
+              createdAt,
+              candidates,
+              selectedCandidateId: 'c2',
+              subjectRef: { cropRouting: { inferredSpeciesId: 'CROP_CHILI' } },
+            },
+          ];
+        },
+      },
+    } as unknown as PrismaService);
+
+    expect(await reader.listConversationCases('hh-1', 'conv-1')).toEqual([
+      { caseId: 'b', createdAt },
+      {
+        caseId: 'a',
+        createdAt,
+        label: 'Bệnh thán thư',
+        confidence: 0.5,
+        profileId: 'p2',
+        speciesId: 'CROP_CHILI',
+      },
+    ]);
+    expect(wheres).toEqual([
+      { householdId: 'hh-1', originConversationId: 'conv-1' },
+    ]);
+  });
 });

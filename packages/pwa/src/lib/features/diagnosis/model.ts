@@ -158,6 +158,27 @@ export function failureMessageForCase(diagnosisCase: DiagnosisCaseResponse): str
 	return diagnosisErrorMessages[code] ?? diagnosisCopy.failed.defaultDetail;
 }
 
+/** Kết quả ca chẩn đoán dưới dạng câu để đọc; rỗng khi còn đang phân tích. */
+export function diagnosisSpeechText(diagnosisCase: DiagnosisCaseResponse): string {
+	const status = (diagnosisCase.status ?? '').toUpperCase();
+	if (status === 'NEEDS_RETAKE') {
+		return `${diagnosisCopy.retake.title}. ${retakeGuidanceForCase(diagnosisCase)}`;
+	}
+	if (status === 'FAILED') {
+		return `${diagnosisCopy.failed.title}. ${failureMessageForCase(diagnosisCase)}`;
+	}
+	if (status !== 'COMPLETED') return '';
+	const result = diagnosisResultFromCase(diagnosisCase);
+	if (!result) return diagnosisCopy.completedEmpty.description;
+	return [
+		`Ảnh nghi ${result.name}, độ tin cậy ${result.confidence} phần trăm`,
+		result.symptoms.length > 0 ? `Dấu hiệu ghi nhận: ${result.symptoms.join(', ')}` : '',
+		result.disclaimer ?? '',
+	]
+		.filter(Boolean)
+		.join('. ');
+}
+
 export function historyItemFromCase(
 	diagnosisCase: DiagnosisCaseResponse,
 	now = new Date(),

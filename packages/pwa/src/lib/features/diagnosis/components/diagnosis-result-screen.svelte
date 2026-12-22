@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { onDestroy, untrack } from 'svelte';
 	import { BasicInput } from '#lib/components';
+	import { createReadAloud } from '#lib/features/assistant';
 	import { authState } from '#lib/features/auth';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
@@ -11,6 +13,7 @@
 		diagnosisFieldForDomain,
 		diagnosisProcessingMessage,
 		diagnosisResultFromCase,
+		diagnosisSpeechText,
 		failureMessageForCase,
 		qualityFlagLabels,
 		retakeGuidanceForCase,
@@ -38,7 +41,8 @@
 	const mediaQuery = createQuery(() => diagnosisMediaSignedUrlQueryOptions(householdId, mediaId));
 	const mediaUrl = $derived(mediaQuery.data?.url ?? '');
 
-	let speaking = $state(true);
+	const readAloud = createReadAloud(() => api);
+	const speaking = $derived(readAloud.speaking());
 	let followUp = $state('');
 	let selectedCandidateId = $state('');
 	let saving = $state(false);
@@ -56,6 +60,7 @@
 		selectedCandidateId || currentCase?.selectedCandidateId || topCandidate?.candidateId || '',
 	);
 	const isCompleted = $derived(currentStatus === 'COMPLETED');
+	const speech = $derived(currentCase ? diagnosisSpeechText(currentCase) : '');
 	const isRetake = $derived(currentStatus === 'NEEDS_RETAKE');
 	const isFailed = $derived(currentStatus === 'FAILED');
 	const isPending = $derived(!currentCase || (!isCompleted && !isRetake && !isFailed));
@@ -105,6 +110,16 @@
 			candidateId: candidate.candidateId,
 		}));
 	});
+
+	$effect(() => {
+		const text = speech;
+		if (!text) return;
+		untrack(() => {
+			if (authState.session?.household.voiceEnabled !== false) void readAloud.say(caseId, text);
+		});
+	});
+
+	onDestroy(() => readAloud.stop());
 
 	const farmHref = $derived.by(() => {
 		const unitId = currentCase?.unitId;
@@ -185,13 +200,13 @@
 						<span style="width:3px;height:14px;border-radius:2px;background:#2E9E47;"></span>
 						<span style="width:3px;height:7px;border-radius:2px;background:#2E9E47;"></span>
 					</span>
-					{isCompleted ? 'AI đang nói' : 'AI đang phân tích'}
+					{speaking ? 'AI đang nói' : speech ? 'Nghe kết quả' : 'AI đang phân tích'}
 					<button
 						type="button"
 						class="ng-btn"
-						aria-label={speaking ? 'Tạm dừng đọc' : 'Tiếp tục đọc'}
-						aria-pressed={!speaking}
-						onclick={() => (speaking = !speaking)}
+						aria-label={speaking ? 'Dừng đọc' : 'Nghe kết quả'}
+						disabled={!speech}
+						onclick={() => void readAloud.toggle(caseId, speech)}
 						style="width:30px;height:30px;border-radius:999px;background:#E4F5E8;display:flex;align-items:center;justify-content:center;flex-shrink:0;"
 					>
 						{#if speaking}

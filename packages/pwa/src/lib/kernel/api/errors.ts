@@ -46,10 +46,10 @@ const CODE_MESSAGES: Record<string, string> = {
 	DIAGNOSIS_CASE_NOT_FOUND: 'Không tìm thấy ca chẩn đoán.',
 	DIAGNOSIS_CANDIDATE_NOT_FOUND: 'Không tìm thấy ứng viên chẩn đoán trong ca này.',
 	IDEMPOTENCY_KEY_CONFLICT: 'Yêu cầu đã thay đổi so với lần gửi trước. Vui lòng chụp ảnh mới.',
-	UNIT_SITE_MISMATCH: 'Đơn vị sản xuất không thuộc khu vực đã chọn.',
+	UNIT_SITE_MISMATCH: 'Đơn vị sản xuất không thuộc nơi trồng, nuôi đã chọn.',
 	MEDIA_SIGNATURE_EXPIRED: 'Liên kết ảnh đã hết hạn.',
 	MEDIA_SIGNATURE_INVALID: 'Liên kết ảnh không hợp lệ.',
-	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
+	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Bạn thử lại sau nhé.',
 	PROFILE_VERSION_CONFLICT:
 		'Hồ sơ đã được cập nhật ở nơi khác. Vui lòng tải lại dữ liệu trước khi sửa tiếp.',
 	FARM_NOT_FOUND: 'Không tìm thấy hồ sơ vườn.',
@@ -57,7 +57,7 @@ const CODE_MESSAGES: Record<string, string> = {
 	FARM_LOCATION_REQUIRED: 'Hồ sơ đang hoạt động cần đủ tỉnh và xã.',
 	FARM_NAME_REQUIRED: 'Tên vườn không được để trống.',
 	PRODUCTION_UNIT_NOT_FOUND: 'Không tìm thấy đơn vị sản xuất thuộc hộ.',
-	SITE_NOT_FOUND: 'Không tìm thấy khu vực thuộc hộ.',
+	SITE_NOT_FOUND: 'Không tìm thấy nơi trồng, nuôi này.',
 };
 
 export class ApiError extends Error {

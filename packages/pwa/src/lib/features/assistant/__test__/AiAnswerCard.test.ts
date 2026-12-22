@@ -79,12 +79,12 @@ describe('AiAnswerCard', () => {
 		});
 	});
 
-	it('hiển thị trạng thái GROUNDED và citation theo chunkId', () => {
-		const { getByText, getByRole } = render(AiAnswerCard, {
+	it('không hiện nhãn GROUNDED, vẫn gắn chunkId vào hàng nguồn', () => {
+		const { getByText, getByRole, queryByText } = render(AiAnswerCard, {
 			props: {
 				data: {
 					answerKind: 'GROUNDED',
-					conclusion: 'Theo tri thức đã duyệt.',
+					conclusion: 'Bắt sâu thủ công để giảm sâu tơ.',
 					sources: [
 						{
 							title: 'Phòng trừ sâu tơ trên cải ngọt',
@@ -97,14 +97,17 @@ describe('AiAnswerCard', () => {
 			},
 		});
 
-		expect(getByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
-		expect(getByText('Mã đoạn: legacy:kb-1@1')).toBeTruthy();
+		expect(queryByText('GROUNDED · Có nguồn đã duyệt')).toBeNull();
+		expect(getByText('Phòng trừ sâu tơ trên cải ngọt')).toBeTruthy();
+		expect(queryByText(/Mã đoạn/)).toBeNull();
+		const row = getByText('Phòng trừ sâu tơ trên cải ngọt').closest('li');
+		expect(row?.getAttribute('data-chunk-id')).toBe('legacy:kb-1@1');
 		const card = getByRole('article');
 		expect(card.getAttribute('data-answer-kind')).toBe('GROUNDED');
 	});
 
-	it('hiển thị trạng thái policy khi không có nguồn', () => {
-		const { getByText, getByRole, queryByText } = render(AiAnswerCard, {
+	it('không hiện nhãn policy nhưng vẫn giữ data-answer-kind', () => {
+		const { getByRole, queryByText } = render(AiAnswerCard, {
 			props: {
 				data: {
 					answerKind: 'FALLBACK',
@@ -114,7 +117,7 @@ describe('AiAnswerCard', () => {
 			},
 		});
 
-		expect(getByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toBeTruthy();
+		expect(queryByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toBeNull();
 		expect(queryByText('Nguồn tham khảo')).toBeNull();
 		expect(getByRole('article').getAttribute('data-answer-kind')).toBe('FALLBACK');
 	});

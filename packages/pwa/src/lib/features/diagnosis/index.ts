@@ -33,6 +33,7 @@ export {
 	diagnosisFieldForDomain,
 	diagnosisProcessingMessage,
 	diagnosisResultFromCase,
+	diagnosisSpeechText,
 	failureMessageForCase,
 	historyItemFromCase,
 	isTerminalDiagnosisStatus,

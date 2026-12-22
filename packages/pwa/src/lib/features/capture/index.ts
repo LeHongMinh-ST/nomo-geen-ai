@@ -22,7 +22,13 @@ export { default as UserTranscriptBubble } from './components/UserTranscriptBubb
 export { default as VoiceCaptureSheet } from './components/VoiceCaptureSheet.svelte';
 export { default as VoiceMicFab } from './components/VoiceMicFab.svelte';
 export { captureCopy } from './constants';
-export { formatDraftRows, formatSlotLabel } from './draft-display';
+export {
+	draftSpeechText,
+	formatDate,
+	formatDraftRows,
+	formatSlotLabel,
+	speakable,
+} from './draft-display';
 export {
 	type CapturedPhoto,
 	stageCapturedPhoto,

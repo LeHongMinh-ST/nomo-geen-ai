@@ -4,7 +4,7 @@ import type { TtsOptions } from '../../ai-gateway/domain/ai.ports.js';
 export const TTS_DEFAULT_SPEED = 1;
 export const TTS_MIN_SPEED = 0.5;
 export const TTS_MAX_SPEED = 2;
-const VOICE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+const VOICE_PATTERN = /^[\p{L}\p{N}_. -]{1,64}$/u;
 
 export interface NormalizedTtsRequest {
   text: string;

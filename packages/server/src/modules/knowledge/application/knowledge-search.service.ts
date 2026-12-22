@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import { chatTextOfContent } from '../../../shared/text/content-text.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
@@ -278,9 +279,12 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       }
     }
 
-    const chunks = candidates
-      .slice(0, limit)
-      .map((candidate) => candidate.chunk);
+    const chunks = withFocusFirst(
+      candidates.map((candidate) => candidate.chunk),
+      allowed,
+      query.focusKnowledgeItemIds,
+      limit,
+    );
     const retrievalMode: KnowledgeSearchResult['retrievalMode'] =
       vectorHits.length > 0 && lexicalHits.length > 0
         ? 'hybrid'
@@ -326,21 +330,14 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     startedAt = Date.now(),
   ): KnowledgeSearchResult {
     const ranked = rankKnowledgeFallback(allowed, query.question, limit);
-    const chunks: RetrievedKnowledgeChunk[] = ranked.map(
-      ({ item, score, excerpt }) => ({
-        chunkId: `legacy:${item.id}@${item.version}`,
-        knowledgeItemId: item.id,
-        version: item.version,
-        title: item.title,
-        summary: item.summary,
-        excerpt,
-        kind: item.kind,
-        status: item.status,
-        sources: asSources(item.sources),
-        scope: asScope(item.scope),
-        updatedAt: isoDate(item.updatedAt),
+    const chunks = withFocusFirst(
+      ranked.map(({ item, score, excerpt }) => ({
+        ...wholeItemChunk(item, excerpt),
         score,
-      }),
+      })),
+      allowed,
+      query.focusKnowledgeItemIds,
+      limit,
     );
     if (process.env.NODE_ENV !== 'test') {
       this.logger.debug(
@@ -366,6 +363,52 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       diagnostics: { ...diagnostics, fallbackReason },
     };
   }
+}
+
+const MAX_WHOLE_ITEM_CHARS = 4000;
+
+function wholeItemChunk(
+  item: KnowledgeItem,
+  excerpt = `${item.summary}\n${chatTextOfContent(item.content)}`.trim(),
+): RetrievedKnowledgeChunk {
+  return {
+    chunkId: `legacy:${item.id}@${item.version}`,
+    knowledgeItemId: item.id,
+    version: item.version,
+    title: item.title,
+    summary: item.summary,
+    excerpt,
+    kind: item.kind,
+    status: item.status,
+    sources: asSources(item.sources),
+    scope: asScope(item.scope),
+    updatedAt: isoDate(item.updatedAt),
+  };
+}
+
+function withFocusFirst(
+  chunks: RetrievedKnowledgeChunk[],
+  allowed: KnowledgeItem[],
+  focusIds: string[] | undefined,
+  limit: number,
+): RetrievedKnowledgeChunk[] {
+  const item = (focusIds ?? [])
+    .map((id) => allowed.find((entry) => entry.id === id))
+    .find(Boolean);
+  if (!item) return chunks.slice(0, limit);
+  const isFocus = (chunk: RetrievedKnowledgeChunk) =>
+    chunk.knowledgeItemId === item.id;
+  const whole = wholeItemChunk(item);
+  const found = chunks.filter(isFocus);
+  // Short items are read in full; long ones only through their best chunks.
+  const focus =
+    whole.excerpt.length <= MAX_WHOLE_ITEM_CHARS || found.length === 0
+      ? [{ ...whole, excerpt: whole.excerpt.slice(0, MAX_WHOLE_ITEM_CHARS) }]
+      : found;
+  return [...focus, ...chunks.filter((chunk) => !isFocus(chunk))].slice(
+    0,
+    limit,
+  );
 }
 
 function asScope(value: unknown): Record<string, unknown> | undefined {

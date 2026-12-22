@@ -1,4 +1,4 @@
-import { type CaptureChoice, captureCopy } from '#lib/features/capture';
+import { type CaptureChoice, captureCopy, formatDate } from '#lib/features/capture';
 import { resolveLocationLabel } from '#lib/features/home';
 import type { CaptureDraft, CaptureSessionResponse } from '#lib/kernel/api';
 import {
@@ -50,6 +50,7 @@ const UNIT_EDIT_KEYS = [
 	'variety',
 	'plantingMethod',
 	'plantCount',
+	'stockCount',
 	'areaM2',
 ];
 
@@ -100,9 +101,13 @@ function keysForDraft(draft: CaptureDraft): string[] {
 		}
 		return keys;
 	}
-	if (draft.entityType === 'SITE') return SITE_EDIT_KEYS.filter(has);
+	// Area is usually not spoken, so it must be addable on a new site.
+	if (draft.entityType === 'SITE') {
+		return SITE_EDIT_KEYS.filter((key) => key === 'areaM2' || has(key));
+	}
 	if (draft.entityType === 'PRODUCTION_UNIT') return UNIT_EDIT_KEYS.filter(has);
 	if (draft.entityType === 'FARM_PROFILE') return PROFILE_EDIT_KEYS.filter(has);
+	if (intent === 'reschedule_care_task') return ['dueDate', 'dueTime'].filter(has);
 	if (draft.entityType === 'CARE_PLAN') return ['startDate'].filter(has);
 	if (draft.entityType === 'EVENT_LOG') {
 		if (intent === 'log_care_event') return ['eventType', 'occurredAt', 'note'].filter(has);
@@ -161,7 +166,13 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 	}
 	const value = draft.payload[key];
 	if (value === undefined || value === null) return '';
-	if (typeof value === 'string') return value;
+	if (key === 'siteType') {
+		return SITE_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? String(value);
+	}
+	if (key === 'startDate' && typeof value === 'string') return formatDate(value, true);
+	if (typeof value === 'string') {
+		return key === 'dueDate' ? value.split('-').reverse().join('/') : value;
+	}
 	if (typeof value === 'number') return toNumberInput(value);
 	return '';
 }
@@ -191,9 +202,15 @@ export function buildDraftEditTargets(
 /** Convert edited text back to the payload shape expected by each field. */
 export function coerceDraftEditValue(path: string, value: string): unknown {
 	const trimmed = value.trim();
-	if (path === 'areaM2' || path === 'plantCount' || path === 'quantity') {
+	if (path === 'areaM2' || path === 'plantCount' || path === 'stockCount' || path === 'quantity') {
 		const parsed = parseVietnameseNumber(trimmed);
 		return Number.isFinite(parsed) ? parsed : trimmed;
+	}
+	if (path === 'startDate') {
+		const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(trimmed);
+		return match
+			? `${match[3]}-${match[2]?.padStart(2, '0')}-${match[1]?.padStart(2, '0')}`
+			: trimmed;
 	}
 	if (path === 'goals' || path === 'sensitiveGroups') {
 		const resolve = path === 'goals' ? resolveHouseholdGoalInput : resolveSensitiveGroupInput;

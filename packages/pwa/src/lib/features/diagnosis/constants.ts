@@ -39,7 +39,7 @@ export const diagnosisFieldCopy: Record<
 			'Chụp ảnh cây trồng để nhận gợi ý chẩn đoán từ AI, xem nguồn, độ tin cậy và khuyến cáo an toàn.',
 		cameraTitle: 'Chụp ảnh cây trồng',
 		cameraHint:
-			'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+			'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
 		previewAlt: 'Ảnh cây vừa chụp để chẩn đoán',
 		guideParts: [
 			{ id: 'leaf', label: 'Lá' },
@@ -97,12 +97,12 @@ export const diagnosisCopy = {
 		speciesNone: 'Tự nhận diện từ ảnh',
 		speciesHint: 'Bỏ trống để hệ thống tự nhận diện từ ảnh hoặc ngữ cảnh hộ.',
 		loading: 'Đang tải đơn vị sản xuất…',
-		loadError: 'Chưa tải được danh sách đơn vị. Cô vẫn có thể chẩn đoán ảnh ngay.',
+		loadError: 'Chưa tải được danh sách đơn vị. Bạn vẫn có thể chẩn đoán ảnh ngay.',
 		optionalHint: 'Có thể chẩn đoán không gắn đơn vị; ca sẽ chưa xuất hiện trong sức khỏe đơn vị.',
 	},
 	camera: {
 		title: 'Chụp ảnh cây trồng',
-		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Cô cũng có thể chọn ảnh có sẵn.',
+		hint: 'Đặt lá, thân hoặc quả bị bệnh vào khung rồi bấm chụp. Bạn cũng có thể chọn ảnh có sẵn.',
 		unavailable: 'Thiết bị chưa hỗ trợ camera. Bạn có thể chọn ảnh có sẵn trong thư viện.',
 		denied:
 			'Chưa được cấp quyền camera. Bạn bật quyền camera trong trình duyệt hoặc chọn ảnh từ thư viện.',
@@ -113,29 +113,29 @@ export const diagnosisCopy = {
 	processing: {
 		uploading: 'Đang tải ảnh lên máy chủ…',
 		creating: 'Đang tạo ca chẩn đoán…',
-		analyzing: 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…',
+		analyzing: 'Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…',
 		loadingCase: 'Đang tải kết quả chẩn đoán…',
 		statuses: {
 			QUEUED: 'Ảnh đang chờ máy chủ phân tích…',
 			DRAFT: 'Đang chuẩn bị phân tích ảnh…',
 			QUALITY_CHECK: 'Đang kiểm tra chất lượng ảnh…',
-			ANALYZING: 'Đang phân tích ảnh trên máy chủ. Cô chờ trong giây lát…',
+			ANALYZING: 'Đang phân tích ảnh trên máy chủ. Bạn chờ trong giây lát…',
 		},
 	},
 	uploadError: {
 		title: 'Chưa gửi được ảnh chẩn đoán',
 		retry: 'Thử lại',
 		otherPhoto: 'Chọn ảnh khác',
-		tooLarge: 'Ảnh vượt quá dung lượng 5MB. Cô chọn ảnh nhỏ hơn hoặc chụp lại nhé.',
+		tooLarge: 'Ảnh vượt quá dung lượng 5MB. Bạn chọn ảnh nhỏ hơn hoặc chụp lại nhé.',
 		invalidType: 'Ảnh phải là JPEG, PNG hoặc WebP hợp lệ.',
-		mimeMismatch: 'Định dạng ảnh không khớp nội dung tệp. Cô chọn ảnh khác nhé.',
-		empty: 'Ảnh đang rỗng. Cô chọn ảnh khác nhé.',
-		unreadable: 'Chưa đọc được ảnh. Cô chọn ảnh khác nhé.',
+		mimeMismatch: 'Định dạng ảnh không khớp nội dung tệp. Bạn chọn ảnh khác nhé.',
+		empty: 'Ảnh đang rỗng. Bạn chọn ảnh khác nhé.',
+		unreadable: 'Chưa đọc được ảnh. Bạn chọn ảnh khác nhé.',
 	},
 	offline: {
 		photoLabel: 'Ảnh chẩn đoán chờ gửi',
 		waiting: 'Chưa gửi ảnh — đang chờ mạng',
-		detail: 'Ảnh sẽ được tải lên và phân tích khi có mạng. Cô không cần chụp lại.',
+		detail: 'Ảnh sẽ được tải lên và phân tích khi có mạng. Bạn không cần chụp lại.',
 		queueTitle: 'Ảnh đang chờ mạng',
 		empty: 'Không có ảnh nào đang chờ đồng bộ.',
 		otherPhoto: 'Chọn ảnh khác',
@@ -150,7 +150,7 @@ export const diagnosisCopy = {
 	completedEmpty: {
 		title: 'Chưa có ứng viên chẩn đoán',
 		description:
-			'Hệ thống đã phân tích xong nhưng chưa đối chiếu được ứng viên nào. Cô có thể chụp lại ảnh rõ hơn.',
+			'Hệ thống đã phân tích xong nhưng chưa đối chiếu được ứng viên nào. Bạn có thể chụp lại ảnh rõ hơn.',
 	},
 	result: {
 		sourceTitle: 'Nguồn kết quả',
@@ -179,7 +179,7 @@ export const diagnosisCopy = {
 	},
 	failed: {
 		title: 'Chưa phân tích được ảnh',
-		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Cô thử chụp lại ảnh mới nhé.',
+		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Bạn thử chụp lại ảnh mới nhé.',
 		newPhoto: 'Chụp ảnh mới',
 	},
 	feedback: {
@@ -194,15 +194,15 @@ export const diagnosisCopy = {
 		submit: 'Gửi phản hồi',
 		submitting: 'Đang gửi…',
 		successTitle: 'Đã gửi phản hồi',
-		successDetail: 'Cảm ơn cô đã giúp NomoGreen cải thiện chẩn đoán.',
+		successDetail: 'Cảm ơn bạn đã giúp NomoGreen cải thiện chẩn đoán.',
 		errorTitle: 'Chưa gửi được phản hồi',
-		ratingRequired: 'Cô chọn “Hữu ích” hoặc “Chưa hữu ích” trước khi gửi.',
+		ratingRequired: 'Bạn chọn “Hữu ích” hoặc “Chưa hữu ích” trước khi gửi.',
 	},
 	history: {
 		loading: 'Đang tải lịch sử chẩn đoán…',
 		errorTitle: 'Không tải được lịch sử chẩn đoán',
 		emptyTitle: 'Chưa có lượt chẩn đoán nào',
-		emptyDescription: 'Ảnh cô chụp và kết quả chẩn đoán sẽ được lưu tại đây.',
+		emptyDescription: 'Ảnh bạn chụp và kết quả chẩn đoán sẽ được lưu tại đây.',
 		retry: 'Thử lại',
 		openLabel: 'Mở kết quả chẩn đoán',
 		status: {
@@ -280,9 +280,9 @@ export const diagnosisDomainCopy: Record<
 };
 
 export const diagnosisErrorMessages: Record<string, string> = {
-	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Cô thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Cô thử lại sau hoặc chụp ảnh mới nhé.',
-	AI_TIMEOUT: 'Dịch vụ AI phản hồi quá lâu. Cô thử lại sau nhé.',
-	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Cô thử lại sau nhé.',
+	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
+	AI_TIMEOUT: 'Dịch vụ AI phản hồi quá lâu. Bạn thử lại sau nhé.',
+	DIAGNOSIS_ANALYSIS_FAILED: 'Chưa phân tích được ảnh. Bạn thử lại sau nhé.',
 };

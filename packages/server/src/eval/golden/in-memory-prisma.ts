@@ -143,6 +143,7 @@ const TABLE_NAMES = [
   'careTask',
   'knowledgeItem',
   'pestDiseaseProfile',
+  'diagnosisCase',
   'referenceEntry',
   'unansweredQuestion',
   'product',
@@ -191,6 +192,7 @@ export type MemoryTable =
   | 'careTask'
   | 'knowledgeItem'
   | 'pestDiseaseProfile'
+  | 'diagnosisCase'
   | 'referenceEntry'
   | 'unansweredQuestion'
   | 'product'

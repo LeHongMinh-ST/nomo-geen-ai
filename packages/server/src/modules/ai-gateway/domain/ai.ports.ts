@@ -67,6 +67,13 @@ export interface IntentExtractionResult extends ModelMeta {
   mode: IntentMode;
   confidence: number;
   items: ExtractedIntent[];
+  /** The question rewritten to stand on its own; only when history was given. */
+  standaloneQuestion?: string;
+}
+
+export interface ConversationTurn {
+  role: 'USER' | 'ASSISTANT';
+  text: string;
 }
 
 export interface VisionCandidate {
@@ -155,6 +162,7 @@ export interface IntentExtractionPort {
   extract(
     text: string,
     context?: AiCallContext,
+    history?: ConversationTurn[],
   ): Promise<IntentExtractionResult>;
 }
 

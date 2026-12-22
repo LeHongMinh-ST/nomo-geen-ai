@@ -7,7 +7,7 @@
 	const title = $derived(isNotFound ? 'Không tìm thấy trang' : 'Có lỗi xảy ra');
 	const message = $derived(
 		isNotFound
-			? 'Đường dẫn này không còn hoặc chưa được tạo. Anh/chị quay lại trang chủ để tiếp tục.'
+			? 'Đường dẫn này không còn hoặc chưa được tạo. Bạn quay lại trang chủ để tiếp tục.'
 			: 'Ứng dụng gặp sự cố khi tải trang. Vui lòng thử lại hoặc quay lại trang chủ.'
 	);
 </script>

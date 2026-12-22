@@ -394,7 +394,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		const { findByText, getAllByText, getByText } = render(FarmProfileHarness);
 
 		expect(await findByText('Chưa có hồ sơ vườn')).toBeTruthy();
-		expect(getByText('Chưa có khu vực sản xuất')).toBeTruthy();
+		expect(getByText('Chưa có nơi trồng, nuôi')).toBeTruthy();
 		expect(getByText('Chưa có ghi nhận nào')).toBeTruthy();
 		expect(getByText('Chưa có kế hoạch chăm sóc đang chạy')).toBeTruthy();
 		expect(getAllByText('Chưa có ca chẩn đoán nào').length).toBeGreaterThan(0);
@@ -507,8 +507,8 @@ describe('Hồ sơ sản xuất /farm', () => {
 			expect(queryByLabelText('Loại cây/con')).toBeNull();
 		});
 
-		await fireEvent.click(getByRole('button', { name: 'Sửa khu vực Luống cải' }));
-		await fireEvent.input(await findByLabelText(/Tên khu vực/), {
+		await fireEvent.click(getByRole('button', { name: 'Sửa nơi trồng, nuôi Luống cải' }));
+		await fireEvent.input(await findByLabelText(/Tên nơi trồng, nuôi/), {
 			target: { value: 'Luống cải mới' },
 		});
 		await fireEvent.click(getByRole('button', { name: 'Lưu thay đổi' }));
@@ -654,7 +654,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		const growing = (await findByText('Đang nuôi trồng')).parentElement;
 		expect(growing?.textContent).toContain('Cải ngọt');
 		expect(growing?.textContent).not.toContain('Cà chua');
-		const units = getByRole('list', { name: 'Cây/con trong khu vực' });
+		const units = getByRole('list', { name: 'Cây/con đang có ở đây' });
 		expect(units.textContent).toContain('10 m²');
 		expect(units.textContent).toContain('20 cây');
 		expect(units.textContent).toContain('Đã thu hoạch');

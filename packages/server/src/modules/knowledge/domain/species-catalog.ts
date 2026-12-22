@@ -16,7 +16,14 @@ export const SPECIES_SEED: SpeciesSeed[] = [
   {
     code: 'CROP_CABBAGE_SWEET',
     name: 'Cải ngọt',
-    aliases: ['cải ngọt', 'cải xanh', 'cải thìa'],
+    aliases: ['cải ngọt'],
+    domain: 'CROP',
+  },
+  {
+    // Loài riêng (Brassica juncea), không phải tên gọi khác của cải ngọt.
+    code: 'CROP_MUSTARD_GREEN',
+    name: 'Cải xanh',
+    aliases: ['cải xanh', 'cải bẹ xanh', 'cải canh'],
     domain: 'CROP',
   },
   {

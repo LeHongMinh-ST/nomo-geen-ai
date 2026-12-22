@@ -14,7 +14,9 @@
 		DraftConfirmationCard,
 		DraftEditSheet,
 		DraftEntityRow,
+		draftSpeechText,
 		formatDraftRows,
+		speakable,
 		VoiceCaptureSheet,
 	} from '#lib/features/capture';
 	import { type ApiClient, api, apiErrorMessage } from '#lib/kernel/api';
@@ -31,6 +33,8 @@
 		client?: ApiClient;
 		onConfirmed?: () => void;
 		onReadAloud?: (speechText: string) => void;
+		/** Tự đọc diễn biến của thẻ: vừa sửa, đã lưu, đã hủy, lỗi. */
+		onAnnounce?: (speechText: string) => void;
 		readAloudSpeaking?: boolean;
 		readAloudSupported?: boolean;
 		readAloudError?: string;
@@ -42,6 +46,7 @@
 		client = api,
 		onConfirmed,
 		onReadAloud,
+		onAnnounce,
 		readAloudSpeaking = false,
 		readAloudSupported = true,
 		readAloudError
@@ -76,6 +81,7 @@
 		if (saved && !notified) {
 			notified = true;
 			onConfirmed?.();
+			if (store.commit) onAnnounce?.(aiCenterCopy.proposal.savedSpeech);
 		}
 	});
 
@@ -109,6 +115,7 @@
 			await store.confirm();
 		} catch {
 			// Stale/error state is rendered by DraftConfirmationCard.
+			if (store.error) onAnnounce?.(store.error);
 		}
 	}
 
@@ -123,14 +130,19 @@
 	async function cancelDraft(): Promise<void> {
 		try {
 			await store.cancel();
+			onAnnounce?.(aiCenterCopy.proposal.cancelledHint);
 		} catch {
 			// Error is rendered by DraftConfirmationCard.
 		}
 	}
 
 	function readAloudText(): string {
-		const details = rows.map((row) => [row.entityLabel, ...row.lines].join('. ')).join('. ');
-		return `${aiCenterCopy.proposal.readAloudIntro}. ${details}`.trim();
+		return `${aiCenterCopy.proposal.readAloudIntro}. ${draftSpeechText(rows)}`;
+	}
+
+	function announceEdit(): void {
+		const summary = store.session?.assistantQuestion;
+		if (summary && canReadAloud) onAnnounce?.(speakable(aiCenterCopy.proposal.spokenPrompt(summary)));
 	}
 
 	function startReadAloud(): void {
@@ -175,6 +187,7 @@
 				source
 			});
 			editTarget = null;
+			announceEdit();
 		} catch {
 			// store.error is rendered by DraftConfirmationCard.
 		}
@@ -207,6 +220,7 @@
 			});
 			voiceEditOpen = false;
 			editTarget = null;
+			announceEdit();
 		} catch (cause) {
 			voiceEditError = apiErrorMessage(cause);
 		} finally {
@@ -240,7 +254,7 @@
 		</div>
 		<p class="m-0 type-caption text-ink-2">{aiCenterCopy.proposal.savedNextHint}</p>
 		{#if rows.length}
-			<div class="flex flex-col gap-2">
+			<div class="flex flex-col divide-y divide-line-soft">
 				{#each rows as row (row.key)}
 					<DraftEntityRow {row} editable={false} />
 				{/each}
@@ -263,17 +277,14 @@
 	/>
 {:else if draft}
 	<div class="flex flex-col gap-2">
-		<div class="flex items-center gap-2">
-			<Badge compact tone="warn">{aiCenterCopy.proposal.unsaved}</Badge>
-			<span class="type-caption text-ink-2">{aiCenterCopy.proposal.unsavedHint}</span>
-		</div>
 		{#if store.queued}
 			<CaptureStatusBanner status="offline" />
 		{/if}
 		<DraftConfirmationCard
 			{draft}
 			previous={householdBefore}
-			contextLabel={aiCenterCopy.proposal.contextLabel}
+			badge={aiCenterCopy.proposal.unsaved}
+			saveHint={aiCenterCopy.proposal.unsavedHint}
 			loading={store.loading}
 			stale={store.stale}
 			error={store.error || undefined}

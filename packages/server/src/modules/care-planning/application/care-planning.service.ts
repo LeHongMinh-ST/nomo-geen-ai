@@ -77,6 +77,17 @@ interface CarePlanContextDto {
   captureSessionId?: string;
 }
 
+export interface OpenCareTask {
+  id: string;
+  version: number;
+  title: string;
+  taskType: string;
+  dueDate: string;
+  dueTime: string | null;
+  unitId: string;
+  speciesLabel: string;
+}
+
 interface CareDraftTaskPayload {
   title: string;
   taskType: string;
@@ -520,6 +531,90 @@ export class CarePlanningService {
     };
   }
 
+  /** Open tasks of active plans, earliest first; the ones that can move. */
+  async listOpenTasks(householdId: string): Promise<OpenCareTask[]> {
+    const tasks = await this.prisma.careTask.findMany({
+      where: {
+        plan: { householdId, status: 'ACTIVE' },
+        status: { in: ['PENDING', 'OVERDUE'] },
+      },
+      orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
+    });
+    if (tasks.length === 0) return [];
+    const units = await this.loadHouseholdUnits(householdId);
+    const labels = new Map(units.map((unit) => [unit.id, unit.speciesLabel]));
+    return tasks.map((task) => ({
+      id: task.id,
+      version: task.version,
+      title: task.title,
+      taskType: task.taskType.toLowerCase(),
+      dueDate: utcDateToDateString(task.dueDate),
+      dueTime: task.dueTime,
+      unitId: task.unitId,
+      speciesLabel: labels.get(task.unitId) ?? '',
+    }));
+  }
+
+  todayDate(): string {
+    return toVietnamDateString(this.clock.now());
+  }
+
+  /** Commits a confirmed "dời lịch" draft inside the capture transaction. */
+  async commitRescheduleDraft(
+    tx: Prisma.TransactionClient,
+    input: { householdId: string; draft: CaptureDraftInput },
+  ): Promise<Record<string, unknown>> {
+    const { targetId, baseVersion, payload } = input.draft;
+    const dueDate = payload.dueDate;
+    if (
+      !targetId ||
+      !isUUID(targetId) ||
+      typeof baseVersion !== 'number' ||
+      !isValidDateString(dueDate)
+    ) {
+      throw badRequest(
+        'INVALID_RESCHEDULE_DRAFT',
+        'Bản nháp dời lịch chưa đủ việc và ngày mới.',
+      );
+    }
+    const today = this.todayDate();
+    if (dueDate < today) {
+      throw badRequest(
+        'INVALID_DUE_DATE',
+        'Ngày mới đã qua. Vui lòng chọn từ hôm nay trở đi.',
+        { dueDate },
+      );
+    }
+    const changed = await tx.careTask.updateMany({
+      where: {
+        id: targetId,
+        version: baseVersion,
+        status: { in: ['PENDING', 'OVERDUE'] },
+        plan: { householdId: input.householdId, status: 'ACTIVE' },
+      },
+      data: {
+        dueDate: dateStringToUtcDate(dueDate),
+        ...(isValidTimeString(payload.dueTime)
+          ? { dueTime: payload.dueTime }
+          : {}),
+        status: 'PENDING',
+        version: { increment: 1 },
+      },
+    });
+    if (changed.count === 0) {
+      throw conflict(
+        'CARE_TASK_VERSION_CONFLICT',
+        'Việc chăm sóc đã thay đổi hoặc không còn trong lịch. Vui lòng yêu cầu dời lại.',
+      );
+    }
+    return {
+      draftId: input.draft.id ?? null,
+      entityType: 'CARE_TASK',
+      id: targetId,
+      dueDate,
+    };
+  }
+
   async proposePlan(input: {
     householdId: string;
     text: string;
@@ -540,7 +635,7 @@ export class CarePlanningService {
         available: true as const,
         proposal: {
           summary: missing.includes('target')
-            ? 'Cần chọn khu vực hoặc đơn vị sản xuất để lập kế hoạch chăm sóc.'
+            ? 'Cần chọn nơi trồng, nuôi hoặc cây/con để lập kế hoạch chăm sóc.'
             : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Vui lòng bổ sung thông tin để tiếp tục.',
           tasks: [],
         },

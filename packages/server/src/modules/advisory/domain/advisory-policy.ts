@@ -129,6 +129,23 @@ export function validateGroundedAnswer(input: {
   };
 }
 
+/** Chemical use written for one crop must not be passed on to another. */
+export function mentionsChemicalUse(lines: string[]): boolean {
+  const text = lines.join('\n');
+  return (
+    doseTokens(text).length > 0 ||
+    /\b(phun|hoat chat|thuoc (?:tru|diet|dac tri|goc|hoa hoc|bao ve|bvtv))\b/.test(
+      normalizeText(text),
+    )
+  );
+}
+
+export function asksForTreatment(question: string): boolean {
+  return /\b(chua|tri|dieu tri|xu ly|khac phuc|phong|phong tru|phong ngua|lam sao|lam gi|the nao)\b/.test(
+    normalizeText(question),
+  );
+}
+
 const DOSE_UNIT_SOURCE =
   'ml|lit|l|kg|g|gam|mg|goi|chai|binh|nap|thia|muong|bao|tan';
 const DOSE_TOKEN_PATTERN = new RegExp(

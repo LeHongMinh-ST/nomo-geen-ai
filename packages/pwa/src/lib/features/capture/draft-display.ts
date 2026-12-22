@@ -32,7 +32,16 @@ const HIDDEN_KEYS: Record<string, true> = {
 	plantingSkipped: true,
 	baseVersion: true,
 	targetId: true,
+	shiftDays: true,
+	wantedType: true,
+	wantedUnitId: true,
+	timePrecision: true,
 };
+
+const LEAD_KEYS: Record<string, number> = { speciesLabel: 1, eventType: 1, note: -1 };
+
+/** Fields that mean a day; the stored hour is only a placeholder. */
+const DAY_ONLY_KEYS: Record<string, true> = { startDate: true, expectedStartAt: true };
 
 const DOMAIN_LABELS = captureCopy.draftDisplay.domains;
 const METHOD_LABELS = captureCopy.draftDisplay.methods;
@@ -40,7 +49,28 @@ const SITE_TYPE_LABELS = captureCopy.draftDisplay.siteTypes;
 const EVENT_LABELS = captureCopy.draftDisplay.events;
 const PRECISION_LABELS = captureCopy.draftDisplay.precisions;
 
-function formatDate(value: string): string {
+const VN_TIME = new Intl.DateTimeFormat('en-CA', {
+	timeZone: 'Asia/Ho_Chi_Minh',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+});
+
+/** The server sends UTC instants; the farmer reads Vietnam time. */
+function toVnLocal(value: string): string {
+	if (!/T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value)) return value;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return value;
+	const part = Object.fromEntries(VN_TIME.formatToParts(date).map((p) => [p.type, p.value]));
+	return `${part.year}-${part.month}-${part.day}T${part.hour}:${part.minute}`;
+}
+
+export function formatDate(raw: string, dayOnly = false): string {
+	const local = toVnLocal(raw);
+	const value = dayOnly ? local.slice(0, 10) : local;
 	const dateOnly = value.slice(0, 10);
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOnly);
 	if (!match) return value;
@@ -76,6 +106,7 @@ function formatFieldValue(key: string, value: unknown): string {
 		return value.map((item) => sensitiveGroupLabel(String(item))).join(', ');
 	}
 	if (typeof value === 'string') {
+		if (DAY_ONLY_KEYS[key] && /^\d{4}-\d{2}-\d{2}/.test(value)) return formatDate(value, true);
 		if (key === 'provinceCode' && value.trim()) {
 			return resolveLocationLabel(value, undefined);
 		}
@@ -87,6 +118,9 @@ function formatFieldValue(key: string, value: unknown): string {
 			return METHOD_LABELS[value] ?? readable(value);
 		}
 		if (key === 'event_type' || key === 'eventType') return EVENT_LABELS[value] ?? readable(value);
+		if (key === 'status') {
+			return captureCopy.draftDisplay.unitStatuses[value] ?? readable(value);
+		}
 		if (key === 'siteType') return SITE_TYPE_LABELS[value] ?? readable(value);
 		if (key === 'area_precision' || key === 'time_precision') {
 			return PRECISION_LABELS[value] ?? readable(value);
@@ -96,6 +130,13 @@ function formatFieldValue(key: string, value: unknown): string {
 }
 
 function entityLabel(item: EntityDraftBundleItem): string {
+	if (item.payload.intent === 'reschedule_care_task') return captureCopy.draftDisplay.reschedule;
+	if (
+		item.entity_type === 'SITE' &&
+		(item.payload.siteType === 'CHUONG' || item.payload.siteType === 'AO')
+	) {
+		return captureCopy.draftDisplay.livestockSite;
+	}
 	if (item.entity_type === 'PRODUCTION_UNIT') {
 		const domain =
 			typeof item.payload.domain === 'string'
@@ -161,16 +202,27 @@ export function formatDraftRows(
 		const approxArea =
 			typeof item.payload.area_precision === 'string' && item.payload.area_precision === 'approx';
 		const previous = item.entity_type === 'HOUSEHOLD_PROFILE' ? (options.previous ?? null) : null;
-		for (const [key, value] of Object.entries(item.payload)) {
+		// The main fact of each group reads first; the server keeps no key order.
+		const entries = Object.entries(item.payload).sort(
+			([left], [right]) => Number(LEAD_KEYS[right] ?? 0) - Number(LEAD_KEYS[left] ?? 0),
+		);
+		for (const [key, value] of entries) {
 			if (HIDDEN_KEYS[key]) continue;
 			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
+			// The row title already says "Cây trồng" / "Chăn nuôi".
+			if (key === 'domain' && item.payload.intent === 'create_crop_planting') continue;
 			renderedKeys.add(key);
 			const isHousehold = item.entity_type === 'HOUSEHOLD_PROFILE';
 			const label =
 				key === 'displayName' && isHousehold
 					? captureCopy.draftDisplay.householdName
 					: (KEY_LABELS[key] ?? readable(key));
-			const formatted = formatFieldValue(key, value);
+			const dayOnly =
+				key === 'occurredAt' &&
+				typeof value === 'string' &&
+				typeof item.payload.timePrecision === 'string' &&
+				item.payload.timePrecision !== 'EXACT';
+			const formatted = dayOnly ? formatDate(value, true) : formatFieldValue(key, value);
 			const isArea = key === 'area_m2' || key === 'areaM2';
 			const suffix = isArea ? ` m²` : '';
 			const provenance = provenanceForField(draft.field_provenance, bundleIndex, key);
@@ -180,7 +232,8 @@ export function formatDraftRows(
 					: provenance?.status === 'deferred' || provenance?.status === 'unknown'
 						? '?'
 						: '';
-			const text = `${label}: ${statusPrefix}${formatted}${suffix}`;
+			const display = `${statusPrefix}${formatted}${suffix}`;
+			const text = `${label}: ${display}`;
 			let previousText: string | undefined;
 			if (previous && Object.hasOwn(previous, key)) {
 				const previousValue = formatFieldValue(key, previous[key]);
@@ -193,6 +246,7 @@ export function formatDraftRows(
 			fieldLines.push({
 				key,
 				label,
+				value: display,
 				text,
 				...(previousText ? { previousText } : {}),
 				provenance,
@@ -222,7 +276,7 @@ export function formatDraftRows(
 				const label = KEY_LABELS[key] ?? readable(key);
 				const text = `${label}: ?`;
 				lines.push(text);
-				fieldLines.push({ key, label, text, provenance: entry });
+				fieldLines.push({ key, label, value: '?', text, provenance: entry });
 			}
 		} else if (item.entity_type === 'PRODUCTION_UNIT') {
 			const deferred = new Map<string, FieldProvenance>();
@@ -243,9 +297,22 @@ export function formatDraftRows(
 				const label = KEY_LABELS[key] ?? readable(key);
 				const text = `${label}: ?`;
 				lines.push(text);
-				fieldLines.push({ key, label, text, provenance: entry });
+				fieldLines.push({ key, label, value: '?', text, provenance: entry });
 			}
 		} else if (item.entity_type === 'SITE') {
+			if (
+				item.payload.intent === 'create_crop_planting' &&
+				!unitScaleDeferred &&
+				!renderedKeys.has('areaM2') &&
+				!renderedKeys.has('area_m2') &&
+				draft.missing_recommended?.some((slot) => slot === 'area_m2' || slot === 'areaM2')
+			) {
+				const label = KEY_LABELS.areaM2 ?? 'areaM2';
+				const value = captureCopy.draftDisplay.notProvided;
+				lines.push(`${label}: ${value}`);
+				fieldLines.push({ key: 'areaM2', label, value, text: `${label}: ${value}` });
+				renderedKeys.add('areaM2');
+			}
 			for (let index = draft.field_provenance.length - 1; index >= 0; index -= 1) {
 				const entry = draft.field_provenance[index];
 				if (!entry) continue;
@@ -257,12 +324,17 @@ export function formatDraftRows(
 				const label = KEY_LABELS[key] ?? readable(key);
 				const text = `${label}: ?`;
 				lines.push(text);
-				fieldLines.push({ key, label, text, provenance: entry });
+				fieldLines.push({ key, label, value: '?', text, provenance: entry });
 			}
 		}
 		if (lines.length === 0) {
 			lines.push(captureCopy.draftDisplay.emptyRow);
-			fieldLines.push({ key: 'empty', label: '', text: captureCopy.draftDisplay.emptyRow });
+			fieldLines.push({
+				key: 'empty',
+				label: '',
+				value: captureCopy.draftDisplay.emptyRow,
+				text: captureCopy.draftDisplay.emptyRow,
+			});
 		}
 
 		const provenance = draft.field_provenance.filter(
@@ -280,4 +352,14 @@ export function formatDraftRows(
 			provenance,
 		};
 	});
+}
+
+/** Whole card as one spoken text. */
+export function draftSpeechText(rows: DraftDisplayRow[]): string {
+	return speakable(rows.map((row) => [row.entityLabel, ...row.lines].join('. ')).join('. '));
+}
+
+/** Symbols a voice cannot read become words. */
+export function speakable(text: string): string {
+	return text.replace(/: \?/g, ': chưa rõ').replace(/~\s*/g, 'khoảng ').replace(/m²/g, 'mét vuông');
 }

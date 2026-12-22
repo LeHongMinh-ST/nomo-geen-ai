@@ -2,11 +2,13 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
+
 import {
   isHouseholdGoal,
   isSensitiveGroup,
 } from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { isEditIntent } from '../../../shared/text/edit-command.js';
 import {
   resolveChipInput,
   stripOptionPrefix,
@@ -15,6 +17,7 @@ import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.j
 import {
   extractHouseholdSlots,
   extractProfileSlots,
+  siteTypeFromText,
 } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
@@ -34,6 +37,7 @@ import {
   interpretHouseholdReply,
   refreshMissingRequired,
 } from '../domain/capture-flow.js';
+import { isAllowedIntent } from '../domain/draft-validator.js';
 import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
@@ -44,6 +48,11 @@ import {
   applyStartDateFromReply,
   slotEvidence,
 } from './capture-draft-pure.js';
+import {
+  applyEditReply,
+  buildEditDrafts,
+  isEditDraft,
+} from './capture-edit-draft.js';
 import { buildFarmProfileDrafts } from './capture-farm-profile-draft.js';
 import { buildInputApplicationDraft } from './capture-input-application-draft.js';
 import {
@@ -93,6 +102,7 @@ export class CaptureDraftBuilder {
       speciesLabel: unit.speciesLabel,
       siteId: unit.siteId,
       domain: unit.domain,
+      status: unit.status,
       site: {
         id: unit.site.id,
         name: unit.site.name,
@@ -102,6 +112,19 @@ export class CaptureDraftBuilder {
   }
 
   async buildDrafts(ctx: BuildContext): Promise<CaptureDraftInput[]> {
+    if (isEditIntent(ctx.intent)) {
+      return buildEditDrafts(ctx.intent, {
+        text: ctx.text,
+        source: ctx.source,
+        units: ctx.units,
+        tasks: await this.carePlanning.listOpenTasks(ctx.householdId),
+        today: this.carePlanning.todayDate(),
+        ...(typeof ctx.sessionContext.unitId === 'string'
+          ? { contextUnitId: ctx.sessionContext.unitId }
+          : {}),
+        slots: ctx.item.slots ?? {},
+      });
+    }
     if (ctx.intent === 'record_input_application') {
       return buildInputApplicationDraft(ctx, this.products);
     }
@@ -151,7 +174,12 @@ export class CaptureDraftBuilder {
         speciesMatches.length === 1 && !speciesMatches[0].isGeneric
           ? speciesMatches[0]
           : null;
-      const speciesLabel = catalogSpecies?.name ?? rawLabel;
+      // "rau cải" chỉ là tên nhóm: để trống loài để hỏi lại, không lưu đại.
+      const onlyGroupName =
+        speciesMatches.length === 1 && speciesMatches[0].isGeneric;
+      const speciesLabel = onlyGroupName
+        ? ''
+        : (catalogSpecies?.name ?? rawLabel);
       const speciesId = catalogSpecies?.speciesId ?? rawId;
       const catalogStatus = speciesCatalogStatus(Boolean(catalogSpecies));
       const rawDomain =
@@ -182,12 +210,23 @@ export class CaptureDraftBuilder {
             : undefined;
       const stockCountRaw = slots.stockCount ?? slots.headCount;
       const stockCount =
+        // "2 chậu ớt" không phải 2 con.
+        domain !== 'CROP' &&
         typeof stockCountRaw === 'number' &&
         Number.isInteger(stockCountRaw) &&
         stockCountRaw > 0
           ? stockCountRaw
           : undefined;
-      const siteTypeRaw = slots.siteType;
+      // Người dùng nói rõ "luống/chậu/ruộng" thì không coi là mặc định.
+      // LLM khi trả mã "CHAU", khi trả chữ "chậu", nên quy về một mã.
+      const siteTypeSlot =
+        typeof slots.siteType === 'string' ? slots.siteType.trim() : '';
+      const siteTypeRaw = Object.hasOwn(
+        SITE_TYPE_LABEL,
+        siteTypeSlot.toUpperCase(),
+      )
+        ? siteTypeSlot.toUpperCase()
+        : (siteTypeFromText(siteTypeSlot) ?? siteTypeFromText(itemText));
       const defaultSiteType =
         domain === 'LIVESTOCK' ? 'CHUONG' : domain === 'AQUA' ? 'AO' : 'LUONG';
       const siteType =
@@ -755,6 +794,47 @@ export class CaptureDraftBuilder {
   ): Promise<boolean> {
     const missing = refreshMissingRequired(drafts);
     let changed = false;
+    const others = drafts.filter((draft) => !isEditDraft(draft));
+    if (
+      householdId &&
+      others.length > 0 &&
+      others.length < drafts.length &&
+      drafts.every((draft) => !isEditDraft(draft) || isComplete(draft))
+    ) {
+      // The edit is settled; the question on screen is about the other work.
+      return this.applyClarificationReply(
+        others,
+        text,
+        source,
+        units,
+        extractedItems,
+        householdId,
+        previousOptions,
+        existingHousehold,
+        askedSlot,
+      );
+    }
+    if (householdId && drafts.some(isEditDraft)) {
+      // With nothing left to ask, a sentence about other work starts a new draft.
+      if (
+        missing.length === 0 &&
+        extractedItems.some(
+          (item) => isAllowedIntent(item.intent) && !isEditIntent(item.intent),
+        )
+      ) {
+        return false;
+      }
+      const chosen = previousOptions.find((option) => option.label === text);
+      const applied = applyEditReply(drafts, {
+        text: missing.includes('careTask') && chosen ? chosen.value : text,
+        source,
+        units,
+        tasks: await this.carePlanning.listOpenTasks(householdId),
+        today: this.carePlanning.todayDate(),
+      });
+      refreshMissingRequired(drafts);
+      return applied;
+    }
     const existing = householdId
       ? await this.loadExistingHousehold(householdId, existingHousehold)
       : existingHousehold;
@@ -1362,6 +1442,35 @@ export class CaptureDraftBuilder {
     askedSlot?: string,
     previousOptions: Array<{ value: string; label: string }> = [],
   ): Promise<boolean> {
+    const others = drafts.filter((draft) => !isEditDraft(draft));
+    if (
+      others.length > 0 &&
+      others.length < drafts.length &&
+      drafts.every((draft) => !isEditDraft(draft) || isComplete(draft))
+    ) {
+      return this.applyChip(
+        others,
+        chip,
+        householdId,
+        existingHousehold,
+        askedSlot,
+        previousOptions,
+      );
+    }
+    if (drafts.some(isEditDraft)) {
+      const value = stripOptionPrefix(String(chip.value ?? ''));
+      const units = await this.loadUnits(householdId);
+      const unit = units.find((item) => item.id === value);
+      return applyEditReply(drafts, {
+        text: unit
+          ? `${unit.speciesLabel} - ${unit.site.name}`
+          : value || (chip.label ?? ''),
+        source: 'user_chip',
+        units,
+        tasks: await this.carePlanning.listOpenTasks(householdId),
+        today: this.carePlanning.todayDate(),
+      });
+    }
     const existing = await this.loadExistingHousehold(
       householdId,
       existingHousehold,
@@ -1874,4 +1983,8 @@ export class CaptureDraftBuilder {
     refreshMissingRequired(drafts, existing);
     return true;
   }
+}
+
+function isComplete(draft: CaptureDraftInput): boolean {
+  return refreshMissingRequired([draft]).length === 0;
 }

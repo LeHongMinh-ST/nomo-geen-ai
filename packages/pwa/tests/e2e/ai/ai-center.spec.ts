@@ -58,7 +58,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 
 		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
 		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
-		await page.getByRole('button', { name: /Tên khu vực/ }).click();
+		await page.getByRole('button', { name: /Tên nơi trồng/ }).click();
 		const editInput = page.getByLabel('Hoặc nhập khác');
 		await expect(editInput).toBeVisible();
 		await editInput.fill('Luống cải ngọt số 1');
@@ -136,17 +136,17 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		).toHaveLength(1);
 	});
 
-	test('câu nói thiếu loài: hỏi ngược có phải Cải ngọt không, trả lời đúng rồi tạo đề xuất', async ({
+	test('câu nói thiếu loài: hỏi ngược loại cải nào, trả lời tên loài rồi tạo đề xuất', async ({
 		page,
 	}) => {
 		await openVoiceAssistant(page);
 		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng một luống rau cải');
 		expect(first.body.kind).toBe('CLARIFY');
 		expect(first.body.clarification?.question).toContain('Cải ngọt');
-		expect(first.body.clarification?.options?.[0]?.label).toBe('Cải ngọt');
-		await expect(page.getByText(/có phải bạn muốn trồng Cải ngọt không/i)).toBeVisible();
+		expect(first.body.clarification?.options?.map((option) => option.label)).toContain('Cải ngọt');
+		await expect(page.getByText(/loại nào: .*Cải ngọt.*Cải xanh/i)).toBeVisible();
 
-		const second = await sendAssistantMessage(page, 'Đúng rồi tôi vừa trồng một luống rau cải');
+		const second = await sendAssistantMessage(page, 'Cải ngọt');
 		expect(second.body.kind).toBe('PROPOSAL');
 		expect(second.body.captureSessionId).toBe(first.body.captureSessionId);
 		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
@@ -206,9 +206,10 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		expect(citation?.chunkId).toBeTruthy();
 		if (!citation?.chunkId) throw new Error('Missing grounded citation chunkId');
 
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible();
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toHaveCount(0);
 		await expect(page.getByText(citation.title).first()).toBeVisible();
-		await expect(page.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
+		await expect(page.locator(`[data-chunk-id~="${citation.chunkId}"]`).first()).toBeVisible();
 		await expect(page.getByText(/Thông tin mang tính tham khảo/)).toBeVisible();
 
 		await expect(page.getByRole('button', { name: 'Nghe đọc' })).toHaveCount(0);
@@ -217,8 +218,8 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText(question).first()).toBeVisible();
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
-		await expect(page.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible();
+		await expect(page.locator(`[data-chunk-id~="${citation.chunkId}"]`).first()).toBeVisible();
 	});
 
 	test('CLARIFY options bấm tiếp được, BLOCKED có lý do, micro bị từ chối vẫn gõ/chip được', async ({
@@ -339,10 +340,10 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await expect(page.getByText(question).first()).toBeVisible();
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible({
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible({
 			timeout: 20_000,
 		});
-		await expect(page.getByText(/Mã đoạn:/).first()).toBeVisible();
+		await expect(page.getByText('Nguồn tham khảo').first()).toBeVisible();
 	});
 
 	test('/voice?q rỗng hoặc chỉ khoảng trắng không gửi câu hỏi', async ({ page }) => {
@@ -742,7 +743,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect(kb.body.kind).toBe('ANSWER');
 		expect(kb.body.answer?.answerKind).toBe('GROUNDED');
 		expect(String(kb.body.answer?.text ?? '')).toContain('còn bản nháp hồ sơ chưa lưu');
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible();
 
 		const nextPromise = page.waitForResponse((res) =>
 			isApiResponse(res, '/assistant/messages', 'POST'),
@@ -785,7 +786,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect(answer.kind).toBe('ANSWER');
 		expect(answer.answer?.answerKind).toBe('GROUNDED');
 		expect(answer.captureSessionId).toBeUndefined();
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible();
 		expect(
 			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/sites'),
 		).toHaveLength(0);

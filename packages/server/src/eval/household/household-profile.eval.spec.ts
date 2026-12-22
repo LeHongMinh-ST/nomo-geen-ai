@@ -1072,7 +1072,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       captureSessionId: first.captureSessionId,
     });
     expect(deferred.kind).toBe('PROPOSAL');
-    expect(responseText(deferred)).toContain('?');
+    expect(responseText(deferred)).toContain('chưa có diện tích');
     expect(deferred.draftVersion).toBeGreaterThan(first.draftVersion ?? 0);
     if (!first.captureSessionId) throw new Error('missing session');
     const session = await world.services.capture.getSession(

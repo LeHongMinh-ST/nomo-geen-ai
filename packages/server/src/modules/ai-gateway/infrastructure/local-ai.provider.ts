@@ -4,6 +4,7 @@ import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
+import { detectEditIntent } from '../../../shared/text/edit-command.js';
 import {
   type ExtractedProductionUnit,
   extractHouseholdSlots,
@@ -171,6 +172,14 @@ function splitClauses(text: string): string[] {
   }
   const tail = text.slice(start).trim();
   if (tail) clauses.push(tail);
+  if (detectEditIntent(text)) {
+    // "Dời lịch tưới sang mai, hôm nay đã bón phân": two separate requests.
+    return clauses.flatMap((clause) =>
+      clause.split(
+        /,\s*(?=(?:(?:hôm nay|hôm qua|sáng nay|chiều nay|tôi|em|mình|con)\s+)*(?:đã|vừa)\s)/iu,
+      ),
+    );
+  }
   return clauses.length > 0 ? clauses : [text];
 }
 
@@ -224,11 +233,14 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
   const hasProfileAttribute =
     /\b(dien tich|nguon nuoc|muc dich|loai dat|chat dat|dat trong|mat do|so luong cay)\b/.test(
       normalized,
-    ) || /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized);
+    ) ||
+    /\bten\s+(?:ho so\s+)?vuon\b/.test(normalized) ||
+    /\b(?:dia chi|vi tri|dia ban)\b/.test(normalized) ||
+    /\b\d+(?:[.,]\d+)?\s*(?:m2|m²)(?![a-z0-9])/.test(normalized);
   const hasSelfUseCue = /\b(?:tu cung tu cap|gia dinh an)\b/.test(normalized);
   const hasGardenWord = /\b(?:vuon|khu vuon|manh vuon)\b/.test(normalized);
   const hasExplicitProfileAction =
-    /\b(?:khai bao|cap nhat|sua|dieu chinh)\b/.test(normalized) &&
+    /\b(?:khai bao|cap nhat|sua|dieu chinh|doi|chuyen)\b/.test(normalized) &&
     hasGardenWord &&
     (hasProfileAttribute || hasSelfUseCue || /\bho so\b/.test(normalized));
   const hasOwnedGardenStatement =
@@ -244,7 +256,9 @@ function extractClauseItems(clause: string, now: Date): ExtractedIntent[] {
     (hasExplicitProfileAction ||
       (hasOwnedGardenStatement && (hasProfileAttribute || hasSelfUseCue)));
   if (profileTrigger) {
-    const intent = /\b(cap nhat|sua|doi|thay doi|dieu chinh)\b/.test(normalized)
+    const intent = /\b(cap nhat|sua|doi|chuyen|thay doi|dieu chinh)\b/.test(
+      normalized,
+    )
       ? 'update_farm_profile'
       : 'declare_farm_profile';
     const draft = buildIntentDraft(intent, clause, 0.87);
@@ -398,7 +412,7 @@ export class LocalAiProvider implements AiProvider {
       items,
       ...resolveIntentMode(items),
       modelVersion: this.modelVersion(),
-      promptVersion: 'local-intent.v5',
+      promptVersion: 'local-intent.v6',
     };
   }
 

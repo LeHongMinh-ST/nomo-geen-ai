@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
+import { matchSpecies } from '../../../knowledge/domain/species-matcher.js';
 import { CaptureDraftBuilder } from '../capture-draft-builder.js';
+import { renameAutoNamedSite } from '../capture-draft-pure.js';
 import { describeDrafts } from '../capture-support.js';
 
 describe('CaptureDraftBuilder care events', () => {
@@ -45,5 +48,164 @@ describe('CaptureDraftBuilder care events', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('CaptureDraftBuilder edit + other work in one sentence', () => {
+  it('leaves the settled move alone while asking about the other work', async () => {
+    const builder = new CaptureDraftBuilder(
+      undefined as never,
+      undefined as never,
+      {
+        listOpenTasks: async () => [],
+        todayDate: () => '2026-12-22',
+      } as never,
+      undefined as never,
+      undefined as never,
+    );
+    const base = {
+      fieldProvenance: [],
+      missingRequired: [],
+      missingRecommended: [],
+      warnings: [],
+      status: 'DRAFT' as const,
+    };
+    const move = {
+      ...base,
+      operation: 'UPDATE' as const,
+      entityType: 'CARE_PLAN' as const,
+      targetId: 'task-1',
+      baseVersion: 1,
+      payload: { intent: 'reschedule_care_task', dueDate: '2026-12-23' },
+    };
+    const event = {
+      ...base,
+      operation: 'CREATE' as const,
+      entityType: 'EVENT_LOG' as const,
+      payload: { intent: 'log_care_event', eventType: 'weeding' },
+    };
+    const units = [
+      {
+        id: 'unit-1',
+        speciesLabel: 'Cải ngọt',
+        siteId: 'site-1',
+        domain: 'CROP',
+        site: { id: 'site-1', name: 'Luống Cải ngọt', type: 'LUONG' },
+      },
+    ];
+    vi.spyOn(builder as never, 'loadExistingHousehold').mockResolvedValue(
+      {} as never,
+    );
+    await builder.applyClarificationReply(
+      [move, event],
+      'Cải ngọt',
+      'user_text',
+      units,
+      [],
+      'household-1',
+    );
+    expect(move.payload).toEqual({
+      intent: 'reschedule_care_task',
+      dueDate: '2026-12-23',
+    });
+    expect(event).toMatchObject({ payload: { unitId: 'unit-1' } });
+  });
+});
+
+describe('CaptureDraftBuilder new planting', () => {
+  const plant = async (
+    text: string,
+    speciesLabel: string,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const catalog = SPECIES_SEED.map((entry) => ({
+      ...entry,
+      id: entry.code,
+      isGeneric: entry.isGeneric ?? false,
+    }));
+    const builder = new CaptureDraftBuilder(
+      {
+        resolveSpeciesText: async (value: string) =>
+          matchSpecies(value, catalog).map(({ species }) => ({
+            speciesId: species.id,
+            name: species.name,
+            isGeneric: species.isGeneric,
+            domain: species.domain,
+          })),
+      } as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+    );
+    return builder.buildDrafts({
+      text,
+      item: {
+        intent: 'create_crop_planting',
+        slots: { speciesLabel, ...extra },
+        confidence: 0.95,
+        rawQuote: text,
+      },
+      intent: 'create_crop_planting',
+      source: 'user_text',
+      confidence: 0.95,
+      sessionContext: {},
+      householdId: 'household-1',
+      modality: 'TEXT',
+      units: [],
+    });
+  };
+
+  it.each([
+    ['rau cải xanh', 'Cải xanh', 'CROP_MUSTARD_GREEN'],
+    ['cải bẹ xanh', 'Cải xanh', 'CROP_MUSTARD_GREEN'],
+    ['rau cải ngọt', 'Cải ngọt', 'CROP_CABBAGE_SWEET'],
+  ])(
+    'keeps "%s" as its own species and names the bed after it',
+    async (said, name, id) => {
+      const drafts = await plant(`Tôi vừa trồng 1 luống ${said}`, said);
+      const site = drafts.find((draft) => draft.entityType === 'SITE');
+      const unit = drafts.find(
+        (draft) => draft.entityType === 'PRODUCTION_UNIT',
+      );
+      expect(unit?.payload).toMatchObject({
+        speciesLabel: name,
+        speciesId: id,
+      });
+      expect(site?.payload).toMatchObject({
+        siteType: 'LUONG',
+        name: `Luống ${name}`,
+      });
+      expect(
+        site?.fieldProvenance.find((entry) => entry.path === 'siteType')
+          ?.source,
+      ).toBe('user_text');
+      expect(describeDrafts(drafts)).toMatch(
+        new RegExp(
+          `^Bạn xác nhận lưu: Trồng ${name} tại Luống ${name} từ ngày \\d{2}/\\d{2}/\\d{4}, chưa có diện tích\\.$`,
+        ),
+      );
+    },
+  );
+
+  it('asks which species when only a group name was said', async () => {
+    const drafts = await plant('Tôi vừa trồng 1 luống rau cải', 'rau cải');
+    const unit = drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
+    expect(unit?.payload.speciesLabel).toBeUndefined();
+    expect(unit?.missingRequired).toContain('species');
+  });
+
+  it('reads the site type the user said and renames an auto-named site', async () => {
+    const drafts = await plant('Tôi trồng 2 chậu ớt', 'ớt', {
+      stockCount: 2,
+      siteType: 'chậu',
+    });
+    expect(describeDrafts(drafts)).not.toContain('con');
+    const site = drafts.find((draft) => draft.entityType === 'SITE');
+    if (!site) throw new Error('Expected site');
+    expect(site.payload).toMatchObject({ siteType: 'CHAU', name: 'Chậu Ớt' });
+    site.payload.siteType = 'RUONG';
+    renameAutoNamedSite(drafts, site);
+    expect(site.payload.name).toBe('Ruộng Ớt');
   });
 });

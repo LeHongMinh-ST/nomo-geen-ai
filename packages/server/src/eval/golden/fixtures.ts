@@ -7,6 +7,7 @@ import type { LlmPort } from '../../modules/ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
 import { AssistantService } from '../../modules/assistant/application/assistant.service.js';
 import { ContextBuilder } from '../../modules/assistant/application/context-builder.service.js';
+import { SessionContextService } from '../../modules/assistant/application/session-context.service.js';
 import { CarePlanningAdapter } from '../../modules/assistant/infrastructure/care-planning.adapter.js';
 import { CaptureService } from '../../modules/capture/application/capture.service.js';
 import { PrismaCaptureRepository } from '../../modules/capture/infrastructure/prisma-capture.repository.js';
@@ -17,6 +18,7 @@ import { PrismaDiagnosisHealthReader } from '../../modules/diagnosis/infrastruct
 import { FarmRecordsService } from '../../modules/farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../modules/farm-records/infrastructure/prisma-farm-records.repository.js';
 import { KnowledgeService } from '../../modules/knowledge/application/knowledge.service.js';
+import { PestDiseaseService } from '../../modules/knowledge/application/pest-disease.service.js';
 import { ProductCatalogService } from '../../modules/knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
 import { UnansweredQuestionService } from '../../modules/knowledge/application/unanswered-question.service.js';
@@ -390,6 +392,12 @@ export async function createEvalWorld(
     localAi,
     safetyPort,
     careAdapter,
+    new SessionContextService(
+      advisoryRepo,
+      new PrismaDiagnosisHealthReader(prisma),
+      new PestDiseaseService(knowledgeRepo),
+      catalog,
+    ),
   );
 
   const outboxHandlers = new OutboxHandlers();

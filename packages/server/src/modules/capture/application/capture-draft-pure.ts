@@ -186,3 +186,21 @@ export function applyStartDateFromReply(
   });
   return true;
 }
+
+/** "Luống Cải xanh" follows the site type until the user names the site. */
+export function renameAutoNamedSite(
+  drafts: CaptureDraftInput[],
+  site: CaptureDraftInput,
+): void {
+  const name = site.fieldProvenance.find((entry) => entry.path === 'name');
+  if (name?.source !== 'default') return;
+  const label = SITE_TYPE_LABEL[String(site.payload.siteType)];
+  const unit = drafts.find(
+    (draft) =>
+      draft.entityType === 'PRODUCTION_UNIT' &&
+      draft.payload.siteRef === site.payload.localRef,
+  );
+  if (!label || typeof unit?.payload.speciesLabel !== 'string') return;
+  site.payload.name = `${label} ${unit.payload.speciesLabel}`;
+  name.value = site.payload.name;
+}

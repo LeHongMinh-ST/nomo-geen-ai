@@ -59,7 +59,7 @@ describe('DraftConfirmationCard', () => {
 		});
 
 		expect(getByText('Em sẽ lưu')).toBeTruthy();
-		expect(getByText('Khu vực')).toBeTruthy();
+		expect(getByText('Nơi trồng')).toBeTruthy();
 		expect(getAllByText(/Cây trồng/).length).toBeGreaterThan(0);
 		expect(getByText('Nhật ký')).toBeTruthy();
 		expect(getByText(/~10 m²/)).toBeTruthy();
@@ -118,6 +118,35 @@ describe('DraftConfirmationCard', () => {
 		expect(getByText('Còn thiếu thông tin bắt buộc')).toBeTruthy();
 		expect(getByText('? Loài')).toBeTruthy();
 		expect(getByText('Chưa có quy trình phù hợp cho loài/vùng này')).toBeTruthy();
+	});
+
+	it('dời lịch: hiện ngày cũ/ngày mới, không báo thiếu quy trình chăm sóc', () => {
+		const { getByText, queryByText } = render(DraftConfirmationCard, {
+			props: {
+				draft: {
+					...draft,
+					schedule_preview: [],
+					bundle: [
+						{
+							operation: 'update',
+							entity_type: 'CARE_PLAN',
+							payload: {
+								intent: 'reschedule_care_task',
+								title: 'Tưới nước',
+								currentDueDate: '2026-12-22',
+								dueDate: '2026-12-23',
+							},
+						},
+					],
+				},
+				contextLabel: 'Vườn nhà cô Lan',
+			},
+		});
+
+		expect(getByText('Dời lịch chăm sóc')).toBeTruthy();
+		expect(getByText('22/12/2026')).toBeTruthy();
+		expect(getByText('23/12/2026')).toBeTruthy();
+		expect(queryByText('Chưa có quy trình phù hợp cho loài/vùng này')).toBeNull();
 	});
 
 	it('hiển thị lỗi validation theo slot trên đúng dòng entity', () => {

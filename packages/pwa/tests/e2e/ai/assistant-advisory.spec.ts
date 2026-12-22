@@ -29,9 +29,10 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		expect(citation?.chunkId).toBeTruthy();
 		if (!citation?.chunkId) throw new Error('Missing grounded citation chunkId');
 
-		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toBeVisible();
+		await expect(page.locator('[data-answer-kind="GROUNDED"]').first()).toBeVisible();
+		await expect(page.getByText('GROUNDED · Có nguồn đã duyệt')).toHaveCount(0);
 		await expect(page.getByText(citation.title).first()).toBeVisible();
-		await expect(page.getByText(`Mã đoạn: ${citation.chunkId}`)).toBeVisible();
+		await expect(page.locator(`[data-chunk-id~="${citation.chunkId}"]`).first()).toBeVisible();
 		expect(body.answer?.text).toBeTruthy();
 		await expect(page.getByText(/Thông tin mang tính tham khảo/)).toBeVisible();
 
@@ -74,7 +75,8 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		expect(body.kind).toBe('ANSWER');
 		expect(body.answer?.answerKind).toBe('FALLBACK');
 		expect(body.answer?.citations).toEqual([]);
-		await expect(page.getByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toBeVisible();
+		await expect(page.locator('[data-answer-kind="FALLBACK"]').first()).toBeVisible();
+		await expect(page.getByText('FALLBACK · Chưa có dữ liệu đã duyệt')).toHaveCount(0);
 		await expect(
 			page.getByText('Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này.', { exact: false }),
 		).toBeVisible();

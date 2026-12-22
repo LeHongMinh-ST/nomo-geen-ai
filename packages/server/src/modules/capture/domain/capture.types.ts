@@ -7,6 +7,8 @@ export const ALLOWED_CAPTURE_INTENTS = [
   'update_household_profile',
   'request_care_plan',
   'record_input_application',
+  'update_production_unit',
+  'reschedule_care_task',
 ] as const;
 
 export type CaptureIntentCode = (typeof ALLOWED_CAPTURE_INTENTS)[number];

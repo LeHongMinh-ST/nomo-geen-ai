@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CANONICAL_INTENTS } from '../../modules/ai-gateway/domain/intent.js';
-import { ALLOWED_CAPTURE_INTENTS } from '../../modules/capture/domain/capture.types.js';
+import { CANONICAL_INTENTS } from '../../../modules/ai-gateway/domain/intent.js';
+import { ALLOWED_CAPTURE_INTENTS } from '../../../modules/capture/domain/capture.types.js';
 import {
   describeHouseholdProfilePayload,
   HOUSEHOLD_GOAL_CODES,

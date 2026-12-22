@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, Toast } from '#lib/components';
-	import { AiAnswerCard, type AiAnswerData, answerSpeechText, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
-	import { refreshHousehold } from '#lib/features/auth';
+	import { AiAnswerCard, type AiAnswerData, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
+	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup, takeCapturedPhoto } from '#lib/features/capture';
 	import {
 		diagnosisCopy,
@@ -29,6 +29,7 @@
 		historyItemFromConversation,
 	} from '../assistant-conversation';
 	import { initialQuestionFromSearch } from '../initial-question';
+	import { turnSpeechText } from '../turn-speech';
 	import { createVoiceInput } from '../voice-input.svelte';
 	import DiagnosisTurnCard from './DiagnosisTurnCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
@@ -134,13 +135,15 @@
 			toastTone = 'warn';
 			toastAction = {};
 			toastOpen = true;
+			untrack(() => announce('notice', micError));
 			return;
 		}
 		if (answerError) {
 			toastMessage = `${aiCenterCopy.errorTitle}: ${answerError}`;
 			toastTone = 'danger';
-			toastAction = { label: aiCenterCopy.retry, run: () => void controller.retryLast() };
+			toastAction = { label: aiCenterCopy.retry, run: () => void narrate(controller.retryLast()) };
 			toastOpen = true;
+			untrack(() => announce('notice', `${aiCenterCopy.errorTitle}. ${answerError}`));
 		}
 	});
 
@@ -216,6 +219,16 @@
 		}
 	});
 
+	// Ảnh chẩn đoán có kết quả sau vài giây: đọc khi ca vừa rời trạng thái đang xử lý.
+	const pendingDiagnosis = new Set<string>();
+	$effect(() => {
+		for (const turn of controller.turns) {
+			if (!turn.diagnosis) continue;
+			if (!turnSpeechText(turn)) pendingDiagnosis.add(turn.id);
+			else if (pendingDiagnosis.delete(turn.id)) untrack(() => startAnswerNarration(turn));
+		}
+	});
+
 	onMount(() => {
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
@@ -246,7 +259,7 @@
 			page.url.searchParams.get('capture') !== '1' &&
 			page.url.searchParams.get('history') !== '1'
 		) {
-			void readAloud.say(greetingId, aiCenterCopy.greetingSpeech);
+			announce(greetingId, aiCenterCopy.greetingSpeech);
 		}
 	});
 
@@ -296,12 +309,23 @@
 
 	function startAnswerNarration(turn: AssistantTurn | null): void {
 		stopAnswerReveal();
-		if (turn?.kind !== 'ANSWER' || !turn.answer) return;
-		const speech = answerSpeechText(turn.answer);
+		if (!turn || !canAutoRead()) return;
+		const speech = turnSpeechText(turn);
 		if (!speech.trim()) return;
-		const total = answerRevealTotal(turn.answer);
-		if (total > 0) answerReveal = { turnId: turn.id, total, visible: 0 };
+		if (turn.kind === 'ANSWER' && turn.answer) {
+			const total = answerRevealTotal(turn.answer);
+			if (total > 0) answerReveal = { turnId: turn.id, total, visible: 0 };
+		}
 		void readAloud.say(turn.id, speech);
+	}
+
+	/** Tự đọc khi người dùng bật "Đọc to câu trả lời" và mic không đang thu tiếng. */
+	function canAutoRead(): boolean {
+		return authState.session?.household.voiceEnabled !== false && !recording;
+	}
+
+	function announce(id: string, speech: string): void {
+		if (canAutoRead()) void readAloud.say(id, speech);
 	}
 
 	function answerCardData(turn: AssistantTurn): AiAnswerData | undefined {
@@ -322,7 +346,7 @@
 			clearRevealTimers();
 			answerReveal = { ...reveal, visible: reveal.total };
 		}
-		void readAloud.toggle(turn.id, answerSpeechText(turn.answer));
+		void readAloud.toggle(turn.id, turnSpeechText(turn));
 	}
 
 	async function sendText(
@@ -338,8 +362,14 @@
 		readAloud.stop();
 		stopAnswerReveal();
 		stage = 'answer';
-		const turn = await controller.sendMessage(text, modality);
-		startAnswerNarration(turn);
+		await narrate(controller.sendMessage(text, modality));
+	}
+
+	async function narrate(reply: Promise<AssistantTurn | null>): Promise<void> {
+		readAloud.stop();
+		const turn = await reply;
+		// Lỗi trả về null và đã được đọc cùng thông báo lỗi.
+		if (turn) startAnswerNarration(turn);
 	}
 
 	function submitTyped(): void {
@@ -419,12 +449,12 @@
 		const selected = Array.isArray(value) ? value[0] : value;
 		if (!selected) return;
 		const option = turn.clarification?.options.find((item) => item.value === selected);
-		void controller.chooseClarification(option ?? { value: selected, label: selected });
+		void narrate(controller.chooseClarification(option ?? { value: selected, label: selected }));
 	}
 
 	function deferClarify(turn: AssistantTurn): void {
 		if (!turn.captureSessionId || controller.sending) return;
-		void controller.chooseClarification({ value: 'defer', label: screenCopy.defer });
+		void narrate(controller.chooseClarification({ value: 'defer', label: screenCopy.defer }));
 	}
 
 	async function submitFeedback(
@@ -539,6 +569,25 @@
 		void goto(`${resolve(aiCenterRoutes.diagnosis)}?case=${encodeURIComponent(caseId)}`);
 	}
 </script>
+
+{#snippet listenButton(turn: AssistantTurn)}
+	{#if readAloudSupported && turnSpeechText(turn)}
+		<button
+			type="button"
+			class="ng-btn"
+			onclick={() => void readAloud.toggle(turn.id, turnSpeechText(turn))}
+			style="align-self:flex-start;min-height:44px;border-radius:999px;border:1px solid #DCE6DF;background:#FFFFFF;padding:0 16px;font-size:15px;color:#1B7A34;display:flex;align-items:center;gap:8px;"
+		>
+			<NgIcon
+				name={readAloud.speaking(turn.id) ? 'pause' : 'play'}
+				size={16}
+				stroke="#1B7A34"
+				strokeWidth={2}
+			/>
+			{readAloud.speaking(turn.id) ? screenCopy.answerStopShort : screenCopy.answerReply}
+		</button>
+	{/if}
+{/snippet}
 
 <svelte:head>
 	<title>NomoGreen AI - Trợ lý AI</title>
@@ -858,6 +907,7 @@
 							onRetry={(turnId) => void controller.retryDiagnosis(turnId)}
 							onDiscard={(turnId) => void controller.discardQueuedDiagnosis(turnId)}
 						/>
+						{@render listenButton(turn)}
 					{:else if turn.kind === 'ANSWER' && turn.answer}
 						{#if readAloud.speaking(turn.id)}
 							<div style="align-self:center;">
@@ -964,9 +1014,10 @@
 									{screenCopy.defer}
 								</button>
 							{/if}
+							{@render listenButton(turn)}
 						</article>
 					{:else if turn.kind === 'PROPOSAL'}
-						{#if turn.answer?.conclusion}
+						{#if turn.answer?.conclusion && !turn.captureSessionId}
 							<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">
 								{turn.answer.conclusion}
 							</p>
@@ -985,6 +1036,7 @@
 								{readAloudSupported}
 								readAloudError={readAloud.error}
 								onReadAloud={(speech) => toggleProposalRead(turn, speech)}
+								onAnnounce={(speech) => announce(turn.id, speech)}
 							/>
 						{:else}
 							<InlineBanner
@@ -1008,9 +1060,11 @@
 										aiCenterCopy.blocked.reasonCode(turn.blockedReason)}
 								</p>
 							{/if}
+							{@render listenButton(turn)}
 						</article>
 					{:else}
 						<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">{turn.text}</p>
+						{@render listenButton(turn)}
 					{/if}
 				{/each}
 

@@ -130,7 +130,13 @@ export class SpeechService {
     const requestId = uuidv7();
     const maxChars =
       this.config.get<number>('SPEECH_TTS_MAX_CHARS') ?? DEFAULT_TTS_MAX_CHARS;
-    const { text, options } = normalizeTtsRequest(input, maxChars);
+    // Giọng mặc định phải là giọng nhà cung cấp đang có (VieNeu local không có "alloy").
+    const voice =
+      input.voice?.trim() || this.config.get<string>('AI_TTS_VOICE_BAC');
+    const { text, options } = normalizeTtsRequest(
+      { ...input, ...(voice ? { voice } : {}) },
+      maxChars,
+    );
     const primaryProviderId =
       this.routing.routing.routes['speech.tts']?.primary;
     const cacheKey = sha256Hex(

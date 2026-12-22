@@ -56,6 +56,27 @@ export function selectVietnameseVoice(
 const PLAYBACK_ERROR = 'Chưa phát được âm thanh đọc câu trả lời. Vui lòng thử lại.';
 const EMPTY_ERROR = 'Không có nội dung để đọc.';
 
+const SPEECH_CHUNK_CHARS = 200;
+
+/**
+ * Tách bài dài thành đoạn theo câu để có tiếng sớm: đoạn đầu là câu đầu, các đoạn
+ * sau gộp tới ~200 ký tự. Số thập phân và ngày tháng không bị cắt.
+ */
+export function speechChunks(text: string): string[] {
+	if (text.length <= SPEECH_CHUNK_CHARS) return [text];
+	const chunks: string[] = [];
+	for (const sentence of text.split(/(?<=[.!?;:])\s+|\n+/)) {
+		if (!sentence.trim()) continue;
+		const last = chunks.length - 1;
+		if (last > 0 && chunks[last].length + sentence.length < SPEECH_CHUNK_CHARS) {
+			chunks[last] += ` ${sentence}`;
+		} else {
+			chunks.push(sentence);
+		}
+	}
+	return chunks;
+}
+
 /** Resolve the signed media URL returned by `/speech/tts` against the API origin. */
 export function resolveSpeechAudioUrl(url: string, baseUrl = API_BASE_URL): string {
 	const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
@@ -116,6 +137,8 @@ export function createReadAloud(
 	let progress = $state(0);
 	let audio: HTMLAudioElement | null = null;
 	let progressFrame: number | null = null;
+	/** Phần của đoạn đang phát trong toàn bài, để `progress` chạy liền 0 → 1. */
+	let chunkRange = { start: 0, size: 1 };
 	let requestSeq = 0;
 	let ttsStatus: SpeechTtsStatusResponse | null = null;
 	let ttsStatusLoaded = false;
@@ -131,7 +154,8 @@ export function createReadAloud(
 		if (audio !== player || requestId !== requestSeq) return;
 		const duration = player.duration;
 		if (Number.isFinite(duration) && duration > 0) {
-			progress = Math.min(1, player.currentTime / duration);
+			const played = Math.min(1, player.currentTime / duration);
+			progress = Math.min(1, chunkRange.start + played * chunkRange.size);
 		}
 	}
 
@@ -306,6 +330,61 @@ export function createReadAloud(
 		return true;
 	}
 
+	/** Phát từ đoạn `index`; trả về khi đoạn đó bắt đầu phát, các đoạn sau tự nối tiếp. */
+	async function playChunks(
+		chunks: string[],
+		index: number,
+		synthesis: ReturnType<ApiClient['synthesizeSpeech']>,
+		synthesize: (chunk: string) => ReturnType<ApiClient['synthesizeSpeech']>,
+		requestId: number,
+	): Promise<void> {
+		const fail = (cause?: unknown): void => {
+			if (requestId !== requestSeq) return;
+			finish();
+			error = cause instanceof Error && cause.message ? cause.message : PLAYBACK_ERROR;
+		};
+		let url: string;
+		try {
+			url = resolveSpeechAudioUrl((await synthesis).audio.url);
+		} catch (cause) {
+			fail(cause);
+			return;
+		}
+		if (requestId !== requestSeq) return;
+		const next = chunks[index + 1];
+		// Tải sẵn đoạn kế trong lúc phát đoạn này; lỗi được báo khi tới lượt nó.
+		const upcoming = next ? synthesize(next) : null;
+		upcoming?.catch(() => {});
+		const total = chunks.join('').length;
+		chunkRange = {
+			start: chunks.slice(0, index).join('').length / total,
+			size: chunks[index].length / total,
+		};
+		releaseAudio();
+		const player = new Audio(url);
+		audio = player;
+		player.onloadedmetadata = () => {
+			updateAudioProgress(player, requestId);
+			startProgressFrame(player, requestId);
+		};
+		player.ontimeupdate = () => updateAudioProgress(player, requestId);
+		player.onended = () => {
+			if (audio !== player) return;
+			if (upcoming) void playChunks(chunks, index + 1, upcoming, synthesize, requestId);
+			else finish();
+		};
+		player.onerror = () => {
+			if (audio === player) fail();
+		};
+		status = 'playing';
+		try {
+			await player.play();
+			startProgressFrame(player, requestId);
+		} catch {
+			fail();
+		}
+	}
+
 	async function play(id: string, text: string): Promise<void> {
 		stop();
 		const requestId = requestSeq;
@@ -327,36 +406,13 @@ export function createReadAloud(
 				if (requestId !== requestSeq) return;
 				if (await speakWithBrowser(id, content, requestId)) return;
 			}
-			const result = await client.synthesizeSpeech({
-				text: content,
-				...(backendVoice ? { voice: backendVoice } : {}),
-			});
-			if (requestId !== requestSeq) return;
-			const player = new Audio(resolveSpeechAudioUrl(result.audio.url));
-			audio = player;
-			player.onloadedmetadata = () => {
-				updateAudioProgress(player, requestId);
-				startProgressFrame(player, requestId);
-			};
-			player.ontimeupdate = () => updateAudioProgress(player, requestId);
-			player.onended = () => {
-				if (audio !== player) return;
-				finish();
-			};
-			player.onerror = () => {
-				if (audio !== player) return;
-				finish();
-				error = PLAYBACK_ERROR;
-			};
-			status = 'playing';
-			try {
-				await player.play();
-				startProgressFrame(player, requestId);
-			} catch {
-				if (requestId !== requestSeq) return;
-				finish();
-				error = PLAYBACK_ERROR;
-			}
+			const chunks = speechChunks(content);
+			const synthesize = (chunk: string) =>
+				client.synthesizeSpeech({
+					text: chunk,
+					...(backendVoice ? { voice: backendVoice } : {}),
+				});
+			await playChunks(chunks, 0, synthesize(chunks[0]), synthesize, requestId);
 		} catch (cause) {
 			if (requestId !== requestSeq) return;
 			finish();

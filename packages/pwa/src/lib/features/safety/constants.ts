@@ -363,7 +363,7 @@ export const safetyCopy = {
 			C: 'Mức C',
 		} satisfies Record<string, string>,
 		hints: {
-			PRODUCTION_SITE: 'Gắn đơn vị với khu vực/trang trại trong hồ sơ.',
+			PRODUCTION_SITE: 'Gắn đơn vị với nơi trồng, nuôi trong hồ sơ.',
 			JOURNAL: 'Ghi ít nhất một hoạt động vào nhật ký (trồng, tưới, phun…).',
 			INPUT_SAFETY: 'Ghi nhận hoặc kiểm tra an toàn cho từng lần bón/phun.',
 			HARVEST_WITHHOLD:
@@ -378,7 +378,7 @@ export const safetyCopy = {
 			EVENT_LOG: 'Nhật ký',
 			SAFETY_CHECK: 'Kiểm tra an toàn',
 			SAFETY_WINDOW: 'Cửa sổ cách ly',
-			SITE: 'Khu vực',
+			SITE: 'Nơi trồng, nuôi',
 			FARM: 'Trang trại',
 			STANDARDS_CRITERIA: 'Bộ tiêu chí',
 		} satisfies Record<string, string>,

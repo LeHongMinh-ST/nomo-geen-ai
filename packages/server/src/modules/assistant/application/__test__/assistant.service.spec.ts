@@ -11,10 +11,17 @@ import type {
 } from '../../../ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import type { CaptureService } from '../../../capture/application/capture.service.js';
+import type { DiagnosisHealthReadPort } from '../../../diagnosis/domain/diagnosis-health.port.js';
+import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
+import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
+import type { KnowledgeRepository } from '../../../knowledge/domain/knowledge.repository.js';
+import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
 import type { SafetyDecisionPort } from '../../../safety-decision/domain/safety-decision.port.js';
 import type { CarePlanningPort } from '../../domain/care-planning.port.js';
+import type { SessionDiagnosis } from '../../domain/follow-up.js';
 import { AssistantService } from '../assistant.service.js';
 import type { ContextBuilder } from '../context-builder.service.js';
+import { SessionContextService } from '../session-context.service.js';
 
 const ACTOR: AuthenticatedActor = {
   accountId: 'acc-1',
@@ -24,6 +31,19 @@ const ACTOR: AuthenticatedActor = {
 };
 
 const NOW = new Date('2026-12-18T03:00:00.000Z');
+
+const ANTHRACNOSE = {
+  id: 'profile-1',
+  commonName: 'Bệnh thán thư',
+  domain: 'CROP',
+  knowledgeItemId: 'k-anthracnose',
+  speciesIds: ['CROP_CABBAGE_SWEET', 'CROP_CHILI'],
+  ipmSteps: [
+    { kind: 'CHEMICAL', order: 3, instruction: 'Phun thuốc.' },
+    { kind: 'MANUAL', order: 2, instruction: 'Loại bỏ lá bệnh.' },
+    { kind: 'CULTURAL', order: 1, instruction: 'Tránh tưới lên lá.' },
+  ],
+};
 
 function createSnapshot(): ContextSnapshot {
   return {
@@ -119,7 +139,9 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
     role: string;
     content: string;
     metadata?: Record<string, unknown> | null;
+    createdAt: Date;
   }> = [];
+  const diagnoses: SessionDiagnosis[] = [];
   let seq = 0;
 
   const appendTurn = vi.fn(
@@ -129,6 +151,7 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
         conversationId: input.conversationId,
         role: 'USER',
         content: input.question,
+        createdAt: new Date(NOW.getTime() + seq * 1000),
       };
       messages.push(userMessage);
       const assistantMessage = {
@@ -137,6 +160,7 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
         role: 'ASSISTANT',
         content: input.answerText,
         metadata: input.metadata ?? null,
+        createdAt: new Date(NOW.getTime() + seq * 1000),
       };
       messages.push(assistantMessage);
       return {
@@ -282,9 +306,39 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
     ai,
     safety,
     carePlanning,
+    new SessionContextService(
+      repo,
+      {
+        listConversationCases: async () => [...diagnoses].reverse(),
+      } as unknown as DiagnosisHealthReadPort,
+      {
+        listApprovedProfiles: async () => [ANTHRACNOSE],
+      } as unknown as PestDiseaseService,
+      new ReferenceCatalogService({
+        listReferenceEntries: async () =>
+          SPECIES_SEED.map((entry) => ({
+            ...entry,
+            id: entry.code,
+            isGeneric: entry.isGeneric ?? false,
+            metadata: { domain: entry.domain },
+          })),
+      } as unknown as KnowledgeRepository),
+    ),
   );
 
+  /** A photo sent now, after every message so far. */
+  const addPhoto = (photo: Partial<SessionDiagnosis> = {}) =>
+    diagnoses.push({
+      caseId: `case-${++seq}`,
+      createdAt: new Date(NOW.getTime() + seq * 1000),
+      label: 'Bệnh thán thư',
+      confidence: 0.72,
+      profileId: 'profile-1',
+      ...photo,
+    });
+
   return {
+    addPhoto,
     assistant,
     extract,
     generateAnswer,
@@ -950,5 +1004,160 @@ describe('AssistantService mode routing', () => {
     expect(h.generateAnswer).not.toHaveBeenCalled();
     expect(h.capture.createSession).not.toHaveBeenCalled();
     expect(h.capture.submitTurn).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssistantService remembers the conversation', () => {
+  const start = async () => {
+    const h = createHarness();
+    const first = await h.assistant.sendMessage(ACTOR, {
+      text: 'Cách chăm sóc cải ngọt thế nào?',
+    });
+    h.generateAnswer.mockClear();
+    const say = (text: string, choice?: { value: string; label: string }) =>
+      h.assistant.sendMessage(ACTOR, {
+        conversationId: first.conversationId,
+        ...(choice ? { choice } : { text }),
+      });
+    const asked = () => h.generateAnswer.mock.calls.at(-1)?.[1];
+    return { ...h, say, asked };
+  };
+
+  it('asks which plant the photo shows, then answers about that disease', async () => {
+    const h = await start();
+    h.addPhoto();
+    const clarify = await h.say('Bệnh này chữa như nào');
+    expect(clarify.kind).toBe('CLARIFY');
+    expect(clarify.clarification?.question).toContain(
+      'Bệnh thán thư (độ tin cậy 72%). Đây là cây gì',
+    );
+    expect(clarify.clarification?.options.map((item) => item.label)).toEqual([
+      'Cải ngọt',
+      'Chưa rõ cây gì',
+    ]);
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+
+    await h.say('', { value: 'species:Cải ngọt', label: 'Cải ngọt' });
+    expect(h.asked()).toMatchObject({
+      question: 'Bệnh thán thư chữa như nào',
+      diagnosis: {
+        label: 'Bệnh thán thư',
+        speciesIds: ['CROP_CABBAGE_SWEET'],
+        knowledgeItemId: 'k-anthracnose',
+        nonChemicalSteps: ['Tránh tưới lên lá.', 'Loại bỏ lá bệnh.'],
+      },
+    });
+
+    // The plant is remembered, so the next question is answered directly.
+    const next = await h.say('Thế phòng thế nào?');
+    expect(next.kind).toBe('ANSWER');
+    expect(h.asked()).toMatchObject({
+      question: 'Bệnh thán thư: Thế phòng thế nào?',
+      diagnosis: { cropName: 'cải ngọt' },
+    });
+  });
+
+  it('keeps a plant outside the catalog as the user said it', async () => {
+    const h = await start();
+    h.addPhoto();
+    await h.say('Bệnh này chữa như nào');
+    await h.say('Đây là cây sầu riêng nhé.');
+    expect(h.asked()).toMatchObject({
+      diagnosis: { cropName: 'sầu riêng', speciesIds: [] },
+    });
+  });
+
+  it('answers in general when the user does not know the plant', async () => {
+    const h = await start();
+    h.addPhoto();
+    await h.say('Bệnh này chữa như nào');
+    await h.say('', { value: 'species:unknown', label: 'Chưa rõ cây gì' });
+    const { diagnosis } = h.asked() as unknown as {
+      diagnosis: Record<string, unknown>;
+    };
+    expect(diagnosis.speciesIds).toEqual([]);
+    expect(diagnosis.cropName).toBeUndefined();
+  });
+
+  it('does not take a farming log as the name of the plant', async () => {
+    const h = await start();
+    h.addPhoto();
+    await h.say('Bệnh này chữa như nào');
+    await h.say('Hôm nay tôi tưới nước cho cải ngọt');
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+    expect(h.capture.submitTurn).toHaveBeenCalled();
+  });
+
+  it('uses the newest of two photos and waits for one without a result', async () => {
+    const h = await start();
+    h.addPhoto();
+    h.addPhoto({ label: 'Bệnh đốm lá', speciesId: 'CROP_CHILI' });
+    await h.say('Bệnh này chữa như nào');
+    expect(h.asked()).toMatchObject({ question: 'Bệnh đốm lá chữa như nào' });
+
+    h.addPhoto({ label: undefined });
+    h.generateAnswer.mockClear();
+    const waiting = await h.say('Bệnh này chữa như nào');
+    expect(waiting.clarification?.question).toContain('chưa có kết quả');
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+  });
+
+  it('continues a typed question with the model rewrite, or by rule without it', async () => {
+    const h = await start();
+    await h.say('Cà chua bị xoăn lá là sao?');
+    h.extract.mockImplementationOnce(async (text: string) => ({
+      ...(await new LocalAiProvider(new ConfigService({})).extract(text)),
+      standaloneQuestion: 'Phòng xoăn lá cà chua thế nào?',
+    }));
+    await h.say('Thế phòng thế nào?');
+    expect(h.asked()?.question).toBe('Phòng xoăn lá cà chua thế nào?');
+    expect(h.extract.mock.calls.at(-1)?.[2 as never]).toContainEqual({
+      role: 'USER',
+      text: 'Cà chua bị xoăn lá là sao?',
+    });
+
+    await h.say('Nó có lây không?');
+    expect(h.asked()?.question).toBe(
+      'Nó có lây không? (đang hỏi tiếp về: Phòng xoăn lá cà chua thế nào?)',
+    );
+  });
+
+  it('leaves a new subject alone after a photo', async () => {
+    const h = await start();
+    h.addPhoto();
+    const question = 'Cà chua bị héo lá thì làm sao?';
+    h.extract.mockImplementationOnce(async (text: string) => ({
+      ...(await new LocalAiProvider(new ConfigService({})).extract(text)),
+      standaloneQuestion: 'Cà chua bị bệnh thán thư thì làm sao?',
+    }));
+    await h.say(question);
+    expect(h.asked()?.question).toBe(question);
+    expect(h.asked()).not.toHaveProperty('diagnosis');
+  });
+
+  it('asks what is meant when the session has no subject', async () => {
+    const h = createHarness();
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Bệnh này chữa như nào',
+    });
+    expect(response.clarification?.question).toContain('Bạn đang hỏi về bệnh');
+    await h.assistant.sendMessage(ACTOR, {
+      conversationId: response.conversationId,
+      text: 'thán thư trên ớt',
+    });
+    expect(h.generateAnswer.mock.calls[0]?.[1].question).toBe(
+      'Bệnh thán thư trên ớt chữa như nào',
+    );
+    expect(h.generateAnswer.mock.calls[0]?.[1]).toMatchObject({
+      focusKnowledgeItemIds: ['k-anthracnose'],
+    });
+  });
+
+  it('refuses a dose question about the photo', async () => {
+    const h = await start();
+    h.addPhoto();
+    const response = await h.say('Bệnh này phun thuốc gì, liều bao nhiêu?');
+    expect(response.kind).toBe('BLOCKED');
+    expect(h.generateAnswer).not.toHaveBeenCalled();
   });
 });

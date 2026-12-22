@@ -7,7 +7,7 @@ import {
 	mapCaptureSessionToDraft,
 	missingSlotForSession,
 } from '../capture-session';
-import { formatDraftRows } from '../draft-display';
+import { draftSpeechText, formatDraftRows } from '../draft-display';
 
 const session: CaptureSessionResponse = {
 	sessionId: 'sess-1',
@@ -102,7 +102,7 @@ describe('capture session adapter', () => {
 		const rows = formatDraftRows(draft);
 		const siteRow = rows[0];
 		const unitRow = rows[1];
-		expect(siteRow?.lines).toEqual(['Loại khu vực: Luống', 'Tên: Luống Cải ngọt']);
+		expect(siteRow?.lines).toEqual(['Kiểu: Luống', 'Tên: Luống Cải ngọt', 'Diện tích: Chưa có']);
 		expect(siteRow?.fieldLines[0]?.provenance).toMatchObject({
 			path: 'bundle[0].payload.siteType',
 			source: 'user_text',
@@ -117,6 +117,45 @@ describe('capture session adapter', () => {
 			source: 'user_chip',
 			status: 'confirmed',
 		});
+	});
+
+	it('shows Vietnam time, hides the repeated domain and speaks symbols as words', () => {
+		const rows = formatDraftRows({
+			bundle: [
+				{
+					entity_type: 'SITE',
+					operation: 'create',
+					payload: { intent: 'create_crop_planting', name: 'Luống Cải xanh' },
+				},
+				{
+					entity_type: 'PRODUCTION_UNIT',
+					operation: 'create',
+					payload: {
+						intent: 'create_crop_planting',
+						domain: 'CROP',
+						speciesLabel: 'Cải xanh',
+						startDate: '2026-12-21T18:30:00.000Z',
+						areaM2: 10,
+						area_precision: 'approx',
+					},
+				},
+				{
+					entity_type: 'EVENT_LOG',
+					operation: 'create',
+					payload: { intent: 'create_crop_planting', occurredAt: '2026-12-22T06:31:46.409Z' },
+				},
+			],
+			field_provenance: [],
+			missing_recommended: ['area_m2'],
+		} as unknown as Parameters<typeof formatDraftRows>[0]);
+		expect(rows[0]?.lines).toEqual(['Tên: Luống Cải xanh', 'Diện tích: Chưa có']);
+		expect(rows[1]?.lines).toEqual([
+			'Loài: Cải xanh',
+			'Ngày bắt đầu: 22/12/2026',
+			'Diện tích: ~10 m²',
+		]);
+		expect(rows[2]?.lines).toEqual(['Thời điểm: 22/12/2026 13:31']);
+		expect(draftSpeechText(rows)).toContain('Diện tích: khoảng 10 mét vuông');
 	});
 
 	it('uses the latest provenance entry when correct-field appends the same field', () => {

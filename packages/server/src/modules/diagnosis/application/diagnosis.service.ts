@@ -15,7 +15,11 @@ import {
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
-import { DISCLAIMER_TEXT } from '../domain/diagnosis.js';
+import {
+  DISCLAIMER_TEXT,
+  declaredSpeciesIdOfSubjectRef,
+  resolvedSpeciesIdOfSubjectRef,
+} from '../domain/diagnosis.js';
 import {
   DIAGNOSIS_REPOSITORY,
   type DiagnosisRepository,
@@ -422,33 +426,6 @@ function replayOrConflict(
     );
   }
   return existing;
-}
-
-function declaredSpeciesIdOfSubjectRef(value: unknown): string | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null;
-  }
-  const speciesId = (value as Record<string, unknown>).speciesId;
-  return typeof speciesId === 'string' ? speciesId : null;
-}
-
-function resolvedSpeciesIdOfSubjectRef(value: unknown): string | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  const declared = declaredSpeciesIdOfSubjectRef(record);
-  if (declared) return declared;
-  if (
-    typeof record.cropRouting === 'object' &&
-    record.cropRouting !== null &&
-    !Array.isArray(record.cropRouting)
-  ) {
-    const inferred = (record.cropRouting as Record<string, unknown>)
-      .inferredSpeciesId;
-    return typeof inferred === 'string' ? inferred : null;
-  }
-  return null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

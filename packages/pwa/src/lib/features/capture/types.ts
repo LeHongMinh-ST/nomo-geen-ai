@@ -67,6 +67,8 @@ export interface EntityDraft {
 export interface DraftDisplayLine {
 	key: string;
 	label: string;
+	/** Shown next to the label; `text` is the same pair on one line. */
+	value: string;
 	text: string;
 	previousText?: string;
 	provenance?: FieldProvenance;

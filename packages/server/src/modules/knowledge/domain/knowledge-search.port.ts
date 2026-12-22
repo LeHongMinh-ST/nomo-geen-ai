@@ -34,6 +34,8 @@ export interface KnowledgeSearchQuery {
   likelySpeciesIds?: string[];
   /** The question is about a species outside the catalog: use none of the above. */
   unknownSpecies?: boolean;
+  /** Items the question is known to be about; the first in scope ranks first. */
+  focusKnowledgeItemIds?: string[];
   regionCode?: string;
   communeCode?: string;
   limit?: number;

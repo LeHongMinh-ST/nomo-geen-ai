@@ -1,5 +1,6 @@
 import type {
   AsrResult,
+  ConversationTurn,
   EmbeddingInput,
   EmbeddingResult,
   IntentExtractionResult,
@@ -26,6 +27,7 @@ export interface ProviderAdapter {
   extract?(
     text: string,
     context?: AiCallContext,
+    history?: ConversationTurn[],
   ): Promise<IntentExtractionResult>;
   analyze?(
     input: VisionAnalysisInput,

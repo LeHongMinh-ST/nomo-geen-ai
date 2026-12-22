@@ -26,6 +26,8 @@ import {
 } from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
+import { isEditIntent } from '../../../shared/text/edit-command.js';
+import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 
@@ -70,9 +72,14 @@ import {
   type HouseholdProfileFieldFocus,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
-
 import { recordCareTaskApplication } from './capture-application-recorder.js';
 import { CaptureDraftBuilder } from './capture-draft-builder.js';
+import { renameAutoNamedSite } from './capture-draft-pure.js';
+import {
+  correctEditField,
+  isEditDraft,
+  openTaskOptions,
+} from './capture-edit-draft.js';
 import {
   householdProvinceHint,
   householdSnapshot,
@@ -99,6 +106,8 @@ import {
   siteDraftForUnit,
   speciesCatalogStatus,
 } from './capture-support.js';
+
+const WHICH_SPECIES = 'Bạn muốn trồng/nuôi loại nào';
 
 @Injectable()
 export class CaptureService {
@@ -326,7 +335,12 @@ export class CaptureService {
     const missingPrompt = askForMissingSlot(missing, options);
     const assistantQuestion =
       missing[0] === 'species' && speciesHints[0] && modality !== 'CHIP'
-        ? `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
+        ? speciesHints.length > 1
+          ? `${WHICH_SPECIES}: ${speciesHints
+              .map((hint) => hint.name)
+              .join(', ')
+              .replace(/, ([^,]+)$/, ' hay $1')}?`
+          : `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
         : missingPrompt.question;
     if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
       assertTransition(session.state, 'CLARIFYING');
@@ -604,6 +618,12 @@ export class CaptureService {
 
     const turns = await this.repo.listTurns(sessionId);
     const previousOptions = latestAssistantOptions(turns);
+    const askedWhichSpecies = Boolean(
+      turns
+        .filter((turn) => turn.role === 'ASSISTANT')
+        .at(-1)
+        ?.assistantQuestion?.startsWith(WHICH_SPECIES),
+    );
     const currentDrafts = await this.repo.listDrafts(sessionId);
     const modality = input.modality ?? (input.transcript ? 'VOICE' : 'TEXT');
     const text = (
@@ -753,8 +773,15 @@ export class CaptureService {
           safe.some((item) => existingIntents.has(item.intent));
         // Fill the awaiting draft first when this is a clarification reply.
         // Only start replacing it with a new intent if the reply did not apply.
+        // An edit command names its own target; it is not an answer to another draft.
+        const startsEdit =
+          !hasHouseholdDraft &&
+          safe.some(
+            (item) =>
+              isEditIntent(item.intent) && !existingIntents.has(item.intent),
+          );
         const appliedClarification =
-          nextDrafts.length > 0
+          nextDrafts.length > 0 && !startsEdit
             ? await this.drafts.applyClarificationReply(
                 nextDrafts,
                 text,
@@ -762,7 +789,8 @@ export class CaptureService {
                 units,
                 extraction.items,
                 actor.householdId,
-                previousOptions,
+                // "Đúng rồi" không chọn được loài khi vừa hỏi giữa nhiều loài.
+                askedWhichSpecies ? [] : previousOptions,
                 existingHousehold,
                 askedSlot,
               )
@@ -864,7 +892,7 @@ export class CaptureService {
       missing.includes('species') &&
       modality !== 'CHIP' &&
       text.trim()
-        ? await this.catalog.suggestSpecies(text, 3)
+        ? await this.catalog.suggestSpecies(text, HOUSEHOLD_PROFILE_MAX_CHIPS)
         : [];
     if (nextDrafts.length > 0) {
       return this.respondWithPlan(actor, session, turns, nextDrafts, {
@@ -1039,6 +1067,14 @@ export class CaptureService {
       }
       refreshMissingRequired(inputs, existingHousehold);
       // Continue through the shared persist/recompute block below.
+    } else if (isEditDraft(targetInput)) {
+      correctEditField(
+        targetInput,
+        input.path,
+        input.value,
+        source,
+        this.carePlanning.todayDate(),
+      );
     } else if (
       input.path === 'speciesId' &&
       targetInput.payload.intent === 'create_crop_planting'
@@ -1102,6 +1138,7 @@ export class CaptureService {
       };
       if (existing) Object.assign(existing, entry);
       else targetInput.fieldProvenance.push(entry);
+      if (input.path === 'siteType') renameAutoNamedSite(inputs, targetInput);
     }
     if (input.path === 'unitId') {
       delete targetInput.payload.siteId;
@@ -1581,6 +1618,15 @@ export class CaptureService {
           }
         }
         for (const careDraft of careDrafts) {
+          if (careDraft.payload.intent === 'reschedule_care_task') {
+            createdRefs.push(
+              await this.carePlanning.commitRescheduleDraft(tx, {
+                householdId: actor.householdId,
+                draft: careDraft,
+              }),
+            );
+            continue;
+          }
           createdRefs.push(
             await this.carePlanning.commitCaptureDraft(tx, {
               householdId: actor.householdId,
@@ -1772,6 +1818,22 @@ export class CaptureService {
       return templateOptions('householdProfileUpdate');
     }
     if (first === 'displayName') return [];
+    if (first === 'careTask') {
+      return openTaskOptions(
+        await this.carePlanning.listOpenTasks(householdId),
+      );
+    }
+    if (first === 'dueDate') {
+      const today = this.carePlanning.todayDate();
+      return [
+        ['Ngày mai', 1],
+        ['Ngày kia', 2],
+        ['Tuần sau', 7],
+      ].map(([label, days]) => ({
+        value: addDaysToDateString(today, Number(days)),
+        label: String(label),
+      }));
+    }
     if (first === 'species' || missing.includes('species')) {
       const species = await this.catalog.listSpecies(false);
       const ordered = new Map<string, string>();
@@ -1864,6 +1926,7 @@ export class CaptureService {
       speciesLabel: unit.speciesLabel,
       siteId: unit.siteId,
       domain: unit.domain,
+      status: unit.status,
       site: {
         id: unit.site.id,
         name: unit.site.name,

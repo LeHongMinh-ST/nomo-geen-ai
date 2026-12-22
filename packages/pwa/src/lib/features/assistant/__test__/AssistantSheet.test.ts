@@ -89,7 +89,7 @@ describe('AssistantSheet', () => {
 				.fn()
 				.mockResolvedValue({ ...detail.conversation, status: 'CLOSED' }),
 		} as unknown as ApiClient;
-		const { getByRole, findByText, findByRole, getByText, findAllByRole, findAllByText } = render(
+		const { getByRole, findByRole, getByText, findAllByRole, findAllByText } = render(
 			AssistantSheet,
 			{
 				props: { open: true, client },
@@ -103,9 +103,9 @@ describe('AssistantSheet', () => {
 		if (!historyButton) throw new Error('Missing history item');
 		await fireEvent.click(historyButton);
 
-		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
 		expect(await findAllByText('Sâu tơ trên cải ngọt xử lý thế nào?')).toBeTruthy();
-		expect(getByText('Mã đoạn: legacy:kb-1@1')).toBeTruthy();
+		const sourceRow = getByText('Phòng trừ sâu tơ trên cải ngọt').closest('li');
+		expect(sourceRow?.getAttribute('data-chunk-id')).toBe('legacy:kb-1@1');
 		expect(client.getAdvisoryConversation).toHaveBeenCalledWith('conv-1');
 
 		await fireEvent.click(getByRole('button', { name: 'Hữu ích' }));
@@ -289,7 +289,7 @@ describe('AssistantSheet', () => {
 			getAdvisoryConversation: vi.fn().mockResolvedValue(detail),
 			synthesizeSpeech,
 		} as unknown as ApiClient;
-		const { getByRole, findByText, findAllByRole } = render(AssistantSheet, {
+		const { getByRole, findAllByText, findAllByRole } = render(AssistantSheet, {
 			props: { open: true, client },
 		});
 
@@ -297,7 +297,7 @@ describe('AssistantSheet', () => {
 		const historyItem = (await findAllByRole('button', { name: /Hội thoại/ }))[0];
 		if (!historyItem) throw new Error('Missing history item');
 		await fireEvent.click(historyItem);
-		expect(await findByText('GROUNDED · Có nguồn đã duyệt')).toBeTruthy();
+		expect(await findAllByText('Sâu tơ trên cải ngọt xử lý thế nào?')).toBeTruthy();
 
 		await fireEvent.click(getByRole('button', { name: 'Nghe lại câu trả lời' }));
 		expect(synthesizeSpeech).toHaveBeenCalledWith({

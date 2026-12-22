@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { DiagnosisStatus } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
+import { resolvedSpeciesIdOfSubjectRef } from '../domain/diagnosis.js';
 import {
+  type ConversationDiagnosisView,
   DEFAULT_HEALTH_CASES_LIMIT,
   type DiagnosisHealthCaseView,
   type DiagnosisHealthReadPort,
@@ -9,6 +11,8 @@ import {
   type DiagnosisHealthSummaryView,
   type DiagnosisHealthView,
 } from '../domain/diagnosis-health.port.js';
+
+const CONVERSATION_CASES_LIMIT = 3;
 
 const statusCountKeys: DiagnosisStatus[] = [
   'DRAFT',
@@ -22,6 +26,36 @@ const statusCountKeys: DiagnosisStatus[] = [
 @Injectable()
 export class PrismaDiagnosisHealthReader implements DiagnosisHealthReadPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listConversationCases(
+    householdId: string,
+    conversationId: string,
+  ): Promise<ConversationDiagnosisView[]> {
+    const rows = await this.prisma.diagnosisCase.findMany({
+      where: { householdId, originConversationId: conversationId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: CONVERSATION_CASES_LIMIT,
+      include: { candidates: { orderBy: { rank: 'asc' } } },
+    });
+    return rows.map((row) => {
+      const candidate =
+        row.status === 'COMPLETED'
+          ? (row.candidates.find(
+              (item) => item.id === row.selectedCandidateId,
+            ) ?? row.candidates[0])
+          : undefined;
+      const speciesId = resolvedSpeciesIdOfSubjectRef(row.subjectRef);
+      return {
+        caseId: row.id,
+        createdAt: row.createdAt,
+        ...(candidate
+          ? { label: candidate.label, confidence: candidate.confidence }
+          : {}),
+        ...(candidate?.profileId ? { profileId: candidate.profileId } : {}),
+        ...(speciesId ? { speciesId } : {}),
+      };
+    });
+  }
 
   async getHouseholdHealth(
     householdId: string,

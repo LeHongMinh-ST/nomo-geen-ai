@@ -4,6 +4,7 @@ import {
 	createReadAloud,
 	resolveSpeechAudioUrl,
 	selectVietnameseVoice,
+	speechChunks,
 } from '../read-aloud.svelte';
 
 interface FakeAudioInstance {
@@ -112,6 +113,35 @@ describe('read aloud controller', () => {
 		audioInstances[1]?.onended?.();
 		expect(reader.status).toBe('idle');
 		expect(reader.activeId).toBeNull();
+	});
+
+	it('đọc bài dài theo đoạn: phát câu đầu ngay, tải sẵn đoạn kế rồi tự nối tiếp', async () => {
+		const first = 'Câu đầu cần 1.5 lít.';
+		const long = `${first} ${'Câu sau khá dài để vượt ngưỡng tách đoạn. '.repeat(8)}`.trim();
+		const chunks = speechChunks(long);
+		expect(chunks[0]).toBe(first);
+		expect(chunks.join(' ')).toBe(long);
+		const synthesizeSpeech = vi.fn().mockResolvedValue(speechResponse());
+		const readAloud = createReadAloud(() => fakeClient(synthesizeSpeech));
+
+		await readAloud.say('a', long);
+		expect(audioInstances).toHaveLength(1);
+		expect(synthesizeSpeech.mock.calls.map(([body]) => body.text)).toEqual(chunks.slice(0, 2));
+
+		for (let index = 1; index < chunks.length; index += 1) {
+			audioInstances[index - 1].onended?.();
+			await vi.waitFor(() => expect(audioInstances).toHaveLength(index + 1));
+			expect(readAloud.speaking('a')).toBe(true);
+		}
+		audioInstances[chunks.length - 1].onended?.();
+		expect(readAloud.status).toBe('idle');
+
+		await readAloud.say('b', long);
+		const count = audioInstances.length;
+		readAloud.stop();
+		audioInstances[count - 1].onended?.();
+		await Promise.resolve();
+		expect(audioInstances).toHaveLength(count);
 	});
 
 	it('ignores a stale synthesis response after stop or a newer answer', async () => {

@@ -24,10 +24,12 @@ import {
 import {
   ACTION_ESCALATE_ANSWER,
   ADVISORY_POLICY_VERSION,
+  asksForTreatment,
   classifyQuestion,
   describeKnowledgeScope,
   FALLBACK_ANSWER,
   isNationalScope,
+  mentionsChemicalUse,
   SAFETY_CONCLUSION_REFUSAL_ANSWER,
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
@@ -45,6 +47,23 @@ export interface AskQuestionInput {
   unitId?: string;
   siteId?: string;
   contextSnapshot?: ContextSnapshot;
+  /** Set when the question is about a photo diagnosed in this conversation. */
+  diagnosis?: DiagnosisFocus;
+  /** Approved items about the disease the question names. */
+  focusKnowledgeItemIds?: string[];
+}
+
+export interface DiagnosisFocus {
+  label: string;
+  confidence: number;
+  /** Species the photo shows; empty when unknown or outside the catalog. */
+  speciesIds: string[];
+  /** The crop/animal in the user's own words. */
+  cropName?: string;
+  /** Species the approved guidance was written for. */
+  coveredSpeciesIds: string[];
+  knowledgeItemId?: string;
+  nonChemicalSteps: string[];
 }
 
 export interface AdvisoryAnswer {
@@ -220,9 +239,22 @@ export class AdvisoryService {
       };
     }
 
-    const species = await this.resolveSpeciesScope(question, input);
+    const focus = input.diagnosis;
+    const focusSpecies = focus?.speciesIds.filter((id) =>
+      focus.coveredSpeciesIds.includes(id),
+    );
+    const species = focus
+      ? {
+          // Outside its species the guidance is still read, as general advice.
+          speciesIds: focusSpecies?.length
+            ? focusSpecies
+            : focus.coveredSpeciesIds,
+          likelySpeciesIds: [],
+        }
+      : await this.resolveSpeciesScope(question, input);
+    const general = Boolean(focus && !focusSpecies?.length);
     const speciesHint =
-      species.speciesIds.length === 0 && !species.unknownSpecies
+      species.speciesIds.length === 0 && !('unknownSpecies' in species)
         ? ` ${ASK_SPECIES_HINT}`
         : '';
     const location = await this.resolveRequestedLocation({
@@ -259,11 +291,20 @@ export class AdvisoryService {
     const retrieved = await this.search.search({
       question,
       ...species,
+      focusKnowledgeItemIds: focus?.knowledgeItemId
+        ? [focus.knowledgeItemId]
+        : input.focusKnowledgeItemIds,
       regionCode: location.provinceCode,
       ...(location.communeCode ? { communeCode: location.communeCode } : {}),
     });
 
-    if (retrieved.chunks.length === 0) {
+    const chunks = general
+      ? retrieved.chunks.filter(
+          (chunk) => chunk.knowledgeItemId === focus?.knowledgeItemId,
+        )
+      : retrieved.chunks;
+
+    if (chunks.length === 0) {
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
@@ -290,7 +331,7 @@ export class AdvisoryService {
       };
     }
 
-    const knowledge = retrieved.chunks.map((item) => ({
+    const knowledge = chunks.map((item) => ({
       id: item.knowledgeItemId,
       version: item.version,
       title: item.title,
@@ -305,13 +346,17 @@ export class AdvisoryService {
     }));
     const llmAnswer = await this.llm.generateAnswer(
       {
-        question,
+        question:
+          focus && !general
+            ? `${question} (đang hỏi cho: ${focus.cropName ?? (await this.speciesNames(species.speciesIds)).join(', ')})`
+            : question,
         knowledge,
         location: {
           provinceCode: household.provinceCode,
           communeCode: household.communeCode,
         },
-        context: input.contextSnapshot,
+        // The photo may show another plant than the ones in the profile.
+        context: general ? undefined : input.contextSnapshot,
       },
       {
         householdId: actor.householdId,
@@ -320,14 +365,35 @@ export class AdvisoryService {
         kbVersion: retrieved.kbVersion,
       },
     );
-    const validated = validateGroundedAnswer({
-      llmAnswer,
+    const grounding = {
       retrieved: knowledge,
       location: {
         regionCode: location.provinceCode,
         ...(location.communeCode ? { communeCode: location.communeCode } : {}),
       },
-    });
+    };
+    let validated = validateGroundedAnswer({ llmAnswer, ...grounding });
+    if (focus && general) {
+      if (
+        validated &&
+        mentionsChemicalUse([validated.conclusion, ...validated.steps])
+      ) {
+        validated = null;
+      }
+      const [firstStep, ...otherSteps] = focus.nonChemicalSteps;
+      if (!validated && firstStep && asksForTreatment(question)) {
+        validated = validateGroundedAnswer({
+          llmAnswer: {
+            conclusion: firstStep,
+            steps: otherSteps,
+            citedKnowledgeIds: focus.knowledgeItemId
+              ? [focus.knowledgeItemId]
+              : [],
+          },
+          ...grounding,
+        });
+      }
+    }
 
     if (!validated) {
       await this.knowledge.recordNoAnswer({
@@ -350,23 +416,33 @@ export class AdvisoryService {
       };
     }
 
-    const scopeLine = knowledgeScopeNotice(
-      validated.citations,
-      location.provinceCode,
-      household.provinceCode,
-    );
+    // The general notice already says whom the guidance was written for.
+    const scopeLine = general
+      ? null
+      : knowledgeScopeNotice(
+          validated.citations,
+          location.provinceCode,
+          household.provinceCode,
+        );
+    const generalNotice =
+      focus && general
+        ? `• ${focus.cropName ? `Chưa có hướng dẫn riêng cho ${focus.cropName}` : 'Chưa rõ loại cây/con trong ảnh'}; đây là cách xử lý chung, không dùng thuốc, soạn cho: ${(await this.speciesNames(focus.coveredSpeciesIds)).join(', ')}. Hãy hỏi cán bộ khuyến nông trước khi dùng thuốc.`
+        : null;
     const inferredSpecies =
       species.speciesIds.length === 0
         ? await this.citedSpeciesNames(validated.citations)
         : [];
     const answerText = [
-      validated.conclusion,
+      focus
+        ? `Theo ảnh vừa chẩn đoán: ${focus.label} (độ tin cậy ${Math.round(focus.confidence * 100)}%). ${validated.conclusion}`
+        : validated.conclusion,
       ...validated.steps.map((step) => `• ${step}`),
       ...(inferredSpecies.length > 0
         ? [
             `• Câu hỏi chưa nêu rõ cây/con; hướng dẫn này áp dụng cho: ${inferredSpecies.join(', ')}.`,
           ]
         : []),
+      ...(generalNotice ? [generalNotice] : []),
       ...(scopeLine ? [`• Phạm vi dữ liệu: ${scopeLine}`] : []),
     ].join('\n');
     return {
@@ -493,9 +569,13 @@ export class AdvisoryService {
           : [],
       ),
     );
-    if (ids.size === 0) return [];
+    return this.speciesNames([...ids]);
+  }
+
+  private async speciesNames(ids: unknown[]): Promise<string[]> {
+    if (ids.length === 0) return [];
     return (await this.catalog.listSpecies())
-      .filter((item) => ids.has(item.speciesId))
+      .filter((item) => ids.includes(item.speciesId))
       .map((item) => item.name);
   }
 

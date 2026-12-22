@@ -29,6 +29,7 @@ import type {
   CaptureSessionContext,
 } from '../domain/capture.types.js';
 import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
+import { displayDate } from './capture-edit-draft.js';
 
 type DbDraft = EntityDraft;
 
@@ -47,6 +48,7 @@ export interface BuildContext {
     speciesLabel: string;
     siteId: string;
     domain: string;
+    status?: string;
     site: { id: string; name: string; type: string };
   }>;
 }
@@ -357,7 +359,27 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
   const lines: string[] = [];
   for (const draft of drafts) {
     const payload = draft.payload;
-    if (payload.intent === 'create_crop_planting') {
+    if (payload.intent === 'reschedule_care_task') {
+      const from = String(payload.currentDueDate ?? '');
+      const to = String(payload.dueDate ?? '');
+      lines.push(
+        `Dời việc ${String(payload.title ?? '')} (${String(payload.speciesLabel ?? '')}) từ ${displayDate(from)} sang ${displayDate(to)}${typeof payload.dueTime === 'string' ? ` lúc ${payload.dueTime}` : ''}.`,
+      );
+    } else if (payload.intent === 'update_production_unit') {
+      const details = [
+        typeof payload.areaM2 === 'number' ? `${payload.areaM2} m²` : '',
+        typeof payload.plantCount === 'number'
+          ? `${payload.plantCount} cây`
+          : '',
+        typeof payload.stockCount === 'number'
+          ? `${payload.stockCount} con`
+          : '',
+        payload.status === 'HARVESTED' ? 'đã thu hoạch' : '',
+      ].filter(Boolean);
+      lines.push(
+        `Cập nhật ${String(payload.unitLabel ?? 'đơn vị')}: ${details.join(', ')}.`,
+      );
+    } else if (payload.intent === 'create_crop_planting') {
       if (draft.entityType === 'PRODUCTION_UNIT') {
         const site = draft.payload.siteRef
           ? drafts.find(
@@ -379,27 +401,28 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         const areaEntry =
           draft.fieldProvenance.find((entry) => entry.path === 'areaM2') ??
           site?.fieldProvenance.find((entry) => entry.path === 'areaM2');
-        const scaleDeferred =
-          site?.fieldProvenance.some(
-            (entry) =>
-              entry.status === 'deferred' &&
-              ['areaM2', 'productionScale'].includes(entry.path),
-          ) ||
-          draft.fieldProvenance.some(
-            (entry) =>
-              entry.status === 'deferred' &&
-              ['areaM2', 'stockCount', 'productionScale'].includes(entry.path),
-          );
         const areaText =
           area !== undefined
-            ? ` (${areaEntry?.status === 'approx' ? '~' : ''}${area} m²)`
+            ? `, ${areaEntry?.status === 'approx' ? '~' : ''}${area} m²`
             : count !== undefined
-              ? ` (${count} con)`
-              : scaleDeferred || area === undefined
-                ? ' (quy mô ?)'
-                : '';
+              ? `, ${count} con`
+              : payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA'
+                ? ', chưa có số lượng'
+                : ', chưa có diện tích';
+        const place =
+          typeof site?.payload.name === 'string'
+            ? ` tại ${site.payload.name}`
+            : '';
+        const start =
+          typeof payload.startDate === 'string'
+            ? new Date(payload.startDate)
+            : null;
+        const since =
+          start && !Number.isNaN(start.getTime())
+            ? ` từ ngày ${displayDate(toVnDateString(start))}`
+            : '';
         lines.push(
-          `Trồng ${String(payload.speciesLabel ?? 'cây')} tại khu vực đã chọn${areaText}.`,
+          `${payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}.`,
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
@@ -408,11 +431,23 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       const name =
         typeof payload.displayName === 'string' ? payload.displayName : 'Vườn';
       const details: string[] = [];
+      if (draft.operation === 'UPDATE') {
+        if (typeof payload.displayName === 'string') {
+          details.push(`tên ${payload.displayName}`);
+        }
+        if (typeof payload.communeCode === 'string') {
+          details.push('địa bàn mới');
+        }
+      }
       if (typeof payload.areaM2 === 'number') {
         details.push(`${payload.areaM2} m²`);
       }
       if (typeof payload.soilType === 'string') {
-        details.push(`đất ${payload.soilType}`);
+        details.push(
+          payload.soilType.startsWith('đất ')
+            ? payload.soilType
+            : `đất ${payload.soilType}`,
+        );
       }
       if (typeof payload.waterSource === 'string') {
         details.push(`nguồn nước ${payload.waterSource}`);
@@ -467,7 +502,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         when = ` ngày ${occurredAtRaw}`;
       }
       lines.push(
-        `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/khu vực đã chọn${when}.`,
+        `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/nơi đã chọn${when}.`,
       );
     }
   }

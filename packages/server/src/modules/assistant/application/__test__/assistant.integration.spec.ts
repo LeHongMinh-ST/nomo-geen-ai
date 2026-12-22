@@ -38,6 +38,7 @@ import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/p
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
+import { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
 import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import type {
@@ -60,6 +61,7 @@ import type {
 } from '../../domain/care-planning.port.js';
 import { AssistantService } from '../assistant.service.js';
 import { ContextBuilder } from '../context-builder.service.js';
+import { SessionContextService } from '../session-context.service.js';
 
 const TEST_DATABASE_URL = integrationDatabaseUrl();
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -236,6 +238,12 @@ function createHarness(prisma: PrismaService): Harness {
     ai,
     safety as unknown as SafetyDecisionPort,
     carePlanning as unknown as CarePlanningPort,
+    new SessionContextService(
+      advisoryRepo,
+      new PrismaDiagnosisHealthReader(prisma),
+      new PestDiseaseService(knowledgeRepo),
+      catalog,
+    ),
   );
 
   return {

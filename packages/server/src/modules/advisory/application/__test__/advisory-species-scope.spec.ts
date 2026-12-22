@@ -3,7 +3,7 @@ import type { ContextSnapshot } from '../../../../shared/context/context-snapsho
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeRepository } from '../../../knowledge/domain/knowledge.repository.js';
 import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
-import { AdvisoryService } from '../advisory.service.js';
+import { AdvisoryService, type DiagnosisFocus } from '../advisory.service.js';
 
 const unit = (id: string, speciesId: string, status = 'ACTIVE') => ({
   id,
@@ -11,8 +11,14 @@ const unit = (id: string, speciesId: string, status = 'ACTIVE') => ({
   status,
 });
 
-function setup(options: { chunkSpecies?: string; cites?: boolean } = {}) {
-  const { chunkSpecies = 'CROP_TOMATO', cites = true } = options;
+function setup(
+  options: { chunkSpecies?: string; cites?: boolean; conclusion?: string } = {},
+) {
+  const {
+    chunkSpecies = 'CROP_TOMATO',
+    cites = true,
+    conclusion = 'Tỉa lá bệnh.',
+  } = options;
   const catalog = new ReferenceCatalogService({
     listReferenceEntries: async (kind?: string) =>
       kind === 'SPECIES'
@@ -52,7 +58,7 @@ function setup(options: { chunkSpecies?: string; cites?: boolean } = {}) {
     catalog,
     {
       generateAnswer: async () => ({
-        conclusion: 'Tỉa lá bệnh.',
+        conclusion,
         steps: [],
         citedKnowledgeIds: cites ? ['k1'] : [],
         modelVersion: 'm',
@@ -64,7 +70,11 @@ function setup(options: { chunkSpecies?: string; cites?: boolean } = {}) {
   const ask = async (
     question: string,
     units: ReturnType<typeof unit>[] = [],
-    extra: { unitId?: string; speciesId?: string } = {},
+    extra: {
+      unitId?: string;
+      speciesId?: string;
+      diagnosis?: DiagnosisFocus;
+    } = {},
   ) => {
     const answer = await service.generateAnswer(
       { householdId: 'h' },
@@ -133,5 +143,51 @@ describe('AdvisoryService species scope', () => {
     );
     expect(result.answer.answerKind).toBe('FALLBACK');
     expect(result.answer.text).toContain('nêu rõ cây trồng hoặc vật nuôi');
+  });
+
+  const photo: DiagnosisFocus = {
+    label: 'Bệnh thán thư',
+    confidence: 0.72,
+    speciesIds: ['CROP_TOMATO'],
+    coveredSpeciesIds: ['CROP_TOMATO', 'CROP_CHILI'],
+    knowledgeItemId: 'k1',
+    nonChemicalSteps: ['Tránh tưới lên lá.', 'Loại bỏ lá bệnh.'],
+  };
+  const question = 'Bệnh thán thư chữa như nào';
+
+  it('says the answer rests on the photo and searches its species', async () => {
+    const result = await setup().ask(question, [], { diagnosis: photo });
+    expect(result.speciesIds).toEqual(['CROP_TOMATO']);
+    expect(result.answer.text).toContain(
+      'Theo ảnh vừa chẩn đoán: Bệnh thán thư (độ tin cậy 72%). Tỉa lá bệnh.',
+    );
+    expect(result.answer.text).not.toContain('cách xử lý chung');
+  });
+
+  it('gives only non-chemical general advice for a plant it was not written for', async () => {
+    const durian = { ...photo, speciesIds: [], cropName: 'sầu riêng' };
+    for (const options of [
+      { conclusion: 'Phun thuốc trừ nấm cho cây.' },
+      { cites: false },
+    ]) {
+      const { answer } = await setup(options).ask(question, [], {
+        diagnosis: durian,
+      });
+      expect(answer.answerKind).toBe('GROUNDED');
+      expect(answer.text).toContain('Tránh tưới lên lá.');
+      expect(answer.text).toContain('Loại bỏ lá bệnh.');
+      expect(answer.text).toContain('Chưa có hướng dẫn riêng cho sầu riêng');
+      expect(answer.text).toContain('Cà chua');
+      expect(answer.text).not.toContain('Phun');
+    }
+  });
+
+  it('does not fill in treatment steps for another kind of question', async () => {
+    const { answer } = await setup({ cites: false }).ask(
+      'Bệnh thán thư có lây không?',
+      [],
+      { diagnosis: { ...photo, speciesIds: [] } },
+    );
+    expect(answer.answerKind).toBe('FALLBACK');
   });
 });

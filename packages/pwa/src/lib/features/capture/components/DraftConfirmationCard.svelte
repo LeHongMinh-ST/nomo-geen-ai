@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
@@ -10,7 +11,11 @@
 
 	interface Props {
 		draft: EntityDraft;
-		contextLabel: string;
+		contextLabel?: string;
+		/** Short state tag under the title, e.g. "Chưa lưu". */
+		badge?: string;
+		/** Reassurance shown right above the save button. */
+		saveHint?: string;
 		title?: string;
 		loading?: boolean;
 		disabled?: boolean;
@@ -36,6 +41,8 @@
 	let {
 		draft,
 		contextLabel,
+		badge,
+		saveHint,
 		title = captureCopy.draft.title,
 		loading = false,
 		disabled = false,
@@ -106,20 +113,19 @@
 	class={`overflow-hidden rounded-card border-[1.5px] border-card-border bg-white text-ink ${className}`}
 	aria-busy={loading || undefined}
 >
-	<header class="flex items-start gap-3 border-b border-line-soft bg-mint-50 p-4">
-		<span class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-green-700 shadow-inset-ring">
-			<Icon name="chat" size={22} strokeWidth={1.75} />
-		</span>
-		<div class="flex min-w-0 flex-1 flex-col gap-1">
+	<header class="flex items-center gap-3 border-b border-line-soft bg-mint-50 px-4 py-3.5">
+		<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
 			<h2 class="type-card-title m-0 text-ink">{title}</h2>
-			<p class="m-0 type-caption text-ink-2">{contextLabel}</p>
-			{#if draft.draft_version !== undefined}
-				<span class="type-caption text-ink-2">{captureCopy.draft.draftVersion(draft.draft_version)}</span>
+			{#if badge}
+				<Badge compact tone="warn">{badge}</Badge>
+			{/if}
+			{#if contextLabel}
+				<p class="m-0 type-caption text-ink-2">{contextLabel}</p>
 			{/if}
 		</div>
 		{#if onReadAloud}
 			<Button
-				variant="tonal-green"
+				variant={readAloudSpeaking ? 'primary' : 'tonal-green'}
 				size="m"
 				disabled={busy || readAloudDisabled}
 				aria-label={readAloudSpeaking
@@ -128,13 +134,13 @@
 				aria-pressed={readAloudSpeaking}
 				onclick={onReadAloud}
 			>
-				<Icon name={readAloudSpeaking ? 'loa' : 'giong-noi'} size={16} strokeWidth={1.75} />
+				<Icon name={readAloudSpeaking ? 'x' : 'loa'} size={18} strokeWidth={1.85} />
 				{readAloudSpeaking ? captureCopy.draft.readAloudStop : captureCopy.draft.readAloud}
 			</Button>
 		{/if}
 	</header>
 
-	<div class="flex flex-col gap-3 p-4">
+	<div class="flex flex-col gap-3 px-4 pb-4 pt-1">
 		{#if loading}
 			<p class="m-0 type-caption text-ink-2" role="status">{captureCopy.draft.savingDraft}</p>
 		{/if}
@@ -148,7 +154,7 @@
 			/>
 		{/if}
 		{#if rows.length}
-			<div class="flex flex-col gap-2">
+			<div class="flex flex-col divide-y divide-line-soft">
 				{#each rows as row (row.key)}
 					<DraftEntityRow
 						{row}
@@ -175,7 +181,8 @@
 			<div class="rounded-block border border-line-soft bg-surface-tint p-3">
 				<DraftSchedulePreview items={draft.schedule_preview} />
 			</div>
-		{:else}
+		{:else if draft.schedule_preview && draft.bundle.some((item) => item.operation !== 'update')}
+			<!-- Only when a schedule was looked up and came back empty. -->
 			<DraftSchedulePreview items={[]} />
 		{/if}
 
@@ -201,6 +208,9 @@
 		{/if}
 
 		<div class="flex flex-col gap-2.5 pt-1">
+			{#if saveHint}
+				<p class="m-0 text-center type-caption text-ink-2">{saveHint}</p>
+			{/if}
 			<Button
 				variant="primary"
 				size="l"

@@ -111,7 +111,7 @@
 			type="button"
 			class="ng-btn"
 			aria-label="Sửa lịch nhắc chăm sóc"
-			onclick={() => void goto('/voice')}
+			onclick={() => void goto(`/voice?q=${encodeURIComponent(productionProfileCopy.plan.reschedulePrompt)}`)}
 			style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
 		>
 			<svg
