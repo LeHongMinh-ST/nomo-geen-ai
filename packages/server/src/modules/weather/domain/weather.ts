@@ -8,6 +8,8 @@ import { badRequest } from '../../../shared/errors/domain-error.js';
 export interface WeatherSnapshotInput {
   provinceCode: string;
   communeCode: string;
+  latitude?: number;
+  longitude?: number;
   observedAt: Date;
   validFrom: Date;
   validUntil: Date;
@@ -16,6 +18,39 @@ export interface WeatherSnapshotInput {
   daily?: unknown[];
   source: string;
   fetchedAt?: Date;
+}
+
+export interface WeatherCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Coordinates for a weather lookup are rounded to two decimals (about 1 km),
+ * the privacy boundary used across the app.
+ */
+export function normalizeWeatherCoordinates(
+  latitude: number | undefined,
+  longitude: number | undefined,
+): WeatherCoordinates | null {
+  if (latitude === undefined && longitude === undefined) return null;
+  if (latitude === undefined || longitude === undefined) {
+    throw badRequest('INVALID_LOCATION', 'Cần gửi đủ latitude và longitude.');
+  }
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    throw badRequest('INVALID_LOCATION', 'Tọa độ không hợp lệ.');
+  }
+  return {
+    latitude: Math.round(latitude * 100) / 100,
+    longitude: Math.round(longitude * 100) / 100,
+  };
 }
 
 export interface WeatherAlertInput {

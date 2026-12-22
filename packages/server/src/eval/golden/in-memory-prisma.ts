@@ -576,6 +576,8 @@ function defaultsFor(table: string, now: Date, nextSeq: () => number): Row {
       };
     case 'weatherSnapshot':
       return {
+        latitude: null,
+        longitude: null,
         hourly: [],
         daily: [],
         fetchedAt: now,

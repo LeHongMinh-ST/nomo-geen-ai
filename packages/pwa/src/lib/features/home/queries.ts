@@ -1,13 +1,50 @@
 import { queryOptions } from '@tanstack/svelte-query';
-import { api } from '#lib/kernel/api';
+import { api, type WeatherCurrentQuery } from '#lib/kernel/api';
 import { createOfflineCachedQueryFn } from '#lib/query/offline-cache.svelte';
+import { currentWeatherPosition } from './weather-location';
+
+export interface WeatherQueryLocation {
+	latitude?: number;
+	longitude?: number;
+	provinceCode?: string;
+	communeCode?: string;
+}
+
+const WEATHER_STALE_MS = 15 * 60_000;
+const WEATHER_POSITION_STALE_MS = 10 * 60_000;
+
+function weatherLocationSegment(location: WeatherQueryLocation | null): string {
+	if (!location) return 'default';
+	if (typeof location.latitude === 'number' && typeof location.longitude === 'number') {
+		return `gps:${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`;
+	}
+	if (location.provinceCode && location.communeCode) {
+		return `region:${location.provinceCode.toUpperCase()}:${location.communeCode.toUpperCase()}`;
+	}
+	return 'default';
+}
+
 export const homeQueryKeys = {
 	household: (householdId: string | null) =>
 		['household', householdId ?? 'anonymous', 'me'] as const,
-	weather: (householdId: string | null) =>
-		['weather', householdId ?? 'anonymous', 'current'] as const,
+	weatherPosition: () => ['weather', 'position'] as const,
+	weather: (householdId: string | null, location: WeatherQueryLocation | null = null) =>
+		['weather', householdId ?? 'anonymous', 'current', weatherLocationSegment(location)] as const,
 	careToday: (householdId: string | null) => ['care', householdId ?? 'anonymous', 'today'] as const,
 };
+
+/** Device position query: cached for ten minutes, never blocks the page. */
+export function weatherPositionQueryOptions() {
+	return queryOptions({
+		queryKey: homeQueryKeys.weatherPosition(),
+		queryFn: () => currentWeatherPosition(),
+		staleTime: WEATHER_POSITION_STALE_MS,
+		gcTime: 30 * 60_000,
+		retry: false,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+	});
+}
 
 /** Home profile query: display name + province/commune codes from GET /households/me. */
 export function householdQueryOptions(householdId: string | null) {
@@ -16,17 +53,46 @@ export function householdQueryOptions(householdId: string | null) {
 		queryFn: createOfflineCachedQueryFn(householdId, 'household', () => api.getHousehold()),
 		networkMode: 'always',
 		refetchOnReconnect: 'always',
+		staleTime: 24 * 60 * 60_000,
 	});
 }
 
-/** GET /weather/current without location args → backend uses household location. */
-export function weatherQueryOptions(householdId: string | null) {
+/**
+ * GET /weather/current at the device position when available, otherwise the
+ * declared household location. Both Home and /weather share this keyed cache.
+ */
+export function weatherQueryOptions(
+	householdId: string | null,
+	location: WeatherQueryLocation | null = null,
+	enabled = true,
+) {
+	const query: WeatherCurrentQuery | undefined = location
+		? {
+				...(typeof location.latitude === 'number' && typeof location.longitude === 'number'
+					? { latitude: location.latitude, longitude: location.longitude }
+					: {}),
+				...(location.provinceCode && location.communeCode
+					? {
+							provinceCode: location.provinceCode,
+							communeCode: location.communeCode,
+						}
+					: {}),
+			}
+		: undefined;
+	const segment = weatherLocationSegment(location);
 	return queryOptions({
-		queryKey: homeQueryKeys.weather(householdId),
-		queryFn: createOfflineCachedQueryFn(householdId, 'weather', () => api.currentWeather()),
+		queryKey: homeQueryKeys.weather(householdId, location),
+		queryFn: createOfflineCachedQueryFn(
+			householdId,
+			'weather',
+			() => api.currentWeather(query),
+			segment,
+		),
+		enabled,
 		networkMode: 'always',
 		refetchOnReconnect: 'always',
-		// Snapshot backend expires after WEATHER_REFRESH_MINUTES=60; refresh once an hour.
+		// Forecast snapshots change hourly; keep a 15-minute fresh cache across screens/reloads.
+		staleTime: WEATHER_STALE_MS,
 		refetchInterval: 60 * 60 * 1000,
 	});
 }
@@ -38,5 +104,6 @@ export function careTodayQueryOptions(householdId: string | null) {
 		queryFn: createOfflineCachedQueryFn(householdId, 'careToday', () => api.getCareToday()),
 		networkMode: 'always',
 		refetchOnReconnect: 'always',
+		staleTime: 60_000,
 	});
 }

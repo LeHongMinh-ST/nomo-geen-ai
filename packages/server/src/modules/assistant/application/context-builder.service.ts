@@ -324,6 +324,8 @@ export class ContextBuilder {
       where: {
         provinceCode: province,
         communeCode: commune,
+        latitude: null,
+        longitude: null,
         validUntil: { gt: now },
       },
       orderBy: { fetchedAt: 'desc' },

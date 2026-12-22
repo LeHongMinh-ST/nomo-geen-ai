@@ -20,6 +20,19 @@ export class PrismaWeatherRepository implements WeatherRepository {
       where: {
         provinceCode: provinceCode.toUpperCase(),
         communeCode: communeCode.toUpperCase(),
+        latitude: null,
+        longitude: null,
+        validUntil: { gt: now },
+      },
+      orderBy: { fetchedAt: 'desc' },
+    });
+  }
+
+  findFreshSnapshotAt(latitude: number, longitude: number, now: Date) {
+    return this.prisma.weatherSnapshot.findFirst({
+      where: {
+        latitude,
+        longitude,
         validUntil: { gt: now },
       },
       orderBy: { fetchedAt: 'desc' },
@@ -36,6 +49,8 @@ export class PrismaWeatherRepository implements WeatherRepository {
           id: uuidv7(),
           provinceCode: input.snapshot.provinceCode.toUpperCase(),
           communeCode: input.snapshot.communeCode.toUpperCase(),
+          latitude: input.snapshot.latitude ?? null,
+          longitude: input.snapshot.longitude ?? null,
           observedAt: input.snapshot.observedAt,
           validFrom: input.snapshot.validFrom,
           validUntil: input.snapshot.validUntil,

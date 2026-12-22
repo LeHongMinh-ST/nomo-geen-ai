@@ -17,6 +17,7 @@ export function notificationsQueryOptions(householdId: string | null) {
 	return queryOptions({
 		queryKey: key,
 		queryFn: () => api.listNotifications(),
+		staleTime: 60_000,
 	});
 }
 

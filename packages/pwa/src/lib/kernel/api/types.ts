@@ -319,6 +319,13 @@ export interface WeatherImpactMissingData {
 	fields: string[];
 }
 
+export interface WeatherCurrentQuery {
+	provinceCode?: string;
+	communeCode?: string;
+	latitude?: number;
+	longitude?: number;
+}
+
 export interface WeatherCurrentResponse {
 	available: boolean;
 	reason?: string;
@@ -1429,7 +1436,12 @@ export interface paths {
 	'/weather/current': {
 		get: {
 			parameters?: {
-				query?: { provinceCode?: string; communeCode?: string };
+				query?: {
+					provinceCode?: string;
+					communeCode?: string;
+					latitude?: number;
+					longitude?: number;
+				};
 			};
 			responses: {
 				200: JsonResponse<WeatherCurrentResponse>;

@@ -64,6 +64,7 @@ import type {
 	SubmitCaptureTurnRequest,
 	UpdateHouseholdRequest,
 	UpdatePreferencesRequest,
+	WeatherCurrentQuery,
 	WeatherCurrentResponse,
 } from './types';
 
@@ -113,10 +114,7 @@ export interface ApiClient {
 	createAdvisoryConversation(): Promise<AdvisoryConversation>;
 	getAdvisoryConversation(id: string): Promise<AdvisoryConversationDetail>;
 	closeAdvisoryConversation(id: string): Promise<AdvisoryConversation>;
-	currentWeather(query?: {
-		provinceCode?: string;
-		communeCode?: string;
-	}): Promise<WeatherCurrentResponse>;
+	currentWeather(query?: WeatherCurrentQuery): Promise<WeatherCurrentResponse>;
 	listNews(query?: {
 		category?: string;
 		regionCode?: string;
@@ -478,11 +476,10 @@ export function createApiClient({
 			);
 			return readResponse<SpeechTtsStatusResponse>(response);
 		},
-		currentWeather(query?: {
-			provinceCode?: string;
-			communeCode?: string;
-		}): Promise<WeatherCurrentResponse> {
-			return unwrap(client.GET('/weather/current', query ? { params: { query } } : undefined));
+		currentWeather(query?: WeatherCurrentQuery): Promise<WeatherCurrentResponse> {
+			return unwrap(
+				client.GET('/weather/current', query ? { params: { query: { ...query } } } : undefined),
+			);
 		},
 		listNews(query?: {
 			category?: string;

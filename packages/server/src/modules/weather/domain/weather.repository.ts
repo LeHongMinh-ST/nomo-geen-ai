@@ -12,6 +12,11 @@ export interface WeatherRepository {
     communeCode: string,
     now: Date,
   ): Promise<WeatherSnapshot | null>;
+  findFreshSnapshotAt(
+    latitude: number,
+    longitude: number,
+    now: Date,
+  ): Promise<WeatherSnapshot | null>;
   ingestSnapshot(
     input: {
       snapshot: WeatherSnapshotInput;

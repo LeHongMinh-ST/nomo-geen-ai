@@ -6,12 +6,28 @@ export type OfflineCacheResource = 'household' | 'weather' | 'careToday' | 'farm
 
 export const offlineCacheResources: Record<
 	OfflineCacheResource,
-	{ segment: string; ttlMs: number }
+	{ segment: string; ttlMs: number; staleMs: number }
 > = {
-	household: { segment: 'household:me', ttlMs: 24 * 60 * 60 * 1000 },
-	weather: { segment: 'weather:current', ttlMs: 2 * 60 * 60 * 1000 },
-	careToday: { segment: 'care:today', ttlMs: 6 * 60 * 60 * 1000 },
-	farmProfile: { segment: 'farm-records:profile', ttlMs: 24 * 60 * 60 * 1000 },
+	household: {
+		segment: 'household:me',
+		ttlMs: 24 * 60 * 60 * 1000,
+		staleMs: 24 * 60 * 60 * 1000,
+	},
+	weather: {
+		segment: 'weather:current',
+		ttlMs: 2 * 60 * 60 * 1000,
+		staleMs: 15 * 60_000,
+	},
+	careToday: {
+		segment: 'care:today',
+		ttlMs: 6 * 60 * 60 * 1000,
+		staleMs: 60_000,
+	},
+	farmProfile: {
+		segment: 'farm-records:profile',
+		ttlMs: 24 * 60 * 60 * 1000,
+		staleMs: 24 * 60 * 60 * 1000,
+	},
 };
 
 export interface OfflineCacheStatus {
@@ -25,9 +41,11 @@ const statusByKey = $state<Record<string, OfflineCacheStatus>>({});
 export function offlineCacheKey(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
+	discriminator?: string,
 ): string | null {
 	if (!householdId) return null;
-	return `household:${householdId}:${offlineCacheResources[resource].segment}`;
+	const segment = offlineCacheResources[resource].segment;
+	return `household:${householdId}:${discriminator ? `${segment}:${discriminator}` : segment}`;
 }
 
 export function offlineCacheStatus(key: string | null): OfflineCacheStatus | undefined {
@@ -63,11 +81,24 @@ async function runWithOfflineCache<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
+	discriminator?: string,
+	preferFreshCache = false,
 ): Promise<T> {
-	const key = offlineCacheKey(householdId, resource);
+	const key = offlineCacheKey(householdId, resource, discriminator);
 	if (!key || !householdId) return fetcher();
 	if (!isOfflineCacheHouseholdActive(householdId)) return fetcher();
-	const { ttlMs } = offlineCacheResources[resource];
+	const { ttlMs, staleMs } = offlineCacheResources[resource];
+	if (preferFreshCache) {
+		const cached = await readCache.read<T>(key);
+		if (
+			cached &&
+			isOfflineCacheHouseholdActive(householdId) &&
+			Date.now() - cached.updatedAt < staleMs
+		) {
+			statusByKey[key] = { updatedAt: cached.updatedAt, fromCache: true };
+			return cached.value;
+		}
+	}
 	try {
 		const data = await fetcher();
 		if (!isOfflineCacheHouseholdActive(householdId)) return data;
@@ -91,13 +122,17 @@ async function runWithOfflineCache<T>(
 	}
 }
 
-/** TanStack queryFn wrapper: cache successful reads, fall back to scoped cache when offline. */
+/**
+ * TanStack queryFn wrapper: serve fresh cached reads across reloads, otherwise
+ * fetch and cache; fall back to the scoped cache when offline.
+ */
 export function createOfflineCachedQueryFn<T>(
 	householdId: string | null | undefined,
 	resource: OfflineCacheResource,
 	fetcher: () => Promise<T>,
+	discriminator?: string,
 ): () => Promise<T> {
-	return () => runWithOfflineCache(householdId, resource, fetcher);
+	return () => runWithOfflineCache(householdId, resource, fetcher, discriminator, true);
 }
 
 /** Direct fetch wrapper with the same cache/TTL semantics (e.g. direct farm profile load). */

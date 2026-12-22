@@ -11,6 +11,7 @@ vi.mock('#lib/offline/read-cache', async (importOriginal) => {
 import { readCache } from '#lib/offline/read-cache';
 import {
 	clearOfflineCacheStatus,
+	createOfflineCachedQueryFn,
 	fetchWithOfflineCache,
 	formatOfflineCacheTime,
 	type OfflineCacheResource,
@@ -142,5 +143,19 @@ describe('offline read cache query wrapper', () => {
 		const result = await fetchWithOfflineCache(null, resource, async () => ({ temp: 1 }));
 		expect(result).toEqual({ temp: 1 });
 		expect(offlineCacheStatus(null)).toBeUndefined();
+	});
+
+	it('serves a fresh cached read without refetching and scopes discriminators', async () => {
+		const fetcher = vi.fn(async () => ({ temp: 27 }));
+		const query = createOfflineCachedQueryFn('hh-a', resource, fetcher, 'gps:10.78:106.70');
+		expect(await query()).toEqual({ temp: 27 });
+		expect(await query()).toEqual({ temp: 27 });
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(
+			offlineCacheStatus(offlineCacheKey('hh-a', resource, 'gps:10.78:106.70'))?.fromCache,
+		).toBe(true);
+		expect(offlineCacheKey('hh-a', resource, 'gps:10.78:106.70')).not.toBe(
+			offlineCacheKey('hh-a', resource, 'gps:21.03:105.83'),
+		);
 	});
 });

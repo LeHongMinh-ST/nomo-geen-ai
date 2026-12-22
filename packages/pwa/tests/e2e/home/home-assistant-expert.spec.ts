@@ -26,21 +26,21 @@ test.describe('Home giao diện cũ, điều hướng và ai entry', () => {
 	});
 
 	test('Home: Hỏi AI mở /voice, Xem 7 ngày mở /weather, Hồ sơ vườn mở /farm', async ({ page }) => {
+		const initialWeatherResponse = page.waitForResponse((response) =>
+			isApiResponse(response, '/weather/current', 'GET'),
+		);
 		await page.goto('/home');
+		const weatherPagePayload = await (await initialWeatherResponse).json();
 		await page.getByRole('button', { name: 'Hỏi AI', exact: true }).first().click();
 		await expect(page).toHaveURL(/\/voice$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
 
 		await page.goto('/home');
-		const weatherPageResponse = page.waitForResponse((response) =>
-			isApiResponse(response, '/weather/current', 'GET'),
-		);
 		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
-		const weatherPagePayload = await (await weatherPageResponse).json();
 		const temperature = weatherPagePayload.snapshot?.current?.temperature_2m;
 		if (typeof temperature === 'number') {
 			const label = `${Number.isInteger(temperature) ? temperature : temperature.toFixed(1)}°C`;

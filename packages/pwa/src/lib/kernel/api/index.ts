@@ -137,6 +137,7 @@ export type {
 	UpdateHouseholdRequest,
 	UpdatePreferencesRequest,
 	WeatherAlert,
+	WeatherCurrentQuery,
 	WeatherCurrentResponse,
 	WeatherImpact,
 	WeatherImpactMissingData,

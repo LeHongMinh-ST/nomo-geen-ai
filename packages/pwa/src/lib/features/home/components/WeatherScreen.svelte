@@ -1,31 +1,42 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, apiErrorMessage } from '#lib/kernel/api';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { authState } from '#lib/features/auth';
+	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
-	import { type WeatherView, weatherViewModel, weatherWarning } from '../model';
+	import { weatherViewModel, weatherWarning } from '../model';
+	import {
+		type WeatherQueryLocation,
+		weatherPositionQueryOptions,
+		weatherQueryOptions,
+	} from '../queries';
 
-	let weather = $state<WeatherView | null>(null);
-	let weatherError = $state('');
-	let loading = $state(true);
-
+	const household = $derived(authState.session?.household);
+	const householdId = $derived(household?.householdId ?? null);
+	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
+		if (positionQuery.isPending) return undefined;
+		const position = positionQuery.data ?? null;
+		if (position) {
+			return {
+				...position,
+				...(household
+					? { provinceCode: household.provinceCode, communeCode: household.communeCode }
+					: {}),
+			};
+		}
+		if (household) {
+			return { provinceCode: household.provinceCode, communeCode: household.communeCode };
+		}
+		return null;
+	});
+	const weatherQuery = createQuery(() =>
+		weatherQueryOptions(householdId, weatherLocation ?? null, weatherLocation !== undefined),
+	);
+	const weather = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
+	const weatherError = $derived(weatherQuery.error ? apiErrorMessage(weatherQuery.error) : '');
+	const loading = $derived(weatherQuery.isPending);
 	const banner = $derived(weatherWarning(weather));
 	const today = $derived(weather?.daily[0] ?? null);
-
-	async function loadWeather(): Promise<void> {
-		loading = true;
-		weatherError = '';
-		try {
-			weather = weatherViewModel(await api.currentWeather());
-		} catch (cause) {
-			weatherError = apiErrorMessage(cause);
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(() => {
-		void loadWeather();
-	});
 </script>
 
 <svelte:head>
@@ -84,7 +95,7 @@
 				<button
 					type="button"
 					class="ng-btn"
-					onclick={() => void loadWeather()}
+					onclick={() => void weatherQuery.refetch()}
 					style="margin-top:14px;height:40px;padding:0 18px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-size:15px;font-weight:500;"
 				>
 					Thử lại

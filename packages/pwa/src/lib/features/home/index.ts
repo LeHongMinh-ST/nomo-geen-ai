@@ -11,6 +11,8 @@ export {
 	careTodayQueryOptions,
 	homeQueryKeys,
 	householdQueryOptions,
+	type WeatherQueryLocation,
+	weatherPositionQueryOptions,
 	weatherQueryOptions,
 } from './queries';
 export {
@@ -20,3 +22,9 @@ export {
 	type ScanField,
 	setScanField,
 } from './scan-mode.svelte';
+export {
+	currentWeatherPosition,
+	roundWeatherCoordinate,
+	WEATHER_POSITION_DECIMALS,
+	type WeatherPosition,
+} from './weather-location';

@@ -867,6 +867,8 @@ export class CarePlanningService {
         where: {
           provinceCode,
           communeCode,
+          latitude: null,
+          longitude: null,
           validUntil: { gt: now },
         },
         orderBy: { fetchedAt: 'desc' },
@@ -1713,6 +1715,8 @@ export class CarePlanningService {
       where: {
         provinceCode: provinceCode.trim().toUpperCase(),
         communeCode: communeCode.trim().toUpperCase(),
+        latitude: null,
+        longitude: null,
         validUntil: { gt: now },
       },
       orderBy: { fetchedAt: 'desc' },

@@ -1058,6 +1058,8 @@ model WeatherSnapshot {
   id           String   @id @default(uuid(7)) @db.Uuid
   provinceCode String   @db.VarChar(10)
   communeCode  String   @db.VarChar(10)
+  latitude     Float?   @db.DoublePrecision
+  longitude    Float?   @db.DoublePrecision
   observedAt   DateTime
   validFrom    DateTime
   validUntil   DateTime
@@ -1069,6 +1071,7 @@ model WeatherSnapshot {
   createdAt    DateTime @default(now())
 
   @@index([provinceCode, communeCode, validUntil])
+  @@index([latitude, longitude, validUntil])
 }
 
 model WeatherAlert {

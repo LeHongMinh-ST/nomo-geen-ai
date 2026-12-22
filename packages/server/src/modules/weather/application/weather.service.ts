@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { WeatherAlert } from '@prisma/client';
+import type { WeatherAlert, WeatherSnapshot } from '@prisma/client';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
@@ -11,7 +11,9 @@ import {
   assertSnapshotFresh,
   assertSnapshotInput,
   normalizeAlert,
+  normalizeWeatherCoordinates,
   type WeatherAlertInput,
+  type WeatherCoordinates,
   type WeatherSnapshotInput,
 } from '../domain/weather.js';
 import {
@@ -107,13 +109,22 @@ export class WeatherService {
 
   async getCurrent(
     householdId: string,
-    query: { provinceCode?: string; communeCode?: string } = {},
+    query: {
+      provinceCode?: string;
+      communeCode?: string;
+      latitude?: number;
+      longitude?: number;
+    } = {},
   ) {
     let provinceCode = query.provinceCode?.trim().toUpperCase();
     let communeCode = query.communeCode?.trim().toUpperCase();
     if ((provinceCode && !communeCode) || (!provinceCode && communeCode)) {
       throw badRequest('INVALID_LOCATION', 'Cần gửi đủ mã tỉnh và mã xã.');
     }
+    const requestedCoordinates = normalizeWeatherCoordinates(
+      query.latitude,
+      query.longitude,
+    );
     if (!provinceCode || !communeCode) {
       const { household } = await this.households.getHousehold(householdId);
       provinceCode = household.provinceCode;
@@ -121,17 +132,20 @@ export class WeatherService {
     }
     const location = { provinceCode, communeCode };
     const now = this.clock.now();
-    let snapshot = await this.repo.findFreshSnapshot(
-      provinceCode,
-      communeCode,
-      now,
-    );
+    let snapshot: WeatherSnapshot | null = requestedCoordinates
+      ? await this.repo.findFreshSnapshotAt(
+          requestedCoordinates.latitude,
+          requestedCoordinates.longitude,
+          now,
+        )
+      : await this.repo.findFreshSnapshot(provinceCode, communeCode, now);
     let unavailableReason: string | null = null;
     if (!snapshot) {
       try {
         const refreshed = await this.refreshFromProvider(
           provinceCode,
           communeCode,
+          requestedCoordinates ?? undefined,
         );
         snapshot = refreshed.snapshot;
       } catch (error) {
@@ -163,7 +177,11 @@ export class WeatherService {
       }),
     ]);
     const freshSnapshot =
-      snapshot && assertSnapshotFresh(snapshot, now) ? snapshot : null;
+      snapshot && assertSnapshotFresh(snapshot, now)
+        ? requestedCoordinates
+          ? { ...snapshot, provinceCode, communeCode }
+          : snapshot
+        : null;
     const impact = evaluateWeatherImpact({
       now,
       snapshot: freshSnapshot,
@@ -230,15 +248,26 @@ export class WeatherService {
     };
   }
 
-  private async refreshFromProvider(provinceCode: string, communeCode: string) {
+  private async refreshFromProvider(
+    provinceCode: string,
+    communeCode: string,
+    requestedCoordinates?: WeatherCoordinates,
+  ) {
     let coordinates: { lat: number; lon: number } | null;
-    try {
-      coordinates = await this.catalog.getLocationCoordinates(
-        provinceCode,
-        communeCode,
-      );
-    } catch {
-      coordinates = null;
+    if (requestedCoordinates) {
+      coordinates = {
+        lat: requestedCoordinates.latitude,
+        lon: requestedCoordinates.longitude,
+      };
+    } else {
+      try {
+        coordinates = await this.catalog.getLocationCoordinates(
+          provinceCode,
+          communeCode,
+        );
+      } catch {
+        coordinates = null;
+      }
     }
     if (!coordinates) {
       throw badRequest(
@@ -253,8 +282,15 @@ export class WeatherService {
       longitude: coordinates.lon,
     });
     assertSnapshotInput(forecast.snapshot);
+    const snapshot: WeatherSnapshotInput = requestedCoordinates
+      ? {
+          ...forecast.snapshot,
+          latitude: requestedCoordinates.latitude,
+          longitude: requestedCoordinates.longitude,
+        }
+      : forecast.snapshot;
     return this.ingestSnapshotAndEvents(
-      forecast.snapshot,
+      snapshot,
       forecast.alerts.map((alert: WeatherAlertInput) => normalizeAlert(alert)),
     );
   }

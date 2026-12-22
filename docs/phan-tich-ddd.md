@@ -444,7 +444,7 @@ stateDiagram-v2
 
 **Command / Event:** `RefreshWeatherForLocation`, `IngestSnapshot`, `NormalizeAlerts`, `ExpireOldSnapshots`; `WeatherSnapshotUpdated`, `WeatherAlertRaised`, `WeatherAlertExpired`.
 
-**Triển khai backend (2026-12-17):** `WeatherRefreshScheduler` refresh snapshot cho từng tỉnh/xã có hộ `ACTIVE` theo TTL `WEATHER_REFRESH_MINUTES`; provider `open-meteo` (alert feed `WEATHER_ALERTS_URL` tùy chọn) hoặc `local` tất định chỉ khi được chọn làm primary dev; provider lỗi → trả `available=false`, không ghi dữ liệu giả. Alert từ provider dedupe (`source + externalAlertId + validFrom`) → outbox `weather.alert.raised` → Notifications dedupe theo hộ (`WEATHER_ALERT` + `sourceEventId`), lọc vị trí/preference (trừ `URGENT`). Seed dev không tạo snapshot/cảnh báo thời tiết giả (tránh che provider thật); test bơm dữ liệu cố định qua `POST /weather/ingest`.
+**Triển khai backend (2026-12-17):** `WeatherRefreshScheduler` refresh snapshot cho từng tỉnh/xã có hộ `ACTIVE` theo TTL `WEATHER_REFRESH_MINUTES`; `GET /weather/current` nhận tùy chọn `latitude`/`longitude` đã làm tròn 2 chữ số thập phân để tra snapshot riêng theo tọa độ, fallback tọa độ danh mục tỉnh/xã của hộ; provider `open-meteo` (alert feed `WEATHER_ALERTS_URL` tùy chọn) hoặc `local` tất định chỉ khi được chọn làm primary dev; provider lỗi → trả `available=false`, không ghi dữ liệu giả. Alert từ provider dedupe (`source + externalAlertId + validFrom`) → outbox `weather.alert.raised` → Notifications dedupe theo hộ (`WEATHER_ALERT` + `sourceEventId`), lọc vị trí/preference (trừ `URGENT`). Seed dev không tạo snapshot/cảnh báo thời tiết giả (tránh che provider thật); test bơm dữ liệu cố định qua `POST /weather/ingest`.
 
 ---
 

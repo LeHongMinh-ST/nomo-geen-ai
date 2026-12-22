@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { PrimaryBottomNav } from '#lib/components';
-	import { authState, refreshHousehold } from '#lib/features/auth';
-	import { api, apiErrorMessage } from '#lib/kernel/api';
+	import { authState } from '#lib/features/auth';
+	import { notificationsQueryOptions } from '#lib/features/notifications';
+	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -10,18 +12,19 @@
 		type CareTaskView,
 		careTodayViewModel,
 		resolveLocationLabel,
-		type WeatherView,
 		weatherViewModel,
 		weatherWarning,
 	} from '../model';
+	import {
+		careTodayQueryOptions,
+		type WeatherQueryLocation,
+		weatherPositionQueryOptions,
+		weatherQueryOptions,
+	} from '../queries';
 	import { getScanField, parseScanField, type ScanField } from '../scan-mode.svelte';
 
-	let weather = $state<WeatherView | null>(null);
-	let weatherError = $state('');
-	let unreadCount = $state(0);
-	let careGroups = $state<CareGroupView[]>([]);
-
 	const household = $derived(authState.session?.household);
+	const householdId = $derived(household?.householdId ?? null);
 	const userName = $derived(household?.displayName?.trim() || 'Người dùng NomoGreen');
 	const avatarInitial = $derived(userName.charAt(0).toUpperCase() || 'N');
 	const locationLabel = $derived(
@@ -33,6 +36,32 @@
 		if (hour < 18) return 'Chào buổi chiều,';
 		return 'Chào buổi tối,';
 	});
+
+	const positionQuery = createQuery(() => weatherPositionQueryOptions());
+	const weatherLocation = $derived.by((): WeatherQueryLocation | null | undefined => {
+		if (positionQuery.isPending) return undefined;
+		const position = positionQuery.data ?? null;
+		if (position) {
+			return {
+				...position,
+				...(household
+					? { provinceCode: household.provinceCode, communeCode: household.communeCode }
+					: {}),
+			};
+		}
+		if (household) {
+			return { provinceCode: household.provinceCode, communeCode: household.communeCode };
+		}
+		return null;
+	});
+	const weatherQuery = createQuery(() =>
+		weatherQueryOptions(householdId, weatherLocation ?? null, weatherLocation !== undefined),
+	);
+	const careQuery = createQuery(() => careTodayQueryOptions(householdId));
+	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
+
+	const weather = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
+	const weatherError = $derived(weatherQuery.error ? apiErrorMessage(weatherQuery.error) : '');
 	const weatherHumidity = $derived(
 		weather?.metrics.find((metric) => metric.label.includes('Độ ẩm'))?.value ?? '--',
 	);
@@ -40,37 +69,21 @@
 		weather?.metrics.find((metric) => metric.label.includes('Mưa'))?.value ?? '--',
 	);
 	const warning = $derived(weatherWarning(weather));
+	const unreadCount = $derived(notificationsQuery.data?.unreadCount ?? 0);
+	const careGroups = $derived.by((): CareGroupView[] => {
+		const response = careQuery.data;
+		if (!response) return [];
+		const { groups } = careTodayViewModel(response);
+		return (['overdue', 'today', 'tomorrow'] as const)
+			.map((key) => groups.find((group) => group.key === key))
+			.filter((group) => group !== undefined && group.tasks.length > 0) as CareGroupView[];
+	});
 
 	onMount(() => {
 		const taskId = page.url.searchParams.get('taskId')?.trim();
 		if (taskId) {
 			void goto(`/farm?taskId=${encodeURIComponent(taskId)}`, { replaceState: true });
-			return;
 		}
-		void refreshHousehold().catch(() => {});
-		void api
-			.currentWeather()
-			.then((response) => {
-				weather = weatherViewModel(response);
-			})
-			.catch((cause) => {
-				weatherError = apiErrorMessage(cause);
-			});
-		void api
-			.listNotifications()
-			.then((response) => {
-				unreadCount = response.unreadCount;
-			})
-			.catch(() => {});
-		void Promise.resolve()
-			.then(() => api.getCareToday())
-			.then((response) => {
-				const { groups } = careTodayViewModel(response);
-				careGroups = (['overdue', 'today', 'tomorrow'] as const)
-					.map((key) => groups.find((group) => group.key === key))
-					.filter((group) => group !== undefined && group.tasks.length > 0) as CareGroupView[];
-			})
-			.catch(() => {});
 	});
 
 	const slides: Array<{

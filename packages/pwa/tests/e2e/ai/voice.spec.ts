@@ -61,15 +61,15 @@ test.describe('Home dashboard', () => {
 	});
 
 	test('nút Xem 7 ngày mở trang thời tiết 7 ngày', async ({ page }) => {
-		await page.goto('/home');
-		const weatherPageResponse = page.waitForResponse((response) =>
+		const initialWeatherResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
+		await page.goto('/home');
+		const weatherPagePayload = await (await initialWeatherResponse).json();
 		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
-		const weatherPagePayload = await (await weatherPageResponse).json();
 		expect(weatherPagePayload.available).toBe(true);
 		const temperature = weatherPagePayload.snapshot?.current?.temperature_2m;
 		if (typeof temperature === 'number') {

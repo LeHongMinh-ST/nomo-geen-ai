@@ -3,10 +3,13 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsISO8601,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -106,6 +109,30 @@ export class CurrentWeatherQueryDto {
   @IsString()
   @MaxLength(10)
   communeCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Vĩ độ đã làm tròn 2 chữ số thập phân.',
+    minimum: -90,
+    maximum: 90,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @ApiPropertyOptional({
+    description: 'Kinh độ đã làm tròn 2 chữ số thập phân.',
+    minimum: -180,
+    maximum: 180,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
 }
 
 export class IngestWeatherAlertDto {
