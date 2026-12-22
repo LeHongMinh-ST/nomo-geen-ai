@@ -39,6 +39,7 @@ const CODE_MESSAGES: Record<string, string> = {
 	MEDIA_TOO_LARGE: 'Ảnh vượt quá dung lượng cho phép.',
 	MEDIA_UNSUPPORTED_IMAGE: 'Ảnh phải là JPEG, PNG hoặc WebP hợp lệ.',
 	MEDIA_MIME_MISMATCH: 'Định dạng ảnh không khớp nội dung tệp.',
+	FST_ERR_CTP_INVALID_MEDIA_TYPE: 'Định dạng tệp gửi lên không được hỗ trợ. Vui lòng thử lại.',
 	MEDIA_NOT_FOUND: 'Không tìm thấy ảnh.',
 	MEDIA_FORBIDDEN: 'Bạn không có quyền truy cập ảnh này.',
 	MEDIA_EXPIRED: 'Ảnh đã hết hạn lưu trữ.',
@@ -80,6 +81,7 @@ function statusMessage(status: number): string {
 	if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
 	if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu.';
 	if (status === 409) return 'Dữ liệu đã thay đổi hoặc trùng yêu cầu. Vui lòng thử lại.';
+	if (status === 415) return 'Định dạng dữ liệu gửi lên không được hỗ trợ.';
 	if (status === 422) return 'Dữ liệu gửi lên chưa hợp lệ.';
 	if (status === 429) return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.';
 	if (status >= 500) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';

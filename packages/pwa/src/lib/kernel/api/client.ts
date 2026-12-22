@@ -180,14 +180,28 @@ async function unwrap<T>(promise: ApiResult<T>): Promise<T> {
 }
 
 /**
- * iOS 26 WebKit can drop the body of a multipart request when FormData carries
- * a disk-backed File (photo picker / IndexedDB restore) and a service worker
- * controls the page, sending Content-Length: 0. Reading the bytes in the page
- * and appending a fresh in-memory Blob avoids that path.
+ * Build the multipart body ourselves instead of relying on FormData. iOS 26
+ * WebKit can drop or mislabel the Content-Type of a FormData upload wrapped in
+ * a Request (Fastify then answers 415 Unsupported Media Type) when the File
+ * comes from the photo picker or an IndexedDB restore. An explicit body and
+ * Content-Type header keep the upload valid on every client.
  */
-async function appendUploadBlob(form: FormData, blob: Blob, filename: string): Promise<void> {
+async function buildMultipartUpload(
+	blob: Blob,
+	filename: string,
+	fieldName = 'file',
+): Promise<{ body: Blob; contentType: string }> {
 	const bytes = await blob.arrayBuffer();
-	form.append('file', new Blob([bytes], { type: blob.type }), filename);
+	const boundary = `----NomoGreen${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+	const partType = blob.type || 'application/octet-stream';
+	const safeFilename = filename.replace(/[\\r\\n"]/g, '_');
+	const head = `--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${safeFilename}"\r\nContent-Type: ${partType}\r\n\r\n`;
+	const tail = `\r\n--${boundary}--\r\n`;
+	const contentType = `multipart/form-data; boundary=${boundary}`;
+	return {
+		body: new Blob([head, bytes, tail], { type: contentType }),
+		contentType,
+	};
 }
 
 function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown) {
@@ -454,11 +468,11 @@ export function createApiClient({
 						: audio.type.includes('ogg')
 							? 'ogg'
 							: 'webm';
-			const form = new FormData();
-			await appendUploadBlob(form, audio, filename ?? `capture-audio.${extension}`);
+			const upload = await buildMultipartUpload(audio, filename ?? `capture-audio.${extension}`);
 			const request = new Request(`${baseUrl}/speech/asr/upload`, {
 				method: 'POST',
-				body: form,
+				headers: { 'content-type': upload.contentType },
+				body: upload.body,
 				credentials: 'include',
 			});
 			const response = await apiFetch(request);
@@ -613,13 +627,13 @@ export function createApiClient({
 			filename = 'diagnosis-photo.jpg',
 			purpose = 'DIAGNOSIS_PHOTO',
 		): Promise<MediaAssetResponse> {
-			const form = new FormData();
-			await appendUploadBlob(form, file, filename);
+			const upload = await buildMultipartUpload(file, filename);
 			const request = new Request(
 				`${baseUrl}/media-assets?purpose=${encodeURIComponent(purpose)}`,
 				{
 					method: 'POST',
-					body: form,
+					headers: { 'content-type': upload.contentType },
+					body: upload.body,
 					credentials: 'include',
 				},
 			);

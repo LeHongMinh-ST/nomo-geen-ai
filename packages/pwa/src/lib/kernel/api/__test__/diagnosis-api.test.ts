@@ -171,7 +171,7 @@ describe('API client diagnosis endpoints', () => {
 		expect(firstRequest?.credentials).toBe('include');
 	});
 
-	it('copies a picked File into memory before building the multipart upload', async () => {
+	it('builds an explicit in-memory multipart body with its boundary header', async () => {
 		class TrackedFile extends File {
 			reads = 0;
 			override async arrayBuffer(): Promise<ArrayBuffer> {
@@ -181,13 +181,19 @@ describe('API client diagnosis endpoints', () => {
 		}
 		setAccessToken('access-1');
 		const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
-		const file = new TrackedFile([bytes], 'photo.jpg', { type: 'image/jpeg' });
+		const file = new TrackedFile([bytes], 'photo "1".jpg', { type: 'image/jpeg' });
 		const fetchImpl = vi.fn(async (request: Request) => {
-			expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/);
-			const form = await request.clone().formData();
+			const contentType = request.headers.get('content-type') ?? '';
+			expect(contentType).toMatch(/^multipart\/form-data; boundary=----NomoGreen[0-9a-f]+$/);
+			const raw = await request.clone().text();
+			expect(raw).toContain(
+				'Content-Disposition: form-data; name="file"; filename="photo _1_.jpg"',
+			);
+			expect(raw).toContain('Content-Type: image/jpeg');
+			const form = await request.formData();
 			const uploaded = form.get('file');
 			expect(uploaded).toBeInstanceOf(File);
-			expect((uploaded as File).name).toBe('photo.jpg');
+			expect((uploaded as File).name).toBe('photo _1_.jpg');
 			expect(Array.from(new Uint8Array(await (uploaded as File).arrayBuffer()))).toEqual(
 				Array.from(bytes),
 			);
@@ -195,7 +201,7 @@ describe('API client diagnosis endpoints', () => {
 		});
 		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
 
-		await client.uploadMediaAsset(file, 'photo.jpg', 'DIAGNOSIS_PHOTO');
+		await client.uploadMediaAsset(file, 'photo "1".jpg', 'DIAGNOSIS_PHOTO');
 
 		expect(file.reads).toBe(1);
 	});
