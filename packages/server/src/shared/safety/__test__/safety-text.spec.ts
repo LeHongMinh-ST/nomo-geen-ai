@@ -12,6 +12,9 @@ describe('isPrescriptionRequest', () => {
     'Thuốc trừ sâu nào phun cho lúa?',
     'Phun thuốc liều bao nhiêu cho cải?',
     'Dùng Regent mấy gói một sào?',
+    'Chưa dùng thuốc gì, giờ nên phun thuốc gì',
+    'Chưa dùng thuốc gì, liều bao nhiêu là đủ',
+    'Không dùng thuốc gì có được không?',
   ])('blocks prescription/usage request: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(true);
   });
@@ -21,6 +24,8 @@ describe('isPrescriptionRequest', () => {
     'Tôi đã bón phân hôm qua, khi nào thu hoạch được?',
     'Bao nhiêu ngày sau khi phun thì thu hoạch được?',
     'Sâu tơ trên cải ngọt xử lý thế nào?',
+    'Trước đây có bón phân chuồng, chưa dùng thuốc gì',
+    'Vườn chưa từng phun thuốc trừ sâu nào',
   ])('allows consequence or general question: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(false);
   });

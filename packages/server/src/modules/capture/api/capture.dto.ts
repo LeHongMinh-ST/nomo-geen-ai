@@ -2,18 +2,28 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OutputType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDefined,
   IsEnum,
   IsIn,
   IsInt,
+  IsISO8601,
+  IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { HARVEST_UNITS } from '../../../shared/text/harvest-text.js';
+import {
+  HARVEST_PURPOSES,
+  HARVEST_QUALITIES,
+} from '../../farm-records/domain/harvest.js';
 
 export class CreateCaptureSessionDto {
   @ApiPropertyOptional()
@@ -140,6 +150,53 @@ export class RecordCareTaskApplicationDto {
   @IsString()
   @MaxLength(160)
   idempotencyKey?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class RecordHarvestDto {
+  @ApiProperty({ description: 'Mã do máy tạo, gửi lại không bị ghi trùng.' })
+  @IsUUID()
+  id!: string;
+
+  @ApiProperty()
+  @IsUUID()
+  unitId!: string;
+
+  @ApiProperty({ example: '2026-12-22' })
+  @IsISO8601({ strict: true })
+  harvestedAt!: string;
+
+  @ApiPropertyOptional({ example: 5 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsPositive()
+  @Max(1_000_000)
+  quantity?: number;
+
+  @ApiPropertyOptional({ enum: HARVEST_UNITS })
+  @IsOptional()
+  @IsIn(HARVEST_UNITS)
+  quantityUnit?: string;
+
+  @ApiPropertyOptional({ enum: HARVEST_QUALITIES })
+  @IsOptional()
+  @IsIn(HARVEST_QUALITIES)
+  quality?: string;
+
+  @ApiPropertyOptional({ enum: HARVEST_PURPOSES })
+  @IsOptional()
+  @IsIn(HARVEST_PURPOSES)
+  purpose?: string;
+
+  @ApiPropertyOptional({ description: 'Đã thu hết, kết thúc vụ này.' })
+  @IsOptional()
+  @IsBoolean()
+  finished?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

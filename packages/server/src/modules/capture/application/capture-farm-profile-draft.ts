@@ -2,6 +2,7 @@ import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
+import { householdGoalLabel } from '../../../shared/household/household-profile.js';
 import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
 import type { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
@@ -59,7 +60,12 @@ export async function buildFarmProfileDrafts(
           ? textValue
           : undefined;
     const trimmed = raw?.trim();
-    if (trimmed) addField(field, trimmed);
+    if (trimmed) {
+      addField(
+        field,
+        field === 'purpose' ? householdGoalLabel(trimmed) : trimmed,
+      );
+    }
   }
   const area = spokenArea(ctx.item, ctx.text, deps.areaRegion);
   if (area) {

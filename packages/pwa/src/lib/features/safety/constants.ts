@@ -258,6 +258,8 @@ export const safetyCopy = {
 		] as { value: HarvestPurpose; label: string }[],
 		continuousLabel: 'Thu liên tục (trứng/sữa)',
 		continuousHint: 'Mỗi ngày ghi một lượt; hệ thống cộng dồn theo tháng.',
+		finishedLabel: 'Đã thu hết, kết thúc vụ này',
+		finishedHint: 'Lịch chăm sóc và nhắc việc của cây, con này sẽ dừng.',
 		noteLabel: 'Ghi chú (không bắt buộc)',
 		notePlaceholder: 'Ví dụ: thu buổi sáng, còn 2 kg cho bữa trưa…',
 		submit: 'Lưu thu hoạch',
@@ -484,6 +486,7 @@ export const defaultHarvestUnits: UnitOption[] = [
 	{ value: 'quả', label: 'quả' },
 	{ value: 'lít', label: 'lít' },
 	{ value: 'trứng', label: 'trứng' },
+	{ value: 'con', label: 'con' },
 ];
 
 export const defaultSymptomQuestions: SymptomQuestion[] = [

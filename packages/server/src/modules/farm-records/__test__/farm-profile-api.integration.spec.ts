@@ -285,6 +285,8 @@ describeDb('FarmRecords profile API integration', () => {
         'areaSummary',
         'care',
         'farm',
+        'growth',
+        'harvest',
         'health',
         'plan',
         'safety',

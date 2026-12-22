@@ -13,6 +13,13 @@ export function addDaysToDateString(date: string, days: number): string {
   return base.toISOString().slice(0, 10);
 }
 
+export function daysBetweenDateStrings(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86_400_000,
+  );
+}
+
 /** Prisma `@db.Date` values are stored as UTC midnight of the business date. */
 export function dateStringToUtcDate(date: string): Date {
   return new Date(`${date}T00:00:00.000Z`);

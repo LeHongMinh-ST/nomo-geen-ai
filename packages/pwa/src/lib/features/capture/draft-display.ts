@@ -38,9 +38,20 @@ const HIDDEN_KEYS: Record<string, true> = {
 	wantedType: true,
 	wantedUnitId: true,
 	timePrecision: true,
+	quantityUnit: true,
+	quantityApprox: true,
+	quantityUnknown: true,
+	qualityUnknown: true,
+	careTaskId: true,
+	careTaskIds: true,
+	careTaskOptions: true,
+	careTaskChoice: true,
 };
 
-const LEAD_KEYS: Record<string, number> = { speciesLabel: 1, eventType: 1, note: -1 };
+/** Already said by the row title or of no use to the farmer. */
+const HARVEST_TITLE_KEYS: Record<string, true> = { eventType: true, outputType: true };
+
+const LEAD_KEYS: Record<string, number> = { speciesLabel: 1, eventType: 1, unitLabel: 1, note: -1 };
 
 /** Fields that mean a day; the stored hour is only a placeholder. */
 const DAY_ONLY_KEYS: Record<string, true> = { startDate: true, expectedStartAt: true };
@@ -120,6 +131,8 @@ function formatFieldValue(key: string, value: unknown): string {
 			return METHOD_LABELS[value] ?? readable(value);
 		}
 		if (key === 'event_type' || key === 'eventType') return EVENT_LABELS[value] ?? readable(value);
+		if (key === 'quality') return captureCopy.draftDisplay.qualities[value] ?? readable(value);
+		if (key === 'purpose') return captureCopy.draftDisplay.purposes[value] ?? readable(value);
 		if (key === 'status') {
 			return captureCopy.draftDisplay.unitStatuses[value] ?? readable(value);
 		}
@@ -133,6 +146,7 @@ function formatFieldValue(key: string, value: unknown): string {
 
 function entityLabel(item: EntityDraftBundleItem): string {
 	if (item.payload.intent === 'reschedule_care_task') return captureCopy.draftDisplay.reschedule;
+	if (item.payload.intent === 'record_harvest') return captureCopy.draftDisplay.harvest;
 	if (
 		item.entity_type === 'SITE' &&
 		(item.payload.siteType === 'CHUONG' || item.payload.siteType === 'AO')
@@ -217,6 +231,8 @@ export function formatDraftRows(
 		for (const [key, value] of entries) {
 			if (HIDDEN_KEYS[key]) continue;
 			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
+			if ((key === 'unitId' || key === 'siteId') && item.payload.unitLabel) continue;
+			if (item.payload.intent === 'record_harvest' && HARVEST_TITLE_KEYS[key]) continue;
 			// The row title already says "Cây trồng" / "Chăn nuôi".
 			if (key === 'domain' && item.payload.intent === 'create_crop_planting') continue;
 			renderedKeys.add(key);
@@ -232,7 +248,11 @@ export function formatDraftRows(
 				item.payload.timePrecision !== 'EXACT';
 			const formatted = dayOnly ? formatDate(value, true) : formatFieldValue(key, value);
 			const isArea = key === 'area_m2' || key === 'areaM2';
-			const suffix = isArea ? ` m²` : '';
+			const suffix = isArea
+				? ` m²`
+				: key === 'quantity' && typeof item.payload.quantityUnit === 'string'
+					? ` ${item.payload.quantityUnit}`
+					: '';
 			const provenance = provenanceForField(draft.field_provenance, bundleIndex, key);
 			const statusPrefix =
 				provenance?.status === 'approx' || (isArea && approxArea)

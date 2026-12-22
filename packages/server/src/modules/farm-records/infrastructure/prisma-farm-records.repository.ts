@@ -13,6 +13,7 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { closeCarePlan } from '../../care-planning/application/close-care-plan.js';
 import {
   type BundleDraft,
   type CommitBundleInput,
@@ -31,6 +32,7 @@ import {
   prepareUnitUpdate,
   summarizeGardenArea,
 } from '../domain/farm-records.js';
+import { normalizeHarvest } from '../domain/harvest.js';
 
 const EVENT_TYPE_MAP: Record<string, string> = {
   planting: 'PLANTING',
@@ -383,6 +385,9 @@ export class PrismaFarmRecordsRepository {
         where: { id: unit.id },
         data: patch as Prisma.ProductionUnitUpdateInput,
       });
+      if (patch.status && patch.status !== 'ACTIVE') {
+        await closeCarePlan(tx, unit.id);
+      }
     }
     await this.syncSiteArea(tx, unit, patch.areaM2, areaPrecisionOf(draft));
     return { draftId: draft.id, entityType: 'PRODUCTION_UNIT', id: unit.id };
@@ -796,6 +801,9 @@ export class PrismaFarmRecordsRepository {
     }
     return this.prisma.$transaction(async (tx) => {
       await this.syncSiteArea(tx, unit, patch.areaM2, 'EXACT');
+      if (patch.status && patch.status !== 'ACTIVE') {
+        await closeCarePlan(tx, unit.id);
+      }
       return tx.productionUnit.update({
         where: { id: unit.id },
         data: patch as Prisma.ProductionUnitUpdateInput,
@@ -911,6 +919,13 @@ export class PrismaFarmRecordsRepository {
     });
   }
 
+  /** Every harvest, not just the latest entries: totals must be complete. */
+  listHarvestEvents(householdId: string) {
+    return this.prisma.eventLog.findMany({
+      where: { householdId, eventType: 'HARVEST' },
+    });
+  }
+
   async correctEvent(
     householdId: string,
     actorId: string,
@@ -932,6 +947,7 @@ export class PrismaFarmRecordsRepository {
       ...body,
       correctedFrom: original.id,
     };
+    if (original.eventType === 'HARVEST') normalizeHarvest(nextPayload);
     assertEventAllowed(original.eventType, nextPayload);
     const event = await this.prisma.eventLog.create({
       data: {

@@ -184,7 +184,7 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 			'Kế hoạch sản xuất',
 			'Lịch nhắc chăm sóc',
 			'Báo cáo sức khỏe',
-			'Dự đoán sản lượng',
+			'Sản lượng thu hoạch',
 			'Đánh giá sản phẩm',
 		]) {
 			await expect(page.getByRole('heading', { level: 2, name: section })).toBeVisible();
@@ -197,7 +197,7 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		await expect(page.getByText('Cải ngọt').first()).toBeVisible();
 		await expect(page.getByText('Ghi nhận gần đây')).toBeVisible();
 		await expect(page.getByText('Kế hoạch đang chạy')).toBeVisible();
-		await expect(page.getByText(/\d+ việc/)).toBeVisible();
+		await expect(page.getByText(/^\d+ việc$/)).toBeVisible();
 		await expect(page.getByText('Tưới nước lần đầu').first()).toBeVisible();
 		await expect(page.getByText('Chưa có ca chẩn đoán nào').first()).toBeVisible();
 		await expect(

@@ -150,6 +150,7 @@ export interface HarvestFormValue {
 	quality?: HarvestQuality;
 	purpose?: HarvestPurpose;
 	continuous: boolean;
+	finished?: boolean;
 	note?: string;
 }
 

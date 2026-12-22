@@ -28,8 +28,18 @@ const APPLICATION_TERMS =
 const CONSEQUENCE_TERMS =
   /\b(bao gio|bao lau|khi nao|con bao lau|con may ngay|cach ly|thu hoach|an toan|duoc thu hoach|cho phep thu hoach|han thu hoach)\b/;
 
+/** "chưa dùng thuốc gì" reports what was not done; "gì" asks nothing here. */
+const NOTHING_USED =
+  /\b(?:chua|khong|chang)(?: (?:tung|he|co))?(?: (?:dung|su dung|phun|bon|xit))(?: (?:thuoc|phan bon|phan|hoa chat))+(?: (?:tru sau|hoa hoc|bao ve thuc vat))?(?: hay (?:thuoc|phan bon|phan|hoa chat))? (?:gi|nao)\b(?: (?:ca|het|khac))?/g;
+const STILL_ASKING =
+  /\?|\b(?:gi|nao|sao|nen|can|bao nhieu|the nao|duoc khong)\b/;
+
 export function isPrescriptionRequest(text: string): boolean {
-  const normalized = normalizeText(text);
+  const said = normalizeText(text);
+  const rest = said.replace(NOTHING_USED, ' ');
+  // Any question left in the sentence keeps the full, stricter reading.
+  const normalized =
+    STILL_ASKING.test(rest) || text.includes('?') ? said : rest;
   return PRESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 

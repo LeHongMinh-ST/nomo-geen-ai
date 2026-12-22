@@ -236,6 +236,8 @@ export interface CaptureCommitResponse {
 	sessionId: string;
 	status: string;
 	createdRefs: CreatedCaptureRef[];
+	/** New crops or animals that have an approved schedule and no plan yet. */
+	planSuggestions?: { unitId: string; speciesLabel: string; siteName: string }[];
 	idempotencyKey: string;
 	committedAt: string;
 }
@@ -937,6 +939,7 @@ export interface FarmProfilePlanBlock {
 	available: boolean;
 	items: FarmProfilePlanTask[];
 	activePlan: FarmProfileActivePlan | null;
+	activePlans?: FarmProfileActivePlan[];
 	tasks: FarmProfilePlanTask[];
 }
 
@@ -982,11 +985,78 @@ export interface GardenAreaSummary {
 	sitesWithoutArea: number;
 }
 
+export interface FarmUnitGrowth {
+	unitId: string;
+	speciesLabel: string;
+	siteName: string;
+	startDate: string;
+	/** Negative when the crop is planned for a later day. */
+	ageDays: number;
+	hasPlan: boolean;
+	canPlan: boolean;
+	/** Null when no approved template covers this crop or animal. */
+	growth: {
+		estimated: true;
+		ageDays: number;
+		stages: { label: string; startDay: number }[];
+		stageIndex: number;
+		expectedHarvestDate: string | null;
+	} | null;
+}
+
+export type HarvestSafetyStatus = 'CLEAR' | 'UNKNOWN' | 'WITHIN_WITHHOLD';
+
+export interface FarmHarvestRecord {
+	eventId: string;
+	unitId: string;
+	harvestedAt: string;
+	timePrecision: string;
+	quantity: number | null;
+	quantityUnit: string | null;
+	quantityApprox: boolean;
+	quality: string | null;
+	purpose: string | null;
+	safety: HarvestSafetyStatus;
+	safeFrom: string | null;
+}
+
+export interface FarmUnitHarvest {
+	unitId: string;
+	count: number;
+	totals: { quantity: number; unit: string; approx: boolean }[];
+	withoutQuantity: number;
+	yieldKgPerM2: number | null;
+	qualityCounts: Record<string, number>;
+	safetyCounts: Record<HarvestSafetyStatus, number>;
+	records: FarmHarvestRecord[];
+}
+
+export interface RecordHarvestRequest {
+	id: string;
+	unitId: string;
+	harvestedAt: string;
+	quantity?: number;
+	quantityUnit?: string;
+	quality?: string;
+	purpose?: string;
+	finished?: boolean;
+	note?: string;
+}
+
+export interface RecordHarvestResponse {
+	eventId: string;
+	safety: { status: HarvestSafetyStatus; safeFrom: string | null } | null;
+	completedTaskIds: string[];
+	replayed: boolean;
+}
+
 export interface FarmProfileResponse {
 	farm: FarmProfileFarm | null;
 	sites: FarmProfileSite[];
 	/** Missing in profiles cached offline by older versions. */
 	areaSummary?: GardenAreaSummary;
+	growth?: FarmUnitGrowth[];
+	harvest?: { units: FarmUnitHarvest[] };
 	care: FarmRecordEvent[];
 	plan: FarmProfilePlanBlock;
 	safety: FarmProfileSafetyBlock;
@@ -1660,6 +1730,18 @@ export interface paths {
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 				404: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/capture/harvests': {
+		post: {
+			requestBody: JsonResponse<RecordHarvestRequest>;
+			responses: {
+				201: JsonResponse<RecordHarvestResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

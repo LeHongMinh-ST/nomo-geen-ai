@@ -115,7 +115,7 @@ describeDb('Capture farm profile + memory integration', () => {
       catalog,
       households,
       records,
-      {} as never,
+      { listOpenTasks: async () => [] } as never,
       productCatalog,
       safetyService,
     );

@@ -57,6 +57,7 @@ import {
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
+import { careTaskLinkOptions } from './capture-care-task-link.js';
 import { confirmCapture } from './capture-confirm.js';
 import { CaptureDraftBuilder } from './capture-draft-builder.js';
 import { renameAutoNamedSite } from './capture-draft-pure.js';
@@ -65,6 +66,7 @@ import {
   isEditDraft,
   openTaskOptions,
 } from './capture-edit-draft.js';
+import { recordHarvest } from './capture-harvest-recorder.js';
 import {
   householdProvinceHint,
   householdSnapshot,
@@ -117,6 +119,7 @@ export class CaptureService {
       carePlanning,
       records,
       households,
+      safety,
     );
   }
 
@@ -161,6 +164,7 @@ export class CaptureService {
           carePlanUnitId(nextDrafts),
           speciesHints,
           householdProvinceHint(nextDrafts, existingHousehold),
+          nextDrafts,
         );
         const prompt = askForMissingSlot([candidate], options);
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
@@ -214,6 +218,7 @@ export class CaptureService {
               carePlanUnitId(nextDrafts),
               speciesHints,
               householdProvinceHint(nextDrafts, existingHousehold),
+              nextDrafts,
             );
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
@@ -281,6 +286,7 @@ export class CaptureService {
             carePlanUnitId(nextDrafts),
             speciesHints,
             householdProvinceHint(nextDrafts, existingHousehold),
+            nextDrafts,
           )
         : [];
     if (missing.length === 0) {
@@ -434,6 +440,7 @@ export class CaptureService {
           carePlanUnitId(input.drafts),
           [],
           householdProvinceHint(input.drafts, existingHousehold),
+          input.drafts,
         ),
       );
       await this.appendAssistant(
@@ -877,7 +884,7 @@ export class CaptureService {
       missing.includes('species') &&
       modality !== 'CHIP' &&
       text.trim()
-        ? await this.catalog.suggestSpecies(text, HOUSEHOLD_PROFILE_MAX_CHIPS)
+        ? await this.suggestSpecies(nextDrafts, text)
         : [];
     if (nextDrafts.length > 0) {
       return this.respondWithPlan(actor, session, turns, nextDrafts, {
@@ -894,6 +901,16 @@ export class CaptureService {
 
     const currentTurns = await this.repo.listTurns(sessionId);
     return presentCaptureSession(session, currentTurns, currentDrafts);
+  }
+
+  /** A reply about something else keeps suggesting from the first sentence. */
+  private async suggestSpecies(drafts: CaptureDraftInput[], text: string) {
+    const note = drafts
+      .map((draft) => asRecord(draft.payload.body).note)
+      .find((value) => typeof value === 'string');
+    const named = await this.catalog.resolveSpeciesText(text);
+    const said = named.length === 0 && typeof note === 'string' ? note : text;
+    return this.catalog.suggestSpecies(said, HOUSEHOLD_PROFILE_MAX_CHIPS);
   }
 
   async correctField(
@@ -1169,6 +1186,7 @@ export class CaptureService {
           carePlanUnitId(inputs),
           [],
           householdProvinceHint(inputs, existingHousehold),
+          inputs,
         ),
       );
       question = prompt.question;
@@ -1204,7 +1222,7 @@ export class CaptureService {
     sessionId: string,
     input: { draftVersion: number; idempotencyKey: string },
   ) {
-    return confirmCapture(
+    const commit = await confirmCapture(
       {
         repo: this.repo,
         prisma: this.prisma,
@@ -1217,6 +1235,54 @@ export class CaptureService {
       },
       actor,
       sessionId,
+      input,
+    );
+    return {
+      ...commit,
+      planSuggestions: await this.planSuggestions(
+        actor.householdId,
+        commit.createdRefs,
+      ),
+    };
+  }
+
+  /** New crops and animals that have an approved schedule waiting for them. */
+  private async planSuggestions(householdId: string, refs: unknown[]) {
+    const unitIds = refs
+      .map(asRecord)
+      .filter((ref) => ref.entityType === 'PRODUCTION_UNIT')
+      .map((ref) => String(ref.id));
+    if (unitIds.length === 0) return [];
+    // The record is saved by now; a failed hint must not look like a failed save.
+    try {
+      const units = await this.carePlanning.describeGrowth(
+        householdId,
+        unitIds,
+      );
+      return units
+        .filter((unit) => unit.canPlan)
+        .map(({ unitId, speciesLabel, siteName }) => ({
+          unitId,
+          speciesLabel,
+          siteName,
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  recordHarvest(
+    actor: { householdId: string; accountId: string },
+    input: Parameters<typeof recordHarvest>[2],
+  ) {
+    return recordHarvest(
+      {
+        prisma: this.prisma,
+        outbox: this.outbox,
+        carePlanning: this.carePlanning,
+        safety: this.safety,
+      },
+      actor,
       input,
     );
   }
@@ -1274,8 +1340,12 @@ export class CaptureService {
     excludeUnitId?: string,
     speciesHints: SpeciesCandidate[] = [],
     provinceHint?: string,
+    drafts: CaptureDraftInput[] = [],
   ): Promise<Array<{ value: string; label: string }>> {
     const first = missing[0];
+    if (first === 'careTaskLink') {
+      return careTaskLinkOptions(drafts, this.carePlanning.todayDate());
+    }
     const templateOptions = (
       key: keyof typeof HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
     ) =>

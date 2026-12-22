@@ -13,6 +13,7 @@ function createService(
         care: [],
         safety: { profile: null },
       }),
+      listHarvestEvents: async () => [],
     } as never,
     {
       getHouseholdHealth: async () => ({
@@ -41,6 +42,7 @@ describe('FarmRecordsService.getProfile aggregate availability', () => {
       available: false,
       items: [],
       activePlan: null,
+      activePlans: [],
       tasks: [],
     });
     expect(result.safety).toMatchObject({

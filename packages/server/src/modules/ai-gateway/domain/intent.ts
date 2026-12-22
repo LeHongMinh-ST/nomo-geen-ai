@@ -9,6 +9,7 @@ export const CANONICAL_INTENTS = [
   'record_input_application',
   'request_care_plan',
   'reschedule_care_task',
+  'record_harvest',
   'ask_question',
   'safety_check',
   'uncertain',

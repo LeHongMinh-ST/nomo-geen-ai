@@ -54,7 +54,26 @@ export const CARE_LABEL: Record<string, string> = {
   pruning: 'tỉa cành/lá',
   manual_pest_removal: 'bắt sâu thủ công',
   observation: 'quan sát',
+  feeding: 'cho ăn',
+  weighing: 'cân mẫu',
+  water_quality_check: 'đo nước',
 };
+
+const HARVEST_QUALITY_LABEL: Record<string, string> = {
+  poor: 'kém',
+  temporary: 'tạm',
+  fair: 'khá',
+  good: 'tốt',
+  excellent: 'rất tốt',
+};
+const HARVEST_PURPOSE_LABEL: Record<string, string> = {
+  family: 'để nhà ăn',
+  sell: 'để bán',
+  gift: 'để biếu',
+};
+
+/** Starts the warning about picking too early; also how a stale one is found. */
+export const HARVEST_WARNING = 'Chưa hết thời gian cách ly';
 
 export function compactContext(
   context: CaptureSessionContext,
@@ -488,14 +507,37 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       } else if (occurredAtRaw) {
         when = ` ngày ${occurredAtRaw}`;
       }
-      lines.push(
-        `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/nơi đã chọn${when}.`,
-      );
+      const task =
+        typeof payload.careTaskLabel === 'string'
+          ? ` Đánh dấu xong việc: ${payload.careTaskLabel}.`
+          : '';
+      if (payload.intent === 'record_harvest') {
+        const facts = [
+          typeof payload.quantity === 'number'
+            ? `${payload.quantityApprox === true ? '~' : ''}${payload.quantity} ${String(payload.quantityUnit ?? '')}`
+            : 'chưa có sản lượng',
+          HARVEST_QUALITY_LABEL[String(payload.quality)]
+            ? `chất lượng ${HARVEST_QUALITY_LABEL[String(payload.quality)]}`
+            : '',
+          HARVEST_PURPOSE_LABEL[String(payload.purpose)] ?? '',
+          payload.finished === true ? 'kết thúc vụ này' : '',
+        ].filter(Boolean);
+        lines.push(
+          `Thu hoạch ${String(payload.unitLabel ?? 'cây/con đã chọn')}${when}: ${facts.join(', ')}.${task}`,
+        );
+      } else {
+        lines.push(
+          `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/nơi đã chọn${when}.${task}`,
+        );
+      }
     }
   }
   const caution = drafts
     .flatMap((draft) => draft.warnings)
-    .find((warning) => warning.startsWith(AREA_WARNING));
+    .find(
+      (warning) =>
+        warning.startsWith(AREA_WARNING) || warning.startsWith(HARVEST_WARNING),
+    );
   return lines.length > 0
     ? `Bạn xác nhận lưu: ${lines.join(' ')}${caution ? ` ${caution}` : ''}`
     : 'Bạn xác nhận lưu bản nháp này?';
@@ -533,6 +575,14 @@ export function farmNameFromReply(text: string): string | null {
   if (!cleaned) return null;
   if (/[,;:]/.test(cleaned)) return null;
   const normalized = normalizeText(cleaned);
+  // Facts about the garden told out of turn are not its name.
+  if (
+    /^(?:du kien|truoc day|truoc kia|da tung|chua|dat (?:thit|set|cat|phu sa|chua|phen|man|bazan))\b|\b(?:tuan|thang) (?:sau|toi|nay|truoc)\b|\b(?:ngay mai|hom nay|hom qua)\b/.test(
+      normalized,
+    )
+  ) {
+    return null;
+  }
   if (/\b(o|tai|gan|thuoc)\b/.test(normalized)) return null;
   const words = normalized.split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > 8) return null;

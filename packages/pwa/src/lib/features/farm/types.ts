@@ -78,6 +78,7 @@ export interface TodayTask {
 	title: string;
 	action?: TaskAction;
 	targetName?: string;
+	unitId?: string;
 	domain?: FarmDomain;
 	note?: string;
 	status?: TaskStatus;

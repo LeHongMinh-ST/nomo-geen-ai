@@ -105,15 +105,18 @@ export interface SafetyRepository {
   listWindows(
     householdId: string,
     filters: { unitId?: string; siteId?: string; outputType?: OutputType },
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyWindow[]>;
   expireWindows(
     householdId: string,
     now: Date,
     filters: { unitId?: string; siteId?: string; outputType?: OutputType },
+    tx?: Prisma.TransactionClient,
   ): Promise<number>;
   listEventsForScope(
     householdId: string,
     filters: { unitId?: string; siteId?: string; inputOnly?: boolean },
+    tx?: Prisma.TransactionClient,
   ): Promise<EventLog[]>;
   findEventById(householdId: string, eventId: string): Promise<EventLog | null>;
   findCheckById(
@@ -123,10 +126,12 @@ export interface SafetyRepository {
   listChecksBySourceEventIds(
     householdId: string,
     eventIds: string[],
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyCheck[]>;
   listWindowsBySourceEventIds(
     householdId: string,
     eventIds: string[],
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyWindow[]>;
   listLatestChecks(
     householdId: string,

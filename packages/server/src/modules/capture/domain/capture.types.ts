@@ -9,6 +9,7 @@ export const ALLOWED_CAPTURE_INTENTS = [
   'record_input_application',
   'update_production_unit',
   'reschedule_care_task',
+  'record_harvest',
 ] as const;
 
 export type CaptureIntentCode = (typeof ALLOWED_CAPTURE_INTENTS)[number];
@@ -19,6 +20,9 @@ export const CARE_EVENT_TYPES = [
   'pruning',
   'manual_pest_removal',
   'observation',
+  'feeding',
+  'weighing',
+  'water_quality_check',
 ] as const;
 
 export type CareEventType = (typeof CARE_EVENT_TYPES)[number];

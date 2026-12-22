@@ -19,6 +19,7 @@ import type {
   BundleDraft,
   CreatedRef,
 } from '../../farm-records/domain/farm-records.contract.js';
+import { normalizeHarvest } from '../../farm-records/domain/harvest.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { PreparedApplication } from '../../safety-decision/application/safety-decision.service.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
@@ -29,6 +30,12 @@ import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
+import { asIds } from './capture-care-task-link.js';
+import { harvestEventBody, isHarvestDraft } from './capture-harvest-draft.js';
+import {
+  completeLinkedTasks,
+  settleHarvest,
+} from './capture-harvest-recorder.js';
 import {
   presentCaptureCommit,
   presentCaptureSession,
@@ -358,6 +365,9 @@ export async function confirmCapture(
         (draft) => draft.entityType === 'CARE_PLAN',
       );
       if (farmDrafts.length > 0) {
+        for (const draft of farmDrafts.filter(isHarvestDraft)) {
+          draft.payload.body = harvestEventBody(draft.payload);
+        }
         const bundle: BundleDraft[] = farmDrafts.map((draft) => ({
           id: draft.id ?? '',
           entityType: draft.entityType as BundleDraft['entityType'],
@@ -497,6 +507,31 @@ export async function confirmCapture(
               { careTaskId: careTaskRef.id },
             );
           }
+        }
+      }
+      for (const draft of farmDrafts) {
+        const eventId = farmRefs.find(
+          (ref) => ref.draftId === draft.id && ref.entityType === 'EVENT_LOG',
+        )?.id;
+        const unitId = draft.payload.unitId;
+        if (!eventId || typeof unitId !== 'string') continue;
+        const taskIds = asIds(draft.payload.careTaskIds);
+        if (isHarvestDraft(draft)) {
+          await settleHarvest(tx, { outbox, safety, carePlanning }, actor, {
+            eventId,
+            unitId,
+            siteId: String(draft.payload.siteId),
+            harvestedAt: new Date(String(draft.payload.occurredAt)),
+            dayOnly: draft.payload.timePrecision !== 'EXACT',
+            details: normalizeHarvest(draft.payload),
+            taskIds,
+          });
+        } else {
+          await completeLinkedTasks(tx, carePlanning, actor, {
+            unitId,
+            eventId,
+            taskIds,
+          });
         }
       }
       for (const careDraft of careDrafts) {

@@ -22,6 +22,8 @@
 		initial?: Partial<HarvestFormValue>;
 		units?: UnitOption[];
 		allowContinuous?: boolean;
+		/** Offers to end the season together with this harvest. */
+		allowFinished?: boolean;
 		targetName?: string;
 		photoUrl?: string;
 		uploadingPhoto?: boolean;
@@ -42,6 +44,7 @@
 		initial,
 		units = defaultHarvestUnits,
 		allowContinuous = false,
+		allowFinished = false,
 		targetName,
 		photoUrl,
 		uploadingPhoto = false,
@@ -64,6 +67,7 @@
 	let quality = $state<HarvestQuality | undefined>(untrack(() => initial?.quality));
 	let purpose = $state<HarvestPurpose | undefined>(untrack(() => initial?.purpose));
 	let continuous = $state(untrack(() => initial?.continuous ?? false));
+	let finished = $state(untrack(() => initial?.finished ?? false));
 	let note = $state(untrack(() => initial?.note ?? ''));
 	let errors = $state<{
 		quantity?: string;
@@ -99,6 +103,7 @@
 			quality,
 			purpose,
 			continuous,
+			...(allowFinished ? { finished } : {}),
 			note: note.trim() || undefined
 		});
 	}
@@ -160,6 +165,7 @@
 		onchange={() => clearError('harvestedAt')}
 	/>
 
+	{#if photoUrl || onPickPhoto}
 	<div class="flex flex-col gap-2">
 		<span class="text-15 font-medium text-ink">{safetyCopy.harvest.photoTitle}</span>
 		{#if photoUrl}
@@ -189,6 +195,7 @@
 			</Button>
 		{/if}
 	</div>
+	{/if}
 
 	<div class="flex flex-col gap-2">
 		<span class="text-15 font-medium text-ink">{safetyCopy.harvest.qualityTitle}</span>
@@ -245,6 +252,15 @@
 			label={safetyCopy.harvest.continuousLabel}
 			description={safetyCopy.harvest.continuousHint}
 			bind:checked={continuous}
+			disabled={disabled || loading}
+		/>
+	{/if}
+
+	{#if allowFinished}
+		<Switch
+			label={safetyCopy.harvest.finishedLabel}
+			description={safetyCopy.harvest.finishedHint}
+			bind:checked={finished}
 			disabled={disabled || loading}
 		/>
 	{/if}

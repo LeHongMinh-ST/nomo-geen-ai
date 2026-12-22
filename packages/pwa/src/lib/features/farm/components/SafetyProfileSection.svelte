@@ -8,7 +8,7 @@
 		VietGapAssessment,
 		type VietGapUnit,
 	} from '#lib/features/safety';
-	import type { FarmProfileSafetyBlock } from '#lib/kernel/api';
+	import type { FarmProfileSafetyBlock, FarmUnitHarvest } from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
 	import {
 		safetyGroupLabel,
@@ -23,6 +23,7 @@
 		safety?: FarmProfileSafetyBlock;
 		unitNames?: Map<string, string>;
 		units?: VietGapUnit[];
+		harvests?: FarmUnitHarvest[];
 		number?: number;
 		contextLabel?: string;
 	}
@@ -31,12 +32,15 @@
 		safety,
 		unitNames = new Map<string, string>(),
 		units = [],
+		harvests = [],
 		number = 7,
 		contextLabel
 	}: Props = $props();
 
 	const copy = productionProfileCopy.safety;
 	const productCopy = productionProfileCopy.productEvaluation;
+	const harvestCopy = productionProfileCopy.harvest;
+	const rated = $derived(harvests.filter((item) => Object.keys(item.qualityCounts).length > 0));
 	const available = $derived(safety?.available === true);
 	const groups = $derived(safetyProfileGroups(safety?.profile ?? null));
 	const windows = $derived(
@@ -61,6 +65,27 @@
 	/>
 
 	<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px">
+		<div style="border-bottom: 1px solid #EEF3EF; padding-bottom: 10px">
+			<b style="font-size: 15px; font-weight: 600">{harvestCopy.qualityTitle}</b>
+			{#if rated.length === 0}
+				<p style="margin: 4px 0 0; font-size: 13px; color: #5F6F66">{harvestCopy.qualityEmpty}</p>
+			{:else}
+				<ul style="margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 6px">
+					{#each rated as item (item.unitId)}
+						<li style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px">
+							<span>{unitNames.get(item.unitId) ?? ''}</span>
+							<span style="color: #3F5560; text-align: right">
+								{Object.entries(harvestCopy.qualityLabels)
+									.filter(([key]) => item.qualityCounts[key])
+									.map(([key, label]) => harvestCopy.qualityCount(label, item.qualityCounts[key]))
+									.join(' · ')}
+							</span>
+						</li>
+					{/each}
+				</ul>
+				<p style="margin: 0; font-size: 13px; color: #5F6F66">{harvestCopy.qualityNote}</p>
+			{/if}
+		</div>
 		<div>
 			<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
 				<b style="font-size: 15px; font-weight: 600">{productCopy.vietGapTitle}</b>

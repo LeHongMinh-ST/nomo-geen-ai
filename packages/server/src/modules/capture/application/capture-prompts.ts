@@ -50,6 +50,32 @@ export function askForMissingSlot(
       ],
     };
   }
+  if (slot === 'harvestQuantity') {
+    return {
+      question: 'Bạn thu được bao nhiêu? Ví dụ 5 kg hoặc 10 bó.',
+      options: [{ value: 'unknown', label: 'Chưa cân' }],
+    };
+  }
+  if (slot === 'harvestQuality') {
+    return {
+      question: 'Chất lượng đợt này thế nào?',
+      options: [
+        { value: 'excellent', label: 'Rất tốt' },
+        { value: 'good', label: 'Tốt' },
+        { value: 'fair', label: 'Khá' },
+        { value: 'temporary', label: 'Tạm' },
+        { value: 'poor', label: 'Kém' },
+        { value: 'skip', label: 'Bỏ qua' },
+      ],
+    };
+  }
+  if (slot === 'careTaskLink') {
+    return {
+      question:
+        'Trong lịch còn nhiều việc cùng loại chưa xong. Lần này tính cho việc nào?',
+      options,
+    };
+  }
   if (slot === 'careTask') {
     return {
       question:
@@ -77,6 +103,9 @@ export function askForMissingSlot(
         { value: 'pruning', label: 'Tỉa cành/lá' },
         { value: 'manual_pest_removal', label: 'Bắt sâu thủ công' },
         { value: 'observation', label: 'Ghi quan sát' },
+        { value: 'feeding', label: 'Cho ăn' },
+        { value: 'weighing', label: 'Cân mẫu' },
+        { value: 'water_quality_check', label: 'Đo nước' },
       ],
     };
   }
@@ -85,7 +114,8 @@ export function askForMissingSlot(
   }
   if (slot === 'location') {
     return {
-      question: 'Vườn của bạn ở tỉnh và xã nào ạ?',
+      question:
+        'Vườn của bạn ở tỉnh và xã nào ạ? Nếu tiện, bạn kể thêm: đất trồng thế nào, đã từng bón phân hay dùng thuốc gì chưa, và dự kiến trồng khi nào.',
       options,
     };
   }

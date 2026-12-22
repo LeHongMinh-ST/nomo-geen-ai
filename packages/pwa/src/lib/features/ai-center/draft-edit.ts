@@ -112,6 +112,10 @@ function keysForDraft(draft: CaptureDraft): string[] {
 	if (intent === 'reschedule_care_task') return ['dueDate', 'dueTime'].filter(has);
 	if (draft.entityType === 'CARE_PLAN') return ['startDate'].filter(has);
 	if (draft.entityType === 'EVENT_LOG') {
+		if (intent === 'record_harvest') {
+			// Quality and purpose are often not said, so they can be added here.
+			return ['quantity', 'quality', 'purpose', 'occurredAt', 'note'];
+		}
 		if (intent === 'log_care_event') return ['eventType', 'occurredAt', 'note'].filter(has);
 		if (intent === 'record_input_application') {
 			return [
@@ -133,6 +137,11 @@ function optionsForDraft(draft: CaptureDraft, key: string): CaptureChoice[] {
 	if (key === 'siteType') return SITE_TYPE_OPTIONS;
 	if (key === 'goals') return HOUSEHOLD_GOAL_OPTIONS;
 	if (key === 'sensitiveGroups') return SENSITIVE_GROUP_OPTIONS;
+	if (draft.payload.intent === 'record_harvest') {
+		const { qualities, purposes } = captureCopy.draftDisplay;
+		const labels = key === 'quality' ? qualities : key === 'purpose' ? purposes : {};
+		return Object.entries(labels).map(([value, label]) => ({ value, label }));
+	}
 	if (key !== 'eventType') return [];
 	if (draft.payload.intent === 'log_care_event') {
 		return captureCopy.editor.careOptions.map((option) => ({
@@ -171,6 +180,10 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 	if (key === 'siteType') {
 		return SITE_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? String(value);
 	}
+	if (draft.payload.intent === 'record_harvest') {
+		const label = optionsForDraft(draft, key).find((option) => option.value === value)?.label;
+		if (label) return label;
+	}
 	if (key === 'startDate' && typeof value === 'string') return formatDate(value, true);
 	if (typeof value === 'string') {
 		return key === 'dueDate' ? value.split('-').reverse().join('/') : value;
@@ -195,7 +208,10 @@ export function buildDraftEditTargets(
 					? aiCenterCopy.draftEdit.householdName
 					: (FIELD_LABELS[key] ?? key),
 			value: fieldValue(draft, key),
-			allowText: !(key === 'eventType' && options.length > 0),
+			allowText: !(
+				options.length > 0 &&
+				(key === 'eventType' || draft.payload.intent === 'record_harvest')
+			),
 			options,
 		};
 	});

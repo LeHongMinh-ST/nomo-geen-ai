@@ -4,6 +4,7 @@ import type {
 	CareTaskApiItem,
 	DiagnosisHealthCase,
 	DiagnosisHealthView,
+	FarmHarvestRecord,
 	FarmProfileFarm,
 	FarmProfilePlanTask,
 	FarmProfileProvenanceEntry,
@@ -402,6 +403,11 @@ export function provenanceBadge(
 	return { label, tone };
 }
 
+/** Now in Vietnam, in the shape the date-time picker uses. */
+export function vietnamNowInput(now = new Date()): string {
+	return new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 16);
+}
+
 /** Whole days since the start; the start day is day 0. */
 export function unitAgeDays(startDate: string, now = new Date()): number | null {
 	const start = new Date(startDate);
@@ -424,7 +430,42 @@ const eventKindMap: Record<string, LogEventKind> = {
 	OBSERVATION: 'note',
 	FERTILIZING: 'fertilize',
 	PESTICIDE_APPLICATION: 'spray',
+	VACCINATION: 'vaccine',
+	HARVEST: 'harvest',
+	FEEDING: 'feed',
+	WEIGHING: 'weigh',
+	WATER_QUALITY_CHECK: 'water_test',
 };
+
+/** "5 kg · Tốt · Gia đình"; what was not said stays out. */
+export function harvestFacts(
+	record: Pick<
+		FarmHarvestRecord,
+		'quantity' | 'quantityUnit' | 'quantityApprox' | 'quality' | 'purpose'
+	>,
+): string {
+	const copy = productionProfileCopy.harvest;
+	return [
+		record.quantity === null
+			? copy.noQuantity
+			: `${record.quantityApprox ? '~' : ''}${formatFarmNumber(record.quantity)} ${record.quantityUnit ?? ''}`,
+		copy.qualityLabels[record.quality ?? ''],
+		copy.purposeLabels[record.purpose ?? ''],
+	]
+		.filter(Boolean)
+		.join(' · ');
+}
+
+function harvestEventFacts(event: FarmRecordEvent): string {
+	const payload = event.payload ?? {};
+	return harvestFacts({
+		quantity: typeof payload.quantity === 'number' ? payload.quantity : null,
+		quantityUnit: String(payload.quantityUnit ?? ''),
+		quantityApprox: payload.quantityApprox === true,
+		quality: String(payload.quality ?? ''),
+		purpose: String(payload.purpose ?? ''),
+	});
+}
 
 export function eventToLogEntry(
 	event: FarmRecordEvent,
@@ -435,6 +476,7 @@ export function eventToLogEntry(
 		event.source === 'VOICE_CAPTURE' ? 'voice' : event.source === 'MANUAL' ? 'manual' : 'auto';
 	const note =
 		event.payload && typeof event.payload.note === 'string' ? event.payload.note : undefined;
+	const harvest = event.eventType === 'HARVEST' ? harvestEventFacts(event) : '';
 	const targetName = [context.unitName, context.siteName].filter(Boolean).join(' · ') || undefined;
 	return {
 		id: event.id,
@@ -451,7 +493,7 @@ export function eventToLogEntry(
 		dateGroupLabel: dateGroupLabel(event.occurredAt, now),
 		source,
 		...(targetName ? { targetName } : {}),
-		...(note ? { detail: note } : {}),
+		...(harvest || note ? { detail: [harvest, note].filter(Boolean).join(' — ') } : {}),
 	};
 }
 
@@ -535,6 +577,7 @@ export function profilePlanTaskToTodayTask(
 		status: taskStatusMap[task.status] ?? 'pending',
 		requiresAiCheck: task.safetyRequired,
 		safetyRequired: task.safetyRequired,
+		unitId: task.unitId,
 		...(unitName ? { targetName: unitName } : {}),
 	};
 }

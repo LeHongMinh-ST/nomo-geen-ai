@@ -8,7 +8,10 @@ import {
   isSensitiveGroup,
 } from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
-import { isEditIntent } from '../../../shared/text/edit-command.js';
+import {
+  careTaskTypesFromText,
+  isEditIntent,
+} from '../../../shared/text/edit-command.js';
 import {
   resolveChipInput,
   stripOptionPrefix,
@@ -25,7 +28,11 @@ import {
 } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import { isValidDateString } from '../../../shared/time/vietnam-time.js';
+import {
+  displayDate,
+  isValidDateString,
+  toVietnamDateString,
+} from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
@@ -36,7 +43,9 @@ import {
   ReferenceCatalogService,
   type SpeciesCandidate,
 } from '../../knowledge/application/reference-catalog.service.js';
+import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.js';
+import { CARE_EVENT_TYPES } from '../domain/capture.types.js';
 import {
   interpretHouseholdReply,
   refreshMissingRequired,
@@ -47,6 +56,11 @@ import {
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 import type { BuildContext } from './capture-build-context.js';
+import {
+  applyCareTaskChoice,
+  canLinkCareTasks,
+  linkCareTasks,
+} from './capture-care-task-link.js';
 import {
   applyScaleToDrafts,
   applySpeciesToDrafts,
@@ -61,6 +75,11 @@ import {
 } from './capture-edit-draft.js';
 import { buildFarmProfileDrafts } from './capture-farm-profile-draft.js';
 import { applySiteChoice, linkGardenDrafts } from './capture-garden-link.js';
+import {
+  applyHarvestReply,
+  buildHarvestDraft,
+  isHarvestDraft,
+} from './capture-harvest-draft.js';
 import { buildHouseholdProfileDrafts } from './capture-household-profile-draft.js';
 import { buildInputApplicationDraft } from './capture-input-application-draft.js';
 import {
@@ -68,6 +87,7 @@ import {
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
   farmNameFromReply,
+  HARVEST_WARNING,
   inferOutputTypeFromDomain,
   inferProductOutputType,
   isAffirmativeReply,
@@ -86,6 +106,7 @@ export class CaptureDraftBuilder {
     private readonly carePlanning: CarePlanningService,
     private readonly records: FarmRecordsService,
     private readonly households: HouseholdService,
+    private readonly safety?: SafetyDecisionService,
   ) {}
 
   private async loadExistingHousehold(
@@ -121,11 +142,16 @@ export class CaptureDraftBuilder {
     )?.name;
   }
 
-  /** Ties the drafts to what the garden already has; call before every reply. */
+  /** Ties the drafts to what is already recorded; call before every reply. */
   async linkGarden(
     householdId: string,
     drafts: CaptureDraftInput[],
   ): Promise<void> {
+    if (drafts.some(canLinkCareTasks)) {
+      linkCareTasks(drafts, await this.carePlanning.listOpenTasks(householdId));
+    }
+    await this.nameEventTargets(householdId, drafts);
+    await this.warnEarlyHarvest(householdId, drafts);
     if (
       !drafts.some((draft) =>
         ['SITE', 'PRODUCTION_UNIT', 'FARM_PROFILE'].includes(draft.entityType),
@@ -145,6 +171,51 @@ export class CaptureDraftBuilder {
       },
       new Date(),
     );
+  }
+
+  /** The card says "Cải ngọt - Luống A", not an id nobody can check. */
+  private async nameEventTargets(
+    householdId: string,
+    drafts: CaptureDraftInput[],
+  ): Promise<void> {
+    const events = drafts.filter(
+      (draft) =>
+        draft.entityType === 'EVENT_LOG' &&
+        typeof draft.payload.unitId === 'string',
+    );
+    if (events.length === 0) return;
+    const units = await this.loadUnits(householdId);
+    for (const { payload } of events) {
+      const unit = units.find((item) => item.id === payload.unitId);
+      if (unit) payload.unitLabel = `${unit.speciesLabel} - ${unit.site.name}`;
+    }
+  }
+
+  /** Says it before saving, so nobody eats or sells too early by mistake. */
+  private async warnEarlyHarvest(
+    householdId: string,
+    drafts: CaptureDraftInput[],
+  ): Promise<void> {
+    for (const draft of drafts.filter(isHarvestDraft)) {
+      draft.warnings = draft.warnings.filter(
+        (warning) => !warning.startsWith(HARVEST_WARNING),
+      );
+      const { unitId, outputType, occurredAt, timePrecision } = draft.payload;
+      if (typeof unitId !== 'string' || !this.safety) continue;
+      const status = await this.safety.harvestStatus(householdId, {
+        unitId,
+        ...(typeof outputType === 'string' ? { outputType } : {}),
+        harvestedAt: new Date(String(occurredAt)),
+        dayOnly: timePrecision !== 'EXACT',
+      });
+      if (status.verdict !== 'C') continue;
+      const until = status.safeFrom
+        ? ` (đến ${displayDate(toVietnamDateString(status.safeFrom))})`
+        : '';
+      draft.warnings.push(
+        `${HARVEST_WARNING}${until}. Mình vẫn ghi nhật ký, nhưng chưa nên ăn hoặc bán đợt này.`,
+      );
+    }
   }
 
   private async loadUnits(householdId: string) {
@@ -186,6 +257,7 @@ export class CaptureDraftBuilder {
     if (ctx.intent === 'record_input_application') {
       return buildInputApplicationDraft(ctx, this.products);
     }
+    if (ctx.intent === 'record_harvest') return buildHarvestDraft(ctx);
     if (
       ctx.intent === 'declare_farm_profile' ||
       ctx.intent === 'update_farm_profile'
@@ -531,8 +603,10 @@ export class CaptureDraftBuilder {
     }
 
     const eventTypeRaw = slots.eventType;
-    const eventType =
+    const spokenType = careEventTypeOf(ctx.item.rawQuote?.trim() || ctx.text);
+    const slotType =
       typeof eventTypeRaw === 'string' ? eventTypeRaw.toLowerCase() : '';
+    const eventType = isCareEventType(slotType) ? slotType : spokenType;
     let unitId =
       typeof ctx.sessionContext.unitId === 'string'
         ? ctx.sessionContext.unitId
@@ -646,6 +720,8 @@ export class CaptureDraftBuilder {
     askedSlot?: string,
   ): Promise<boolean> {
     if (applySiteChoice(drafts, text)) return true;
+    if (applyCareTaskChoice(drafts, text, toVietnamDateString())) return true;
+    if (applyHarvestReply(drafts, text, source, units)) return true;
     const areaRegion = householdId
       ? await this.areaRegion(text, householdId, existingHousehold)
       : undefined;
@@ -1222,6 +1298,17 @@ export class CaptureDraftBuilder {
           changed = true;
         }
       }
+      if (
+        !missing.includes('profileUpdate') &&
+        (await this.addToldProfileFacts(
+          profileDraft,
+          text,
+          source,
+          extractedItems,
+        ))
+      ) {
+        changed = true;
+      }
       if (missing.includes('profileUpdate')) {
         const slotsFromExtraction: Record<string, unknown> = {};
         for (const item of extractedItems) {
@@ -1294,6 +1381,54 @@ export class CaptureDraftBuilder {
     return changed;
   }
 
+  /** Soil, past inputs, start date… told while another question was open. */
+  private async addToldProfileFacts(
+    draft: CaptureDraftInput,
+    text: string,
+    source: FieldProvenance['source'],
+    items: ExtractedIntent[],
+  ): Promise<boolean> {
+    const [told] = await buildFarmProfileDrafts(
+      {
+        text,
+        item: {
+          intent: 'update_farm_profile',
+          confidence: 1,
+          slots: Object.assign(
+            {},
+            ...items
+              .filter((item) => item.intent.endsWith('_farm_profile'))
+              .map((item) => item.slots ?? {}),
+          ),
+        },
+        intent: 'update_farm_profile',
+        source,
+        confidence: 1,
+        sessionContext: {},
+        householdId: '',
+        units: [],
+      } as unknown as BuildContext,
+      {
+        records: { findProfileFarm: async () => null },
+        resolveLocation: async () => null,
+      },
+    );
+    let changed = false;
+    for (const field of [
+      'soilType',
+      'soilNotes',
+      'baselineInputNote',
+      'waterSource',
+      'expectedStartAt',
+    ]) {
+      const value = told?.payload[field];
+      if (value === undefined || draft.payload[field] !== undefined) continue;
+      setProfileDraftField(draft, field, value, source, 'auto');
+      changed = true;
+    }
+    return changed;
+  }
+
   async applyChip(
     drafts: CaptureDraftInput[],
     chip: { slot: string; value: unknown; label?: string },
@@ -1303,6 +1438,19 @@ export class CaptureDraftBuilder {
     previousOptions: Array<{ value: string; label: string }> = [],
   ): Promise<boolean> {
     if (applySiteChoice(drafts, String(chip.value ?? ''), chip.label)) {
+      return true;
+    }
+    const chipText = stripOptionPrefix(String(chip.value ?? ''));
+    if (
+      applyCareTaskChoice(drafts, chipText, toVietnamDateString()) ||
+      (drafts.some(isHarvestDraft) &&
+        applyHarvestReply(
+          drafts,
+          chipText,
+          'user_chip',
+          await this.loadUnits(householdId),
+        ))
+    ) {
       return true;
     }
     const others = drafts.filter((draft) => !isEditDraft(draft));
@@ -1847,6 +1995,19 @@ export class CaptureDraftBuilder {
     refreshMissingRequired(drafts, existing);
     return true;
   }
+}
+
+function isCareEventType(value: string): boolean {
+  return (CARE_EVENT_TYPES as readonly string[]).includes(value);
+}
+
+/** The journal type a sentence names, or '' so that it gets asked about. */
+function careEventTypeOf(text: string): string {
+  const types = careTaskTypesFromText(text)
+    .map((type) => (type === 'check' ? 'observation' : type))
+    .filter(isCareEventType);
+  // "kiểm tra nước" also says "kiểm tra"; the more specific one is last.
+  return types.at(-1) ?? '';
 }
 
 function isComplete(draft: CaptureDraftInput): boolean {

@@ -2,6 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import {
 		Badge,
+		BottomSheet,
+		Button,
 		ConfirmDialog,
 		ErrorState,
 		Logo,
@@ -11,7 +13,7 @@
 	} from '#lib/components';
 	import { authState, logout } from '#lib/features/auth';
 	import { resolveLocationLabel } from '#lib/features/home';
-	import type { VietGapUnit } from '#lib/features/safety';
+	import { HarvestForm, type HarvestFormValue, type VietGapUnit } from '#lib/features/safety';
 	import {
 		api,
 		apiErrorMessage,
@@ -29,20 +31,26 @@
 		offlineCacheStatus,
 	} from '#lib/query/offline-cache.svelte';
 	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { newUuid } from '#lib/utils/uuid';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { productionProfileCopy } from '../constants';
-	import { areaLabel, formatVietnamDate, provenanceBadge } from '../profile-model';
+	import {
+		areaLabel,
+		formatVietnamDate,
+		provenanceBadge,
+		vietnamNowInput,
+	} from '../profile-model';
 	import type { TodayTask } from '../types';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
+	import HarvestProfileSection from './HarvestProfileSection.svelte';
 	import HealthProfileSection from './HealthProfileSection.svelte';
 	import PlanProfileSection from './PlanProfileSection.svelte';
 	import ProfileEditSheet from './ProfileEditSheet.svelte';
 	import SafetyProfileSection from './SafetyProfileSection.svelte';
 	import SiteEditSheet from './SiteEditSheet.svelte';
 	import UnitEditSheet from './UnitEditSheet.svelte';
-	import YieldForecastSection from './YieldForecastSection.svelte';
 
 	const copy = productionProfileCopy;
 	const overview = copy.overview;
@@ -130,6 +138,18 @@
 		return items;
 	});
 
+	const activeUnits = $derived(
+		(profile?.sites ?? []).flatMap((site) =>
+			(site.units ?? [])
+				.filter((unit) => unit.status === 'ACTIVE')
+				.map((unit) => ({ id: unit.id, label: `${unit.speciesLabel} · ${site.name}` })),
+		),
+	);
+
+	let harvestOpen = $state(false);
+	let harvestPickerOpen = $state(false);
+	let harvestUnitId = $state('');
+	let harvestId = $state('');
 	let editingProfile = $state(false);
 	let editingUnit = $state<{ site: FarmProfileSite; unit: FarmProfileUnit } | null>(null);
 	let unitOpen = $state(false);
@@ -269,6 +289,48 @@
 			notify(apiErrorMessage(error));
 		} finally {
 			completingTask = false;
+		}
+	}
+
+	function openHarvest(unitId: string): void {
+		sheetError = null;
+		harvestUnitId = unitId;
+		// One id per form: sending it again after a lost reply is not a second harvest.
+		harvestId = newUuid();
+		harvestOpen = true;
+	}
+
+	function startHarvest(): void {
+		const [only] = activeUnits;
+		if (!only) notify(copy.harvest.noUnits);
+		else if (activeUnits.length === 1) openHarvest(only.id);
+		else harvestPickerOpen = true;
+	}
+
+	async function saveHarvest(value: HarvestFormValue): Promise<void> {
+		if (saving) return;
+		saving = true;
+		sheetError = null;
+		try {
+			const result = await api.recordHarvest({
+				id: harvestId,
+				unitId: harvestUnitId,
+				harvestedAt: `${value.harvestedAt}:00+07:00`,
+				...(value.quantity ? { quantity: value.quantity, quantityUnit: value.unit } : {}),
+				...(value.quality ? { quality: value.quality } : {}),
+				...(value.purpose ? { purpose: value.purpose } : {}),
+				...(value.finished ? { finished: true } : {}),
+				...(value.note ? { note: value.note } : {}),
+			});
+			await loadProfile(false);
+			harvestOpen = false;
+			notify(
+				result.safety?.status === 'WITHIN_WITHHOLD' ? copy.harvest.savedEarly : copy.harvest.saved,
+			);
+		} catch (error) {
+			sheetError = apiErrorMessage(error);
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -512,10 +574,16 @@
 			/>
 			<PlanProfileSection
 				profilePlan={profile.plan}
+				growth={profile.growth}
 				{unitNames}
 				highlightTaskId={linkedTaskId}
 				completing={completingTask}
 				onCompleteTask={(task) => {
+					// A harvest is more than a tick: it has an amount and a quality.
+					if (task.action === 'harvest' && task.unitId) {
+						openHarvest(task.unitId);
+						return;
+					}
 					taskToComplete = task;
 					confirmTask = true;
 				}}
@@ -528,14 +596,51 @@
 				number={5}
 				{contextLabel}
 			/>
-			<YieldForecastSection number={6} />
+			<HarvestProfileSection
+				harvests={profile.harvest?.units ?? []}
+				{unitNames}
+				number={6}
+				onAdd={startHarvest}
+			/>
 			<SafetyProfileSection
 				safety={profile.safety}
 				{unitNames}
 				units={vietGapUnits}
+				harvests={profile.harvest?.units ?? []}
 				number={7}
 				{contextLabel}
 			/>
+
+			<BottomSheet bind:open={harvestPickerOpen} title={copy.harvest.chooseTitle}>
+				<div style="display: grid; gap: 8px; margin-top: 8px">
+					{#each activeUnits as unit (unit.id)}
+						<Button
+							variant="tonal-green"
+							size="m"
+							full
+							onclick={() => {
+								harvestPickerOpen = false;
+								openHarvest(unit.id);
+							}}
+						>
+							{unit.label}
+						</Button>
+					{/each}
+				</div>
+			</BottomSheet>
+			<BottomSheet bind:open={harvestOpen} title={copy.harvest.add}>
+				{#key harvestId}
+					<HarvestForm
+						class="border-0 p-0"
+						targetName={activeUnits.find((unit) => unit.id === harvestUnitId)?.label}
+						initial={{ harvestedAt: vietnamNowInput() }}
+						allowFinished
+						loading={saving}
+						error={sheetError ?? undefined}
+						onsubmit={(value) => void saveHarvest(value)}
+					/>
+				{/key}
+			</BottomSheet>
 
 			{#if profile.farm}
 				<ProfileEditSheet

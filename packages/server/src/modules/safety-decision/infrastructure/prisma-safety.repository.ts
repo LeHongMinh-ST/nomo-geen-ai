@@ -190,9 +190,10 @@ export class PrismaSafetyRepository implements SafetyRepository {
       siteId?: string;
       outputType?: SafeWindowFilters['outputType'];
     },
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyWindow[]> {
     const unitIds = await this.siteUnitIdsScope(householdId, filters);
-    return this.prisma.safetyWindow.findMany({
+    return this.db(tx).safetyWindow.findMany({
       where: {
         householdId,
         ...(unitIds ? { unitId: { in: unitIds } } : {}),
@@ -210,9 +211,10 @@ export class PrismaSafetyRepository implements SafetyRepository {
       siteId?: string;
       outputType?: SafeWindowFilters['outputType'];
     },
+    tx?: Prisma.TransactionClient,
   ): Promise<number> {
     const unitIds = await this.siteUnitIdsScope(householdId, filters);
-    const result = await this.prisma.safetyWindow.updateMany({
+    const result = await this.db(tx).safetyWindow.updateMany({
       where: {
         householdId,
         status: 'ACTIVE',
@@ -228,8 +230,9 @@ export class PrismaSafetyRepository implements SafetyRepository {
   listEventsForScope(
     householdId: string,
     filters: { unitId?: string; siteId?: string; inputOnly?: boolean },
+    tx?: Prisma.TransactionClient,
   ): Promise<EventLog[]> {
-    return this.prisma.eventLog.findMany({
+    return this.db(tx).eventLog.findMany({
       where: {
         householdId,
         ...(filters.unitId ? { unitId: filters.unitId } : {}),
@@ -266,9 +269,10 @@ export class PrismaSafetyRepository implements SafetyRepository {
   listChecksBySourceEventIds(
     householdId: string,
     eventIds: string[],
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyCheck[]> {
     if (eventIds.length === 0) return Promise.resolve([]);
-    return this.prisma.safetyCheck.findMany({
+    return this.db(tx).safetyCheck.findMany({
       where: { householdId, sourceEventId: { in: eventIds } },
       orderBy: { createdAt: 'desc' },
     });
@@ -277,9 +281,10 @@ export class PrismaSafetyRepository implements SafetyRepository {
   listWindowsBySourceEventIds(
     householdId: string,
     eventIds: string[],
+    tx?: Prisma.TransactionClient,
   ): Promise<SafetyWindow[]> {
     if (eventIds.length === 0) return Promise.resolve([]);
-    return this.prisma.safetyWindow.findMany({
+    return this.db(tx).safetyWindow.findMany({
       where: { householdId, sourceEventId: { in: eventIds } },
       orderBy: { createdAt: 'desc' },
     });

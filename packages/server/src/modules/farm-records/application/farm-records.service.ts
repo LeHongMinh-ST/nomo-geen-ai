@@ -10,6 +10,7 @@ import type {
   CommitBundleInput,
   CreatedRef,
 } from '../domain/farm-records.contract.js';
+import { summarizeHarvests } from '../domain/harvest.js';
 import { PrismaFarmRecordsRepository } from '../infrastructure/prisma-farm-records.repository.js';
 
 @Injectable()
@@ -32,11 +33,9 @@ export class FarmRecordsService {
   async getProfile(householdId: string) {
     const profile = await this.repo.getProfile(householdId);
     const health = await this.diagnosisHealth.getHouseholdHealth(householdId);
-    const unitIds = (profile.sites ?? []).flatMap(
-      (site: { units?: Array<{ id: string }> }) =>
-        (site.units ?? []).map((unit) => unit.id),
-    );
-    const [planContext, safetyState] = await Promise.all([
+    const units = (profile.sites ?? []).flatMap((site) => site.units ?? []);
+    const unitIds = units.map((unit) => unit.id);
+    const [planContext, safetyState, growth, harvests] = await Promise.all([
       this.carePlanning &&
       typeof this.carePlanning.getActivePlanContext === 'function'
         ? this.carePlanning.getActivePlanContext(householdId, unitIds)
@@ -45,6 +44,8 @@ export class FarmRecordsService {
       typeof this.safetyDecision.getLatestSafetyState === 'function'
         ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
         : Promise.resolve(null),
+      this.carePlanning?.describeGrowth?.(householdId, unitIds) ?? [],
+      this.repo.listHarvestEvents(householdId),
     ]);
     const planTasks = (planContext?.upcomingTasks ?? []).map(
       (task: Record<string, unknown>) => ({
@@ -65,15 +66,26 @@ export class FarmRecordsService {
     return {
       ...profile,
       health,
+      growth,
+      harvest: {
+        units: summarizeHarvests(harvests, units),
+      },
       plan:
         planAvailable && planContext
           ? {
               available: true,
               items: planTasks,
               activePlan: planContext.activePlan ?? null,
+              activePlans: planContext.activePlans ?? [],
               tasks: planTasks,
             }
-          : { available: false, items: [], activePlan: null, tasks: [] },
+          : {
+              available: false,
+              items: [],
+              activePlan: null,
+              activePlans: [],
+              tasks: [],
+            },
       safety: safetyAvailable
         ? {
             available: true,

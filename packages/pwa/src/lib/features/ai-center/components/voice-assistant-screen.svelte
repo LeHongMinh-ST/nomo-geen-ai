@@ -1035,6 +1035,7 @@
 									controller.clearCaptureSession();
 									void refreshHousehold().catch(() => {});
 								}}
+								onAsk={(text) => void sendText(text)}
 								readAloudSpeaking={readAloud.speaking(turn.id)}
 								{readAloudSupported}
 								readAloudError={readAloud.error}

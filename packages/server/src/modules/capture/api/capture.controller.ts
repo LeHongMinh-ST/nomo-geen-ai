@@ -16,6 +16,7 @@ import {
   CorrectDraftFieldDto,
   CreateCaptureSessionDto,
   RecordCareTaskApplicationDto,
+  RecordHarvestDto,
   SubmitCaptureTurnDto,
 } from './capture.dto.js';
 
@@ -75,6 +76,14 @@ export class CaptureController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.capture.cancel(actor, id);
+  }
+
+  @Post('harvests')
+  recordHarvest(
+    @CurrentAccount() actor: AuthenticatedActor,
+    @Body() body: RecordHarvestDto,
+  ) {
+    return this.capture.recordHarvest(actor, { ...body });
   }
 
   @Post('care-tasks/:taskId/application')

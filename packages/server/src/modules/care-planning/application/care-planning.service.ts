@@ -25,6 +25,7 @@ import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
+  daysBetweenDateStrings,
   isValidDateString,
   isValidTimeString,
   toVietnamDateString,
@@ -43,8 +44,10 @@ import {
   eventTypeForCareTask,
   generateCareTasksForTemplate,
   isPreHarvestCareTaskType,
+  parseCareTemplate,
 } from '../domain/care-planning.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
+import { growthOf } from '../domain/growth-stage.js';
 import { parseDailyForecast } from './care-forecast.js';
 import { CareReminderScheduler } from './care-reminder.scheduler.js';
 import { vietnamDayRangeUtc } from './care-reminder-time.js';
@@ -97,6 +100,8 @@ interface CareDraftTaskPayload {
   instructions?: string;
 }
 
+/** ponytail: enough for the page and the assistant; page the list if plans grow. */
+const UPCOMING_TASK_LIMIT = 50;
 const PLAN_CONFIRMED_EVENT_TYPE = 'care.plan.confirmed';
 
 @Injectable()
@@ -675,44 +680,41 @@ export class CarePlanningService {
         available: true,
         policyVersion: CARE_POLICY_VERSION,
         activePlan: null,
+        activePlans: [],
         upcomingTasks: [],
       };
     }
-    const plan = await this.prisma.carePlan.findFirst({
+    const plans = await this.prisma.carePlan.findMany({
       where: {
         householdId,
         unitId: { in: unitIds },
         status: 'ACTIVE',
       },
-      include: {
-        tasks: {
-          where: { status: { in: ['PENDING', 'OVERDUE'] } },
-          orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }],
-          take: 20,
-        },
-      },
       orderBy: { confirmedAt: 'desc' },
     });
-    if (!plan) {
-      return {
-        available: true,
-        policyVersion: CARE_POLICY_VERSION,
-        activePlan: null,
-        upcomingTasks: [],
-      };
-    }
+    // Every crop has its own plan; the nearest work of all of them comes first.
+    const tasks = await this.prisma.careTask.findMany({
+      where: {
+        planId: { in: plans.map((plan) => plan.id) },
+        status: { in: ['PENDING', 'OVERDUE'] },
+      },
+      orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
+      take: UPCOMING_TASK_LIMIT,
+    });
+    const activePlans = plans.map((plan) => ({
+      id: plan.id,
+      unitId: plan.unitId,
+      templateId: plan.templateId,
+      templateVersion: plan.templateVersion,
+      startDate: utcDateToDateString(plan.startDate),
+      status: plan.status,
+    }));
     return {
       available: true,
       policyVersion: CARE_POLICY_VERSION,
-      activePlan: {
-        id: plan.id,
-        unitId: plan.unitId,
-        templateId: plan.templateId,
-        templateVersion: plan.templateVersion,
-        startDate: utcDateToDateString(plan.startDate),
-        status: plan.status,
-      },
-      upcomingTasks: plan.tasks.map((task) => ({
+      activePlan: activePlans[0] ?? null,
+      activePlans,
+      upcomingTasks: tasks.map((task) => ({
         id: task.id,
         planId: task.planId,
         unitId: task.unitId,
@@ -725,6 +727,79 @@ export class CarePlanningService {
         completedEventId: task.completedEventId,
       })),
     };
+  }
+
+  /**
+   * How far each growing crop or herd is, counted from its start day and the
+   * approved template. Without a template only the age is known.
+   */
+  async describeGrowth(householdId: string, unitIds: string[]) {
+    if (unitIds.length === 0) return [];
+    const now = this.clock.now();
+    const today = toVietnamDateString(now);
+    const [{ household }, units, plans] = await Promise.all([
+      this.households.getHousehold(householdId),
+      this.prisma.productionUnit.findMany({
+        where: {
+          id: { in: unitIds },
+          status: 'ACTIVE',
+          site: { farm: { householdId } },
+        },
+        include: { site: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.carePlan.findMany({
+        where: { householdId, unitId: { in: unitIds }, status: 'ACTIVE' },
+        include: {
+          tasks: {
+            where: { status: { in: ['PENDING', 'OVERDUE'] } },
+            orderBy: { dueDate: 'asc' },
+          },
+        },
+      }),
+    ]);
+    const [approved, planned] = await Promise.all([
+      this.loadApprovedTemplates(household.provinceCode, now),
+      // A running plan keeps the template it was made from.
+      this.prisma.careTemplate.findMany({
+        where: { id: { in: plans.map((plan) => plan.templateId) } },
+      }),
+    ]);
+    return units.map((unit) => {
+      const plan = plans.find((item) => item.unitId === unit.id);
+      const matching = approved.find((template) =>
+        careTemplateMatches(template, { unit }),
+      );
+      const template =
+        planned.find((item) => item.id === plan?.templateId) ?? matching;
+      const startDate = toVietnamDateString(unit.startDate);
+      const harvestTask = plan?.tasks.find((task) =>
+        isPreHarvestCareTaskType(task.taskType),
+      );
+      return {
+        unitId: unit.id,
+        speciesLabel: unit.speciesLabel,
+        siteName: unit.site.name,
+        startDate,
+        ageDays: daysBetweenDateStrings(startDate, today),
+        hasPlan: Boolean(plan),
+        canPlan: !plan && Boolean(matching),
+        growth: template
+          ? growthOf({
+              stages: parseCareTemplate(template).stages,
+              startDate,
+              today,
+              ...(harvestTask
+                ? {
+                    plannedHarvestDate: utcDateToDateString(
+                      harvestTask.dueDate,
+                    ),
+                  }
+                : {}),
+            })
+          : null,
+      };
+    });
   }
 
   /**

@@ -25,6 +25,7 @@ import {
   normalizeProfilePatch,
   normalizeUnitPatch,
 } from '../../farm-records/domain/farm-records.js';
+import { normalizeHarvest } from '../../farm-records/domain/harvest.js';
 import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.js';
 import {
   ALLOWED_CAPTURE_INTENTS,
@@ -98,6 +99,15 @@ export function recomputeMissingRequired(
       }
     }
     if (typeof payload.duplicateSiteId === 'string') missing.push('siteChoice');
+    if (intent === 'record_harvest') {
+      if (typeof payload.unitId !== 'string') missing.push('target');
+      if (payload.quantity === undefined && !payload.quantityUnknown) {
+        missing.push('harvestQuantity');
+      }
+      if (payload.quality === undefined && !payload.qualityUnknown) {
+        missing.push('harvestQuality');
+      }
+    }
     if (intent === 'reschedule_care_task') {
       if (!draft.targetId || typeof draft.baseVersion !== 'number') {
         missing.push('careTask');
@@ -231,6 +241,7 @@ export function recomputeMissingRequired(
         }
       }
     }
+    if (Array.isArray(payload.careTaskOptions)) missing.push('careTaskLink');
     draft.missingRequired = missing;
   }
 }
@@ -306,6 +317,8 @@ export function assertValidDrafts(
       validatePlantingDraft(draft);
     } else if (intent === 'log_care_event') {
       validateCareDraft(draft);
+    } else if (intent === 'record_harvest') {
+      validateHarvestDraft(draft);
     } else if (
       intent === 'declare_farm_profile' ||
       intent === 'update_farm_profile'
@@ -570,6 +583,25 @@ function validateCareDraft(draft: CaptureDraftInput): void {
       'Cần chọn nơi trồng, nuôi hoặc cây để ghi sự kiện.',
     );
   }
+}
+
+function validateHarvestDraft(draft: CaptureDraftInput): void {
+  const { payload } = draft;
+  if (draft.entityType !== 'EVENT_LOG' || payload.eventType !== 'harvest') {
+    throw badRequest(
+      'ENTITY_TYPE_MISMATCH',
+      'Lượt thu hoạch phải được ghi vào nhật ký.',
+    );
+  }
+  const harvestedAt = Date.parse(String(payload.occurredAt ?? ''));
+  // A day of slack covers clocks and time zones, not a harvest planned ahead.
+  if (!Number.isFinite(harvestedAt) || harvestedAt > Date.now() + 86_400_000) {
+    throw badRequest(
+      'INVALID_HARVEST_DATE',
+      'Ngày thu hoạch không hợp lệ hoặc chưa tới.',
+    );
+  }
+  normalizeHarvest(payload);
 }
 
 function validateCarePlanDraft(draft: CaptureDraftInput): void {

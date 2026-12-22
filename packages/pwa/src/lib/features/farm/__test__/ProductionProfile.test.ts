@@ -296,7 +296,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 			'Kế hoạch sản xuất',
 			'Lịch nhắc chăm sóc',
 			'Báo cáo sức khỏe',
-			'Dự đoán sản lượng',
+			'Sản lượng thu hoạch',
 			'Đánh giá sản phẩm',
 		]) {
 			expect(getByRole('heading', { level: 2, name: heading })).toBeTruthy();
@@ -564,10 +564,78 @@ describe('Hồ sơ sản xuất /farm', () => {
 	it('không hiện sản lượng hay điểm đánh giá khi chưa có nguồn thật', async () => {
 		mockSuccess();
 		const { findByText, queryByText } = render(FarmProfileHarness);
-		expect(await findByText('Chưa có dự đoán sản lượng')).toBeTruthy();
+		expect(await findByText('Chưa ghi lần thu hoạch nào')).toBeTruthy();
 		for (const fake of [/120 kg/, /Giữa tháng 1/, /4\.8/, /lượt đánh giá/, /health #28/]) {
 			expect(queryByText(fake)).toBeNull();
 		}
+	});
+
+	it('hiện giai đoạn ước tính, tổng thu thật và trạng thái an toàn từng đợt', async () => {
+		mockSuccess(
+			makeProfile({
+				growth: [
+					{
+						unitId: 'unit-1',
+						speciesLabel: 'Cải ngọt',
+						siteName: 'Luống cải',
+						startDate: '2026-12-01',
+						ageDays: 10,
+						hasPlan: false,
+						canPlan: true,
+						growth: {
+							estimated: true,
+							ageDays: 10,
+							stages: [
+								{ label: 'Gieo trồng', startDay: 0 },
+								{ label: 'Chăm sóc', startDay: 7 },
+							],
+							stageIndex: 1,
+							expectedHarvestDate: '2026-12-31',
+						},
+					},
+				],
+				harvest: {
+					units: [
+						{
+							unitId: 'unit-1',
+							count: 2,
+							totals: [
+								{ quantity: 8, unit: 'kg', approx: true },
+								{ quantity: 10, unit: 'bó', approx: false },
+							],
+							withoutQuantity: 0,
+							yieldKgPerM2: 0.4,
+							qualityCounts: { good: 2 },
+							safetyCounts: { CLEAR: 0, UNKNOWN: 1, WITHIN_WITHHOLD: 1 },
+							records: [
+								{
+									eventId: 'h1',
+									unitId: 'unit-1',
+									harvestedAt: '2026-12-20T00:00:00.000Z',
+									timePrecision: 'DAY',
+									quantity: 8,
+									quantityUnit: 'kg',
+									quantityApprox: true,
+									quality: 'good',
+									purpose: 'family',
+									safety: 'WITHIN_WITHHOLD',
+									safeFrom: null,
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+		const { findByText, getByText, getByRole } = render(FarmProfileHarness);
+		expect(await findByText('Giai đoạn: Chăm sóc')).toBeTruthy();
+		expect(getByText('Dự kiến thu 31/12/2026')).toBeTruthy();
+		expect(getByText('Ước tính theo ngày trồng và quy trình mẫu.')).toBeTruthy();
+		expect(getByText('~8 kg + 10 bó')).toBeTruthy();
+		expect(getByText(/Năng suất 0,4 kg\/m²/)).toBeTruthy();
+		expect(getByText('Thu khi chưa hết cách ly')).toBeTruthy();
+		expect(getByText('Tốt: 2')).toBeTruthy();
+		expect(getByRole('button', { name: 'Tạo lịch chăm sóc Cải ngọt' })).toBeTruthy();
 	});
 
 	it('không bao giờ kết luận cây tốt khi thiếu kết quả hoặc thiếu mức độ', () => {

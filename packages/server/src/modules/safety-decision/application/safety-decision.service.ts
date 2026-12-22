@@ -31,7 +31,12 @@ import {
   STANDARDS_DISCLAIMER,
   type StandardsEvidence,
 } from '../domain/safety-policy.js';
-import { formatVnDateTime, remainingDays } from '../domain/safety-time.js';
+import {
+  DAY_MS,
+  formatVnDateTime,
+  remainingDays,
+  toVnDateString,
+} from '../domain/safety-time.js';
 
 export interface EvaluateCheckInput {
   checkType: SafetyCheckType;
@@ -115,6 +120,13 @@ export interface HarvestAnswer {
   evidenceRefs: Array<Record<string, unknown>>;
   policyVersion: string;
   rulePackVersion: string;
+}
+
+export interface HarvestSafetyQuery {
+  unitId: string;
+  outputType?: string;
+  harvestedAt: Date;
+  dayOnly: boolean;
 }
 
 @Injectable()
@@ -522,6 +534,72 @@ export class SafetyDecisionService {
     return this.presentCheck(check, status.safeFrom, now);
   }
 
+  /** Safety of a harvest at the time it was picked, without storing anything. */
+  async harvestStatus(
+    householdId: string,
+    input: HarvestSafetyQuery,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const from = input.dayOnly
+      ? new Date(`${toVnDateString(input.harvestedAt)}T00:00:00+07:00`)
+      : input.harvestedAt;
+    const usedUntil = input.dayOnly
+      ? new Date(from.getTime() + DAY_MS - 1)
+      : input.harvestedAt;
+    return this.computeStatus(
+      householdId,
+      {
+        unitId: input.unitId,
+        ...(input.outputType
+          ? { outputType: input.outputType as OutputType }
+          : {}),
+      },
+      from,
+      { usedUntil, ...(tx ? { tx } : {}) },
+    );
+  }
+
+  /** Stores the check of a harvest that already happened; never blocks it. */
+  async recordHarvestCheck(
+    tx: Prisma.TransactionClient,
+    actor: { householdId: string; accountId: string },
+    input: HarvestSafetyQuery & { siteId: string; sourceEventId: string },
+  ) {
+    const status = await this.harvestStatus(actor.householdId, input, tx);
+    const check = await this.repo.createSafetyCheck(
+      {
+        id: uuidv7(),
+        householdId: actor.householdId,
+        unitId: input.unitId,
+        siteId: input.siteId,
+        checkType: 'PRE_HARVEST',
+        actionType: 'HARVEST_RECORDED',
+        verdict: status.verdict,
+        dataCompleteness: status.dataCompleteness,
+        reasonCodes: status.reasonCodes,
+        details: {
+          harvestedAt: input.harvestedAt.toISOString(),
+          statusSummary: {
+            safeFrom: status.safeFrom ? status.safeFrom.toISOString() : null,
+            warnings: status.warnings,
+          },
+        },
+        inputSnapshot: {
+          unitId: input.unitId,
+          siteId: input.siteId,
+          outputType: input.outputType ?? null,
+        },
+        evidenceRefs: status.evidenceRefs,
+        rulePackVersion: SAFETY_RULE_PACK_VERSION,
+        policyVersion: SAFETY_POLICY_VERSION,
+        sourceEventId: input.sourceEventId,
+        createdBy: actor.accountId,
+      },
+      tx,
+    );
+    return { check, safeFrom: status.safeFrom ?? null };
+  }
+
   async evaluateStandards(
     actor: { householdId: string; accountId: string },
     input: EvaluateCheckInput,
@@ -853,14 +931,26 @@ export class SafetyDecisionService {
     householdId: string,
     filters: { unitId?: string; siteId?: string; outputType?: OutputType },
     now: Date,
+    options: { usedUntil?: Date; tx?: Prisma.TransactionClient } = {},
   ): Promise<SafetyStatusResult> {
-    await this.repo.expireWindows(householdId, now, filters);
-    const windows = await this.repo.listWindows(householdId, filters);
-    const events = await this.repo.listEventsForScope(householdId, {
-      unitId: filters.unitId,
-      siteId: filters.siteId,
-      inputOnly: true,
-    });
+    const { tx, usedUntil } = options;
+    // What was sprayed after a past harvest says nothing about that harvest.
+    const before = (at: Date) => !usedUntil || at <= usedUntil;
+    await this.repo.expireWindows(householdId, now, filters, tx);
+    const windows = (
+      await this.repo.listWindows(householdId, filters, tx)
+    ).filter((window) => before(window.appliedAt));
+    const events = (
+      await this.repo.listEventsForScope(
+        householdId,
+        {
+          unitId: filters.unitId,
+          siteId: filters.siteId,
+          inputOnly: true,
+        },
+        tx,
+      )
+    ).filter((event) => before(event.occurredAt));
     const filteredEvents = filters.outputType
       ? events.filter((event) => {
           const payload = asRecord(event.payload);
@@ -872,8 +962,8 @@ export class SafetyDecisionService {
       : events;
     const eventIds = filteredEvents.map((event) => event.id);
     const [checks, sourceWindows] = await Promise.all([
-      this.repo.listChecksBySourceEventIds(householdId, eventIds),
-      this.repo.listWindowsBySourceEventIds(householdId, eventIds),
+      this.repo.listChecksBySourceEventIds(householdId, eventIds, tx),
+      this.repo.listWindowsBySourceEventIds(householdId, eventIds, tx),
     ]);
     const latestCheckByEvent = new Map<string, SafetyCheck>();
     for (const check of checks) {
@@ -928,8 +1018,8 @@ export class SafetyDecisionService {
       (window) => window.status !== 'SUPERSEDED',
     );
     const activeWindows = applicableWindows.filter(
-      (window) =>
-        window.status === 'ACTIVE' && window.safeFrom.getTime() > now.getTime(),
+      // By date, not by status: a window expired today was open last week.
+      (window) => window.safeFrom.getTime() > now.getTime(),
     );
     const reasonCodes: string[] = [];
     let verdict: SafetyCheck['verdict'] = 'A';

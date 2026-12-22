@@ -2,6 +2,7 @@ import {
   addDaysToDateString,
   isValidDateString,
 } from '../time/vietnam-time.js';
+import { parseHarvestAmount } from './harvest-text.js';
 import { parseAreaFromText } from './slot-extraction.js';
 import {
   hasQuestionCue,
@@ -30,7 +31,9 @@ const TASK_WORDS: Array<[RegExp, string]> = [
   [/\bbat sau\b/, 'manual_pest_removal'],
   [/\bkiem tra\b/, 'check'],
   [/\bthu hoach\b/, 'harvest'],
-  [/\bcho an\b/, 'feeding'],
+  [/\bcho\b[^,.;]{0,20}\ban\b/, 'feeding'],
+  [/\bcan\s+(?:mau|dan|ga|vit|lon|heo|ca|tom)\b/, 'weighing'],
+  [/\b(?:do|kiem tra|thu)\s+(?:chat luong\s+)?nuoc\b/, 'water_quality_check'],
   [/\b(?:tiem|vac xin)\b/, 'vaccination'],
 ];
 
@@ -68,6 +71,8 @@ const NOT_HARVESTED_PATTERN =
 function isHarvestedClause(clause: string): boolean {
   return (
     HARVESTED_PATTERN.test(clause) &&
+    // With an amount it is a harvest to record, not just a status.
+    parseHarvestAmount(clause) === null &&
     !NOT_HARVESTED_PATTERN.test(clause) &&
     !hasQuestionCue(clause)
   );

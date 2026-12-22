@@ -34,6 +34,17 @@ function phraseMatchLength(normalized: string, phrase: string): number | null {
 }
 
 /**
+ * "tưới rau cải" names the group; "tưới cải xanh" names one kind, which must
+ * not land on a "Cải ngọt" bed.
+ */
+const LEAFY_GROUP_ONLY =
+  /(?<!\p{L})cải(?!\p{L})(?!\s+(?:bắp|chíp|xanh|ngọt|bẹ|thìa|thảo|cúc|xoong|làn|ngồng|canh|mơ|mèo|trắng|đỏ|cầu vồng|kale|tạo|thiện|tiến)(?!\p{L}))/u;
+
+function lower(text: string): string {
+  return text.normalize('NFC').toLowerCase();
+}
+
+/**
  * Resolves a unit from user text/option label:
  * 1. exact optionLabel -> exact site -> exact species label;
  * 2. otherwise the longest phrase match wins, only if it identifies a unique
@@ -80,7 +91,12 @@ export function matchCareUnitByText<T extends CareUnitTextMatchable>(
     consider(item.unit, item.site);
     consider(item.unit, item.label);
   }
-  if (bestByUnit.size === 0) return null;
+  if (bestByUnit.size === 0) {
+    if (!LEAFY_GROUP_ONLY.test(lower(text))) return null;
+    return uniqueUnit(
+      units.filter((unit) => /^(?:rau )?cải /u.test(lower(unit.speciesLabel))),
+    );
+  }
   const maxLength = Math.max(...bestByUnit.values());
   const bestUnits = [...bestByUnit.entries()]
     .filter(([, length]) => length === maxLength)

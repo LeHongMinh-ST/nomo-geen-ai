@@ -32,6 +32,8 @@
 		/** Injectable API client for tests; defaults to the shared kernel client. */
 		client?: ApiClient;
 		onConfirmed?: () => void;
+		/** Sends the next request in the same conversation. */
+		onAsk?: (text: string) => void;
 		onReadAloud?: (speechText: string) => void;
 		/** Tự đọc diễn biến của thẻ: vừa sửa, đã lưu, đã hủy, lỗi. */
 		onAnnounce?: (speechText: string) => void;
@@ -45,6 +47,7 @@
 		answerText,
 		client = api,
 		onConfirmed,
+		onAsk,
 		onReadAloud,
 		onAnnounce,
 		readAloudSpeaking = false,
@@ -71,6 +74,7 @@
 	const rows = $derived(draft ? formatDraftRows(draft, { previous: householdBefore }) : []);
 	const slotErrors = $derived(store.slotErrors);
 	const saved = $derived(store.commit !== null || store.session?.state === 'DONE');
+	const planSuggestions = $derived(store.commit?.planSuggestions ?? []);
 	const canReadAloud = $derived(
 		Boolean(onReadAloud) && readAloudSupported && rows.length > 0
 	);
@@ -81,7 +85,14 @@
 		if (saved && !notified) {
 			notified = true;
 			onConfirmed?.();
-			if (store.commit) onAnnounce?.(aiCenterCopy.proposal.savedSpeech);
+			if (store.commit) {
+				const names = planSuggestions.map((item) => item.speciesLabel).join(', ');
+				onAnnounce?.(
+					names
+						? aiCenterCopy.proposal.makePlanSpeech(names)
+						: aiCenterCopy.proposal.savedSpeech,
+				);
+			}
 		}
 	});
 
@@ -260,6 +271,16 @@
 				{/each}
 			</div>
 		{/if}
+		{#each planSuggestions as item (item.unitId)}
+			<Button
+				size="m"
+				full
+				onclick={() =>
+					onAsk?.(aiCenterCopy.proposal.makePlanPrompt(item.speciesLabel, item.siteName))}
+			>
+				{aiCenterCopy.proposal.makePlan(item.speciesLabel)}
+			</Button>
+		{/each}
 		<div class="grid grid-cols-2 gap-2.5">
 			<Button variant="tonal-green" size="m" full onclick={() => void goto(resolve(aiCenterRoutes.home))}>
 				{aiCenterCopy.proposal.savedHome}

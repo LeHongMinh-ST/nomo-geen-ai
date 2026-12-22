@@ -46,6 +46,8 @@ import type {
 	paths,
 	RecordCareTaskApplicationRequest,
 	RecordCareTaskApplicationResponse,
+	RecordHarvestRequest,
+	RecordHarvestResponse,
 	RegisterRequest,
 	RescheduleCareTaskRequest,
 	SafetyCheckResponse,
@@ -128,6 +130,7 @@ export interface ApiClient {
 		taskId: string,
 		body?: CompleteCareTaskRequest,
 	): Promise<CompleteCareTaskResponse>;
+	recordHarvest(body: RecordHarvestRequest): Promise<RecordHarvestResponse>;
 	recordCareTaskApplication(
 		taskId: string,
 		body: RecordCareTaskApplicationRequest,
@@ -500,6 +503,9 @@ export function createApiClient({
 					body,
 				}),
 			);
+		},
+		recordHarvest(body: RecordHarvestRequest): Promise<RecordHarvestResponse> {
+			return unwrap(client.POST('/capture/harvests', { body }));
 		},
 		recordCareTaskApplication(
 			taskId: string,

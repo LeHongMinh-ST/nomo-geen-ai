@@ -44,11 +44,16 @@ export function missingSlotLabels(missing: string[]): string {
     householdLocation: 'địa bàn (tỉnh/thành và xã/phường)',
     householdProfileUpdate: 'nội dung cần sửa',
     species: 'loài cây/con',
+    farmName: 'tên vườn',
+    location: 'tỉnh và xã của vườn',
     productionStart: 'ngày bắt đầu',
     productionScale: 'quy mô',
     displayName: 'họ tên',
     goals: 'mục tiêu',
     sensitiveGroups: 'nhóm cần chú ý',
+    harvestQuantity: 'sản lượng',
+    harvestQuality: 'chất lượng',
+    careTaskLink: 'việc trong lịch',
   };
   return [...new Set(missing.map((slot) => labels[slot] ?? slot))].join(', ');
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
-	import type { FarmProfilePlanBlock } from '#lib/kernel/api';
+	import type { FarmProfilePlanBlock, FarmUnitGrowth } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { productionProfileCopy } from '../constants';
 	import { formatDateLabel, profilePlanTaskToTodayTask } from '../profile-model';
@@ -9,9 +9,11 @@
 	import ProfileContextNote from './ProfileContextNote.svelte';
 	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 	import TodayTaskList from './TodayTaskList.svelte';
+	import UnitGrowthList from './UnitGrowthList.svelte';
 
 	interface Props {
 		profilePlan: FarmProfilePlanBlock;
+		growth?: FarmUnitGrowth[];
 		unitNames?: Map<string, string>;
 		highlightTaskId?: string | null;
 		number?: number;
@@ -22,6 +24,7 @@
 
 	let {
 		profilePlan,
+		growth = [],
 		unitNames = new Map<string, string>(),
 		highlightTaskId = null,
 		number = 3,
@@ -31,7 +34,11 @@
 	}: Props = $props();
 
 	const copy = productionProfileCopy.plan;
-	const activePlan = $derived(profilePlan.available ? profilePlan.activePlan : null);
+	const firstTasks = 8;
+	// Profiles cached offline by older versions only have one plan.
+	const activePlans = $derived(
+		profilePlan.activePlans ?? (profilePlan.activePlan ? [profilePlan.activePlan] : []),
+	);
 	const tasks = $derived(
 		profilePlan.available
 			? profilePlan.tasks.map((task) =>
@@ -39,13 +46,12 @@
 				)
 			: [],
 	);
-	const planStatusLabel = $derived(
-		activePlan
-			? (copy.statusLabels[activePlan.status as keyof typeof copy.statusLabels] ??
-				activePlan.status)
-			: '',
+	let showAllTasks = $state(false);
+	// A linked reminder must be on the page even when it is far down the list.
+	const showAll = $derived(
+		showAllTasks || tasks.findIndex((task) => task.id === highlightTaskId) >= firstTasks,
 	);
-	const planStatusActive = $derived(activePlan?.status === 'ACTIVE');
+	const visibleTasks = $derived(showAll ? tasks : tasks.slice(0, firstTasks));
 	const cardStyle =
 		'margin: 14px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
 </script>
@@ -63,36 +69,32 @@
 	<div style="margin-top: 8px">
 		{#if !profilePlan.available}
 			<InlineBanner tone="warn" description={copy.unavailable} />
-		{:else if !activePlan}
-			<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
 		{:else}
-			<div
-				style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #5F6F66"
-			>
-				<span>{copy.activeTitle}</span>
-				<span>{copy.taskCount(profilePlan.tasks.length)}</span>
-			</div>
-			<div
-				style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #EEF3EF; font-size: 15px"
-			>
-				<span style="display: flex; flex-direction: column; gap: 2px">
-					<b style="font-weight: 500; color: #10261A">
-						{unitNames.get(activePlan.unitId) ?? activePlan.unitId}
-					</b>
-					<span style="font-size: 13px; color: #5F6F66">
-						{copy.startLabel}: {formatDateLabel(activePlan.startDate)}
-					</span>
-				</span>
-				<span
-					style="height: 26px; padding: 0 10px; border-radius: 999px; background: {planStatusActive
-						? '#E4F5E8'
-						: '#F1F5F2'}; color: {planStatusActive
-						? '#1B7A34'
-						: '#5F6F66'}; font-size: 13px; font-weight: 600; display: flex; align-items: center; flex-shrink: 0"
+			{#if activePlans.length > 0}
+				<div
+					style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #5F6F66"
 				>
-					{planStatusLabel}
-				</span>
-			</div>
+					<span><span>{copy.activeTitle}</span> ({activePlans.length})</span>
+					<span>{copy.taskCount(profilePlan.tasks.length)}</span>
+				</div>
+			{:else}
+				<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
+			{/if}
+			{#if growth.length > 0}
+				<UnitGrowthList
+					units={growth}
+					onMakePlan={(unit) =>
+						void goto(
+							`/voice?q=${encodeURIComponent(productionProfileCopy.growth.makePlanPrompt(unit.speciesLabel, unit.siteName))}`
+						)}
+				/>
+			{:else}
+				{#each activePlans as plan (plan.id)}
+					<p style="margin: 8px 0 0; font-size: 15px; color: #10261A">
+						{unitNames.get(plan.unitId) ?? ''} · {copy.startLabel}: {formatDateLabel(plan.startDate)}
+					</p>
+				{/each}
+			{/if}
 		{/if}
 		<ProfileContextNote label={contextLabel} />
 	</div>
@@ -132,7 +134,7 @@
 
 	<div style="margin-top: 8px">
 		<TodayTaskList
-			{tasks}
+			tasks={visibleTasks}
 			title=""
 			subtitle=""
 			{highlightTaskId}
@@ -141,6 +143,16 @@
 			emptyTitle={copy.noTasksTitle}
 			emptyDescription={copy.noTasksDescription}
 		/>
+		{#if tasks.length > visibleTasks.length}
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => (showAllTasks = true)}
+				style="width: 100%; min-height: 44px; margin-top: 8px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500"
+			>
+				{copy.showAll(tasks.length - visibleTasks.length)}
+			</button>
+		{/if}
 		<ProfileContextNote label={contextLabel} />
 	</div>
 </section>
