@@ -1,11 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type {
-  CaptureSession,
-  CaptureTurn,
-  OutputType,
-  Prisma,
-} from '@prisma/client';
+import type { CaptureSession, CaptureTurn, OutputType } from '@prisma/client';
 import type {
   CaptureDraftInput,
   FieldProvenance,
@@ -14,17 +9,13 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   conflict,
-  DomainError,
   notFound,
-  unprocessable,
 } from '../../../shared/errors/domain-error.js';
 import {
   HOUSEHOLD_PROFILE_ERRORS,
-  HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_MAX_CHIPS,
   HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
 } from '../../../shared/household/household-profile.js';
-import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { isEditIntent } from '../../../shared/text/edit-command.js';
 import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
@@ -37,20 +28,13 @@ import type {
 } from '../../ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
-import { isPreActionCareTaskType } from '../../care-planning/domain/care-planning.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
-import type {
-  BundleDraft,
-  CreatedRef,
-} from '../../farm-records/domain/farm-records.contract.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import {
   ReferenceCatalogService,
   type SpeciesCandidate,
 } from '../../knowledge/application/reference-catalog.service.js';
-import type { PreparedApplication } from '../../safety-decision/application/safety-decision.service.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
-import { REASON } from '../../safety-decision/domain/safety-policy.js';
 import {
   CAPTURE_REPOSITORY,
   type CaptureRepository,
@@ -73,6 +57,7 @@ import {
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
+import { confirmCapture } from './capture-confirm.js';
 import { CaptureDraftBuilder } from './capture-draft-builder.js';
 import { renameAutoNamedSite } from './capture-draft-pure.js';
 import {
@@ -85,7 +70,6 @@ import {
   householdSnapshot,
   latestAssistantOptions,
   missingSlotLabels,
-  presentCaptureCommit,
   presentCaptureSession,
 } from './capture-presenters.js';
 import { askForMissingSlot } from './capture-prompts.js';
@@ -98,7 +82,6 @@ import {
   describeDrafts,
   draftsToInputs,
   invalidateCropDependents,
-  isUniqueViolation,
   removeDraftField,
   SITE_TYPE_LABEL,
   setNestedValue,
@@ -425,6 +408,7 @@ export class CaptureService {
     for (const draft of input.drafts) {
       draft.status = 'AWAITING_CONFIRM';
     }
+    await this.drafts.linkGarden(actor.householdId, input.drafts);
     const missing = refreshMissingRequired(input.drafts, existingHousehold);
     const summary = summarizeHouseholdDrafts({
       drafts: input.drafts,
@@ -877,6 +861,7 @@ export class CaptureService {
     }
 
     if (nextDrafts.length > 0) {
+      await this.drafts.linkGarden(actor.householdId, nextDrafts);
       refreshMissingRequired(nextDrafts, existingHousehold);
     }
     await validateCaptureDrafts(nextDrafts, {
@@ -1135,6 +1120,8 @@ export class CaptureService {
         value: input.value,
         source,
         status: 'confirmed',
+        // The old quote ("2 sào") no longer explains the new number.
+        rawValue: input.value,
       };
       if (existing) Object.assign(existing, entry);
       else targetInput.fieldProvenance.push(entry);
@@ -1146,6 +1133,7 @@ export class CaptureService {
     if (input.path === 'siteId') {
       delete targetInput.payload.unitId;
     }
+    await this.drafts.linkGarden(actor.householdId, inputs);
     await validateCaptureDrafts(inputs, {
       locationPairExists: (provinceCode, communeCode) =>
         this.catalog.isLocationPairValid(provinceCode, communeCode),
@@ -1216,512 +1204,21 @@ export class CaptureService {
     sessionId: string,
     input: { draftVersion: number; idempotencyKey: string },
   ) {
-    const existing = await this.repo.findCommitByKey(input.idempotencyKey);
-    if (existing) {
-      if (existing.householdId !== actor.householdId) {
-        throw notFound(
-          'CAPTURE_SESSION_NOT_FOUND',
-          'Không tìm thấy phiên nhập liệu.',
-        );
-      }
-      if (existing.sessionId !== sessionId) {
-        throw conflict(
-          'IDEMPOTENCY_KEY_REUSED',
-          'Idempotency key đã được dùng cho phiên khác.',
-        );
-      }
-      return presentCaptureCommit(existing);
-    }
-
-    const session = await this.requireSession(actor, sessionId);
-    if (session.expiresAt < new Date()) {
-      await this.repo.updateSession(sessionId, {
-        state: 'DISCARDED',
-        discardReason: 'EXPIRED',
-      });
-      throw conflict('SESSION_EXPIRED', 'Phiên nhập liệu đã hết hạn.');
-    }
-    if (session.state !== 'CONFIRMING') {
-      throw conflict(
-        'INVALID_CAPTURE_STATE',
-        'Chỉ có thể lưu khi phiên đang chờ xác nhận.',
-        { state: session.state },
-      );
-    }
-    if (session.draftVersion !== input.draftVersion) {
-      throw await this.draftVersionConflict(sessionId);
-    }
-    const dbDrafts = await this.repo.listDrafts(sessionId);
-    const drafts = draftsToInputs(dbDrafts);
-    const { household } = await this.households.getHousehold(actor.householdId);
-    const existingHousehold: ExistingHouseholdProfile = {
-      displayName: household.displayName,
-      provinceCode: household.provinceCode,
-      communeCode: household.communeCode,
-      goals: household.goals ?? [],
-      sensitiveGroups: household.sensitiveGroups ?? [],
-    };
-    await validateCaptureDrafts(drafts, {
-      draftValidation: { existingHousehold },
-      locationPairExists: (provinceCode, communeCode) =>
-        this.catalog.isLocationPairValid(provinceCode, communeCode),
-    });
-
-    const applicationDrafts = drafts.filter(
-      (draft) => draft.payload.intent === 'record_input_application',
+    return confirmCapture(
+      {
+        repo: this.repo,
+        prisma: this.prisma,
+        outbox: this.outbox,
+        households: this.households,
+        catalog: this.catalog,
+        safety: this.safety,
+        records: this.records,
+        carePlanning: this.carePlanning,
+      },
+      actor,
+      sessionId,
+      input,
     );
-    const preparedByDraftId = new Map<string, PreparedApplication>();
-    const careTaskIdByDraftId = new Map<
-      string,
-      { id: string; taskType: string }
-    >();
-    for (const draft of applicationDrafts) {
-      const payload = draft.payload;
-      const actionType = String(payload.eventType ?? '').toUpperCase();
-      const prepared = await this.safety.evaluateForCapture(actor.householdId, {
-        unitId: typeof payload.unitId === 'string' ? payload.unitId : undefined,
-        siteId: typeof payload.siteId === 'string' ? payload.siteId : undefined,
-        productKey:
-          typeof payload.productKey === 'string'
-            ? payload.productKey
-            : undefined,
-        productVersion:
-          typeof payload.productVersion === 'number'
-            ? payload.productVersion
-            : undefined,
-        outputType:
-          typeof payload.outputType === 'string'
-            ? (payload.outputType.toUpperCase() as OutputType)
-            : undefined,
-        appliedAt:
-          typeof payload.appliedAt === 'string' ? payload.appliedAt : undefined,
-        quantity:
-          typeof payload.quantity === 'string' ? payload.quantity : undefined,
-        actionType,
-      });
-      const blockingReasons: string[] = [
-        REASON.PRODUCT_REQUIRED,
-        REASON.PRODUCT_NOT_FOUND,
-        REASON.PRODUCT_NOT_APPROVED,
-        REASON.APPLIED_AT_REQUIRED,
-        REASON.OUTPUT_TYPE_REQUIRED,
-      ];
-      const hasBlockingReason = prepared.decision.reasonCodes.some((code) =>
-        blockingReasons.includes(code),
-      );
-      if (prepared.decision.verdict === 'C' || hasBlockingReason) {
-        const rejectedCheck = await this.safety.recordRejectedCheck(actor, {
-          unitId: prepared.unitId,
-          siteId: prepared.siteId,
-          actionType,
-          prepared,
-        });
-        if (prepared.decision.verdict === 'C') {
-          throw unprocessable(
-            'SAFETY_CONTRAINDICATED',
-            'Sản phẩm bị chống chỉ định cho đối tượng/sản phẩm thu hoạch này; không ghi nhận bón/phun.',
-            {
-              checkId: rejectedCheck.id,
-              verdict: rejectedCheck.verdict,
-              reasonCodes: rejectedCheck.reasonCodes,
-            },
-          );
-        }
-        throw badRequest(
-          'SAFETY_DATA_REQUIRED',
-          'Thiếu dữ liệu an toàn bắt buộc hoặc sản phẩm chưa được duyệt; chưa ghi nhận bón/phun.',
-          {
-            checkId: rejectedCheck.id,
-            verdict: rejectedCheck.verdict,
-            reasonCodes: rejectedCheck.reasonCodes,
-          },
-        );
-      }
-      if (prepared.decision.appliedAt) {
-        draft.payload.occurredAt = prepared.decision.appliedAt.toISOString();
-        draft.payload.timePrecision =
-          prepared.decision.timePrecision ?? 'EXACT';
-      }
-      const careTaskId =
-        typeof payload.careTaskId === 'string' && payload.careTaskId.trim()
-          ? payload.careTaskId.trim()
-          : undefined;
-      if (careTaskId) {
-        const careTask = await this.prisma.careTask.findFirst({
-          where: { id: careTaskId, plan: { householdId: actor.householdId } },
-        });
-        if (!careTask) {
-          throw notFound(
-            'CARE_TASK_NOT_FOUND',
-            'Không tìm thấy việc chăm sóc trong hộ.',
-          );
-        }
-        if (!careTask.safetyRequired) {
-          throw conflict(
-            'CARE_TASK_NOT_SAFETY_REQUIRED',
-            'Việc chăm sóc này không yêu cầu luồng an toàn.',
-            { careTaskId },
-          );
-        }
-        if (!isPreActionCareTaskType(careTask.taskType)) {
-          throw conflict(
-            'CARE_TASK_FLOW_MISMATCH',
-            'Việc này cần hoàn thành qua kiểm tra an toàn trước thu hoạch.',
-            {
-              careTaskId: careTask.id,
-              taskType: careTask.taskType,
-              action: 'COMPLETE_SAFETY_TASK',
-              deepLink: `/farm?taskId=${careTask.id}`,
-            },
-          );
-        }
-        if (careTask.status !== 'PENDING' && careTask.status !== 'OVERDUE') {
-          throw conflict(
-            'CARE_TASK_NOT_COMPLETABLE',
-            'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
-            { careTaskId, status: careTask.status },
-          );
-        }
-        const unitId =
-          typeof payload.unitId === 'string' ? payload.unitId : prepared.unitId;
-        if (unitId && careTask.unitId !== unitId) {
-          throw badRequest(
-            'CARE_TASK_UNIT_MISMATCH',
-            'Việc chăm sóc không thuộc đơn vị sản xuất đã chọn.',
-            { careTaskId, unitId, taskUnitId: careTask.unitId },
-          );
-        }
-        careTaskIdByDraftId.set(draft.id ?? '', {
-          id: careTask.id,
-          taskType: careTask.taskType,
-        });
-      }
-      preparedByDraftId.set(draft.id ?? '', prepared);
-    }
-
-    const householdDrafts = drafts.filter(
-      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
-    );
-    let householdPatch: Record<string, unknown> | null = null;
-    if (householdDrafts.length > 0) {
-      const rawPatch: Record<string, unknown> = {};
-      for (const draft of householdDrafts) {
-        for (const field of HOUSEHOLD_PROFILE_FIELDS) {
-          if (draft.payload[field] !== undefined) {
-            rawPatch[field] = draft.payload[field];
-          }
-        }
-      }
-      if (Object.keys(rawPatch).length > 0) {
-        const normalized = normalizeHouseholdProfilePatch(rawPatch) as Record<
-          string,
-          unknown
-        >;
-        const changed: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(normalized)) {
-          if (!sameHouseholdValue(key, value, existingHousehold)) {
-            changed[key] = value;
-          }
-        }
-        if (Object.keys(changed).length > 0) householdPatch = changed;
-      } else if (
-        !householdDrafts.some(
-          (draft) => draft.payload.intent === 'onboarding_conversation',
-        )
-      ) {
-        normalizeHouseholdProfilePatch(rawPatch);
-      }
-    }
-    const effectiveLocation = {
-      provinceCode:
-        typeof householdPatch?.provinceCode === 'string'
-          ? householdPatch.provinceCode
-          : household.provinceCode,
-      communeCode:
-        typeof householdPatch?.communeCode === 'string'
-          ? householdPatch.communeCode
-          : household.communeCode,
-    };
-    const commitId = uuidv7();
-    try {
-      const commit = await this.prisma.$transaction(async (tx) => {
-        const updated = await tx.captureSession.updateMany({
-          where: {
-            id: sessionId,
-            state: 'CONFIRMING',
-            draftVersion: input.draftVersion,
-          },
-          data: { state: 'COMMITTING', lastActivityAt: new Date() },
-        });
-        if (updated.count === 0) {
-          throw conflict(
-            'DRAFT_VERSION_CONFLICT',
-            'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
-          );
-        }
-        const createdRefs: unknown[] = [];
-        let farmRefs: CreatedRef[] = [];
-        const farmDrafts = drafts.filter(
-          (draft) =>
-            draft.entityType !== 'CARE_PLAN' &&
-            draft.entityType !== 'HOUSEHOLD_PROFILE',
-        );
-        const careDrafts = drafts.filter(
-          (draft) => draft.entityType === 'CARE_PLAN',
-        );
-        if (farmDrafts.length > 0) {
-          const bundle: BundleDraft[] = farmDrafts.map((draft) => ({
-            id: draft.id ?? '',
-            entityType: draft.entityType as BundleDraft['entityType'],
-            operation: draft.operation,
-            ...(draft.targetId ? { targetId: draft.targetId } : {}),
-            ...(typeof draft.baseVersion === 'number'
-              ? { baseVersion: draft.baseVersion }
-              : {}),
-            payload: draft.payload,
-            fieldProvenance: draft.fieldProvenance,
-          }));
-          farmRefs = await this.records.commitCaptureBundle(tx, {
-            sessionId,
-            householdId: actor.householdId,
-            actorId: actor.accountId,
-            source: 'VOICE_CAPTURE',
-            location: effectiveLocation,
-            drafts: bundle,
-          });
-          createdRefs.push(...farmRefs);
-        }
-        if (householdPatch) {
-          await tx.household.update({
-            where: { id: actor.householdId },
-            data: householdPatch as Prisma.HouseholdUpdateInput,
-          });
-        }
-        for (const draft of householdDrafts) {
-          if (
-            householdPatch ||
-            draft.payload.intent === 'onboarding_conversation'
-          ) {
-            createdRefs.push({
-              draftId: draft.id ?? '',
-              entityType: 'HOUSEHOLD_PROFILE',
-              id: actor.householdId,
-            });
-          }
-        }
-        for (const draft of applicationDrafts) {
-          const prepared = preparedByDraftId.get(draft.id ?? '');
-          const eventId = farmRefs.find(
-            (ref) => ref.draftId === draft.id && ref.entityType === 'EVENT_LOG',
-          )?.id;
-          if (!prepared || !eventId) continue;
-          const unitId =
-            typeof draft.payload.unitId === 'string'
-              ? draft.payload.unitId
-              : prepared.unitId;
-          if (!unitId) {
-            throw badRequest(
-              'APPLICATION_TARGET_REQUIRED',
-              'Cần chọn đơn vị sản xuất để ghi nhận bón/phun.',
-            );
-          }
-          const siteId =
-            typeof draft.payload.siteId === 'string'
-              ? draft.payload.siteId
-              : prepared.siteId;
-          const actionType = String(
-            draft.payload.eventType ?? '',
-          ).toUpperCase();
-          const check = await this.safety.recordApplicationCheck(
-            tx,
-            actor.accountId,
-            {
-              householdId: actor.householdId,
-              unitId,
-              siteId,
-              checkType: 'PRE_ACTION',
-              actionType,
-              sourceEventId: eventId,
-              prepared,
-            },
-          );
-          const window = await this.safety.openWindowForApplication(tx, {
-            householdId: actor.householdId,
-            unitId,
-            sourceEventId: eventId,
-            prepared,
-          });
-          await this.outbox.add(tx, {
-            type: 'safety.application.recorded',
-            aggregateId: eventId,
-            householdId: actor.householdId,
-            payload: {
-              eventId,
-              checkId: check.id,
-              unitId,
-              siteId: siteId ?? null,
-              outputType: prepared.decision.outputType ?? null,
-              productKey: prepared.decision.productKey ?? null,
-              productVersion: prepared.decision.productVersion ?? null,
-              appliedAt: prepared.decision.appliedAt
-                ? prepared.decision.appliedAt.toISOString()
-                : null,
-              withholdDays: prepared.decision.withholdDays ?? null,
-              verdict: check.verdict,
-              reasonCodes: check.reasonCodes,
-            },
-          });
-          if (window) {
-            await this.outbox.add(tx, {
-              type: 'safety.window.opened',
-              aggregateId: window.id,
-              householdId: actor.householdId,
-              payload: {
-                windowId: window.id,
-                sourceEventId: eventId,
-                eventId,
-                unitId,
-                outputType: window.outputType,
-                productKey: window.productKey,
-                productVersion: window.productVersion,
-                withholdDays: window.withholdDays,
-                appliedAt: window.appliedAt.toISOString(),
-                safeFrom: window.safeFrom.toISOString(),
-                policyVersion: window.policyVersion,
-              },
-            });
-          }
-          const careTaskRef = careTaskIdByDraftId.get(draft.id ?? '');
-          if (careTaskRef) {
-            const completed = await tx.careTask.updateMany({
-              where: {
-                id: careTaskRef.id,
-                taskType: careTaskRef.taskType,
-                safetyRequired: true,
-                status: { in: ['PENDING', 'OVERDUE'] },
-                completedEventId: null,
-              },
-              data: {
-                status: 'DONE',
-                completedEventId: eventId,
-                completedAt: new Date(),
-                version: { increment: 1 },
-              },
-            });
-            if (completed.count === 0) {
-              throw conflict(
-                'CARE_TASK_NOT_COMPLETABLE',
-                'Việc chăm sóc đã thay đổi trạng thái. Vui lòng tải lại.',
-                { careTaskId: careTaskRef.id },
-              );
-            }
-          }
-        }
-        for (const careDraft of careDrafts) {
-          if (careDraft.payload.intent === 'reschedule_care_task') {
-            createdRefs.push(
-              await this.carePlanning.commitRescheduleDraft(tx, {
-                householdId: actor.householdId,
-                draft: careDraft,
-              }),
-            );
-            continue;
-          }
-          createdRefs.push(
-            await this.carePlanning.commitCaptureDraft(tx, {
-              householdId: actor.householdId,
-              actorId: actor.accountId,
-              captureSessionId: sessionId,
-              draft: careDraft,
-            }),
-          );
-        }
-        const sessionVersions = asRecord(session.providerVersions);
-        const createdCommit = await tx.captureCommit.create({
-          data: {
-            id: commitId,
-            sessionId,
-            householdId: actor.householdId,
-            accountId: actor.accountId,
-            draftVersion: input.draftVersion,
-            idempotencyKey: input.idempotencyKey,
-            status: 'COMMITTED',
-            createdRefs: createdRefs as Prisma.InputJsonValue,
-            rulePackVersion: 'mvp1',
-            validatorVersion: 'v1',
-            schemaVersion: 1,
-            policyVersion:
-              typeof sessionVersions.policyVersion === 'string'
-                ? sessionVersions.policyVersion
-                : 'capture.policy.v1',
-            promptVersion:
-              typeof sessionVersions.promptVersion === 'string'
-                ? sessionVersions.promptVersion
-                : 'capture-intent.v1',
-            kbVersion:
-              typeof sessionVersions.kbVersion === 'string'
-                ? sessionVersions.kbVersion
-                : 'none',
-            committedAt: new Date(),
-          },
-        });
-        await tx.entityDraft.updateMany({
-          where: { sessionId },
-          data: { status: 'COMMITTED' },
-        });
-        await tx.captureSession.update({
-          where: { id: sessionId },
-          data: { state: 'DONE', lastActivityAt: new Date() },
-        });
-        await this.outbox.add(tx, {
-          type: 'capture.committed',
-          aggregateId: sessionId,
-          householdId: actor.householdId,
-          payload: {
-            sessionId,
-            commitId,
-            createdRefs,
-            summary: describeDrafts(drafts),
-            ...(householdPatch
-              ? {
-                  householdProfile: {
-                    changedFields: Object.keys(householdPatch),
-                  },
-                }
-              : {}),
-          },
-        });
-        return createdCommit;
-      });
-      if (drafts.some((draft) => draft.entityType === 'CARE_PLAN')) {
-        await this.carePlanning.triggerDueReminders();
-      }
-      return presentCaptureCommit(commit);
-    } catch (error) {
-      if (
-        error instanceof DomainError &&
-        error.code === 'DRAFT_VERSION_CONFLICT'
-      ) {
-        throw await this.draftVersionConflict(sessionId);
-      }
-      if (isUniqueViolation(error)) {
-        const raced = await this.repo.findCommitByKey(input.idempotencyKey);
-        if (raced && raced.householdId === actor.householdId) {
-          return presentCaptureCommit(raced);
-        }
-        if (raced) {
-          throw notFound(
-            'CAPTURE_SESSION_NOT_FOUND',
-            'Không tìm thấy phiên nhập liệu.',
-          );
-        }
-        throw conflict(
-          'IDEMPOTENCY_KEY_REUSED',
-          'Idempotency key đã được dùng.',
-        );
-      }
-      throw error;
-    }
   }
 
   async recordCareTaskApplication(
@@ -2001,28 +1498,6 @@ export class CaptureService {
       extractedSlots: { options, ...(meta ?? {}) },
       redactNames: [householdName],
     });
-  }
-
-  private async draftVersionConflict(sessionId: string) {
-    const latestSession = await this.repo.findSessionById(sessionId);
-    if (!latestSession) {
-      return conflict(
-        'DRAFT_VERSION_CONFLICT',
-        'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
-      );
-    }
-    const [turns, drafts] = await Promise.all([
-      this.repo.listTurns(sessionId),
-      this.repo.listDrafts(sessionId),
-    ]);
-    return conflict(
-      'DRAFT_VERSION_CONFLICT',
-      'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
-      {
-        currentDraftVersion: latestSession.draftVersion,
-        latestSession: presentCaptureSession(latestSession, turns, drafts),
-      },
-    );
   }
 
   private async requireSession(

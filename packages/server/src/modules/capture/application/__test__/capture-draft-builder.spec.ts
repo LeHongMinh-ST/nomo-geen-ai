@@ -117,6 +117,7 @@ describe('CaptureDraftBuilder new planting', () => {
     text: string,
     speciesLabel: string,
     extra: Record<string, unknown> = {},
+    provinceCode = 'HUE',
   ) => {
     const catalog = SPECIES_SEED.map((entry) => ({
       ...entry,
@@ -132,10 +133,14 @@ describe('CaptureDraftBuilder new planting', () => {
             isGeneric: species.isGeneric,
             domain: species.domain,
           })),
+        list: async () => [
+          { code: 'HUE', name: 'Thành phố Huế' },
+          { code: 'BN', name: 'Tỉnh Bắc Ninh' },
+        ],
       } as never,
       undefined as never,
       undefined as never,
-      undefined as never,
+      { findProfileFarm: async () => ({ provinceCode }) } as never,
       undefined as never,
     );
     return builder.buildDrafts({
@@ -155,6 +160,64 @@ describe('CaptureDraftBuilder new planting', () => {
       units: [],
     });
   };
+
+  const area = async (...args: Parameters<typeof plant>) => {
+    const [site] = await plant(...args);
+    return site?.fieldProvenance.find((entry) => entry.path === 'areaM2');
+  };
+
+  it('converts sào by the province of the farm, not by the model', async () => {
+    const said = 'trồng 2 sào cải ngọt';
+    const wrong = { areaM2: 720 };
+    expect(await area(said, 'cải ngọt', wrong, 'HUE')).toMatchObject({
+      value: 1000,
+      rawValue: '2 sào',
+    });
+    expect(await area(said, 'cải ngọt', {}, 'BN')).toMatchObject({
+      value: 720,
+    });
+  });
+
+  it('marks only a spoken estimate as approximate', async () => {
+    expect(
+      await area('trồng luống cải ngọt khoảng 10 mét vuông', 'cải ngọt'),
+    ).toMatchObject({ value: 10, status: 'approx' });
+    expect(
+      await area('trồng luống cải ngọt tám mét vuông', 'cải ngọt'),
+    ).toMatchObject({ value: 8, status: 'auto' });
+  });
+
+  it('keeps the count, variety, method and day that were said', async () => {
+    const drafts = await plant(
+      'Hôm qua trồng 1 luống cải ngọt 20 m2, 100 cây, giống F1, gieo hạt',
+      'cải ngọt',
+      {
+        variety: 'F1',
+        plantingMethod: 'gieo hạt',
+        purpose: 'để bán',
+        startDate: '2024-01-01',
+      },
+    );
+    const payload = drafts.find(
+      (draft) => draft.entityType === 'PRODUCTION_UNIT',
+    )?.payload;
+    expect(payload).toMatchObject({
+      plantCount: 100,
+      variety: 'F1',
+      plantingMethod: 'gieo hạt',
+    });
+    // Never said, so the model may not add it.
+    expect(payload).not.toHaveProperty('purpose');
+    expect(String(payload?.startDate)).not.toContain('2024');
+  });
+
+  it('does not read a density as a plant count', async () => {
+    const drafts = await plant(
+      'trồng cải ngọt 20 m2, 10 cây trên mét vuông',
+      'cải ngọt',
+    );
+    expect(drafts[1]?.payload).not.toHaveProperty('plantCount');
+  });
 
   it.each([
     ['rau cải xanh', 'Cải xanh', 'CROP_MUSTARD_GREEN'],

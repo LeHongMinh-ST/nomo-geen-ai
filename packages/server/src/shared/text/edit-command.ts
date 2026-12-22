@@ -425,9 +425,14 @@ function parseCount(part: string): number | null {
   return value !== null && Number.isInteger(value) && value > 0 ? value : null;
 }
 
-export function parseUnitUpdateRequest(text: string): UnitUpdateRequest {
+export function parseUnitUpdateRequest(
+  text: string,
+  regionHint = '',
+): UnitUpdateRequest {
   const scope = editScope(text, 'update_production_unit');
-  const area = newValuePart(scope, parseAreaFromText);
+  const area = newValuePart(scope, (part) =>
+    parseAreaFromText(part, regionHint),
+  );
   const count = newValuePart(scope, parseCount);
   return {
     ...(area ? { areaM2: area.value } : {}),

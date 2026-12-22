@@ -17,12 +17,15 @@ import {
 } from '../../../shared/text/edit-command.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
+import {
+  addDaysToDateString,
+  displayDate,
+} from '../../../shared/time/vietnam-time.js';
 import type { OpenCareTask } from '../../care-planning/application/care-planning.service.js';
 import { refreshMissingRequired } from '../domain/capture-flow.js';
-import type { BuildContext } from './capture-support.js';
+import type { CaptureUnitContext } from './capture-build-context.js';
 
-type Units = BuildContext['units'];
+type Units = CaptureUnitContext[];
 
 export interface EditDraftInput {
   text: string;
@@ -34,14 +37,12 @@ export interface EditDraftInput {
   contextUnitId?: string;
   /** Structured values from the model, used only when the text parser is unsure. */
   slots?: Record<string, unknown>;
+  /** Province of the farm, for units such as sào. */
+  areaRegion?: string;
 }
 
 export function isEditDraft(draft: CaptureDraftInput): boolean {
   return isEditIntent(draft.payload.intent);
-}
-
-export function displayDate(value: string): string {
-  return value.split('-').reverse().join('/');
 }
 
 export function openTaskOptions(
@@ -215,7 +216,7 @@ function numberSlot(value: unknown): number | undefined {
 
 function fillUnitUpdate(draft: CaptureDraftInput, input: EditDraftInput): void {
   const { source, text, units, slots = {} } = input;
-  const request = parseUnitUpdateRequest(text);
+  const request = parseUnitUpdateRequest(text, input.areaRegion);
   const active = units.filter((unit) => (unit.status ?? 'ACTIVE') === 'ACTIVE');
   const unit =
     matchUnit(units, text) ??

@@ -821,3 +821,29 @@ export function assertSiteNotDuplicate(
     throw duplicateSiteError([duplicate]);
   }
 }
+
+export interface GardenAreaSummary {
+  gardenM2: number | null;
+  /** Total of the places whose area is known. */
+  allocatedM2: number;
+  /** Null when the garden area is unknown; negative when over-allocated. */
+  remainingM2: number | null;
+  sitesWithoutArea: number;
+}
+
+/** One place for "how much of the garden is used", for the card and /farm. */
+export function summarizeGardenArea(
+  gardenM2: number | null,
+  sites: Array<{ areaM2: number | null }>,
+): GardenAreaSummary {
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const allocatedM2 = round(
+    sites.reduce((sum, site) => sum + (site.areaM2 ?? 0), 0),
+  );
+  return {
+    gardenM2,
+    allocatedM2,
+    remainingM2: gardenM2 === null ? null : round(gardenM2 - allocatedM2),
+    sitesWithoutArea: sites.filter((site) => site.areaM2 === null).length,
+  };
+}

@@ -752,6 +752,16 @@ export const productionProfileCopy = {
 		plantCount: (count: string) => `${count} cây`,
 		stockCount: (count: string) => `${count} con`,
 		notUpdated: 'Chưa cập nhật',
+		variety: (name: string) => `Giống ${name}`,
+		age: (days: number, isCrop: boolean) =>
+			days === 0 ? 'Bắt đầu hôm nay' : `${isCrop ? 'Trồng' : 'Nuôi'} được ${days} ngày`,
+		area: {
+			allocated: 'Đã chia nơi trồng, nuôi',
+			remaining: 'Còn lại chưa chia',
+			over: 'Vượt diện tích vườn',
+			unknown: (count: number) => `${count} nơi chưa có diện tích`,
+			overHint: 'Tổng các nơi đang lớn hơn diện tích vườn. Bạn kiểm tra lại giúp mình.',
+		},
 		locationLabel: 'Vị trí',
 		fields: {
 			displayName: 'Tên vườn',

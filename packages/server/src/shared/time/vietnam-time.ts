@@ -34,6 +34,10 @@ export function isValidDateString(value: unknown): value is string {
 }
 
 export const TIME_STRING_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Formats a YYYY-MM-DD business date for Vietnamese display: 22/12/2026. */
+export function displayDate(value: string): string {
+  return value.split('-').reverse().join('/');
+}
 
 export function isValidTimeString(value: unknown): value is string {
   return typeof value === 'string' && TIME_STRING_PATTERN.test(value);

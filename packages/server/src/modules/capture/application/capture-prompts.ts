@@ -41,6 +41,15 @@ export function askForMissingSlot(
       options,
     };
   }
+  if (slot === 'siteChoice') {
+    return {
+      question: 'Nơi này đã có rồi. Bạn ghi vào đó hay tạo nơi mới?',
+      options: [
+        { value: 'site_reuse', label: 'Ghi vào nơi đang có' },
+        { value: 'site_new', label: 'Tạo nơi mới' },
+      ],
+    };
+  }
   if (slot === 'careTask') {
     return {
       question:

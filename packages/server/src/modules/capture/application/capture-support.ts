@@ -17,41 +17,19 @@ import {
   parseVietnameseNumber,
   VI_NUMBER_TOKEN_SOURCE,
 } from '../../../shared/text/text.util.js';
-import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
+import {
+  addDaysToDateString,
+  displayDate,
+} from '../../../shared/time/vietnam-time.js';
 import {
   DAY_MS,
   formatVnDateTime,
   parseSingleAppliedAt,
   toVnDateString,
 } from '../../safety-decision/domain/safety-time.js';
-import type {
-  CaptureIntentCode,
-  CaptureSessionContext,
-} from '../domain/capture.types.js';
-import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
-import { displayDate } from './capture-edit-draft.js';
+import type { CaptureSessionContext } from '../domain/capture.types.js';
 
 type DbDraft = EntityDraft;
-
-export interface BuildContext {
-  text: string;
-  item: ExtractedIntent;
-  intent: CaptureIntentCode;
-  source: 'user_voice' | 'user_text' | 'user_chip';
-  confidence: number;
-  sessionContext: CaptureSessionContext;
-  householdId: string;
-  modality: 'TEXT' | 'VOICE' | 'CHIP';
-  existingHousehold?: ExistingHouseholdProfile;
-  units: Array<{
-    id: string;
-    speciesLabel: string;
-    siteId: string;
-    domain: string;
-    status?: string;
-    site: { id: string; name: string; type: string };
-  }>;
-}
 
 export function speciesCatalogStatus(
   resolvedFromCatalog: boolean,
@@ -355,6 +333,9 @@ export function invalidateCropDependents(
   }
 }
 
+/** Start of the over-area warning; also how a stale one is recognised. */
+export const AREA_WARNING = 'Tổng diện tích nơi trồng, nuôi';
+
 export function describeDrafts(drafts: CaptureDraftInput[]): string {
   const lines: string[] = [];
   for (const draft of drafts) {
@@ -398,6 +379,12 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           typeof payload.stockCount === 'number'
             ? payload.stockCount
             : undefined;
+        const quantity =
+          typeof payload.plantCount === 'number'
+            ? `, ${payload.plantCount} cây`
+            : area !== undefined && count !== undefined
+              ? `, ${count} con`
+              : '';
         const areaEntry =
           draft.fieldProvenance.find((entry) => entry.path === 'areaM2') ??
           site?.fieldProvenance.find((entry) => entry.path === 'areaM2');
@@ -422,7 +409,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
             ? ` từ ngày ${displayDate(toVnDateString(start))}`
             : '';
         lines.push(
-          `${payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}.`,
+          `${payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}${quantity}.`,
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
@@ -497,7 +484,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         when =
           payload.timePrecision === 'EXACT'
             ? ` lúc ${formatVnDateTime(occurredAt)}`
-            : ` ngày ${toVnDateString(occurredAt).split('-').reverse().join('/')}`;
+            : ` ngày ${displayDate(toVnDateString(occurredAt))}`;
       } else if (occurredAtRaw) {
         when = ` ngày ${occurredAtRaw}`;
       }
@@ -506,8 +493,11 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       );
     }
   }
+  const caution = drafts
+    .flatMap((draft) => draft.warnings)
+    .find((warning) => warning.startsWith(AREA_WARNING));
   return lines.length > 0
-    ? `Bạn xác nhận lưu: ${lines.join(' ')}`
+    ? `Bạn xác nhận lưu: ${lines.join(' ')}${caution ? ` ${caution}` : ''}`
     : 'Bạn xác nhận lưu bản nháp này?';
 }
 
@@ -804,6 +794,40 @@ export function parseAppliedAtFromText(
   } catch {
     return null;
   }
+}
+
+/** The day something was planted, or null when the sentence names no day. */
+export function pastDateFromText(text: string, now: Date): string | null {
+  // Without its accent, "từ tuần trước" reads as "tư (4) tuần trước".
+  const normalized = normalizeText(
+    text.normalize('NFC').replace(/(?<!\p{L})từ(?!\p{L})/giu, ' '),
+  );
+  const today = toVnDateString(now);
+  const ago = new RegExp(
+    `\\b(?:(?:cach day|duoc)\\s+(${VI_NUMBER_TOKEN_SOURCE})\\s*(ngay|tuan|thang)(?!\\s*tuoi)|(${VI_NUMBER_TOKEN_SOURCE})\\s*(ngay|tuan|thang)\\s+truoc)\\b`,
+  ).exec(normalized);
+  const amount = ago && parseVietnameseNumber(ago[1] ?? ago[3] ?? '');
+  const unit = ago?.[2] ?? ago?.[4];
+  const back =
+    amount && Number.isInteger(amount) && unit
+      ? { amount, unit }
+      : /\btuan truoc\b/.test(normalized)
+        ? { amount: 1, unit: 'tuan' }
+        : /\bthang truoc\b/.test(normalized)
+          ? { amount: 1, unit: 'thang' }
+          : null;
+  if (back) {
+    // ponytail: a spoken month counts as 30 days; the card shows the date to fix.
+    const days = { ngay: 1, tuan: 7, thang: 30 }[back.unit] ?? 1;
+    return addDaysToDateString(today, -back.amount * days);
+  }
+  // "ngày 15 tháng 12" reads the same as "ngày 15/12".
+  const numeric = text.replace(
+    /(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/giu,
+    (_, day, month, year) => `${day}/${month}${year ? `/${year}` : ''}`,
+  );
+  const applied = parseAppliedAtFromText(numeric, now);
+  return applied ? toVnDateString(applied.at) : null;
 }
 
 export function isUniqueViolation(error: unknown): boolean {

@@ -974,9 +974,19 @@ export interface FarmProfileSafetyBlock {
 	disclaimer?: string;
 }
 
+export interface GardenAreaSummary {
+	gardenM2: number | null;
+	allocatedM2: number;
+	/** Null when the garden area is unknown; negative when over-allocated. */
+	remainingM2: number | null;
+	sitesWithoutArea: number;
+}
+
 export interface FarmProfileResponse {
 	farm: FarmProfileFarm | null;
 	sites: FarmProfileSite[];
+	/** Missing in profiles cached offline by older versions. */
+	areaSummary?: GardenAreaSummary;
 	care: FarmRecordEvent[];
 	plan: FarmProfilePlanBlock;
 	safety: FarmProfileSafetyBlock;

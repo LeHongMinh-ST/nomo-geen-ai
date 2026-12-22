@@ -32,7 +32,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { productionProfileCopy } from '../constants';
-	import { formatFarmNumber, formatVietnamDate, provenanceBadge } from '../profile-model';
+	import { areaLabel, formatVietnamDate, provenanceBadge } from '../profile-model';
 	import type { TodayTask } from '../types';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
@@ -81,15 +81,17 @@
 	const siteCount = $derived(profile?.sites.length ?? 0);
 	const totalAreaLabel = $derived.by(() => {
 		const farmArea = profile?.farm?.areaM2;
-		if (farmArea !== null && farmArea !== undefined) return `${formatFarmNumber(farmArea)} m²`;
-		const siteAreas = (profile?.sites ?? [])
-			.map((site) => site.areaM2)
-			.filter((value): value is number => value !== null && value !== undefined);
-		if (siteAreas.length > 0) {
-			return `${formatFarmNumber(siteAreas.reduce((sum, value) => sum + value, 0))} m²`;
-		}
+		if (farmArea !== null && farmArea !== undefined) return areaLabel(farmArea);
+		const sites = (profile?.sites ?? []).filter((site) => site.status === 'ACTIVE');
+		const allocated = sites.reduce((sum, site) => sum + (site.areaM2 ?? 0), 0);
+		if (allocated > 0) return areaLabel(allocated);
 		return overview.onHold;
 	});
+	const areaIsEstimate = $derived(
+		profile?.farm?.areaM2 != null &&
+			profile.farm.profileProvenance?.find((entry) => entry.path === 'areaM2')?.status ===
+				'approx',
+	);
 	const scanCount = $derived(profile?.health?.summary.totalCases ?? 0);
 	const areaProvenance = $derived(
 		profile?.farm
@@ -471,7 +473,7 @@
 						<span style="font-size: 13px; color: #5F6F66">{overview.stats.sites}</span>
 					</span>
 					<span style="display: flex; flex-direction: column; align-items: center">
-						<b style="font-size: 18px; font-weight: 700">{totalAreaLabel}</b>
+						<b style="font-size: 18px; font-weight: 700">{#if areaIsEstimate}<span>~</span>{/if}{totalAreaLabel}</b>
 						<span style="font-size: 13px; color: #5F6F66">{overview.stats.area}</span>
 						{#if areaProvenance}
 							<Badge tone={areaProvenance.tone} compact showIcon={false}>{areaProvenance.label}</Badge>
@@ -496,6 +498,7 @@
 			<GardenProfileSection
 				farm={profile.farm}
 				sites={profile.sites}
+				areaSummary={profile.areaSummary}
 				number={1}
 				onEdit={openProfile}
 				onEditSite={openSite}

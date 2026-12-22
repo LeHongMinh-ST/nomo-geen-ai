@@ -402,6 +402,19 @@ export function provenanceBadge(
 	return { label, tone };
 }
 
+/** Whole days since the start; the start day is day 0. */
+export function unitAgeDays(startDate: string, now = new Date()): number | null {
+	const start = new Date(startDate);
+	if (Number.isNaN(start.getTime())) return null;
+	const days = (Date.parse(vnDateKey(now)) - Date.parse(vnDateKey(start))) / 86_400_000;
+	return days >= 0 ? days : null;
+}
+
+/** "~10 m²" when the area was only an estimate. */
+export function areaLabel(areaM2: number, approx = false): string {
+	return `${approx ? '~' : ''}${formatFarmNumber(areaM2)} m²`;
+}
+
 const eventKindMap: Record<string, LogEventKind> = {
 	PLANTING: 'plant',
 	WATERING: 'water',
@@ -430,7 +443,11 @@ export function eventToLogEntry(
 			productionProfileCopy.care.eventTitles[
 				event.eventType as keyof typeof productionProfileCopy.care.eventTitles
 			] ?? event.eventType,
-		occurredAtLabel: formatDateTimeLabel(event.occurredAt),
+		// A day-only entry stores a placeholder hour the farmer never said.
+		occurredAtLabel:
+			event.timePrecision === 'DAY'
+				? formatVietnamDate(new Date(event.occurredAt))
+				: formatDateTimeLabel(event.occurredAt),
 		dateGroupLabel: dateGroupLabel(event.occurredAt, now),
 		source,
 		...(targetName ? { targetName } : {}),

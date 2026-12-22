@@ -1,22 +1,45 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import { resolveLocationLabel } from '#lib/features/home';
-	import type { FarmProfileFarm, FarmProfileSite, FarmProfileUnit } from '#lib/kernel/api';
+	import type {
+		FarmProfileFarm,
+		FarmProfileSite,
+		FarmProfileUnit,
+		GardenAreaSummary,
+	} from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
-	import { formatDateLabel, formatFarmNumber, provenanceBadge } from '../profile-model';
+	import {
+		areaLabel,
+		formatDateLabel,
+		formatFarmNumber,
+		provenanceBadge,
+		unitAgeDays,
+	} from '../profile-model';
 	import ProfileFieldRow from './ProfileFieldRow.svelte';
 	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 
 	interface Props {
 		farm?: FarmProfileFarm | null;
 		sites?: FarmProfileSite[];
+		areaSummary?: GardenAreaSummary;
 		number?: number;
 		onEdit?: () => void;
 		onEditSite?: (site: FarmProfileSite) => void;
 		onEditUnit?: (site: FarmProfileSite, unit: FarmProfileUnit) => void;
+		now?: Date;
 	}
 
-	let { farm, sites = [], number = 1, onEdit, onEditSite, onEditUnit }: Props = $props();
+	let {
+		farm,
+		sites = [],
+		areaSummary,
+		number = 1,
+		onEdit,
+		onEditSite,
+		onEditUnit,
+		now,
+	}: Props = $props();
 
 	const copy = productionProfileCopy.garden;
 	const overview = productionProfileCopy.overview;
@@ -49,9 +72,12 @@
 			productionProfileCopy.care.seasonLabels[
 				unit.status as keyof typeof productionProfileCopy.care.seasonLabels
 			] ?? unit.status;
+		const age = unit.status === 'ACTIVE' ? unitAgeDays(unit.startDate, now) : null;
 		return [
+			unit.variety ? copy.variety(unit.variety) : '',
 			unit.areaM2 ? `${formatFarmNumber(unit.areaM2)} m²` : '',
 			unitCountLabel(unit),
+			age === null ? '' : copy.age(age, unit.domain === 'CROP'),
 			unit.status === 'ACTIVE' ? '' : status,
 		].filter(Boolean);
 	}
@@ -136,7 +162,7 @@
 								: 400}; display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;"
 						>
 							<span>{site.name}</span>{#if site.areaM2 !== null && site.areaM2 !== undefined}
-								<span>· {formatFarmNumber(site.areaM2)} m²</span>{/if}
+								<span>· {areaLabel(site.areaM2, site.areaPrecision === 'APPROX')}</span>{/if}
 						</button>
 					{/each}
 				</fieldset>
@@ -149,6 +175,25 @@
 					provenance={provenanceFor('displayName')}
 				/>
 				<ProfileFieldRow label={copy.locationLabel} value={locationLabel()} />
+				{#if areaSummary && sites.length > 0 && areaSummary.allocatedM2 > 0}
+					<ProfileFieldRow
+						label={copy.area.allocated}
+						value={[
+							areaLabel(areaSummary.allocatedM2),
+							areaSummary.sitesWithoutArea > 0
+								? copy.area.unknown(areaSummary.sitesWithoutArea)
+								: '',
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					/>
+					{#if areaSummary.remainingM2 !== null}
+						<ProfileFieldRow
+							label={areaSummary.remainingM2 < 0 ? copy.area.over : copy.area.remaining}
+							value={areaLabel(Math.abs(areaSummary.remainingM2))}
+						/>
+					{/if}
+				{/if}
 				<ProfileFieldRow
 					label={copy.fields.soilType}
 					value={farm.soilType ?? copy.notUpdated}
@@ -166,6 +211,9 @@
 					</dd>
 				</div>
 			</dl>
+			{#if (areaSummary?.remainingM2 ?? 0) < 0}
+				<InlineBanner tone="warn" description={copy.area.overHint} />
+			{/if}
 			{#if activeSite?.units?.length}
 				<ul aria-label={copy.unitsTitle} style="margin: 0; padding: 0; list-style: none">
 					{#each activeSite.units as unit (unit.id)}

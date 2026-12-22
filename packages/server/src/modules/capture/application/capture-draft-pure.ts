@@ -1,13 +1,16 @@
 import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import {
+  extractProfileSlots,
   parseAreaFromText,
   parseCountFromText,
+  saidApprox,
+  usesRegionalAreaUnit,
 } from '../../../shared/text/slot-extraction.js';
-import { normalizeText } from '../../../shared/text/text.util.js';
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import type { SpeciesCandidate } from '../../knowledge/application/reference-catalog.service.js';
 import {
   invalidateCropDependents,
+  pastDateFromText,
   SITE_TYPE_LABEL,
   setProfileDraftField,
   siteDraftForUnit,
@@ -21,6 +24,49 @@ export function slotEvidence(
   const entry = item.slotProvenance?.[path];
   if (!entry) return {};
   return { confidence: entry.confidence, rawValue: entry.rawQuote };
+}
+
+export interface SpokenArea {
+  value: number;
+  quote: string;
+  approx: boolean;
+}
+
+/**
+ * The model reads the number; the size of a sào comes from the farm's region,
+ * never from the model.
+ */
+export function spokenArea(
+  item: ExtractedIntent,
+  text: string,
+  regionHint?: string,
+): SpokenArea | null {
+  const slot = item.slots?.areaM2;
+  const evidence = item.slotProvenance?.areaM2?.rawQuote;
+  const quote =
+    typeof evidence === 'string' && evidence
+      ? evidence
+      : item.rawQuote?.trim() || text;
+  const { slots, quotes } = extractProfileSlots(quote, regionHint);
+  const parsed =
+    typeof slots.areaM2 === 'number' && quotes.areaM2
+      ? { value: slots.areaM2, quote: quotes.areaM2 }
+      : null;
+  const slotValue =
+    typeof slot === 'number' && Number.isFinite(slot) && slot > 0
+      ? slot
+      : undefined;
+  if (
+    parsed &&
+    (slotValue === undefined ||
+      slotValue === parsed.value ||
+      usesRegionalAreaUnit(parsed.quote))
+  ) {
+    return { ...parsed, approx: saidApprox(text, parsed.quote) };
+  }
+  return slotValue === undefined
+    ? null
+    : { value: slotValue, quote, approx: saidApprox(text, quote) };
 }
 
 export function applySpeciesToDrafts(
@@ -113,11 +159,9 @@ export function applyScaleToDrafts(
   rawText: string,
   source: 'user_voice' | 'user_text' | 'user_chip',
   rawQuote?: string,
+  regionHint?: string,
 ): boolean {
-  const normalized = normalizeText(rawText);
-  const approx =
-    /(?:~|≈|khoang|chung|tam)\b/.test(normalized) || /~|≈/.test(rawText);
-  const area = parseAreaFromText(rawText);
+  const area = parseAreaFromText(rawText, regionHint);
   if (area) {
     const areaM2 = area.value;
     const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
@@ -132,7 +176,7 @@ export function applyScaleToDrafts(
       'areaM2',
       areaM2,
       source,
-      approx ? 'approx' : 'confirmed',
+      saidApprox(rawText, area.quote) ? 'approx' : 'confirmed',
       { confidence: 1, rawValue: rawQuote ?? rawText },
     );
     return true;
@@ -151,7 +195,7 @@ export function applyScaleToDrafts(
       'stockCount',
       stockCount,
       source,
-      approx ? 'approx' : 'confirmed',
+      saidApprox(rawText, count.quote) ? 'approx' : 'confirmed',
       { confidence: 1, rawValue: rawQuote ?? rawText },
     );
     return true;
@@ -164,21 +208,19 @@ export function applyStartDateFromReply(
   rawText: string,
   source: 'user_voice' | 'user_text' | 'user_chip',
 ): boolean {
-  const normalized = normalizeText(rawText);
-  let offsetDays: number | null = null;
-  if (/\bhom nay\b|\btoday\b/.test(normalized)) offsetDays = 0;
-  else if (/\bhom qua\b|\byesterday\b/.test(normalized)) offsetDays = -1;
-  else if (/\b(tuan truoc|last week)\b/.test(normalized)) offsetDays = -7;
-  if (offsetDays === null) return false;
   const unitDraft = drafts.find(
     (draft) => draft.entityType === 'PRODUCTION_UNIT',
   );
   if (!unitDraft) return false;
-  const date = new Date(
-    Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 86_400_000,
-  )
-    .toISOString()
-    .slice(0, 10);
+  // The chips send "today", "yesterday" and "last week".
+  const date = pastDateFromText(
+    rawText
+      .replace(/\btoday\b/i, 'hôm nay')
+      .replace(/\byesterday\b/i, 'hôm qua')
+      .replace(/\blast week\b/i, 'tuần trước'),
+    new Date(),
+  );
+  if (!date) return false;
   if (unitDraft.payload.startDate === date) return false;
   setProfileDraftField(unitDraft, 'startDate', date, source, 'confirmed', {
     confidence: 1,

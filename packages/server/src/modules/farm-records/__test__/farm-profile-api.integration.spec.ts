@@ -281,7 +281,15 @@ describeDb('FarmRecords profile API integration', () => {
     expect(response.statusCode).toBe(200);
     const body = response.json();
     expect(Object.keys(body).sort()).toEqual(
-      ['care', 'farm', 'health', 'plan', 'safety', 'sites'].sort(),
+      [
+        'areaSummary',
+        'care',
+        'farm',
+        'health',
+        'plan',
+        'safety',
+        'sites',
+      ].sort(),
     );
     expect(body.farm).toMatchObject({
       id: farmA,

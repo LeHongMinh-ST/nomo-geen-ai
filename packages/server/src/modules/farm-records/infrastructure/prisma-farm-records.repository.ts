@@ -29,6 +29,7 @@ import {
   normalizeSitePatch,
   parseNewProductionUnitInput,
   prepareUnitUpdate,
+  summarizeGardenArea,
 } from '../domain/farm-records.js';
 
 const EVENT_TYPE_MAP: Record<string, string> = {
@@ -47,6 +48,21 @@ const EVENT_TYPE_MAP: Record<string, string> = {
   water_quality_check: 'WATER_QUALITY_CHECK',
   harvest: 'HARVEST',
 };
+
+/** "khoảng 10 m²" stays an estimate after it is saved. */
+function areaPrecisionOf(draft: BundleDraft): 'EXACT' | 'APPROX' {
+  return provenanceFromDraft(draft).some(
+    (entry) => entry.path === 'areaM2' && entry.status === 'approx',
+  )
+    ? 'APPROX'
+    : 'EXACT';
+}
+
+const UNIT_WITH_SITE = {
+  site: {
+    include: { units: { where: { status: 'ACTIVE' }, select: { id: true } } },
+  },
+} satisfies Prisma.ProductionUnitInclude;
 
 @Injectable()
 export class PrismaFarmRecordsRepository {
@@ -353,6 +369,7 @@ export class PrismaFarmRecordsRepository {
         id: targetId,
         site: { farm: { householdId: input.householdId } },
       },
+      include: UNIT_WITH_SITE,
     });
     if (!unit) {
       throw notFound(
@@ -367,7 +384,28 @@ export class PrismaFarmRecordsRepository {
         data: patch as Prisma.ProductionUnitUpdateInput,
       });
     }
+    await this.syncSiteArea(tx, unit, patch.areaM2, areaPrecisionOf(draft));
     return { draftId: draft.id, entityType: 'PRODUCTION_UNIT', id: unit.id };
+  }
+
+  /** A place follows its only crop, and is never smaller than a crop in it. */
+  private async syncSiteArea(
+    tx: Prisma.TransactionClient,
+    unit: Prisma.ProductionUnitGetPayload<{ include: typeof UNIT_WITH_SITE }>,
+    areaM2: unknown,
+    areaPrecision: 'EXACT' | 'APPROX',
+  ): Promise<void> {
+    const { site } = unit;
+    if (typeof areaM2 !== 'number' || areaM2 === site.areaM2) return;
+    const follows =
+      site.areaM2 === null ||
+      areaM2 > site.areaM2 ||
+      (site.units.length === 1 && unit.areaM2 === site.areaM2);
+    if (!follows) return;
+    await tx.site.update({
+      where: { id: site.id },
+      data: { areaM2, areaPrecision },
+    });
   }
 
   async ensureDefaultFarm(
@@ -419,6 +457,12 @@ export class PrismaFarmRecordsRepository {
           'Không tìm thấy nơi trồng, nuôi để dùng lại.',
         );
       }
+      if (areaM2 !== null && areaM2 !== existing.areaM2) {
+        await tx.site.update({
+          where: { id: existing.id },
+          data: { areaM2, areaPrecision: areaPrecisionOf(draft) },
+        });
+      }
       return { draftId: draft.id, entityType: 'SITE', id: existing.id };
     }
 
@@ -437,7 +481,7 @@ export class PrismaFarmRecordsRepository {
         type: siteType as Site['type'],
         name: siteName,
         areaM2,
-        areaPrecision: areaM2 === null ? 'APPROX' : 'EXACT',
+        areaPrecision: areaM2 === null ? 'APPROX' : areaPrecisionOf(draft),
       },
     });
     return { draftId: draft.id, entityType: 'SITE', id: site.id };
@@ -460,6 +504,13 @@ export class PrismaFarmRecordsRepository {
       );
     }
     const parsed = parseNewProductionUnitInput(payload);
+    // The only crop of a place takes all of it; a shared place is not split.
+    const site = await tx.site.findUnique({
+      where: { id: siteId },
+      include: { units: { where: { status: 'ACTIVE' }, select: { id: true } } },
+    });
+    const areaM2 =
+      parsed.areaM2 ?? (site?.units.length === 0 ? site.areaM2 : null);
     const unit = await tx.productionUnit.create({
       data: {
         id: uuidv7(),
@@ -472,7 +523,7 @@ export class PrismaFarmRecordsRepository {
         purpose: parsed.purpose,
         startDate: parsed.startDate,
         plantingMethod: parsed.plantingMethod,
-        areaM2: parsed.areaM2,
+        areaM2,
         plantCount: parsed.plantCount,
         stockCount: parsed.stockCount,
       },
@@ -626,6 +677,10 @@ export class PrismaFarmRecordsRepository {
     return {
       farm: farm ? farmProfileView(farm) : null,
       sites,
+      areaSummary: summarizeGardenArea(
+        farm?.areaM2 ?? null,
+        sites.filter((site) => site.status === 'ACTIVE'),
+      ),
       care,
       plan: { available: false, items: [] },
       safety: {
@@ -726,6 +781,7 @@ export class PrismaFarmRecordsRepository {
   ) {
     const unit = await this.prisma.productionUnit.findFirst({
       where: { id: unitId, site: { farm: { householdId } } },
+      include: UNIT_WITH_SITE,
     });
     if (!unit) {
       throw notFound(
@@ -734,10 +790,16 @@ export class PrismaFarmRecordsRepository {
       );
     }
     const patch = prepareUnitUpdate(unit, input);
-    if (Object.keys(patch).length === 0) return unit;
-    return this.prisma.productionUnit.update({
-      where: { id: unit.id },
-      data: patch as Prisma.ProductionUnitUpdateInput,
+    if (Object.keys(patch).length === 0) {
+      const { site: _site, ...unchanged } = unit;
+      return unchanged;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.syncSiteArea(tx, unit, patch.areaM2, 'EXACT');
+      return tx.productionUnit.update({
+        where: { id: unit.id },
+        data: patch as Prisma.ProductionUnitUpdateInput,
+      });
     });
   }
 
@@ -748,6 +810,7 @@ export class PrismaFarmRecordsRepository {
   ) {
     const site = await this.prisma.site.findFirst({
       where: { id: siteId, farm: { householdId } },
+      include: { units: { where: { status: 'ACTIVE' } } },
     });
     if (!site) {
       throw notFound(
@@ -756,10 +819,26 @@ export class PrismaFarmRecordsRepository {
       );
     }
     const patch = normalizeSitePatch(input);
-    if (Object.keys(patch).length === 0) return site;
-    return this.prisma.site.update({
-      where: { id: site.id },
-      data: patch as Prisma.SiteUpdateInput,
+    const { units, ...current } = site;
+    if (Object.keys(patch).length === 0) return current;
+    if (typeof patch.areaM2 === 'number') patch.areaPrecision = 'EXACT';
+    return this.prisma.$transaction(async (tx) => {
+      const [only] = units;
+      if (
+        only &&
+        units.length === 1 &&
+        patch.areaM2 !== undefined &&
+        only.areaM2 === site.areaM2
+      ) {
+        await tx.productionUnit.update({
+          where: { id: only.id },
+          data: { areaM2: patch.areaM2 as number | null },
+        });
+      }
+      return tx.site.update({
+        where: { id: site.id },
+        data: patch as Prisma.SiteUpdateInput,
+      });
     });
   }
 

@@ -833,7 +833,8 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
           Boolean(turn.assistantQuestion?.endsWith('?')),
       ),
     ).toHaveLength(0);
-    expect(full.answer?.text).toContain('~20 m²');
+    // "20 m2" is exact; only "khoảng 20 m2" gets the "~" (BR-CV-10).
+    expect(full.answer?.text).toContain(', 20 m²');
 
     const incompleteWorld = await createEvalWorld();
     const incompleteSeeded = seedHousehold(incompleteWorld);

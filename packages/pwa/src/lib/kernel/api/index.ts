@@ -92,6 +92,7 @@ export type {
 	FarmProfileSite,
 	FarmProfileUnit,
 	FarmRecordEvent,
+	GardenAreaSummary,
 	HouseholdProfile,
 	HouseholdRecord,
 	HouseholdResponse,

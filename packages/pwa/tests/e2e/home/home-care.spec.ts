@@ -27,7 +27,13 @@ async function apiGet<T>(request: APIRequestContext, token: string, path: string
 async function seedCarePlanWithTodayTask(
 	request: APIRequestContext,
 	token: string,
-): Promise<{ planId: string; unitId: string; taskId: string; taskTitle: string }> {
+): Promise<{
+	planId: string;
+	unitId: string;
+	taskId: string;
+	taskTitle: string;
+	todayDate: string;
+}> {
 	const unique = randomUUID();
 	const session = await apiPost<{ sessionId: string }>(request, token, '/capture/sessions', {
 		screen: 'home',
@@ -111,7 +117,7 @@ async function seedCarePlanWithTodayTask(
 	}>(request, token, '/care/today');
 	const task = today.today.find((item) => item.taskType === 'watering') ?? today.today[0];
 	if (!task) throw new Error('Care plan did not produce a task due today');
-	return { planId, unitId, taskId: task.id, taskTitle: task.title };
+	return { planId, unitId, taskId: task.id, taskTitle: task.title, todayDate: today.date };
 }
 
 test.describe('Care backend qua E2E và Home cũ', () => {
@@ -241,7 +247,9 @@ test.describe('Care backend qua E2E và Home cũ', () => {
 		await expect(page.getByText(/^Ngày mới: /).first()).toBeVisible();
 
 		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
-		const target = new Date(Date.now() + 7 * 3_600_000 + 5 * 86_400_000).toISOString().slice(0, 10);
+		const targetDate = new Date(`${seeded.todayDate}T00:00:00.000Z`);
+		targetDate.setUTCDate(targetDate.getUTCDate() + 5);
+		const target = targetDate.toISOString().slice(0, 10);
 		const display = target.split('-').reverse().join('/');
 		await page.getByRole('dialog').getByRole('textbox').fill(display);
 		await page.getByRole('button', { name: 'Xong', exact: true }).click();

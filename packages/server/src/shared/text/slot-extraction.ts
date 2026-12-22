@@ -767,7 +767,10 @@ export function extractHouseholdSlots(text: string): ExtractedSlotSet {
   return { slots, quotes };
 }
 
-export function extractProfileSlots(text: string): ExtractedSlotSet {
+export function extractProfileSlots(
+  text: string,
+  regionHint = '',
+): ExtractedSlotSet {
   const aligned = alignText(text);
   const slots: Record<string, unknown> = {};
   const quotes: Record<string, string> = {};
@@ -778,8 +781,8 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
       text.normalize('NFC'),
     )?.[1];
   const area =
-    (changedTo ? parseAreaFromText(changedTo) : null) ??
-    parseAreaFromText(text);
+    (changedTo ? parseAreaFromText(changedTo, regionHint) : null) ??
+    parseAreaFromText(text, regionHint);
   if (area) {
     slots.areaM2 = area.value;
     quotes.areaM2 = area.quote;
@@ -826,8 +829,31 @@ export function extractProfileSlots(text: string): ExtractedSlotSet {
   return { slots, quotes };
 }
 
+/** Units whose size depends on the region: 1 sào is 360 or 500 m². */
+export function usesRegionalAreaUnit(text: string): boolean {
+  return new RegExp(
+    `\\b(?:${VI_NUMBER_TOKEN_SOURCE})\\s*(?:sao|cong|mau)\\b`,
+  ).test(normalizeText(text));
+}
+
+const APPROX_BEFORE =
+  /(?:[~≈]|(?<!\p{L})(?:khoảng|khoang|chừng|chung|tầm|cỡ|ước|độ|gần|hơn|xấp xỉ))\s*$/iu;
+
+/** "khoảng 10 m²" is an estimate; "10 m²" is not. */
+export function saidApprox(text: string, quote: string): boolean {
+  const source = text.normalize('NFC');
+  const at = source.indexOf(quote.normalize('NFC'));
+  if (at < 0) return false;
+  return (
+    APPROX_BEFORE.test(source.slice(0, at)) ||
+    /^(?:[~≈]|(?:khoảng|khoang|chừng|tầm)\s)/iu.test(source.slice(at))
+  );
+}
+
+/** `regionHint` is the farm's province; a place named in the text wins. */
 export function parseAreaFromText(
   text: string,
+  regionHint = '',
 ): { value: number; quote: string } | null {
   const aligned = alignText(text);
   const number = VI_NUMBER_TOKEN_SOURCE;
@@ -882,7 +908,7 @@ export function parseAreaFromText(
   if (unit === 'm2') areaM2 = value;
   else if (unit === 'ha') areaM2 = value * 10000;
   else if (unit === 'sao' || unit === 'cong' || unit === 'mau') {
-    const region = areaRegionFromText(text);
+    const region = areaRegionFromText(text) ?? areaRegionFromText(regionHint);
     const factor = region
       ? AREA_FACTORS[region][unit]
       : DEFAULT_AREA_FACTORS[unit];
@@ -898,10 +924,11 @@ export function parseAreaFromText(
 
 export function parseCountFromText(
   text: string,
+  nouns = 'con|dan',
 ): { value: number; quote: string } | null {
   const aligned = alignText(text);
   const pattern = new RegExp(
-    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(?:con|dan)\\b`,
+    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(?:${nouns})\\b`,
     'd',
   );
   const match = pattern.exec(aligned.normalized);
@@ -913,6 +940,22 @@ export function parseCountFromText(
     value,
     quote: aligned.raw(span[0], span[1]),
   };
+}
+
+/** "100 cây"; a density such as "10 cây/m²" is not a count. */
+export function parsePlantCountFromText(
+  text: string,
+): { value: number; quote: string } | null {
+  const normalized = normalizeText(text);
+  if (
+    /\b(?:cay|goc|khom|bui)\s*(?:\/|tren|moi|mot)\s*(?:m|met|hang|luong)/.test(
+      normalized,
+    ) ||
+    /\bmoi\s+(?:m2|met|hang|luong|ho)\b/.test(normalized)
+  ) {
+    return null;
+  }
+  return parseCountFromText(text, 'cay|goc|khom|bui');
 }
 
 function parseStartDate(

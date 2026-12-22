@@ -1,0 +1,178 @@
+import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
+import {
+  findDuplicateSite,
+  type SiteLike,
+  summarizeGardenArea,
+} from '../../farm-records/domain/farm-records.js';
+import { toVnDateString } from '../../safety-decision/domain/safety-time.js';
+import { renameAutoNamedSite } from './capture-draft-pure.js';
+import { AREA_WARNING, setProfileDraftField } from './capture-support.js';
+
+export interface GardenState {
+  areaM2: number | null;
+  sites: SiteLike[];
+}
+
+const numberOrNull = (value: unknown): number | null =>
+  typeof value === 'number' ? value : null;
+
+const isNewSite = (draft: CaptureDraftInput): boolean =>
+  draft.entityType === 'SITE' &&
+  draft.operation === 'CREATE' &&
+  typeof draft.payload.reuseSiteId !== 'string';
+
+/**
+ * Recomputes everything that follows from other data: the name and duplicate
+ * check of a new place, the day of the planting entry and the area warning.
+ * Safe to run again after every correction.
+ */
+export function linkGardenDrafts(
+  drafts: CaptureDraftInput[],
+  garden: GardenState,
+  now: Date,
+): void {
+  linkSites(drafts, garden.sites);
+  alignPlantingDay(drafts, now);
+  warnOverArea(drafts, garden);
+}
+
+function linkSites(drafts: CaptureDraftInput[], sites: SiteLike[]): void {
+  const taken = new Set(sites.map((site) => normalizeText(site.name)));
+  // ponytail: onboarding has its own question budget, so it numbers the place
+  // instead of asking; ask there too if households onboard more than once.
+  const mayAsk = !drafts.some(
+    (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
+  );
+  for (const draft of drafts) {
+    const site = sites.find((item) => item.id === draft.payload.reuseSiteId);
+    if (!site) continue;
+    setProfileDraftField(draft, 'name', site.name, 'context', 'confirmed');
+    setProfileDraftField(draft, 'siteType', site.type, 'context', 'confirmed');
+    if (draft.payload.areaM2 === undefined && site.areaM2 !== null) {
+      setProfileDraftField(
+        draft,
+        'areaM2',
+        site.areaM2,
+        'context',
+        'confirmed',
+      );
+    }
+  }
+  for (const draft of drafts.filter(isNewSite)) {
+    const { payload } = draft;
+    delete payload.duplicateSiteId;
+    const unit = drafts.find(
+      (item) =>
+        item.entityType === 'PRODUCTION_UNIT' &&
+        item.payload.siteRef === payload.localRef,
+    );
+    if (!unit?.payload.speciesLabel) continue;
+    renameAutoNamedSite(drafts, draft);
+    const name = String(payload.name ?? '');
+    const duplicate = findDuplicateSite(
+      {
+        type: String(payload.siteType),
+        name,
+        areaM2: numberOrNull(payload.areaM2),
+      },
+      sites,
+    );
+    if (duplicate && mayAsk && payload.siteChoice !== 'new') {
+      payload.duplicateSiteId = duplicate.id;
+      continue;
+    }
+    let unique = name;
+    for (let n = 2; taken.has(normalizeText(unique)); n += 1) {
+      unique = `${name} ${n}`;
+    }
+    taken.add(normalizeText(unique));
+    if (unique === name) continue;
+    payload.name = unique;
+    const entry = draft.fieldProvenance.find((item) => item.path === 'name');
+    if (entry) entry.value = unique;
+  }
+}
+
+/** A bed planted last week gets its diary entry on that day, not today. */
+function alignPlantingDay(drafts: CaptureDraftInput[], now: Date): void {
+  for (const unit of drafts) {
+    if (unit.entityType !== 'PRODUCTION_UNIT') continue;
+    const { startDate, localRef } = unit.payload;
+    const event = drafts.find(
+      (draft) =>
+        draft.entityType === 'EVENT_LOG' &&
+        typeof localRef === 'string' &&
+        draft.payload.unitRef === localRef,
+    );
+    const entry = event?.fieldProvenance.find(
+      (item) => item.path === 'occurredAt',
+    );
+    // The farmer's own correction of the entry stays.
+    if (!event || entry?.source !== 'default') continue;
+    if (typeof startDate !== 'string') continue;
+    const started = new Date(startDate);
+    if (Number.isNaN(started.getTime())) continue;
+    const past = toVnDateString(started) < toVnDateString(now);
+    const occurredAt = (past ? started : now).toISOString();
+    event.payload.occurredAt = occurredAt;
+    event.payload.timePrecision = 'DAY';
+    entry.value = occurredAt;
+  }
+}
+
+function warnOverArea(drafts: CaptureDraftInput[], garden: GardenState): void {
+  for (const draft of drafts) {
+    draft.warnings = draft.warnings.filter(
+      (warning) => !warning.startsWith(AREA_WARNING),
+    );
+  }
+  const newSites = drafts.filter(isNewSite);
+  const profile = drafts.find(
+    (draft) =>
+      draft.entityType === 'FARM_PROFILE' &&
+      typeof draft.payload.areaM2 === 'number',
+  );
+  const target = profile ?? newSites[0];
+  if (!target) return;
+  const summary = summarizeGardenArea(
+    numberOrNull(profile?.payload.areaM2) ?? garden.areaM2,
+    [
+      ...garden.sites,
+      ...newSites.map((site) => ({
+        areaM2: numberOrNull(site.payload.areaM2),
+      })),
+    ],
+  );
+  if (summary.remainingM2 === null || summary.remainingM2 >= 0) return;
+  const format = (value: number) =>
+    new Intl.NumberFormat('vi-VN').format(value);
+  target.warnings.push(
+    `${AREA_WARNING} (${format(summary.allocatedM2)} m²) đang lớn hơn diện tích vườn (${format(summary.gardenM2 ?? 0)} m²). Bạn kiểm tra lại giúp mình.`,
+  );
+}
+
+/** Answer to "write into the place you have, or make a new one?". */
+export function applySiteChoice(
+  drafts: CaptureDraftInput[],
+  answer: string,
+  label = '',
+): boolean {
+  const pending = drafts.filter(
+    (draft) => typeof draft.payload.duplicateSiteId === 'string',
+  );
+  if (pending.length === 0) return false;
+  const text = normalizeText(`${answer} ${label}`);
+  const wantsNew = /site_new|\b(?:moi|khac|them luong|them noi)\b/.test(text);
+  const wantsReuse =
+    /site_reuse|\b(?:dang co|co roi|cu|vao do|noi do|luong do|dung lai)\b/.test(
+      text,
+    );
+  if (wantsNew === wantsReuse) return false;
+  for (const { payload } of pending) {
+    if (wantsNew) payload.siteChoice = 'new';
+    else payload.reuseSiteId = payload.duplicateSiteId;
+    delete payload.duplicateSiteId;
+  }
+  return true;
+}

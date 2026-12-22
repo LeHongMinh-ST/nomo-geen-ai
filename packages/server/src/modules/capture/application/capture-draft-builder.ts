@@ -17,7 +17,11 @@ import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.j
 import {
   extractHouseholdSlots,
   extractProfileSlots,
+  parseCountFromText,
+  parsePlantCountFromText,
+  saidApprox,
   siteTypeFromText,
+  usesRegionalAreaUnit,
 } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
@@ -42,11 +46,13 @@ import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
+import type { BuildContext } from './capture-build-context.js';
 import {
   applyScaleToDrafts,
   applySpeciesToDrafts,
   applyStartDateFromReply,
   slotEvidence,
+  spokenArea,
 } from './capture-draft-pure.js';
 import {
   applyEditReply,
@@ -54,9 +60,10 @@ import {
   isEditDraft,
 } from './capture-edit-draft.js';
 import { buildFarmProfileDrafts } from './capture-farm-profile-draft.js';
+import { applySiteChoice, linkGardenDrafts } from './capture-garden-link.js';
+import { buildHouseholdProfileDrafts } from './capture-household-profile-draft.js';
 import { buildInputApplicationDraft } from './capture-input-application-draft.js';
 import {
-  type BuildContext,
   CARE_LABEL,
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
@@ -65,6 +72,7 @@ import {
   inferProductOutputType,
   isAffirmativeReply,
   parseAppliedAtFromText,
+  pastDateFromText,
   removeDraftField,
   SITE_TYPE_LABEL,
   setProfileDraftField,
@@ -95,6 +103,50 @@ export class CaptureDraftBuilder {
     };
   }
 
+  /** Province name for units such as sào; read only when one was said. */
+  private async areaRegion(
+    text: string,
+    householdId: string,
+    existing?: ExistingHouseholdProfile,
+  ): Promise<string | undefined> {
+    if (!usesRegionalAreaUnit(text)) return undefined;
+    const farm = await this.records.findProfileFarm(householdId);
+    const code =
+      farm?.provinceCode ??
+      (await this.loadExistingHousehold(householdId, existing)).provinceCode;
+    if (!code) return undefined;
+    const provinces = await this.catalog.list('PROVINCE');
+    return provinces.find(
+      (entry) => entry.code?.toUpperCase() === code.trim().toUpperCase(),
+    )?.name;
+  }
+
+  /** Ties the drafts to what the garden already has; call before every reply. */
+  async linkGarden(
+    householdId: string,
+    drafts: CaptureDraftInput[],
+  ): Promise<void> {
+    if (
+      !drafts.some((draft) =>
+        ['SITE', 'PRODUCTION_UNIT', 'FARM_PROFILE'].includes(draft.entityType),
+      )
+    ) {
+      return;
+    }
+    const farm = await this.records.findProfileFarm(householdId);
+    const sites = farm ? await this.records.listSites(householdId) : [];
+    linkGardenDrafts(
+      drafts,
+      {
+        areaM2: farm?.areaM2 ?? null,
+        sites: sites.filter(
+          (site) => site.farmId === farm?.id && site.status === 'ACTIVE',
+        ),
+      },
+      new Date(),
+    );
+  }
+
   private async loadUnits(householdId: string) {
     const units = await this.records.listUnits(householdId);
     return units.map((unit) => ({
@@ -112,6 +164,11 @@ export class CaptureDraftBuilder {
   }
 
   async buildDrafts(ctx: BuildContext): Promise<CaptureDraftInput[]> {
+    const areaRegion = await this.areaRegion(
+      ctx.text,
+      ctx.householdId,
+      ctx.existingHousehold,
+    );
     if (isEditIntent(ctx.intent)) {
       return buildEditDrafts(ctx.intent, {
         text: ctx.text,
@@ -123,6 +180,7 @@ export class CaptureDraftBuilder {
           ? { contextUnitId: ctx.sessionContext.unitId }
           : {}),
         slots: ctx.item.slots ?? {},
+        ...(areaRegion ? { areaRegion } : {}),
       });
     }
     if (ctx.intent === 'record_input_application') {
@@ -134,6 +192,7 @@ export class CaptureDraftBuilder {
     ) {
       return buildFarmProfileDrafts(ctx, {
         records: this.records,
+        ...(areaRegion ? { areaRegion } : {}),
         resolveLocation: (text) => this.resolveLocationFromText(text),
       });
     }
@@ -141,7 +200,12 @@ export class CaptureDraftBuilder {
       ctx.intent === 'onboarding_conversation' ||
       ctx.intent === 'update_household_profile'
     ) {
-      return this.buildHouseholdProfileDrafts(ctx);
+      return buildHouseholdProfileDrafts(ctx, {
+        loadExistingHousehold: (householdId) =>
+          this.loadExistingHousehold(householdId),
+        resolveLocationFromText: (text) => this.resolveLocationFromText(text),
+        buildDrafts: (nestedCtx) => this.buildDrafts(nestedCtx),
+      });
     }
     const slots = ctx.item.slots ?? {};
     if (ctx.intent === 'request_care_plan') {
@@ -200,14 +264,15 @@ export class CaptureDraftBuilder {
             ? 'CROP'
             : undefined;
       const domain = catalogSpecies?.domain ?? domainHint ?? idDomain ?? 'CROP';
-      const areaRaw = slots.areaM2;
-      const parsedArea = extractProfileSlots(ctx.text).slots.areaM2;
-      const areaM2 =
-        typeof areaRaw === 'number'
-          ? areaRaw
-          : typeof parsedArea === 'number'
-            ? parsedArea
-            : undefined;
+      const area = spokenArea(ctx.item, ctx.text, areaRegion);
+      const areaM2 = area?.value;
+      const plantCount =
+        domain === 'CROP'
+          ? (parsePlantCountFromText(itemText)?.value ??
+            (Number.isInteger(slots.plantCount) && Number(slots.plantCount) > 0
+              ? Number(slots.plantCount)
+              : undefined))
+          : undefined;
       const stockCountRaw = slots.stockCount ?? slots.headCount;
       const stockCount =
         // "2 chậu ớt" không phải 2 con.
@@ -232,11 +297,13 @@ export class CaptureDraftBuilder {
       const siteType =
         typeof siteTypeRaw === 'string' ? siteTypeRaw : defaultSiteType;
       const now = new Date().toISOString();
+      // The sentence decides the day; the model's date is only a fallback.
       const startDateSlot =
-        typeof slots.startDate === 'string' &&
+        pastDateFromText(itemText, new Date()) ??
+        (typeof slots.startDate === 'string' &&
         isValidDateString(slots.startDate)
           ? slots.startDate
-          : undefined;
+          : undefined);
       const startDate = startDateSlot
         ? new Date(`${startDateSlot}T00:00:00.000Z`).toISOString()
         : now;
@@ -284,16 +351,42 @@ export class CaptureDraftBuilder {
           status: 'auto',
         },
       ];
-      if (areaM2 !== undefined) {
-        const evidence = slotEvidence(ctx.item, 'areaM2');
+      if (area) {
         provenance.push({
           path: 'areaM2',
-          value: areaM2,
+          value: area.value,
           source: ctx.source,
-          status: 'approx',
+          status: area.approx ? 'approx' : 'auto',
+          confidence:
+            slotEvidence(ctx.item, 'areaM2').confidence ?? ctx.confidence,
+          rawValue: area.quote,
+        });
+      }
+      const unitDetails: Record<string, string | number> = {};
+      const addDetail = (path: string, value: string | number) => {
+        const evidence = slotEvidence(ctx.item, path);
+        unitDetails[path] = value;
+        provenance.push({
+          path,
+          value,
+          source: ctx.source,
+          status: 'auto',
           confidence: evidence.confidence ?? ctx.confidence,
           rawValue: evidence.rawValue ?? itemText,
         });
+      };
+      if (plantCount !== undefined) addDetail('plantCount', plantCount);
+      for (const path of ['variety', 'plantingMethod', 'purpose'] as const) {
+        const value = slots[path];
+        // Only words the farmer really said; the model may not add its own.
+        if (
+          typeof value === 'string' &&
+          value.trim() &&
+          value.trim().length <= 160 &&
+          normalizeText(ctx.text).includes(normalizeText(value))
+        ) {
+          addDetail(path, value.trim());
+        }
       }
       if (stockCount !== undefined) {
         const evidence = slotEvidence(ctx.item, 'stockCount');
@@ -301,7 +394,12 @@ export class CaptureDraftBuilder {
           path: 'stockCount',
           value: stockCount,
           source: ctx.source,
-          status: 'approx',
+          status: saidApprox(
+            itemText,
+            parseCountFromText(itemText)?.quote ?? String(stockCount),
+          )
+            ? 'approx'
+            : 'auto',
           confidence: evidence.confidence ?? ctx.confidence,
           rawValue: evidence.rawValue ?? itemText,
         });
@@ -377,10 +475,12 @@ export class CaptureDraftBuilder {
               : {}),
             domain,
             ...(stockCount !== undefined ? { stockCount } : {}),
+            ...unitDetails,
             startDate,
           },
           fieldProvenance: provenance.filter((entry) =>
             [
+              ...Object.keys(unitDetails),
               'speciesId',
               'speciesLabel',
               'domain',
@@ -522,253 +622,6 @@ export class CaptureDraftBuilder {
     return drafts;
   }
 
-  private async buildHouseholdProfileDrafts(
-    ctx: BuildContext,
-  ): Promise<CaptureDraftInput[]> {
-    const slots = ctx.item.slots ?? {};
-    const parsed = extractHouseholdSlots(ctx.text).slots;
-    const existing =
-      ctx.existingHousehold ??
-      (await this.loadExistingHousehold(ctx.householdId));
-    const isUpdate = ctx.intent === 'update_household_profile';
-    const payload: Record<string, unknown> = {
-      intent: ctx.intent,
-      rawText: ctx.text,
-    };
-    const provenance: FieldProvenance[] = [];
-    const addField = (
-      path: string,
-      value: unknown,
-      source: FieldProvenance['source'] = ctx.source,
-      status: FieldProvenance['status'] = 'auto',
-      evidencePath = path,
-      rawFallback: unknown = ctx.text,
-      confidenceFallback = ctx.confidence,
-    ) => {
-      const evidence = slotEvidence(ctx.item, evidencePath);
-      payload[path] = value;
-      provenance.push({
-        path,
-        value,
-        source,
-        status,
-        confidence: evidence.confidence ?? confidenceFallback,
-        rawValue: evidence.rawValue ?? rawFallback,
-      });
-    };
-    const shouldSkipUnchanged = (path: string, value: unknown) =>
-      isUpdate && sameHouseholdValue(path, value, existing);
-
-    const displayName =
-      typeof slots.displayName === 'string' && slots.displayName.trim()
-        ? slots.displayName.trim()
-        : typeof parsed.displayName === 'string'
-          ? parsed.displayName
-          : undefined;
-    if (displayName && !shouldSkipUnchanged('displayName', displayName)) {
-      addField('displayName', displayName);
-    }
-
-    const goalsRaw = Array.isArray(slots.goals)
-      ? slots.goals
-      : Array.isArray(parsed.goals)
-        ? parsed.goals
-        : undefined;
-    if (goalsRaw) {
-      const goals =
-        normalizeHouseholdProfilePatch({
-          goals: canonicalGoalValues(goalsRaw),
-        }).goals ?? [];
-      if (goals.length > 0 && !shouldSkipUnchanged('goals', goals)) {
-        addField('goals', goals);
-      }
-    }
-    const groupsRaw = Array.isArray(slots.sensitiveGroups)
-      ? slots.sensitiveGroups
-      : Array.isArray(parsed.sensitiveGroups)
-        ? parsed.sensitiveGroups
-        : undefined;
-    if (groupsRaw) {
-      const groups =
-        normalizeHouseholdProfilePatch({
-          sensitiveGroups: canonicalSensitiveGroupValues(groupsRaw),
-        }).sensitiveGroups ?? [];
-      if (
-        groups.length > 0 &&
-        !shouldSkipUnchanged('sensitiveGroups', groups)
-      ) {
-        addField('sensitiveGroups', groups);
-      }
-    }
-
-    let locationPair: { provinceCode: string; communeCode: string } | null =
-      null;
-    const slotProvince =
-      typeof slots.provinceCode === 'string' ? slots.provinceCode.trim() : '';
-    const slotCommune =
-      typeof slots.communeCode === 'string' ? slots.communeCode.trim() : '';
-    if (slotProvince && slotCommune) {
-      locationPair = {
-        provinceCode: slotProvince.toUpperCase(),
-        communeCode: slotCommune.toUpperCase(),
-      };
-    } else {
-      const resolved = await this.resolveLocationFromText(ctx.text);
-      if (resolved) locationPair = resolved;
-    }
-    if (locationPair) {
-      const unchangedLocation =
-        isUpdate &&
-        sameHouseholdValue(
-          'provinceCode',
-          locationPair.provinceCode,
-          existing,
-        ) &&
-        sameHouseholdValue('communeCode', locationPair.communeCode, existing);
-      if (!unchangedLocation) {
-        addField(
-          'provinceCode',
-          locationPair.provinceCode,
-          ctx.source,
-          'auto',
-          'provinceText',
-        );
-        addField(
-          'communeCode',
-          locationPair.communeCode,
-          ctx.source,
-          'auto',
-          'communeText',
-        );
-      }
-    } else if (
-      ctx.intent === 'onboarding_conversation' &&
-      typeof existing.provinceCode === 'string' &&
-      existing.provinceCode.trim() &&
-      typeof existing.communeCode === 'string' &&
-      existing.communeCode.trim()
-    ) {
-      addField(
-        'provinceCode',
-        existing.provinceCode.trim().toUpperCase(),
-        'context',
-        'confirmed',
-        'provinceCode',
-        existing.provinceCode,
-        1,
-      );
-      addField(
-        'communeCode',
-        existing.communeCode.trim().toUpperCase(),
-        'context',
-        'confirmed',
-        'communeCode',
-        existing.communeCode,
-        1,
-      );
-    }
-
-    if (ctx.intent === 'onboarding_conversation') {
-      // Merge known profile fields into the onboarding snapshot so they are
-      // visible on the confirmation card and never re-asked.
-      if (
-        !Object.hasOwn(payload, 'displayName') &&
-        typeof existing.displayName === 'string' &&
-        existing.displayName.trim()
-      ) {
-        addField(
-          'displayName',
-          existing.displayName.trim(),
-          'context',
-          'confirmed',
-          'displayName',
-          existing.displayName,
-          1,
-        );
-      }
-      if (
-        !Object.hasOwn(payload, 'goals') &&
-        Array.isArray(existing.goals) &&
-        existing.goals.length > 0
-      ) {
-        addField(
-          'goals',
-          [...existing.goals],
-          'context',
-          'confirmed',
-          'goals',
-          existing.goals.join(', '),
-          1,
-        );
-      }
-      if (
-        !Object.hasOwn(payload, 'sensitiveGroups') &&
-        Array.isArray(existing.sensitiveGroups) &&
-        existing.sensitiveGroups.length > 0
-      ) {
-        addField(
-          'sensitiveGroups',
-          [...existing.sensitiveGroups],
-          'context',
-          'confirmed',
-          'sensitiveGroups',
-          existing.sensitiveGroups.join(', '),
-          1,
-        );
-      }
-    }
-
-    const draft: CaptureDraftInput = {
-      operation: 'UPDATE',
-      entityType: 'HOUSEHOLD_PROFILE',
-      targetId: ctx.householdId,
-      payload,
-      fieldProvenance: provenance,
-      missingRequired: [],
-      missingRecommended: [],
-      warnings: [],
-      status: 'DRAFT',
-    };
-    const drafts: CaptureDraftInput[] = [draft];
-    if (ctx.intent === 'onboarding_conversation') {
-      const unitSlots = [
-        'speciesLabel',
-        'speciesId',
-        'areaM2',
-        'stockCount',
-        'headCount',
-        'siteType',
-        'startDate',
-        'domain',
-        'ageDays',
-        'ageMonths',
-      ] as const;
-      const explicitUnitContent = unitSlots
-        .filter((key) => key !== 'domain')
-        .some((key) => slots[key] !== undefined);
-      const hasUnitContent =
-        explicitUnitContent ||
-        (slots.domain !== undefined && ctx.units.length === 0);
-      const shouldBuildUnit =
-        hasUnitContent ||
-        Boolean(ctx.sessionContext.unitId) ||
-        Boolean(ctx.sessionContext.siteId) ||
-        ctx.units.length === 0;
-      if (shouldBuildUnit) {
-        const plantingCtx: BuildContext = {
-          ...ctx,
-          intent: 'create_crop_planting',
-          item: { ...ctx.item, intent: 'create_crop_planting' },
-          existingHousehold: existing,
-        };
-        const planting = await this.buildDrafts(plantingCtx);
-        drafts.push(...planting);
-      }
-    }
-    refreshMissingRequired(drafts, existing);
-    return drafts;
-  }
-
   async resolveLocationFromText(
     text: string,
   ): Promise<{ provinceCode: string; communeCode: string } | null> {
@@ -792,6 +645,10 @@ export class CaptureDraftBuilder {
     existingHousehold?: ExistingHouseholdProfile,
     askedSlot?: string,
   ): Promise<boolean> {
+    if (applySiteChoice(drafts, text)) return true;
+    const areaRegion = householdId
+      ? await this.areaRegion(text, householdId, existingHousehold)
+      : undefined;
     const missing = refreshMissingRequired(drafts);
     let changed = false;
     const others = drafts.filter((draft) => !isEditDraft(draft));
@@ -831,6 +688,7 @@ export class CaptureDraftBuilder {
         units,
         tasks: await this.carePlanning.listOpenTasks(householdId),
         today: this.carePlanning.todayDate(),
+        ...(areaRegion ? { areaRegion } : {}),
       });
       refreshMissingRequired(drafts);
       return applied;
@@ -1296,6 +1154,7 @@ export class CaptureDraftBuilder {
           ),
           source,
           text,
+          areaRegion,
         )
       ) {
         changed = true;
@@ -1308,6 +1167,7 @@ export class CaptureDraftBuilder {
         stripOptionPrefix(correctedText !== text ? correctedText : text),
         source,
         text,
+        areaRegion,
       )
     ) {
       changed = true;
@@ -1368,7 +1228,7 @@ export class CaptureDraftBuilder {
           if (!item.slots) continue;
           Object.assign(slotsFromExtraction, item.slots);
         }
-        const parsed = extractProfileSlots(text).slots;
+        const parsed = extractProfileSlots(text, areaRegion).slots;
         const candidate: Record<string, unknown> = {
           ...parsed,
           ...slotsFromExtraction,
@@ -1442,6 +1302,9 @@ export class CaptureDraftBuilder {
     askedSlot?: string,
     previousOptions: Array<{ value: string; label: string }> = [],
   ): Promise<boolean> {
+    if (applySiteChoice(drafts, String(chip.value ?? ''), chip.label)) {
+      return true;
+    }
     const others = drafts.filter((draft) => !isEditDraft(draft));
     if (
       others.length > 0 &&
@@ -1774,6 +1637,7 @@ export class CaptureDraftBuilder {
         valueText || labelText,
         'user_chip',
         labelText || valueText,
+        await this.areaRegion(valueText || labelText, householdId, existing),
       );
       if (applied) refreshMissingRequired(drafts, existing);
       return applied;

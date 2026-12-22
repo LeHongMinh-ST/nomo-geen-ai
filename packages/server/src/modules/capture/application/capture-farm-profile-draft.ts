@@ -6,13 +6,14 @@ import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
 import type { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
 import { refreshMissingRequired } from '../domain/capture-flow.js';
-import { slotEvidence } from './capture-draft-pure.js';
-import type { BuildContext } from './capture-support.js';
+import type { BuildContext } from './capture-build-context.js';
+import { slotEvidence, spokenArea } from './capture-draft-pure.js';
 
 export async function buildFarmProfileDrafts(
   ctx: BuildContext,
   deps: {
     records: Pick<FarmRecordsService, 'findProfileFarm'>;
+    areaRegion?: string;
     resolveLocation: (
       text: string,
     ) => Promise<{ provinceCode: string; communeCode: string } | null>;
@@ -26,6 +27,7 @@ export async function buildFarmProfileDrafts(
     value: unknown,
     evidencePath = path,
     rawFallback: unknown = ctx.text,
+    status: FieldProvenance['status'] = 'auto',
   ) => {
     const evidence = slotEvidence(ctx.item, evidencePath);
     fields[path] = value;
@@ -33,7 +35,7 @@ export async function buildFarmProfileDrafts(
       path,
       value,
       source: ctx.source,
-      status: 'auto',
+      status,
       confidence: evidence.confidence ?? ctx.confidence,
       rawValue: evidence.rawValue ?? rawFallback,
     });
@@ -59,18 +61,18 @@ export async function buildFarmProfileDrafts(
     const trimmed = raw?.trim();
     if (trimmed) addField(field, trimmed);
   }
-  const areaCandidate =
-    typeof slots.areaM2 === 'number'
-      ? slots.areaM2
-      : typeof textFields.areaM2 === 'number'
-        ? textFields.areaM2
-        : undefined;
-  if (
-    typeof areaCandidate === 'number' &&
-    Number.isFinite(areaCandidate) &&
-    areaCandidate > 0
-  ) {
-    addField('areaM2', areaCandidate);
+  const area = spokenArea(ctx.item, ctx.text, deps.areaRegion);
+  if (area) {
+    addField(
+      'areaM2',
+      area.value,
+      'areaM2',
+      area.quote,
+      area.approx ? 'approx' : 'auto',
+    );
+    // The quote with the unit ("2 sào") is what the card shows next to m².
+    const entry = provenance.find((item) => item.path === 'areaM2');
+    if (entry) entry.rawValue = area.quote;
   }
   const expectedStartRaw =
     typeof slots.expectedStartAt === 'string'

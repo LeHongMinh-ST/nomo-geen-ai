@@ -244,10 +244,10 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 			areaM2: 15,
 			plantCount: 45,
 		});
-		await expect(page.getByText('15 m²')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Luống Cải ngọt · 15 m²' })).toBeVisible();
 
 		await page.reload();
-		await expect(page.getByText('15 m²')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Luống Cải ngọt · 15 m²' })).toBeVisible();
 		await expect(page.getByText('45 cây')).toBeVisible();
 	});
 

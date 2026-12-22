@@ -21,6 +21,8 @@ const HIDDEN_KEYS: Record<string, true> = {
 	body: true,
 	catalogStatus: true,
 	reuseSiteId: true,
+	duplicateSiteId: true,
+	siteChoice: true,
 	rawText: true,
 	area_precision: true,
 	unit: true,
@@ -183,6 +185,12 @@ function provenanceForField(
 	return undefined;
 }
 
+/** "2 sào" next to the m² it became, so the farmer can check the conversion. */
+function spokenUnit(raw: unknown): string {
+	if (typeof raw !== 'string' || raw.length > 40) return '';
+	return /\d\s*(?:sào|công|mẫu|ha|hecta|héc ta)(?!\p{L})/iu.test(raw) ? ` (${raw.trim()})` : '';
+}
+
 export function formatDraftRows(
 	draft: EntityDraft,
 	options: { previous?: Record<string, unknown> | null } = {},
@@ -232,7 +240,8 @@ export function formatDraftRows(
 					: provenance?.status === 'deferred' || provenance?.status === 'unknown'
 						? '?'
 						: '';
-			const display = `${statusPrefix}${formatted}${suffix}`;
+			const spoken = isArea && typeof value === 'number' ? spokenUnit(provenance?.raw) : '';
+			const display = `${statusPrefix}${formatted}${suffix}${spoken}`;
 			const text = `${label}: ${display}`;
 			let previousText: string | undefined;
 			if (previous && Object.hasOwn(previous, key)) {

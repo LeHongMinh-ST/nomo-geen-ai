@@ -97,6 +97,7 @@ export function recomputeMissingRequired(
         missing.push('species');
       }
     }
+    if (typeof payload.duplicateSiteId === 'string') missing.push('siteChoice');
     if (intent === 'reschedule_care_task') {
       if (!draft.targetId || typeof draft.baseVersion !== 'number') {
         missing.push('careTask');
