@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { chatTextOfContent } from '../../../shared/text/content-text.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
@@ -459,10 +460,14 @@ function isoDate(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+const KB_VERSION_MAX_LENGTH = 120;
+
 function buildKbVersion(chunks: RetrievedKnowledgeChunk[]): string {
   if (chunks.length === 0) return 'none';
   const versions = new Set(
     chunks.map((chunk) => `${chunk.knowledgeItemId}@${chunk.version}`),
   );
-  return [...versions].join('|');
+  const joined = [...versions].join('|');
+  if (joined.length <= KB_VERSION_MAX_LENGTH) return joined;
+  return `sha256:${sha256Hex(joined)}`;
 }

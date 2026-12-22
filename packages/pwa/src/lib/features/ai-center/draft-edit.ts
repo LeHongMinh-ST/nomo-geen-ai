@@ -62,6 +62,8 @@ const ROOT_HIDDEN_KEYS: Record<string, true> = {
 	body: true,
 	catalogStatus: true,
 	reuseSiteId: true,
+	duplicateSiteId: true,
+	siteChoice: true,
 	rawText: true,
 	area_precision: true,
 	unit: true,

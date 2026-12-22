@@ -385,11 +385,11 @@ export class LocalAiProvider implements AiProvider {
       .filter((line) => Boolean(line) && line !== top.summary)
       .slice(0, 3);
     return {
-      conclusion: `Theo tri thức đã duyệt “${top.title}”: ${top.summary}`,
+      conclusion: top.summary,
       steps: lines,
       citedKnowledgeIds: selected.map((item) => item.id),
       modelVersion: this.modelVersion(),
-      promptVersion: 'local.v1',
+      promptVersion: 'local.v2',
     };
   }
 

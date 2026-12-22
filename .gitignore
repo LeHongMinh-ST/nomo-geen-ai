@@ -21,6 +21,9 @@ out/
 # Local ONNX vision artifact (mounted read-only in deploy; do not commit)
 packages/server/models/onnx-vision/
 
+# Downloaded source PDFs for local RAG ingestion (376MB; keep out of git)
+rag-data/pdf/
+
 # Tests / coverage
 coverage/
 playwright-report/

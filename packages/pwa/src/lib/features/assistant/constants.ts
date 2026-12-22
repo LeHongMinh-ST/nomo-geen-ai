@@ -33,15 +33,9 @@ export const assistantCopy = {
 } as const;
 
 export const advisoryCopy = {
-	answerKindLabels: {
-		GROUNDED: 'GROUNDED · Có nguồn đã duyệt',
-		FALLBACK: 'FALLBACK · Chưa có dữ liệu đã duyệt',
-		ESCALATE: 'ESCALATE · Cần chuyên gia',
-		REFUSED: 'REFUSED · Không hỗ trợ',
-	},
 	disclaimers: {
 		GROUNDED:
-			'Câu trả lời dựa trên tri thức đã được duyệt. Thông tin mang tính tham khảo, không thay thế tư vấn chuyên gia.',
+			'Thông tin mang tính tham khảo, dựa trên nguồn đã kiểm duyệt và không thay thế tư vấn chuyên gia.',
 		FALLBACK:
 			'Chưa có tri thức đã duyệt cho câu hỏi này nên trợ lý không kết luận. Bạn có thể hỏi chuyên gia hoặc khuyến nông địa phương.',
 		ESCALATE:

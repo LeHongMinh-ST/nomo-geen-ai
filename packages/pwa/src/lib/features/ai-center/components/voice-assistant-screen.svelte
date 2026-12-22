@@ -624,7 +624,10 @@
 				<Icon name="loa" size={18} strokeWidth={1.85} />
 			</button>
 
-			<div style="position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center;">
+			<div
+				aria-hidden="true"
+				style="position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center;pointer-events:none;"
+			>
 				<Logo width={168} />
 			</div>
 
