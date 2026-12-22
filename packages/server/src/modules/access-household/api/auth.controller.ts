@@ -120,7 +120,10 @@ export class AuthController {
       this.setSessionCookies(reply, tokens.refreshToken);
       return publicTokens(tokens);
     } catch (error) {
-      reply.header('Set-Cookie', buildClearAuthCookies(this.cookieSecure()));
+      reply.header(
+        'Set-Cookie',
+        buildClearAuthCookies(this.cookieSecure(), this.cookieDomain()),
+      );
       throw error;
     }
   }
@@ -155,7 +158,10 @@ export class AuthController {
         await this.auth.logoutByRefreshToken(rawRefreshToken);
       }
     } finally {
-      reply.header('Set-Cookie', buildClearAuthCookies(this.cookieSecure()));
+      reply.header(
+        'Set-Cookie',
+        buildClearAuthCookies(this.cookieSecure(), this.cookieDomain()),
+      );
     }
   }
 
@@ -170,17 +176,24 @@ export class AuthController {
     refreshToken: string,
   ): void {
     const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
+    const domain = this.cookieDomain();
     reply.header(
       'Set-Cookie',
       buildAuthCookies(refreshToken, generateCsrfToken(), {
         maxAgeSeconds: days * 24 * 60 * 60,
         secure: this.cookieSecure(),
+        ...(domain ? { domain } : {}),
       }),
     );
   }
 
   private cookieSecure(): boolean {
     return this.config.get<boolean>('COOKIE_SECURE') ?? true;
+  }
+
+  private cookieDomain(): string | undefined {
+    const value = this.config.get<string>('COOKIE_DOMAIN')?.trim();
+    return value ? value : undefined;
   }
 }
 

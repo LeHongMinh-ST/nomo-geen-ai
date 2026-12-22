@@ -1,12 +1,15 @@
-# Production infrastructure: PostgreSQL 16 + pgvector and self-host VieNeu-TTS.
-# The NestJS API and PWA run on the host under PM2 (ecosystem.config.cjs):
-#   backend  -> :8005, frontend -> :3005.
+# Production Docker stack: PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano and
+# NestJS API. The static PWA is built on the host and served by PM2
+# (ecosystem.config.cjs) on 127.0.0.1:3005.
 #
 # Usage:
-#   cp .env.prod.example .env.prod   # fill real secrets first
-#   docker compose --env-file .env.prod -f compose.prod.yml up -d --build --wait
+#   make prod-env      # create .env.prod from .env.prod.example
+#   make prod-setup    # first deploy: build, migrate, seed master, start API stack
+#   make prod-up       # build/refresh and start the Docker stack
+#   make prod-pwa-up   # build PWA and start/reload the PM2 frontend
 #
-# Only loopback ports are published so the host PM2 backend can reach them.
+# The API is published loopback-only at 127.0.0.1:8005 and the PM2 PWA
+# listens at 127.0.0.1:3005; point Cloudflare Tunnel at both.
 
 name: nomo-green-ai-prod
 
@@ -28,7 +31,7 @@ services:
       POSTGRES_USER: "${POSTGRES_USER:?set POSTGRES_USER in .env.prod}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}"
     ports:
-      # Bound to loopback because the API runs on the same host.
+      # Bound to loopback for optional host-side psql/backups.
       - "127.0.0.1:${POSTGRES_PORT:-57434}:5432"
     volumes:
       - postgres_data_prod:/var/lib/postgresql/data
@@ -72,6 +75,46 @@ services:
       start_period: 300s
     logging: *default-logging
 
+  api:
+    container_name: nomo-green-ai-prod-api
+    image: nomo-green-ai-server:prod
+    build:
+      context: packages/server
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: "8005"
+      # Inside Compose the database is reachable by service name, not loopback.
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public"
+      # Inside Compose the TTS server is reachable by service name on port 8000.
+      VIENEU_BASE_URL: "http://vieneu-tts:8000/v1"
+      MEDIA_DIR: ./storage/media
+    ports:
+      - "127.0.0.1:${PORT:-8005}:8005"
+    volumes:
+      - media_data_prod:/app/storage/media
+      # Optional local ONNX vision artifacts (gitignored; see docs/runbook-onnx-vision.md):
+      # - ./packages/server/models/onnx-vision:/app/models/onnx-vision:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vieneu-tts:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8005/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *default-logging
+
 volumes:
   postgres_data_prod:
   vieneu_models_prod:
+  media_data_prod:

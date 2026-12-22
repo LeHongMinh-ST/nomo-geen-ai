@@ -41,6 +41,7 @@ const baseEnvSchema = z.object({
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
   COOKIE_SECURE: booleanFromString(true),
+  COOKIE_DOMAIN: z.string().trim().optional(),
   MEDIA_DIR: z.string().default('./storage/media'),
   MEDIA_SIGNING_SECRET: z
     .string()

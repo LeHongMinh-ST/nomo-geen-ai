@@ -1,8 +1,12 @@
-// PM2 production process file for host deployment.
-// Run from the repo root after `cp .env.prod.example .env.prod` and builds:
-//   pm2 startOrReload ecosystem.config.cjs --update-env
-//   pm2 logs nomogreen-backend
+// PM2 production process file for the host-run PWA frontend.
+//
+// The Docker stack (compose.prod.yml) runs PostgreSQL, VieNeu-TTS and the
+// NestJS API; this PM2 app serves packages/pwa/build on 127.0.0.1:3005 for
+// Cloudflare Tunnel.
+//
+//   make prod-pwa-up                 # build PWA and start/reload this app
 //   pm2 logs nomogreen-frontend
+//   pm2 save && pm2 startup          # optional boot persistence
 //
 // Override the env file with PM2_ENV_FILE=/path/to/env when needed.
 
@@ -42,24 +46,6 @@ const env = readEnvFile(envFile);
 module.exports = {
   apps: [
     {
-      name: 'nomogreen-backend',
-      cwd: path.join(root, 'packages/server'),
-      script: 'dist/main.js',
-      interpreter: 'node',
-      instances: 1,
-      exec_mode: 'fork',
-      autorestart: true,
-      watch: false,
-      max_memory_restart: env.BACKEND_MAX_MEMORY || '1500M',
-      kill_timeout: 10000,
-      time: true,
-      env: {
-        ...env,
-        NODE_ENV: 'production',
-        PORT: String(env.PORT || '8005'),
-      },
-    },
-    {
       name: 'nomogreen-frontend',
       cwd: path.join(root, 'packages/pwa'),
       script: 'scripts/preview.mjs',
@@ -73,7 +59,7 @@ module.exports = {
       time: true,
       env: {
         NODE_ENV: 'production',
-        HOST: '0.0.0.0',
+        HOST: env.FRONTEND_HOST || '127.0.0.1',
         PORT: String(env.FRONTEND_PORT || '3005'),
       },
     },

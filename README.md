@@ -111,7 +111,7 @@ pnpm --dir packages/pwa dev
 
 `make` không tham số liệt kê toàn bộ target: `db-*` (`db-up`, `db-down`, `db-down-v`, `db-restart`, `db-ps`, `db-logs`, `db-deploy`, `db-migrate NAME=...`, `db-generate`, `db-seed-master`, `db-seed`, `db-psql`, `db-studio`, `db-reset CONFIRM=yes`), `test*`, `build`, `verify`. `make seed` (alias của `db-seed-master`) nạp master data ban đầu; `make db-seed` nạp thêm dữ liệu mẫu/dev. E2E chạy với API host đang bật: `make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"`. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
 
-Production: dùng PostgreSQL 16+ có `vector` và `pg_trgm` (managed hoặc container riêng), đặt API/PWA chạy bằng process manager trên host sau TLS reverse proxy cùng host/site (`COOKIE_SECURE=true`, `CORS_ORIGIN` và `API_BASE_URL` theo origin HTTPS đó) để cookie refresh HttpOnly + CSRF hoạt động.
+Production: backend chạy Docker Compose (`compose.prod.yml`: PostgreSQL 16 + pgvector, VieNeu-TTS, API) publish loopback `127.0.0.1:8005`; PWA build trên host và chạy bằng PM2 (`ecosystem.config.cjs`, `nomogreen-frontend`) ở `127.0.0.1:3005`; cả hai trỏ thẳng từ Cloudflare Tunnel. Dùng `make prod-setup` + `make prod-pwa-up` cho lần deploy đầu, `make prod-up`/`make prod-build`/`make prod-migrate`/`make prod-pwa-up` cho các lần sau và `make prod-seed-master`/`make prod-seed`/`make prod-rag-reindex` để nạp dữ liệu. Chi tiết: [infra/docker/README.md](infra/docker/README.md).
 
 ### Tooling lint & hook commit (root)
 
@@ -192,11 +192,18 @@ pnpm --dir packages/server start:dev
 # Swagger UI: http://localhost:3000/api/docs
 ```
 
-Build và chạy production:
+Build và chạy production (Docker backend + PM2 PWA):
 
 ```bash
-pnpm build
-pnpm start:prod
+make prod-env          # tạo .env.prod từ .env.prod.example; điền secrets/domain
+make prod-setup        # build Docker images, migrate DB, seed master data, chạy backend stack
+make prod-pwa-up       # build PWA bằng API_BASE_URL trong .env.prod rồi start/reload PM2 frontend
+make prod-up           # các lần sau: build lại và khởi động Docker backend
+make prod-migrate      # áp migration mới trong container api
+make prod-seed-master
+make prod-seed         # tuỳ chọn: dữ liệu mẫu + tài khoản demo
+make prod-rag-reindex ARGS="--dry-run"
+make prod-ps
 ```
 
 Kiểm tra chất lượng:

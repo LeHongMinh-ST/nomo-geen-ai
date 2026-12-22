@@ -24,6 +24,7 @@ export interface CookieReplyLike {
 export interface AuthCookieOptions {
   maxAgeSeconds: number;
   secure: boolean;
+  domain?: string;
 }
 
 export function generateCsrfToken(): string {
@@ -58,6 +59,7 @@ function serializeCookie(
     path: string;
     maxAgeSeconds: number;
     secure: boolean;
+    domain?: string;
   },
 ): string {
   const attributes = [
@@ -69,6 +71,7 @@ function serializeCookie(
   if (options.maxAgeSeconds <= 0) {
     attributes.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
   }
+  if (options.domain) attributes.push(`Domain=${options.domain}`);
   if (options.httpOnly) attributes.push('HttpOnly');
   if (options.secure) attributes.push('Secure');
   return attributes.join('; ');
@@ -85,27 +88,34 @@ export function buildAuthCookies(
       path: REFRESH_COOKIE_PATH,
       maxAgeSeconds: options.maxAgeSeconds,
       secure: options.secure,
+      domain: options.domain,
     }),
     serializeCookie(CSRF_COOKIE_NAME, csrfToken, {
       path: CSRF_COOKIE_PATH,
       maxAgeSeconds: options.maxAgeSeconds,
       secure: options.secure,
+      domain: options.domain,
     }),
   ];
 }
 
-export function buildClearAuthCookies(secure: boolean): string[] {
+export function buildClearAuthCookies(
+  secure: boolean,
+  domain?: string,
+): string[] {
   return [
     serializeCookie(REFRESH_COOKIE_NAME, '', {
       httpOnly: true,
       path: REFRESH_COOKIE_PATH,
       maxAgeSeconds: 0,
       secure,
+      domain,
     }),
     serializeCookie(CSRF_COOKIE_NAME, '', {
       path: CSRF_COOKIE_PATH,
       maxAgeSeconds: 0,
       secure,
+      domain,
     }),
   ];
 }

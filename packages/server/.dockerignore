@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+storage
+test
+**/__test__
+.env
+.env.*
+*.log
+*.tsbuildinfo
+.DS_Store

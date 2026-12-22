@@ -88,53 +88,89 @@ database while the container stays up and then re-runs migrations. Stop host
 API processes before a reset if you do not want them holding stale pooled
 connections.
 
-Postgres is published on `127.0.0.1` only. For production, use a managed or
-separately hosted PostgreSQL 16+ with `vector` and `pg_trgm`, run the API/PWA
-on the host behind a TLS reverse proxy sharing host/site (cookie + CSRF),
-and set `COOKIE_SECURE=true` with production `CORS_ORIGIN` / `API_BASE_URL`.
+Postgres is published on `127.0.0.1` only. In production, PostgreSQL, VieNeu-TTS
+and the API run in Docker Compose while the PWA is served by PM2 on the host;
+Cloudflare Tunnel on the host points at the published loopback ports.
 
-## Production stack (Docker infra + host PM2 app)
+## Production stack (Docker backend + PM2 PWA frontend)
 
 Files:
 
-- `compose.prod.yml` — PostgreSQL 16 + pgvector and VieNeu-TTS v3 Nano, both published on `127.0.0.1` only.
+- `compose.prod.yml` — PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano and NestJS API. Only loopback ports are published (`127.0.0.1:${POSTGRES_PORT}`, `:${VIENEU_TTS_PORT}`, `:${PORT}`).
+- `packages/server/Dockerfile` — API runtime image (Prisma CLI + `tsx` included for migrations/seeds/RAG scripts).
+- `ecosystem.config.cjs` — PM2 app `nomogreen-frontend` serving `packages/pwa/build` via `scripts/preview.mjs` on `FRONTEND_HOST:FRONTEND_PORT` (default `127.0.0.1:3005`).
 - `.env.prod.example` — production template; copy to `.env.prod` and replace every `change-me-*` value (`.env.prod` is gitignored).
-- `ecosystem.config.cjs` — PM2 processes on the host: `nomogreen-backend` on port **8005** and `nomogreen-frontend` on port **3005**.
+- `make/prod.mk` — `make prod-*` lifecycle and data-setup targets.
+
+Host prerequisites for the PWA frontend: Node.js ≥ 22.17, pnpm 12 and PM2 (`npm install -g pm2`). The API, Postgres and TTS run in Docker.
+
+Quick start (first deploy):
 
 ```bash
-cp .env.prod.example .env.prod
-# Edit .env.prod: secrets, POSTGRES_PASSWORD == DATABASE_URL password,
-# VIENEU_LOCAL_API_KEY == VIENEU_API_KEY, API_BASE_URL, CORS_ORIGIN.
+make prod-env          # copies .env.prod.example -> .env.prod (chmod 600)
+# edit .env.prod: secrets, POSTGRES_* / VIENEU_* keys, API_BASE_URL, CORS_ORIGIN,
+# COOKIE_SECURE=true, COOKIE_DOMAIN when PWA/API use different subdomains.
 
-docker compose --env-file .env.prod -f compose.prod.yml up -d --build --wait
-docker compose --env-file .env.prod -f compose.prod.yml ps
-
-set -a; source .env.prod; set +a
-pnpm --dir packages/server prisma:deploy
-# First deploy only: seed master units/species/care templates.
-pnpm --dir packages/server prisma:seed:master
-mkdir -p packages/server/storage/media
-
-pnpm --dir packages/server run build
-pnpm --dir packages/pwa run build  # embeds API_BASE_URL at build time
-npm install -g pm2
-pm2 startOrReload ecosystem.config.cjs --update-env
-pm2 save
+make prod-setup        # Docker: build, start Postgres, migrate, seed master, start backend stack
+make prod-pwa-up       # host: build PWA with API_BASE_URL and start/reload PM2 frontend
+make prod-ps           # Docker service state
 ```
+
+`prod-setup` runs `prisma migrate deploy` and `prisma:seed:master` inside the
+API image before starting the backend stack. For later releases:
+
+```bash
+git pull --ff-only
+make prod-build        # rebuild Docker backend images
+make prod-migrate      # apply pending migrations
+make prod-up           # start/refresh Docker backend stack and wait for health
+make prod-pwa-up       # rebuild PWA and reload PM2 frontend
+```
+
+Data setup commands:
+
+| Target                                   | Action                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `make prod-migrate`                      | Apply pending Prisma migrations in the API image.                                        |
+| `make prod-seed-master`                  | Seed master data: admin units/locations, species, care templates (required, idempotent). |
+| `make prod-seed`                         | Optional sample catalog/knowledge and demo accounts (dev-style seed, idempotent).        |
+| `make prod-rag-sample ARGS="--approve"`  | Seed sample RAG knowledge items; `--approve` queues embedding ingestion.                 |
+| `make prod-rag-reindex ARGS="--dry-run"` | Backfill/reindex RAG embeddings; remove `--dry-run` to run (see `docs/runbook-rag.md`).  |
+| `make prod-psql`                         | Open `psql` inside the production Postgres container.                                    |
+
+Frontend (PM2) commands:
+
+| Target                | Action                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `make prod-pwa-build` | Build static PWA on the host using `API_BASE_URL` from `.env.prod`.                |
+| `make prod-pwa-up`    | Build PWA then `pm2 startOrReload ecosystem.config.cjs --only nomogreen-frontend`. |
+| `make prod-pwa-logs`  | Follow `nomogreen-frontend` PM2 logs.                                              |
+| `make prod-pwa-stop`  | Stop the `nomogreen-frontend` PM2 app.                                             |
+
+Docker stack lifecycle:
+
+| Target                                        | Action                                                          |
+| --------------------------------------------- | --------------------------------------------------------------- |
+| `make prod-up`                                | Build if needed and start the backend stack with `--wait`.      |
+| `make prod-down`                              | Stop the stack; Postgres, TTS model and media volumes are kept. |
+| `make prod-down-v CONFIRM=yes`                | Stop and delete all production volumes (destructive).           |
+| `make prod-ps` / `make prod-logs SERVICE=api` | Service status / follow logs.                                   |
+| `make prod-restart SERVICE=api`               | Restart one service or the whole stack.                         |
 
 Check:
 
 ```bash
 curl -fsS http://127.0.0.1:8005/health/ready
 curl -fsSI http://127.0.0.1:3005/
-curl -fsS http://127.0.0.1:8130/health
+curl -fsS http://127.0.0.1:8131/health
 ```
 
 Notes:
 
-- The first `vieneu-tts` start downloads model weights into the `vieneu_models_prod` volume and can take several minutes; `docker compose logs -f vieneu-tts` shows progress.
-- `API_BASE_URL` is baked into the static PWA at build time. Rebuild the PWA and reload `nomogreen-frontend` whenever the public API URL/port changes.
-- If the frontend or API is exposed on a public domain, put TLS/reverse proxy in front, set `COOKIE_SECURE=true`, and set `CORS_ORIGIN` to the exact frontend origin. Keep PWA and API on the same site/domain when possible so auth cookies + CSRF work.
-- `packages/server/storage/media` is on the host (not a Docker volume in `compose.prod.yml`); back it up with the database. Media storage can be moved to a dedicated volume if you later containerize the API.
-- The backend uses `MEDIA_DIR=./storage/media` relative to `packages/server`; keep the PM2 `cwd` (`packages/server`) unchanged.
-- To stop production infra: `docker compose --env-file .env.prod -f compose.prod.yml down` (volumes are kept).
+- The first `vieneu-tts` start downloads model weights into the `vieneu_models_prod` volume and can take several minutes; `make prod-logs SERVICE=vieneu-tts` shows progress.
+- `API_BASE_URL` is baked into the static PWA at build time on the host. Change it in `.env.prod` and run `make prod-pwa-up` whenever the public API URL changes.
+- `ecosystem.config.cjs` reads `.env.prod`; set `FRONTEND_HOST=127.0.0.1` when Cloudflare Tunnel runs on the same host (use `0.0.0.0` only if the tunnel runs elsewhere).
+- For `store.nomo.vn` (PWA) + `api-store.nomo.vn` (API), set `API_BASE_URL=https://api-store.nomo.vn/api/v1`, `CORS_ORIGIN=https://store.nomo.vn`, `COOKIE_SECURE=true` and `COOKIE_DOMAIN=.nomo.vn`. Route `cloudflared` hostnames to `127.0.0.1:3005` and `127.0.0.1:8005`.
+- `api` uses the Compose service names `postgres:5432` and `vieneu-tts:8000`; `.env.prod` values are overridden inside Compose.
+- Postgres data (`postgres_data_prod`), TTS weights (`vieneu_models_prod`) and uploaded media (`media_data_prod`) are named volumes; back them up with `pg_dump`/volume snapshots.
+- To stop production backend: `make prod-down` (volumes are kept). Use `make prod-pwa-stop` for the PM2 frontend.

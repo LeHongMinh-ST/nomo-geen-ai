@@ -74,7 +74,7 @@ describe('AuthController cookies + CSRF', () => {
     logoutByRefreshToken: Mock;
   };
 
-  async function createApp(cookieSecure = true) {
+  async function createApp(cookieSecure = true, cookieDomain?: string) {
     auth = {
       register: vi.fn(),
       login: vi.fn(),
@@ -91,6 +91,7 @@ describe('AuthController cookies + CSRF', () => {
             get: (key: string) => {
               if (key === 'REFRESH_TTL_DAYS') return 30;
               if (key === 'COOKIE_SECURE') return cookieSecure;
+              if (key === 'COOKIE_DOMAIN') return cookieDomain;
               return undefined;
             },
           },
@@ -150,6 +151,41 @@ describe('AuthController cookies + CSRF', () => {
     expect(csrfCookie).toContain('SameSite=Lax');
     expect(csrfCookie).toContain('Path=/');
     expect(cookieValue(cookies, CSRF_COOKIE_NAME)?.length).toBe(64);
+  });
+
+  it('share cookies across subdomains when COOKIE_DOMAIN is configured', async () => {
+    await app.close();
+    await createApp(true, '.nomo.vn');
+    auth.login.mockResolvedValue({
+      ...tokens('access-1', 'refresh-1'),
+      account,
+      household,
+    });
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { loginIdentifier: '0912345678', password: 'MatKhau123' },
+    });
+    const cookies = setCookiesOf(login.headers);
+    expect(cookies).toHaveLength(2);
+    expect(cookies.every((cookie) => cookie.includes('Domain=.nomo.vn'))).toBe(
+      true,
+    );
+
+    const logout = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/logout',
+      headers: {
+        cookie: `${REFRESH_COOKIE_NAME}=refresh-1; ${CSRF_COOKIE_NAME}=csrf-1`,
+        'x-csrf-token': 'csrf-1',
+      },
+    });
+    expect(logout.statusCode).toBe(204);
+    const cleared = setCookiesOf(logout.headers);
+    expect(cleared.every((cookie) => cookie.includes('Domain=.nomo.vn'))).toBe(
+      true,
+    );
   });
 
   it('omits Secure when COOKIE_SECURE=false for local http', async () => {
