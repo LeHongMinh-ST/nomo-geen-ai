@@ -17,6 +17,7 @@
 		unreadCountForTab,
 	} from '../model';
 	import {
+		deleteAllNotificationsMutationOptions,
 		markAllNotificationsReadMutationOptions,
 		markNotificationReadMutationOptions,
 		notificationsQueryOptions,
@@ -25,7 +26,6 @@
 	let activeTab = $state<NotificationTab>('all');
 	let tabDirection = $state<'next' | 'prev'>('next');
 	let hasSwitchedTabs = $state(false);
-	let clearedIds = $state<Record<string, boolean>>({});
 
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
@@ -36,21 +36,24 @@
 	const markAllMutation = createMutation(() =>
 		markAllNotificationsReadMutationOptions(queryClient, householdId),
 	);
+	const deleteAllMutation = createMutation(() =>
+		deleteAllNotificationsMutationOptions(queryClient, householdId),
+	);
 
 	const notifications = $derived<NotificationEntry[]>(
-		notificationsQuery.data
-			? notificationsFromApi(notificationsQuery.data).filter((item) => !clearedIds[item.id])
-			: [],
+		notificationsQuery.data ? notificationsFromApi(notificationsQuery.data) : [],
 	);
 	const visibleNotifications = $derived(notificationsForTab(notifications, activeTab));
-	const hasUnread = $derived(notifications.some((item) => item.unread));
+	const hasUnread = $derived(unreadCountForTab(notifications, activeTab) > 0);
 	const hasItems = $derived(visibleNotifications.length > 0);
 	const mutationError = $derived(
 		markReadMutation.isError
 			? apiErrorMessage(markReadMutation.error)
 			: markAllMutation.isError
 				? apiErrorMessage(markAllMutation.error)
-				: '',
+				: deleteAllMutation.isError
+					? apiErrorMessage(deleteAllMutation.error)
+					: '',
 	);
 
 	function selectTab(next: NotificationTab): void {
@@ -68,15 +71,12 @@
 
 	function markNotificationsRead(): void {
 		if (!hasUnread || markAllMutation.isPending) return;
-		markAllMutation.mutate();
+		markAllMutation.mutate(activeTab);
 	}
 
-	function clearVisibleNotifications(): void {
-		if (visibleNotifications.length === 0) return;
-		clearedIds = {
-			...clearedIds,
-			...Object.fromEntries(visibleNotifications.map((item) => [item.id, true])),
-		};
+	function clearNotifications(): void {
+		if (!hasItems || deleteAllMutation.isPending) return;
+		deleteAllMutation.mutate(activeTab);
 	}
 
 	function openNotification(item: NotificationEntry): void {
@@ -96,8 +96,8 @@
 </svelte:head>
 
 <div
-	class="ng-frame"
-	style="width: 100%; max-width: 390px; height: 844px; min-height: 100dvh; position: relative; overflow: hidden; background: #F6F9F7; color: #10261A"
+	class="ng-frame ng-frame--fixed"
+	style="max-width: 390px; background: #F6F9F7; color: #10261A"
 >
 	<header
 		style="position: absolute; left: 0; right: 0; top: 0; z-index: 3; padding: 48px 16px 10px; background: linear-gradient(180deg, #EEF7FC 0%, #F6F9F7 100%)"
@@ -186,8 +186,8 @@
 				</button>
 				<button
 					type="button"
-					disabled={visibleNotifications.length === 0}
-					onclick={clearVisibleNotifications}
+					disabled={visibleNotifications.length === 0 || deleteAllMutation.isPending}
+					onclick={clearNotifications}
 					style="min-height: 44px; padding: 0; border: none; background: transparent; color: #D92D2D; font-size: 15px; display: flex; align-items: center; gap: 6px; cursor: pointer"
 				>
 					<svg
@@ -204,7 +204,9 @@
 						<path
 							d="M3 6h18 M8 6V4h8v2 M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14 M10 11v6 M14 11v6"
 						></path>
-					</svg>{notificationsCopy.clearAll}
+					</svg>{deleteAllMutation.isPending
+						? notificationsCopy.clearing
+						: notificationsCopy.clearAll}
 				</button>
 			</div>
 		{/if}

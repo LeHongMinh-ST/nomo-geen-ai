@@ -242,16 +242,34 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 				apiPath(response) === '/api/v1/notifications/read-all' &&
 				response.request().method() === 'POST',
 		);
-		await page.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }).click();
+		await page.getByRole('button', { name: 'Đánh dấu đã đọc' }).click();
 		expect((await readAllResponse).status()).toBe(200);
 		await expect(page.getByRole('tab', { name: /Thời tiết/ })).not.toContainText('chưa đọc');
-		await expect(page.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' })).toBeDisabled();
+		await expect(page.getByRole('button', { name: 'Đánh dấu đã đọc' })).toBeDisabled();
 
 		const backendCheck = await request.get(`${API_BASE_URL}/notifications`, {
 			headers: { authorization: `Bearer ${session.accessToken}` },
 		});
 		expect(backendCheck.status()).toBe(200);
 		expect((await backendCheck.json()).unreadCount).toBe(0);
+
+		const deleteAllResponse = page.waitForResponse(
+			(response) =>
+				apiPath(response) === '/api/v1/notifications' && response.request().method() === 'DELETE',
+		);
+		await page.getByRole('button', { name: 'Xoá tất cả' }).click();
+		const deleted = await deleteAllResponse;
+		expect(deleted.status()).toBe(200);
+		expect((await deleted.json()).deleted).toBeGreaterThanOrEqual(2);
+		await expect(page.getByText('Chưa có thông báo mới')).toBeVisible();
+
+		const afterDelete = await request.get(`${API_BASE_URL}/notifications`, {
+			headers: { authorization: `Bearer ${session.accessToken}` },
+		});
+		expect(afterDelete.status()).toBe(200);
+		expect(await afterDelete.json()).toEqual({ items: [], unreadCount: 0 });
+		await page.reload();
+		await expect(page.getByText('Chưa có thông báo mới')).toBeVisible();
 
 		await page.getByRole('button', { name: 'Quay lại' }).click();
 		await expect(page).toHaveURL(/\/home$/);

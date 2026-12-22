@@ -1,9 +1,13 @@
 import type { IconName } from '#lib/icons/paths';
-import type { NotificationApiItem, NotificationsResponse } from '#lib/kernel/api';
+import type {
+	NotificationApiItem,
+	NotificationsResponse,
+	NotificationTabApi,
+} from '#lib/kernel/api';
 import { formatTimeLabel } from '#lib/utils/time';
 
 export type NotificationCategory = 'weather' | 'qa' | 'news' | 'reminder' | 'safety';
-export type NotificationTab = 'all' | 'weather' | 'qa' | 'reminder' | 'safety';
+export type NotificationTab = NotificationTabApi;
 
 export interface NotificationEntry {
 	id: string;
@@ -140,13 +144,43 @@ export function readNotificationInState(
 	};
 }
 
+function apiItemInTab(item: NotificationApiItem, tab: NotificationTab): boolean {
+	return tab === 'all' || notificationFromApi(item).category === tab;
+}
+
+/** Mark unread notifications in one tab read; other tabs stay untouched. */
 export function readAllNotificationsInState(
 	state: NotificationsResponse,
 	readAt: string,
+	tab: NotificationTab = 'all',
 ): NotificationsResponse {
-	if (state.unreadCount === 0 && state.items.every((item) => item.readAt)) return state;
+	let changed = 0;
+	const items = state.items.map((item) => {
+		if (item.readAt || !apiItemInTab(item, tab)) return item;
+		changed += 1;
+		return { ...item, readAt };
+	});
+	if (changed === 0) return state;
 	return {
-		items: state.items.map((item) => (item.readAt ? item : { ...item, readAt })),
-		unreadCount: 0,
+		items,
+		unreadCount: Math.max(0, state.unreadCount - changed),
+	};
+}
+
+/** Remove notifications in one tab; other tabs stay untouched. */
+export function clearNotificationsInState(
+	state: NotificationsResponse,
+	tab: NotificationTab = 'all',
+): NotificationsResponse {
+	let removedUnread = 0;
+	const items = state.items.filter((item) => {
+		if (!apiItemInTab(item, tab)) return true;
+		if (!item.readAt) removedUnread += 1;
+		return false;
+	});
+	if (items.length === state.items.length) return state;
+	return {
+		items,
+		unreadCount: Math.max(0, state.unreadCount - removedUnread),
 	};
 }

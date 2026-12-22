@@ -1,7 +1,12 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { queryOptions } from '@tanstack/svelte-query';
 import { api, type NotificationsResponse } from '#lib/kernel/api';
-import { readAllNotificationsInState, readNotificationInState } from './model';
+import {
+	clearNotificationsInState,
+	type NotificationTab,
+	readAllNotificationsInState,
+	readNotificationInState,
+} from './model';
 
 export const notificationsQueryKey = (householdId: string | null) =>
 	['notifications', householdId ?? 'anonymous'] as const;
@@ -48,28 +53,57 @@ export function markNotificationReadMutationOptions(
 	};
 }
 
-/** Optimistically mark all notifications read; rollback the cache on error. */
+/** Optimistically clear one tab of notifications; rollback the cache on error. */
+export function deleteAllNotificationsMutationOptions(
+	queryClient: QueryClient,
+	householdId: string | null,
+) {
+	const key = notificationsQueryKey(householdId);
+	return {
+		mutationFn: (tab: NotificationTab) => api.deleteAllNotifications(tab),
+		onMutate: async (tab: NotificationTab) => {
+			await queryClient.cancelQueries({ queryKey: key });
+			const previous = queryClient.getQueryData<NotificationsResponse>(key);
+			if (previous) {
+				queryClient.setQueryData(key, clearNotificationsInState(previous, tab));
+			}
+			return { previous };
+		},
+		onError: (
+			_error: unknown,
+			_tab: NotificationTab,
+			context: { previous?: NotificationsResponse } | undefined,
+		) => {
+			if (context?.previous && queryClient.getQueryData(key)) {
+				queryClient.setQueryData(key, context.previous);
+			}
+		},
+		onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+	};
+}
+
+/** Optimistically mark one tab read; rollback the cache on error. */
 export function markAllNotificationsReadMutationOptions(
 	queryClient: QueryClient,
 	householdId: string | null,
 ) {
 	const key = notificationsQueryKey(householdId);
 	return {
-		mutationFn: () => api.markAllNotificationsRead(),
-		onMutate: async () => {
+		mutationFn: (tab: NotificationTab) => api.markAllNotificationsRead(tab),
+		onMutate: async (tab: NotificationTab) => {
 			await queryClient.cancelQueries({ queryKey: key });
 			const previous = queryClient.getQueryData<NotificationsResponse>(key);
 			if (previous) {
 				queryClient.setQueryData(
 					key,
-					readAllNotificationsInState(previous, new Date().toISOString()),
+					readAllNotificationsInState(previous, new Date().toISOString(), tab),
 				);
 			}
 			return { previous };
 		},
 		onError: (
 			_error: unknown,
-			_variables: unknown,
+			_tab: NotificationTab,
 			context: { previous?: NotificationsResponse } | undefined,
 		) => {
 			if (context?.previous && queryClient.getQueryData(key)) {

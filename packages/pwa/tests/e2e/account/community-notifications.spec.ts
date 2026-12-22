@@ -7,7 +7,7 @@ test.describe('Thông báo và header sticky', () => {
 
 		await expect(page).toHaveURL(/\/notifications$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Thông báo' })).toBeVisible();
-		await expect(page.getByRole('tab', { name: /Tất cả/ })).toHaveAttribute(
+		await expect(page.getByRole('tab', { name: 'Mới nhất' })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
@@ -17,13 +17,13 @@ test.describe('Thông báo và header sticky', () => {
 			'aria-selected',
 			'true',
 		);
-		await page.getByRole('tab', { name: /Hỏi đáp/ }).click();
-		await expect(page.getByRole('tab', { name: /Hỏi đáp/ })).toHaveAttribute(
+		await page.getByRole('tab', { name: /Nhắc việc/ }).click();
+		await expect(page.getByRole('tab', { name: /Nhắc việc/ })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
-		await page.getByRole('tab', { name: 'Tất cả' }).click();
-		await expect(page.getByRole('tab', { name: /Tất cả/ })).toHaveAttribute(
+		await page.getByRole('tab', { name: 'Mới nhất' }).click();
+		await expect(page.getByRole('tab', { name: 'Mới nhất' })).toHaveAttribute(
 			'aria-selected',
 			'true',
 		);
@@ -35,21 +35,23 @@ test.describe('Thông báo và header sticky', () => {
 
 	test('chuyển tab thông báo có hiệu ứng lướt', async ({ page }) => {
 		await page.goto('/notifications');
-		const indicator = page.locator('[role=tablist] .tab-indicator');
-		const initialIndicator = await indicator.evaluate((el) => el.style.transform);
 
 		await page.getByRole('tab', { name: /Thời tiết/ }).click();
 		await expect(page.getByRole('tabpanel').locator(':scope > div')).toHaveClass(
 			/animate-tab-in-next/,
 		);
-		await expect
-			.poll(() => indicator.evaluate((el) => el.style.transform))
-			.not.toBe(initialIndicator);
 
-		await page.getByRole('tab', { name: 'Tất cả' }).click();
+		await page.getByRole('tab', { name: 'Mới nhất' }).click();
 		await expect(page.getByRole('tabpanel').locator(':scope > div')).toHaveClass(
 			/animate-tab-in-prev/,
 		);
+	});
+
+	test('nút cài đặt mở trang cài đặt thông báo', async ({ page }) => {
+		await page.goto('/notifications');
+		await page.getByRole('button', { name: 'Cài đặt thông báo' }).click();
+		await expect(page).toHaveURL(/\/profile\/settings$/);
+		await expect(page.getByRole('heading', { name: 'Cài đặt thông báo' })).toBeVisible();
 	});
 
 	test('header sticky giữ nút quay lại luôn thao tác được khi cuộn', async ({ page }) => {

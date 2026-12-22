@@ -20,6 +20,7 @@ export const notificationsCopy = {
 	tabsLabel: 'Lọc thông báo',
 	markAllRead: 'Đánh dấu đã đọc',
 	clearAll: 'Xoá tất cả',
+	clearing: 'Đang xoá…',
 	openNotification: 'Xem thông báo',
 	settingsLabel: 'Cài đặt thông báo',
 	emptyTitle: 'Chưa có thông báo mới',

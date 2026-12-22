@@ -438,6 +438,9 @@ describe('API client', () => {
 			}
 			if (url.pathname.endsWith('/news')) return jsonResponse([]);
 			if (url.pathname.endsWith('/notifications/read-all')) return jsonResponse({ updated: 2 });
+			if (url.pathname.endsWith('/notifications') && request.method === 'DELETE') {
+				return jsonResponse({ deleted: 2 });
+			}
 			if (url.pathname.endsWith('/notifications/noti-1/read')) {
 				return jsonResponse({ id: 'noti-1', readAt: '2026-12-17T04:00:00.000Z' });
 			}
@@ -454,6 +457,7 @@ describe('API client', () => {
 		await client.listNotifications();
 		await client.markNotificationRead('noti-1');
 		await client.markAllNotificationsRead();
+		await client.deleteAllNotifications('weather');
 
 		expect(requested).toEqual([
 			{
@@ -471,7 +475,18 @@ describe('API client', () => {
 			{ method: 'GET', path: '/api/v1/news/du-bao', search: '', body: '' },
 			{ method: 'GET', path: '/api/v1/notifications', search: '', body: '' },
 			{ method: 'PATCH', path: '/api/v1/notifications/noti-1/read', search: '', body: '' },
-			{ method: 'POST', path: '/api/v1/notifications/read-all', search: '', body: '' },
+			{
+				method: 'POST',
+				path: '/api/v1/notifications/read-all',
+				search: '?tab=all',
+				body: '',
+			},
+			{
+				method: 'DELETE',
+				path: '/api/v1/notifications',
+				search: '?tab=weather',
+				body: '',
+			},
 		]);
 	});
 

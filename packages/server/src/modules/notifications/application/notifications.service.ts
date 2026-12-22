@@ -5,6 +5,8 @@ import { HouseholdService } from '../../access-household/application/household.s
 import {
   assertNotificationContent,
   defaultPriority,
+  type NotificationTab,
+  notificationCategoriesForTab,
   shouldCreateNotification,
 } from '../domain/notification.js';
 import {
@@ -49,9 +51,20 @@ export class NotificationsService {
     return this.repo.markRead(id);
   }
 
-  async markAllRead(householdId: string) {
-    const count = await this.repo.markAllRead(householdId);
+  async markAllRead(householdId: string, tab?: NotificationTab) {
+    const count = await this.repo.markAllRead(
+      householdId,
+      notificationCategoriesForTab(tab),
+    );
     return { updated: count };
+  }
+
+  async deleteAll(householdId: string, tab?: NotificationTab) {
+    const deleted = await this.repo.deleteAll(
+      householdId,
+      notificationCategoriesForTab(tab),
+    );
+    return { deleted };
   }
 
   async createForHousehold(input: {

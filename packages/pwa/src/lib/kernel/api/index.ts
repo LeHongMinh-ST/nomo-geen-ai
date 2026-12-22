@@ -110,6 +110,7 @@ export type {
 	NotificationApiItem,
 	NotificationRecord,
 	NotificationsResponse,
+	NotificationTabApi,
 	PatchFarmProfileRequest,
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,

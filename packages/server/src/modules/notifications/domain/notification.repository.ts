@@ -20,5 +20,12 @@ export interface NotificationRepository {
   countUnread(householdId: string): Promise<number>;
   findById(id: string): Promise<Notification | null>;
   markRead(id: string): Promise<Notification>;
-  markAllRead(householdId: string): Promise<number>;
+  markAllRead(
+    householdId: string,
+    categories?: NotificationCategory[],
+  ): Promise<number>;
+  deleteAll(
+    householdId: string,
+    categories?: NotificationCategory[],
+  ): Promise<number>;
 }

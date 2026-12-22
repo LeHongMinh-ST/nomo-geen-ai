@@ -4,6 +4,31 @@ import type {
 } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 
+export const NOTIFICATION_TABS = [
+  'all',
+  'weather',
+  'qa',
+  'reminder',
+  'safety',
+] as const;
+export type NotificationTab = (typeof NOTIFICATION_TABS)[number];
+
+const TAB_CATEGORIES: Record<
+  Exclude<NotificationTab, 'all'>,
+  NotificationCategory[]
+> = {
+  weather: ['WEATHER_ALERT'],
+  qa: ['DIAGNOSIS_RESULT'],
+  reminder: ['CARE_REMINDER', 'CAPTURE_SAVED'],
+  safety: ['SAFETY_ALERT'],
+};
+
+export function notificationCategoriesForTab(
+  tab: NotificationTab = 'all',
+): NotificationCategory[] | undefined {
+  return tab === 'all' ? undefined : TAB_CATEGORIES[tab];
+}
+
 export interface NotificationPreferences {
   notifyWeather: boolean;
   notifyDiagnosis: boolean;

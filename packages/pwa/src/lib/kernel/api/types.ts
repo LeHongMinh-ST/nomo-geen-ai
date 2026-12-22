@@ -376,6 +376,8 @@ export type NotificationCategory =
 	| 'SYSTEM'
 	| string;
 
+export type NotificationTabApi = 'all' | 'weather' | 'qa' | 'reminder' | 'safety';
+
 export interface NotificationApiItem {
 	notificationId: string;
 	category: NotificationCategory;
@@ -1461,6 +1463,16 @@ export interface paths {
 				401: JsonResponse<ApiErrorBody>;
 			};
 		};
+		delete: {
+			parameters?: {
+				query?: { tab?: NotificationTabApi };
+			};
+			responses: {
+				200: JsonResponse<{ deleted: number }>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
 	};
 	'/notifications/{id}/read': {
 		patch: {
@@ -1474,8 +1486,12 @@ export interface paths {
 	};
 	'/notifications/read-all': {
 		post: {
+			parameters?: {
+				query?: { tab?: NotificationTabApi };
+			};
 			responses: {
 				200: JsonResponse<{ updated: number }>;
+				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 			};
 		};

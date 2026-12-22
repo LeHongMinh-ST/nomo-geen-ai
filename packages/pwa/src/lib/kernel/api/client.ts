@@ -40,6 +40,7 @@ import type {
 	NewsArticleSummary,
 	NotificationRecord,
 	NotificationsResponse,
+	NotificationTabApi,
 	PatchFarmProfileRequest,
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,
@@ -124,7 +125,8 @@ export interface ApiClient {
 	getNews(slug: string): Promise<NewsArticleDetail>;
 	listNotifications(): Promise<NotificationsResponse>;
 	markNotificationRead(id: string): Promise<NotificationRecord>;
-	markAllNotificationsRead(): Promise<{ updated: number }>;
+	markAllNotificationsRead(tab?: NotificationTabApi): Promise<{ updated: number }>;
+	deleteAllNotifications(tab?: NotificationTabApi): Promise<{ deleted: number }>;
 	getCareToday(): Promise<CareTodayResponse>;
 	completeCareTask(
 		taskId: string,
@@ -487,8 +489,19 @@ export function createApiClient({
 		markNotificationRead(id: string): Promise<NotificationRecord> {
 			return unwrap(client.PATCH('/notifications/{id}/read', { params: { path: { id } } }));
 		},
-		markAllNotificationsRead(): Promise<{ updated: number }> {
-			return unwrap(client.POST('/notifications/read-all'));
+		markAllNotificationsRead(tab: NotificationTabApi = 'all'): Promise<{ updated: number }> {
+			return unwrap(
+				client.POST('/notifications/read-all', {
+					params: { query: { tab } },
+				}),
+			);
+		},
+		deleteAllNotifications(tab: NotificationTabApi = 'all'): Promise<{ deleted: number }> {
+			return unwrap(
+				client.DELETE('/notifications', {
+					params: { query: { tab } },
+				}),
+			);
 		},
 		getCareToday(): Promise<CareTodayResponse> {
 			return unwrap(client.GET('/care/today'));

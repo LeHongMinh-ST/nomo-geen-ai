@@ -95,10 +95,24 @@ export class PrismaNotificationRepository implements NotificationRepository {
     });
   }
 
-  async markAllRead(householdId: string) {
+  async markAllRead(householdId: string, categories?: NotificationCategory[]) {
     const result = await this.prisma.notification.updateMany({
-      where: { householdId, readAt: null },
+      where: {
+        householdId,
+        readAt: null,
+        ...(categories ? { category: { in: categories } } : {}),
+      },
       data: { readAt: new Date() },
+    });
+    return result.count;
+  }
+
+  async deleteAll(householdId: string, categories?: NotificationCategory[]) {
+    const result = await this.prisma.notification.deleteMany({
+      where: {
+        householdId,
+        ...(categories ? { category: { in: categories } } : {}),
+      },
     });
     return result.count;
   }

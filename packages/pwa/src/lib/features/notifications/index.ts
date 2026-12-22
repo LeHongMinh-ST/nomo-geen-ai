@@ -17,6 +17,7 @@ export {
 	quietHoursHourOptions,
 } from './constants';
 export {
+	clearNotificationsInState,
 	markAllAsRead,
 	markAsRead,
 	type NotificationCategory,
@@ -30,6 +31,7 @@ export {
 	unreadCountForTab,
 } from './model';
 export {
+	deleteAllNotificationsMutationOptions,
 	markAllNotificationsReadMutationOptions,
 	markNotificationReadMutationOptions,
 	notificationsQueryKey,

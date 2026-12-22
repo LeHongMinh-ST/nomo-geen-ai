@@ -14,6 +14,7 @@ const apiMock = vi.hoisted(() => ({
 	listNotifications: vi.fn(),
 	markNotificationRead: vi.fn(),
 	markAllNotificationsRead: vi.fn(),
+	deleteAllNotifications: vi.fn(),
 }));
 
 vi.mock('#lib/kernel/api', async (importOriginal) => {
@@ -44,6 +45,20 @@ function initialItems(): NotificationApiItem[] {
 			createdAt: '2026-12-17T02:00:00.000Z',
 		},
 	];
+}
+
+type NotificationTab = 'all' | 'weather' | 'qa' | 'reminder' | 'safety';
+
+function apiCategoryTab(category: string): NotificationTab {
+	if (category === 'WEATHER_ALERT') return 'weather';
+	if (category === 'DIAGNOSIS_RESULT') return 'qa';
+	if (category === 'SAFETY_ALERT') return 'safety';
+	if (category === 'CARE_REMINDER' || category === 'CAPTURE_SAVED') return 'reminder';
+	return 'all';
+}
+
+function itemInTab(category: string, tab: NotificationTab): boolean {
+	return tab === 'all' || apiCategoryTab(category) === tab;
 }
 
 function createTestClient(): QueryClient {
@@ -144,6 +159,68 @@ describe('NotificationsScreen server data', () => {
 		);
 	});
 
+	it('marks read only notifications in the active tab and preserves other tabs', async () => {
+		let serverState = seedServerState();
+		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
+		apiMock.markAllNotificationsRead.mockImplementation(async (tab: NotificationTab) => {
+			let updated = 0;
+			serverState = {
+				items: serverState.items.map((item) => {
+					if (item.readAt || !itemInTab(item.category, tab)) return item;
+					updated += 1;
+					return { ...item, readAt: '2026-12-17T04:00:00.000Z' };
+				}),
+				unreadCount: Math.max(0, serverState.unreadCount - updated),
+			};
+			return { updated };
+		});
+		const client = createTestClient();
+		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+			props: { client },
+		});
+
+		await findByText('Cảnh báo mưa lớn');
+		await fireEvent.click(getByRole('tab', { name: /Thời tiết/ }));
+		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
+		await waitFor(() => expect(apiMock.markAllNotificationsRead).toHaveBeenCalledWith('weather'));
+		await waitFor(() => {
+			const state = client.getQueryData<NotificationsResponse>(notificationsKey);
+			expect(state?.items.find((item) => item.category === 'WEATHER_ALERT')?.readAt).not.toBeNull();
+			expect(state?.items.find((item) => item.category === 'DIAGNOSIS_RESULT')?.readAt).toBeNull();
+			expect(state?.unreadCount).toBe(1);
+		});
+	});
+
+	it('deletes only notifications in the active tab and preserves other tabs', async () => {
+		let serverState = seedServerState();
+		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
+		apiMock.deleteAllNotifications.mockImplementation(async (tab: NotificationTab) => {
+			const before = serverState.items.length;
+			serverState = {
+				items: serverState.items.filter((item) => !itemInTab(item.category, tab)),
+				unreadCount: serverState.items.filter(
+					(item) => !item.readAt && !itemInTab(item.category, tab),
+				).length,
+			};
+			return { deleted: before - serverState.items.length };
+		});
+		const client = createTestClient();
+		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+			props: { client },
+		});
+
+		await findByText('Cảnh báo mưa lớn');
+		await fireEvent.click(getByRole('tab', { name: /Thời tiết/ }));
+		await fireEvent.click(getByRole('button', { name: 'Xoá tất cả' }));
+		await waitFor(() => expect(apiMock.deleteAllNotifications).toHaveBeenCalledWith('weather'));
+		await waitFor(() => {
+			const state = client.getQueryData<NotificationsResponse>(notificationsKey);
+			expect(state?.items).toHaveLength(1);
+			expect(state?.items[0]?.category).toBe('DIAGNOSIS_RESULT');
+			expect(state?.unreadCount).toBe(1);
+		});
+	});
+
 	it('marks a second notification read while an earlier read mutation is still pending', async () => {
 		const serverState = seedServerState();
 		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
@@ -198,7 +275,7 @@ describe('NotificationsScreen server data', () => {
 
 		await findByText('Cảnh báo mưa lớn');
 		await fireEvent.click(getByRole('button', { name: 'Đánh dấu đã đọc' }));
-		await waitFor(() => expect(apiMock.markAllNotificationsRead).toHaveBeenCalledOnce());
+		await waitFor(() => expect(apiMock.markAllNotificationsRead).toHaveBeenCalledWith('all'));
 		await waitFor(() =>
 			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.unreadCount).toBe(0),
 		);
@@ -236,6 +313,53 @@ describe('NotificationsScreen server data', () => {
 				false,
 			),
 		);
+	});
+
+	it('deletes all notifications through DELETE and clears the cache', async () => {
+		let serverState = seedServerState();
+		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
+		apiMock.deleteAllNotifications.mockImplementation(async () => {
+			const deleted = serverState.items.length;
+			serverState = { items: [], unreadCount: 0 };
+			return { deleted };
+		});
+		const client = createTestClient();
+		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+			props: { client },
+		});
+
+		await findByText('Cảnh báo mưa lớn');
+		await fireEvent.click(getByRole('button', { name: 'Xoá tất cả' }));
+		await waitFor(() => expect(apiMock.deleteAllNotifications).toHaveBeenCalledWith('all'));
+		await waitFor(() =>
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)).toEqual({
+				items: [],
+				unreadCount: 0,
+			}),
+		);
+		expect(await findByText('Chưa có thông báo mới')).toBeTruthy();
+	});
+
+	it('rolls back optimistic delete-all and shows error when backend fails', async () => {
+		const serverState = seedServerState();
+		apiMock.listNotifications.mockImplementation(async () => structuredClone(serverState));
+		const pending = Promise.withResolvers<{ deleted: number }>();
+		apiMock.deleteAllNotifications.mockReturnValue(pending.promise);
+		const client = createTestClient();
+		const { findByText, getByRole } = render(NotificationsScreenHarness, {
+			props: { client },
+		});
+
+		await findByText('Cảnh báo mưa lớn');
+		await fireEvent.click(getByRole('button', { name: 'Xoá tất cả' }));
+		await waitFor(() =>
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.items).toHaveLength(0),
+		);
+		pending.reject(new Error('Lỗi xoá thông báo'));
+		await waitFor(() =>
+			expect(client.getQueryData<NotificationsResponse>(notificationsKey)?.items).toHaveLength(2),
+		);
+		expect(await findByText('Chưa cập nhật được thông báo')).toBeTruthy();
 	});
 
 	it('rolls back optimistic single read when PATCH fails', async () => {
