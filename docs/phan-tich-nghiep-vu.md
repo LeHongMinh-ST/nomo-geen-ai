@@ -1680,7 +1680,7 @@ Mock DS v2 gồm **97 entry**: 4 board design system (`01 Nền tảng`, `02 Com
 | Mint nền & viền | mint-50    | `#F3FAF4` | Nền thẻ, ô icon               |
 |                 | mint-100   | `#E4F5E8` | Khối banner, header thẻ       |
 |                 | mint-200   | `#CDEAD3` | Viền thẻ 1 px                 |
-|                 | header     | `#E8F1EB` | Nền thanh tiêu đề trang con   |
+|                 | header     | `#EEF7FC` | Nền thanh tiêu đề trang con   |
 | Xanh dương phụ  | blue-600   | `#0A6FC2` | Nút phụ, liên kết             |
 |                 | blue-500   | `#1E88D9` | Icon liên hệ                  |
 |                 | blue-50    | `#EAF3FC` | Nền nút viền xanh             |

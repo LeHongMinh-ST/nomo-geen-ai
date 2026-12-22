@@ -3,6 +3,9 @@ import type { OnNavigate } from '$app/navigation';
 export type RouteDirection = 'forward' | 'back';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+const SCREEN_OFFSET_PX = 32;
+const SCREEN_DURATION_MS = 320;
+const SCREEN_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 
 let nextDirection: RouteDirection | 'none' | null = null;
 
@@ -28,62 +31,54 @@ export function resolveRouteDirection(
 }
 
 /**
- * Creates the SvelteKit `onNavigate` callback that runs client-side route changes inside
- * the View Transitions API. The direction attribute drives the native-like CSS animations
- * in `route-transitions.css`; unsupported browsers and reduced-motion users get instant,
- * accessible navigation without a transition.
+ * Direction the screen about to commit should animate with, or null when it should
+ * stay still: top-level menu switches, shallow updates and same-address moves.
+ * Consumes any explicit direction hint exactly once.
  */
-export function createRouteTransitionHandler(targetDocument?: Document) {
-	let sequence = 0;
+export function noteNavigationDirection(navigation: OnNavigate): RouteDirection | null {
+	const hintedDirection = nextDirection;
+	nextDirection = null;
+	if (hintedDirection === 'none') return null;
+	if (navigation.shallow) return null;
 
-	return (navigation: OnNavigate): Promise<void> | undefined => {
-		const hintedDirection = nextDirection;
-		nextDirection = null;
-		if (hintedDirection === 'none') return;
+	const from = navigation.from?.url;
+	const to = navigation.to?.url;
+	// Same pathname + query is the same screen (e.g. hash jumps); any other
+	// route change, including `?view=` and `?case=`, moves like a screen change.
+	if (
+		!hintedDirection &&
+		from &&
+		to &&
+		from.pathname === to.pathname &&
+		from.search === to.search
+	) {
+		return null;
+	}
 
-		const doc = targetDocument ?? (typeof document === 'undefined' ? undefined : document);
-		if (!doc || typeof doc.startViewTransition !== 'function') return;
-		if (navigation.shallow) return;
+	return hintedDirection ?? resolveRouteDirection(navigation);
+}
 
-		const from = navigation.from?.url;
-		const to = navigation.to?.url;
-		// `?view=` opens another full screen on the same address, so it moves like a route.
-		if (
-			!hintedDirection &&
-			from &&
-			to &&
-			from.pathname === to.pathname &&
-			from.searchParams.get('view') === to.searchParams.get('view')
-		) {
-			return;
-		}
+/**
+ * Slides the freshly committed screen in from the side of the move. Uses Web
+ * Animations on the screen wrapper instead of the View Transitions API: the
+ * latter snapshots the loading state and breaks compositing on iOS.
+ */
+export function animateScreen(
+	element: Element | null | undefined,
+	direction: RouteDirection,
+): void {
+	if (!element || typeof (element as HTMLElement).animate !== 'function') return;
+	const view = element.ownerDocument?.defaultView;
+	const reducedMotion =
+		typeof view?.matchMedia === 'function' && view.matchMedia(REDUCED_MOTION_QUERY).matches;
+	if (reducedMotion) return;
 
-		const view = doc.defaultView;
-		const reducedMotion =
-			typeof view?.matchMedia === 'function' && view.matchMedia(REDUCED_MOTION_QUERY).matches;
-		if (reducedMotion) return;
-
-		const root = doc.documentElement;
-		const currentSequence = ++sequence;
-		root.dataset.navDirection = hintedDirection ?? resolveRouteDirection(navigation);
-
-		const clearDirection = () => {
-			if (sequence === currentSequence) {
-				delete root.dataset.navDirection;
-			}
-		};
-
-		const { promise, resolve } = Promise.withResolvers<void>();
-		try {
-			const transition = doc.startViewTransition(async () => {
-				resolve();
-				await navigation.complete;
-			});
-			transition.finished.then(clearDirection, clearDirection);
-		} catch {
-			clearDirection();
-			resolve();
-		}
-		return promise;
-	};
+	const offset = direction === 'forward' ? SCREEN_OFFSET_PX : -SCREEN_OFFSET_PX;
+	(element as HTMLElement).animate(
+		[
+			{ transform: `translate3d(${offset}px, 0, 0)`, opacity: 0.5 },
+			{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
+		],
+		{ duration: SCREEN_DURATION_MS, easing: SCREEN_EASING },
+	);
 }

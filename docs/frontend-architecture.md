@@ -188,15 +188,13 @@ Quy tắc:
 
 Chuyển màn được xử lý tập trung tại `src/lib/kernel/navigation/`:
 
-- `route-transitions.ts`: `createRouteTransitionHandler` gắn vào `onNavigate` của SvelteKit trong `src/routes/+layout.svelte`. Handler đặt `data-nav-direction="forward|back"` trên `<html>`, mở `document.startViewTransition`, chờ `navigation.complete` trong update callback và dọn attribute khi transition kết thúc.
-- `route-transitions.css`: animation `ngRoute` dùng token `--duration-route` (240 ms) và `--ease-screen`; forward màn mới trượt từ phải vào, màn cũ lùi nhẹ; back đảo chiều. Chỉ animate `transform`/`opacity`.
+- `route-transitions.ts`: `noteNavigationDirection` gắn vào `onNavigate` của SvelteKit trong `src/routes/+layout.svelte` để chốt hướng (`forward|back`, hoặc `null` khi đổi tab menu, shallow hoặc cùng địa chỉ). Sau khi route commit, `afterNavigate` gọi `animateScreen` để chạy Web Animations API trên wrapper `.app-screen` (màn mới trượt vào 32 px kèm mờ dần 0.5 → 1 trong 320 ms; back trượt từ bên trái). Không dùng View Transitions API vì chụp cả trạng thái đang tải và gây lệch/giật compositing trên iOS.
 - Quy ước:
   - Link, `goto`, form → forward; browser/hardware back (`popstate`, `delta < 0`) → back.
-  - Điều hướng cùng pathname (hash/query) và shallow navigation không chạy View Transition.
-  - Trình duyệt chưa hỗ trợ `document.startViewTransition` hoặc `prefers-reduced-motion: reduce` → chuyển trang tức thời, không snapshot, vẫn giữ điều hướng bình thường.
+  - Điều hướng cùng địa chỉ (`?view=` khác thì vẫn chạy) và shallow navigation không chạy animation.
+  - Trình duyệt không có `Element.animate` hoặc `prefers-reduced-motion: reduce` → chuyển trang tức thời, không animation, vẫn giữ điều hướng bình thường.
   - `app.html` đặt `data-sveltekit-preload-code="viewport"` và `data-sveltekit-preload-data="tap"` để tải code sớm theo viewport, data ngay khi chạm, giảm thời gian chờ trước khi chuyển màn.
   - App shell (`+layout`) và các phần dùng chung phải giữ nguyên giữa các route; không tự viết animation chuyển trang trong từng feature, không dùng `prefers-reduced-motion` khác đi.
-  - Nếu cần shared element sau này, đặt `view-transition-name` qua class/attribute ở kernel hoặc feature, nhưng không đặt tên cho toàn bộ danh sách dài.
 
 ## 5. Kiểm thử
 

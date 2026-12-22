@@ -63,6 +63,13 @@ async function fillLogin(page: Page, phone: string, password = PASSWORD) {
 	await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
 }
 
+function hasVerticalOverflow(page: Page): Promise<boolean> {
+	return page.evaluate(() => {
+		const root = document.scrollingElement ?? document.documentElement;
+		return root.scrollHeight > window.innerHeight + 1;
+	});
+}
+
 test.describe('Màn mở app và onboarding', () => {
 	test('mở app → 3 trang giới thiệu → đăng nhập', async ({ page }) => {
 		await page.goto('/');
@@ -145,6 +152,24 @@ test.describe('Màn đăng nhập', () => {
 		await page.getByLabel('Số điện thoại', { exact: true }).fill('912345678');
 		await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 		await expect(page.getByRole('alert')).toHaveText('Vui lòng nhập mật khẩu.');
+	});
+
+	test('vừa một màn hình không cần cuộn và luôn thấy lối Đăng ký', async ({ page }) => {
+		for (const viewport of [
+			{ width: 390, height: 844 },
+			{ width: 360, height: 640 },
+		]) {
+			await page.setViewportSize(viewport);
+			await page.goto('/login');
+			const register = page.getByRole('button', { name: 'Đăng ký', exact: true });
+			await expect(register).toBeInViewport();
+			expect(await hasVerticalOverflow(page)).toBe(false);
+
+			await page.getByRole('button', { name: 'Quên mật khẩu?' }).click();
+			await expect(page.getByRole('status')).toBeVisible();
+			await expect(register).toBeInViewport();
+			expect(await hasVerticalOverflow(page)).toBe(false);
+		}
 	});
 
 	test('đăng nhập bằng số điện thoại: API thật, cookie HttpOnly, vào /home và khôi phục khi reload', async ({

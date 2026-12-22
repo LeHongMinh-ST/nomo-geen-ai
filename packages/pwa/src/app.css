@@ -3,6 +3,5 @@
 @import "./lib/styles/tokens.css";
 @import "./lib/styles/typography.css";
 @import "./lib/styles/motion.css";
-@import "./lib/kernel/navigation/route-transitions.css";
 @import "./lib/styles/base.css";
 @import "./lib/styles/redesign.css";

@@ -37,7 +37,7 @@ test.describe('PWA native behaviors', () => {
 		expect(meta.viewport).toContain('viewport-fit=cover');
 		expect(meta.appleCapable).toBe('yes');
 		expect(meta.mobileCapable).toBe('yes');
-		expect(meta.theme).toBe('#E8F1EB');
+		expect(meta.theme).toBe('#EEF7FC');
 		expect(meta.appleIcon).toBe('/apple-touch-icon.png');
 		expect(meta.overscroll).toBe('none');
 		expect(meta.touchAction).toBe('manipulation');
@@ -52,7 +52,7 @@ test.describe('PWA native behaviors', () => {
 		expect(manifest.orientation).toBe('portrait-primary');
 		expect(manifest.start_url).toBe('/');
 		expect(manifest.scope).toBe('/');
-		expect(manifest.theme_color).toBe('#E8F1EB');
+		expect(manifest.theme_color).toBe('#EEF7FC');
 		expect(manifest.icons).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }),

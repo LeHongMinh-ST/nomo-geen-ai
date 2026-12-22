@@ -8,18 +8,22 @@ function installTransitionRecorder(page: Page) {
 		const events: string[] = [];
 		(window as TransitionWindow).__routeTransitions = events;
 
-		const original = document.startViewTransition?.bind(document);
-		if (!original) return;
+		const original = Element.prototype.animate;
+		if (typeof original !== 'function') return;
 
-		document.startViewTransition = ((options?: Parameters<Document['startViewTransition']>[0]) => {
-			events.push(`start:${document.documentElement.dataset.navDirection ?? 'none'}`);
-			const transition = original(options);
-			transition.finished.then(
+		Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
+			const frames = args[0];
+			const first = (Array.isArray(frames) ? frames[0] : undefined) as Keyframe | undefined;
+			const transform = String(first?.transform ?? '');
+			const direction = transform.includes('-32px') ? 'back' : 'forward';
+			events.push(`start:${direction}`);
+			const animation = original.apply(this, args);
+			animation.finished.then(
 				() => events.push('finished'),
 				() => events.push('finished'),
 			);
-			return transition;
-		}) as Document['startViewTransition'];
+			return animation;
+		} as Element['animate'];
 	});
 }
 
@@ -28,7 +32,7 @@ function recordedEvents(page: Page): Promise<string[]> {
 }
 
 test.describe('Native-like route transitions', () => {
-	test('forward and browser-back navigations use directional View Transitions', async ({
+	test('forward and browser-back navigations slide the screen in with Web Animations', async ({
 		page,
 	}) => {
 		await installTransitionRecorder(page);
@@ -82,7 +86,7 @@ test.describe('Native-like route transitions', () => {
 		expect(await recordedEvents(page)).toEqual([]);
 	});
 
-	test('reduced motion skips View Transitions but still navigates', async ({ page }) => {
+	test('reduced motion skips the screen animation but still navigates', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await installTransitionRecorder(page);
 		await page.goto('/home');

@@ -4,7 +4,11 @@
 	import { authState } from '#lib/features/auth';
 	import { markOnboardingSeen } from '#lib/features/onboarding';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
-	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
+	import {
+		animateScreen,
+		noteNavigationDirection,
+		type RouteDirection
+	} from '#lib/kernel/navigation/route-transitions';
 	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
 	import QueryProvider from '#lib/query/query-provider.svelte';
 	import { dev } from '$app/env';
@@ -13,6 +17,8 @@
 
 	let { children }: LayoutProps = $props();
 	let OfflineShell = $state<Component | null>(null);
+	let screenElement: HTMLDivElement | undefined = $state();
+	let screenDirection: RouteDirection | null = null;
 
 	// Lazy shell chunk keeps the offline banner/queue sheet out of every route's first-load budget.
 	onMount(() => {
@@ -25,7 +31,9 @@
 		};
 	});
 
-	onNavigate(createRouteTransitionHandler());
+	onNavigate((navigation) => {
+		screenDirection = noteNavigationDirection(navigation);
+	});
 	$effect(() => {
 		const session = authState.session;
 		if (session) markOnboardingSeen();
@@ -38,6 +46,10 @@
 	// SvelteKit chỉ tự kiểm tra SW khi full navigation/error recovery.
 	// Chủ động gọi registration.update() sau mỗi điều hướng client để nhận bản deploy mới.
 	afterNavigate((navigation) => {
+		const direction = screenDirection;
+		screenDirection = null;
+		if (direction) animateScreen(screenElement, direction);
+
 		const url = navigation.to?.url;
 		trackNavigation({
 			type: navigation.type,
@@ -57,5 +69,16 @@
 	<OfflineShell />
 {/if}
 <QueryProvider>
-	{@render children()}
+	<div class="app-screen" bind:this={screenElement}>
+		{@render children()}
+	</div>
 </QueryProvider>
+
+<style>
+	/* Fixed to one viewport for the containing block of fixed controls inside the
+	   animated screen; tall pages overflow visually as before. */
+	.app-screen {
+		height: 100dvh;
+		overflow-x: clip;
+	}
+</style>

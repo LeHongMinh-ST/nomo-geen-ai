@@ -1,47 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OnNavigate } from '$app/navigation';
 import {
-	createRouteTransitionHandler,
+	animateScreen,
+	noteNavigationDirection,
 	resolveRouteDirection,
 	setNextRouteDirection,
 	skipNextRouteTransition,
 } from '../route-transitions';
-
-function createDocument({
-	supported = true,
-	reducedMotion = false,
-}: {
-	supported?: boolean;
-	reducedMotion?: boolean;
-} = {}) {
-	const finished = Promise.withResolvers<void>();
-	let updateCallback: (() => void | Promise<void>) | undefined;
-	const startViewTransition = vi.fn((callback?: () => void | Promise<void>) => {
-		updateCallback = callback;
-		return { finished: finished.promise };
-	});
-	const documentElement = {
-		dataset: {} as Record<string, string | undefined>,
-	};
-	const targetDocument = {
-		documentElement,
-		defaultView: {
-			matchMedia: vi.fn(() => ({ matches: reducedMotion })),
-		},
-		startViewTransition: supported ? startViewTransition : undefined,
-	} as unknown as Document;
-
-	return {
-		targetDocument,
-		documentElement,
-		startViewTransition,
-		finishTransition: finished.resolve,
-		runUpdate: async () => {
-			if (!updateCallback) throw new Error('startViewTransition update callback not registered');
-			await updateCallback();
-		},
-	};
-}
 
 function createNavigation(
 	overrides: Partial<OnNavigate> & { fromPath?: string; toPath?: string } = {},
@@ -68,6 +33,12 @@ function createNavigation(
 	} as OnNavigate;
 }
 
+function createScreen(animate = vi.fn()) {
+	const element = document.createElement('div');
+	Object.defineProperty(element, 'animate', { value: animate, configurable: true });
+	return { element, animate };
+}
+
 describe('route transitions', () => {
 	it('resolves forward for links/goto and back for negative popstate delta', () => {
 		expect(resolveRouteDirection({ type: 'link' })).toBe('forward');
@@ -77,137 +48,88 @@ describe('route transitions', () => {
 		expect(resolveRouteDirection({ type: 'popstate', delta: 1 })).toBe('forward');
 	});
 
-	it('runs navigation inside View Transitions and sets direction while active', async () => {
-		const { targetDocument, documentElement, startViewTransition, finishTransition, runUpdate } =
-			createDocument();
-		const handler = createRouteTransitionHandler(targetDocument);
-		const navigation = createNavigation();
-
-		const navigationDone = handler(navigation);
-
-		expect(navigationDone).toBeInstanceOf(Promise);
-		expect(documentElement.dataset.navDirection).toBe('forward');
-		expect(startViewTransition).toHaveBeenCalledOnce();
-
-		await runUpdate();
-		await navigationDone;
-		expect(documentElement.dataset.navDirection).toBe('forward');
-
-		finishTransition();
-		await Promise.resolve();
-		expect(documentElement.dataset.navDirection).toBeUndefined();
+	it('notes forward for links/goto and back for history back', () => {
+		expect(noteNavigationDirection(createNavigation({ type: 'link' }))).toBe('forward');
+		expect(
+			noteNavigationDirection(
+				createNavigation({
+					type: 'popstate',
+					delta: -1,
+					fromPath: '/design-system',
+					toPath: '/',
+				}),
+			),
+		).toBe('back');
 	});
 
-	it('waits for navigation.complete inside the transition update callback', async () => {
-		const { targetDocument, runUpdate } = createDocument();
-		const { promise: complete, resolve: finishNavigation } = Promise.withResolvers<void>();
-		const handler = createRouteTransitionHandler(targetDocument);
-		const navigation = createNavigation({ complete });
-
-		const navigationDone = handler(navigation);
-		if (!navigationDone) throw new Error('Expected a view transition promise');
-		const updateDone = runUpdate();
-
-		await navigationDone;
-		let updateResolved = false;
-		void updateDone.then(() => {
-			updateResolved = true;
-		});
-		await Promise.resolve();
-		expect(updateResolved).toBe(false);
-
-		finishNavigation();
-		await updateDone;
-		expect(updateResolved).toBe(true);
-	});
-
-	it('uses back direction for history back', () => {
-		const { targetDocument, documentElement, startViewTransition } = createDocument();
-		const handler = createRouteTransitionHandler(targetDocument);
-
-		handler(
-			createNavigation({
-				type: 'popstate',
-				delta: -1,
-				fromPath: '/design-system',
-				toPath: '/',
-			}),
-		);
-
-		expect(startViewTransition).toHaveBeenCalledOnce();
-		expect(documentElement.dataset.navDirection).toBe('back');
-	});
-
-	it('uses an explicit direction hint once for fallback back navigations', async () => {
-		const { targetDocument, documentElement, startViewTransition, finishTransition } =
-			createDocument();
-		const handler = createRouteTransitionHandler(targetDocument);
-
+	it('uses an explicit direction hint once for fallback back navigations', () => {
 		setNextRouteDirection('back');
-		handler(createNavigation({ type: 'link', fromPath: '/voice', toPath: '/home' }));
-		expect(startViewTransition).toHaveBeenCalledOnce();
-		expect(documentElement.dataset.navDirection).toBe('back');
-		finishTransition();
-		await Promise.resolve();
-
-		handler(createNavigation({ type: 'link', fromPath: '/home', toPath: '/voice' }));
-		expect(documentElement.dataset.navDirection).toBe('forward');
+		expect(noteNavigationDirection(createNavigation({ fromPath: '/voice', toPath: '/home' }))).toBe(
+			'back',
+		);
+		expect(noteNavigationDirection(createNavigation({ fromPath: '/home', toPath: '/voice' }))).toBe(
+			'forward',
+		);
 	});
 
 	it('skips an explicitly hinted transition once for top-level menu switches', () => {
-		const { targetDocument, documentElement, startViewTransition } = createDocument();
-		const handler = createRouteTransitionHandler(targetDocument);
-
 		skipNextRouteTransition();
 		expect(
-			handler(createNavigation({ type: 'goto', fromPath: '/home', toPath: '/ai' })),
-		).toBeUndefined();
-		expect(startViewTransition).not.toHaveBeenCalled();
-		expect(documentElement.dataset.navDirection).toBeUndefined();
-
-		handler(createNavigation({ type: 'link', fromPath: '/ai', toPath: '/voice' }));
-		expect(startViewTransition).toHaveBeenCalledOnce();
-		expect(documentElement.dataset.navDirection).toBe('forward');
+			noteNavigationDirection(createNavigation({ fromPath: '/home', toPath: '/ai' })),
+		).toBeNull();
+		expect(noteNavigationDirection(createNavigation({ fromPath: '/ai', toPath: '/voice' }))).toBe(
+			'forward',
+		);
 	});
 
 	it('skips shallow navigations so data updates do not animate as page changes', () => {
-		const { targetDocument, startViewTransition } = createDocument();
-		const handler = createRouteTransitionHandler(targetDocument);
-
-		expect(handler(createNavigation({ shallow: true }))).toBeUndefined();
-		expect(startViewTransition).not.toHaveBeenCalled();
+		expect(noteNavigationDirection(createNavigation({ shallow: true }))).toBeNull();
 	});
 
-	it('skips snapshots for unsupported browsers, reduced motion and same-pathname navigations', () => {
-		const unsupported = createDocument({ supported: false });
+	it('skips same-pathname navigations unless they open another view', () => {
+		expect(noteNavigationDirection(createNavigation({ toPath: '/#mau' }))).toBeNull();
+		expect(noteNavigationDirection(createNavigation({ toPath: '/?view=care' }))).toBe('forward');
 		expect(
-			createRouteTransitionHandler(unsupported.targetDocument)(createNavigation()),
-		).toBeUndefined();
-		expect(unsupported.startViewTransition).not.toHaveBeenCalled();
-
-		const reduced = createDocument({ reducedMotion: true });
-		expect(
-			createRouteTransitionHandler(reduced.targetDocument)(createNavigation()),
-		).toBeUndefined();
-		expect(reduced.startViewTransition).not.toHaveBeenCalled();
-
-		const samePath = createDocument();
-		expect(
-			createRouteTransitionHandler(samePath.targetDocument)(createNavigation({ toPath: '/#mau' })),
-		).toBeUndefined();
-		expect(samePath.startViewTransition).not.toHaveBeenCalled();
+			noteNavigationDirection(
+				createNavigation({ fromPath: '/capture', toPath: '/capture?case=abc' }),
+			),
+		).toBe('forward');
 	});
 
-	it('animates between the screens that share one address', () => {
-		const opened = createDocument();
-		createRouteTransitionHandler(opened.targetDocument)(
-			createNavigation({ toPath: '/?view=care' }),
+	it('slides the freshly committed screen in from the side of the move', () => {
+		const forward = createScreen();
+		animateScreen(forward.element, 'forward');
+		expect(forward.animate).toHaveBeenCalledWith(
+			[
+				{ transform: 'translate3d(32px, 0, 0)', opacity: 0.5 },
+				{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
+			],
+			expect.objectContaining({ duration: 320 }),
 		);
-		expect(opened.startViewTransition).toHaveBeenCalledTimes(1);
 
-		const closed = createDocument();
-		setNextRouteDirection('back');
-		createRouteTransitionHandler(closed.targetDocument)(createNavigation({ toPath: '/' }));
-		expect(closed.startViewTransition).toHaveBeenCalledTimes(1);
+		const back = createScreen();
+		animateScreen(back.element, 'back');
+		expect(back.animate).toHaveBeenCalledWith(
+			[
+				{ transform: 'translate3d(-32px, 0, 0)', opacity: 0.5 },
+				{ transform: 'translate3d(0, 0, 0)', opacity: 1 },
+			],
+			expect.objectContaining({ duration: 320 }),
+		);
+	});
+
+	it('skips the animation for reduced motion, missing elements and unsupported browsers', () => {
+		vi.spyOn(window, 'matchMedia').mockReturnValue({
+			matches: true,
+		} as MediaQueryList);
+		const reduced = createScreen();
+		animateScreen(reduced.element, 'forward');
+		expect(reduced.animate).not.toHaveBeenCalled();
+		vi.restoreAllMocks();
+
+		const plain = document.createElement('div');
+		Object.defineProperty(plain, 'animate', { value: undefined, configurable: true });
+		expect(() => animateScreen(plain, 'back')).not.toThrow();
+		expect(() => animateScreen(null, 'forward')).not.toThrow();
 	});
 });
