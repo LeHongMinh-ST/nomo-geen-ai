@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noDocumentCookie: tests seed the readable CSRF cookie directly.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, toHouseholdProfile } from '../client';
-import { CSRF_COOKIE_NAME, getCsrfToken } from '../csrf';
+import { CSRF_COOKIE_NAME, clearCsrfToken, getCsrfToken } from '../csrf';
 import { ApiError } from '../errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../token-store';
 import type {
@@ -52,6 +52,7 @@ function mockFetch(handler: (request: Request) => Response | Promise<Response>) 
 describe('API client', () => {
 	beforeEach(() => {
 		clearAccessToken();
+		clearCsrfToken();
 		document.cookie = `${CSRF_COOKIE_NAME}=; Max-Age=0; path=/`;
 		window.localStorage.clear();
 		window.sessionStorage.clear();
@@ -261,6 +262,48 @@ describe('API client', () => {
 			goals: ['market_sale'],
 			sensitiveGroups: ['children'],
 		});
+	});
+
+	it('recovers a missing CSRF token from /auth/csrf before refreshing the session', async () => {
+		const requests: Request[] = [];
+		const fetchImpl = mockFetch((request) => {
+			requests.push(request);
+			const path = new URL(request.url).pathname;
+			if (path.endsWith('/auth/csrf')) {
+				expect(request.method).toBe('GET');
+				expect(request.credentials).toBe('include');
+				return jsonResponse({ csrfToken: 'csrf-from-api' });
+			}
+			if (path.endsWith('/auth/refresh')) {
+				if (request.headers.get('x-csrf-token') !== 'csrf-from-api') {
+					return jsonResponse(
+						{ statusCode: 403, code: 'CSRF_TOKEN_MISSING', message: 'Thiếu mã CSRF.' },
+						403,
+					);
+				}
+				return jsonResponse({
+					accessToken: 'access-2',
+					tokenType: 'Bearer',
+					expiresIn: 900,
+					csrfToken: 'csrf-rotated',
+				});
+			}
+			return jsonResponse({ statusCode: 404, code: 'NOT_FOUND', message: 'not found' }, 404);
+		});
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		const tokens = await client.refresh();
+
+		expect(tokens.accessToken).toBe('access-2');
+		expect(getAccessToken()).toBe('access-2');
+		expect(getCsrfToken()).toBe('csrf-rotated');
+		expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+			'/api/v1/auth/refresh',
+			'/api/v1/auth/csrf',
+			'/api/v1/auth/refresh',
+		]);
+		expect(requests[2]?.headers.get('x-csrf-token')).toBe('csrf-from-api');
+		expect(window.localStorage.length).toBe(0);
 	});
 
 	it('refresh() and logout() send X-CSRF-Token from the csrf cookie and clear memory on logout', async () => {

@@ -175,7 +175,7 @@ pnpm test:pwa     # chạy cả unit + e2e
 
 E2E xác thực gọi backend thật: cần chạy backend (PostgreSQL đã migrate, server ở `http://127.0.0.1:3000`, `CORS_ORIGIN` gồm `http://127.0.0.1:4173`, `COOKIE_SECURE=false` khi chạy http local; production mặc định `true`) trước khi chạy `pnpm test:e2e`. Playwright build PWA với `API_BASE_URL` cùng host `http://127.0.0.1:3000/api/v1` để cookie `SameSite=Lax` + `document.cookie` CSRF hoạt động; có thể đổi bằng `E2E_API_BASE_URL`.
 
-**Bắt buộc khi triển khai PWA/API (cookie + CSRF):** PWA và API phải cùng host/site (ví dụ cùng domain, khác port vẫn được) để browser gửi cookie `SameSite=Lax` và `document.cookie` đọc được `ng_csrf_token` (double-submit). Nếu API ở host khác, phải cấu hình cookie `Domain` dùng chung ở cấp domain cha (và HTTPS/`COOKIE_SECURE=true`) hoặc đặt API sau reverse proxy cùng origin; nếu không, `getCsrfToken()` không đọc được cookie nên `POST /auth/refresh|logout` thiếu/sai `X-CSRF-Token` → 403 `CSRF_TOKEN_MISSING`/`CSRF_TOKEN_INVALID` và không khôi phục/đăng xuất được phiên.
+**Bắt buộc khi triển khai PWA/API (cookie + CSRF):** PWA và API phải cùng site (ví dụ cùng domain, khác port/subdomain vẫn được) để browser gửi cookie refresh `SameSite=Lax`; nếu API khác subdomain production, phải cấu hình cookie `Domain` dùng chung ở cấp domain cha (HTTPS + `COOKIE_SECURE=true`, `COOKIE_DOMAIN`) hoặc đặt API sau reverse proxy cùng origin. CSRF token được trả trong JSON login/refresh và khôi phục qua `GET /api/v1/auth/csrf`, nên PWA không phụ thuộc vào việc `document.cookie` đọc được cookie ở subdomain khác.
 
 ### Backend
 

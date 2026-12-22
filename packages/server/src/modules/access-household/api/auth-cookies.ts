@@ -124,6 +124,10 @@ export function readRefreshToken(request: CookieRequestLike): string | null {
   return parseCookies(request.headers.cookie)[REFRESH_COOKIE_NAME] || null;
 }
 
+export function readCsrfToken(request: CookieRequestLike): string | null {
+  return parseCookies(request.headers.cookie)[CSRF_COOKIE_NAME] || null;
+}
+
 /** Double-submit cookie check: header must match the readable CSRF cookie. */
 export function assertCsrf(request: CookieRequestLike): void {
   const cookies = parseCookies(request.headers.cookie);

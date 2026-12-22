@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import { parseHouseholdGoalList, parseSensitiveGroupList } from '../household-profile';
-import { getCsrfToken } from './csrf';
+import { clearCsrfToken, getCsrfToken, setCsrfToken } from './csrf';
 import { ApiError, apiErrorFromBody, toApiError } from './errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
 import type {
@@ -69,7 +69,8 @@ import type {
 } from './types';
 
 const NON_REFRESHABLE_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
-const CSRF_PATHS = ['/auth/refresh', '/auth/logout'];
+
+type RefreshResult = { ok: true; tokens: AuthTokens } | { ok: false; error: ApiError };
 
 export interface ApiClientOptions {
 	baseUrl: string;
@@ -267,36 +268,107 @@ export function createApiClient({
 }: ApiClientOptions): ApiClient {
 	const baseUrl = rawBaseUrl.replace(/\/+$/, '');
 	let unauthorizedHandler = onUnauthorized;
-	let refreshInFlight: Promise<boolean> | null = null;
+	let refreshInFlight: Promise<RefreshResult> | null = null;
 
-	function csrfHeaders(): Record<string, string> {
-		const csrfToken = getCsrfToken();
+	async function apiErrorFromResponse(response: Response): Promise<ApiError> {
+		let body: unknown;
+		try {
+			body = await response.json();
+		} catch {
+			body = undefined;
+		}
+		return apiErrorFromBody(body, response.status);
+	}
+
+	async function readResponse<T>(response: Response): Promise<T> {
+		if (!response.ok) throw await apiErrorFromResponse(response);
+		if (response.status === 204) return undefined as T;
+		return (await response.json()) as T;
+	}
+
+	function csrfRequestHeaders(csrfToken: string | null): Record<string, string> {
 		return csrfToken ? { 'x-csrf-token': csrfToken } : {};
 	}
 
-	async function refreshAccessToken(): Promise<boolean> {
-		if (refreshInFlight) return refreshInFlight;
-		refreshInFlight = (async () => {
-			try {
-				const response = await fetchImpl(
-					new Request(`${baseUrl}/auth/refresh`, {
-						method: 'POST',
-						credentials: 'include',
-						headers: csrfHeaders(),
-					}),
-				);
-				if (!response.ok) return false;
-				const data = (await response.json()) as Partial<AuthTokens>;
-				if (typeof data.accessToken !== 'string' || !data.accessToken) return false;
-				setAccessToken(data.accessToken);
-				return true;
-			} catch {
-				return false;
-			} finally {
-				refreshInFlight = null;
+	async function fetchCsrfToken(): Promise<string | null> {
+		try {
+			const response = await fetchImpl(
+				new Request(`${baseUrl}/auth/csrf`, {
+					method: 'GET',
+					credentials: 'include',
+					cache: 'no-store',
+				}),
+			);
+			if (!response.ok) return null;
+			const data = (await response.json()) as { csrfToken?: unknown };
+			if (typeof data.csrfToken !== 'string' || !data.csrfToken) return null;
+			setCsrfToken(data.csrfToken);
+			return data.csrfToken;
+		} catch {
+			return null;
+		}
+	}
+
+	function sendAuthMutation(path: string, csrfToken: string | null): Promise<Response> {
+		return fetchImpl(
+			new Request(`${baseUrl}${path}`, {
+				method: 'POST',
+				credentials: 'include',
+				headers: csrfRequestHeaders(csrfToken),
+			}),
+		);
+	}
+
+	async function performRefresh(): Promise<RefreshResult> {
+		try {
+			let response = await sendAuthMutation('/auth/refresh', getCsrfToken());
+			if (response.status === 403) {
+				// The CSRF cookie may not be readable by this origin (cross-subdomain
+				// deployment). Ask the API for the cookie value it holds and retry once.
+				const recovered = await fetchCsrfToken();
+				if (recovered) response = await sendAuthMutation('/auth/refresh', recovered);
 			}
-		})();
-		return refreshInFlight;
+			if (!response.ok) return { ok: false, error: await apiErrorFromResponse(response) };
+			const tokens = (await response.json()) as Partial<AuthTokens>;
+			if (typeof tokens.accessToken !== 'string' || !tokens.accessToken) {
+				return {
+					ok: false,
+					error: new ApiError(
+						'INVALID_REFRESH_RESPONSE',
+						'Không thể khôi phục phiên đăng nhập.',
+						0,
+					),
+				};
+			}
+			setAccessToken(tokens.accessToken);
+			if (typeof tokens.csrfToken === 'string' && tokens.csrfToken) {
+				setCsrfToken(tokens.csrfToken);
+			}
+			return { ok: true, tokens: tokens as AuthTokens };
+		} catch (error) {
+			return { ok: false, error: toApiError(error) };
+		}
+	}
+
+	function withAuthLock<T>(operation: () => Promise<T>): Promise<T> {
+		const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+		return locks?.request ? locks.request('nomogreen-auth-refresh', operation) : operation();
+	}
+
+	function runRefresh(): Promise<RefreshResult> {
+		if (refreshInFlight) return refreshInFlight;
+		const tracked = withAuthLock(performRefresh).then(
+			(result) => {
+				refreshInFlight = null;
+				return result;
+			},
+			(error) => {
+				refreshInFlight = null;
+				return { ok: false as const, error: toApiError(error) };
+			},
+		);
+		refreshInFlight = tracked;
+		return tracked;
 	}
 
 	function withAuth(request: Request, token: string | null): Request {
@@ -304,35 +376,11 @@ export function createApiClient({
 		return request;
 	}
 
-	function withCsrf(request: Request): Request {
-		if (request.method !== 'POST') return request;
-		const pathname = new URL(request.url).pathname;
-		if (!CSRF_PATHS.some((path) => pathname.endsWith(path))) return request;
-		const token = getCsrfToken();
-		if (token) request.headers.set('x-csrf-token', token);
-		return request;
-	}
-
-	async function readResponse<T>(response: Response): Promise<T> {
-		if (!response.ok) {
-			let body: unknown;
-			try {
-				body = await response.json();
-			} catch {
-				body = undefined;
-			}
-			throw apiErrorFromBody(body, response.status);
-		}
-		if (response.status === 204) return undefined as T;
-		return (await response.json()) as T;
-	}
-
 	async function apiFetch(request: Request): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		const skipRefresh = NON_REFRESHABLE_PATHS.some((path) => pathname.endsWith(path));
 		const retryTemplate = request.clone();
 		withAuth(request, getAccessToken());
-		withCsrf(request);
 
 		let response: Response;
 		try {
@@ -343,8 +391,9 @@ export function createApiClient({
 
 		if (response.status !== 401 || skipRefresh) return response;
 
-		if (await refreshAccessToken()) {
-			const retry = withCsrf(withAuth(retryTemplate, getAccessToken()));
+		const refreshed = await runRefresh();
+		if (refreshed.ok) {
+			const retry = withAuth(retryTemplate, getAccessToken());
 			let retryResponse: Response;
 			try {
 				retryResponse = await fetchImpl(retry);
@@ -359,7 +408,9 @@ export function createApiClient({
 		}
 
 		clearAccessToken();
-		unauthorizedHandler?.();
+		// Only a real auth rejection ends the session; network/5xx/CSRF errors
+		// stay recoverable and keep the cached profile alive.
+		if (refreshed.error.status === 401) unauthorizedHandler?.();
 		return response;
 	}
 
@@ -374,30 +425,38 @@ export function createApiClient({
 			unauthorizedHandler = handler;
 		},
 		async refresh(): Promise<AuthTokens> {
-			try {
-				const tokens = await unwrap(client.POST('/auth/refresh'));
-				setAccessToken(tokens.accessToken);
-				return tokens;
-			} catch (error) {
+			const result = await runRefresh();
+			if (!result.ok) {
 				clearAccessToken();
-				throw error;
+				throw result.error;
 			}
+			return result.tokens;
 		},
 		async login(body: LoginRequest): Promise<AuthResponse> {
 			const result = await unwrap(client.POST('/auth/login', { body }));
 			setAccessToken(result.accessToken);
+			if (result.csrfToken) setCsrfToken(result.csrfToken);
 			return result;
 		},
 		async register(body: RegisterRequest): Promise<AuthResponse> {
 			const result = await unwrap(client.POST('/auth/register', { body }));
 			setAccessToken(result.accessToken);
+			if (result.csrfToken) setCsrfToken(result.csrfToken);
 			return result;
 		},
 		async logout(): Promise<void> {
 			try {
-				await unwrap(client.POST('/auth/logout'));
+				await withAuthLock(async () => {
+					let response = await sendAuthMutation('/auth/logout', getCsrfToken());
+					if (response.status === 403) {
+						const recovered = await fetchCsrfToken();
+						if (recovered) response = await sendAuthMutation('/auth/logout', recovered);
+					}
+					if (!response.ok) throw await apiErrorFromResponse(response);
+				});
 			} finally {
 				clearAccessToken();
+				clearCsrfToken();
 			}
 		},
 		me(): Promise<MeResponse> {

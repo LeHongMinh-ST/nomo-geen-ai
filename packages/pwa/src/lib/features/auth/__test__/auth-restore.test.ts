@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as KernelApi from '#lib/kernel/api';
+import { ApiError } from '#lib/kernel/api';
 import { authState, restoreSession } from '../store.svelte';
 
 const apiMock = vi.hoisted(() => ({
@@ -61,6 +62,21 @@ describe('auth session restore', () => {
 			goals: [],
 			sensitiveGroups: [],
 		});
+	});
+
+	it('keeps the cached session when refresh is blocked by CSRF or transient failure', async () => {
+		window.localStorage.setItem(
+			'nomogreen.session-profile',
+			JSON.stringify({ account, household: legacyHousehold }),
+		);
+		apiMock.refresh.mockRejectedValueOnce(
+			new ApiError('CSRF_TOKEN_MISSING', 'Thiếu mã CSRF.', 403),
+		);
+
+		await restoreSession();
+
+		expect(authState.session?.household.householdId).toBe('hh-a');
+		expect(window.localStorage.getItem('nomogreen.session-profile')).toContain('hh-a');
 	});
 
 	it('clears cached enum lists that fail canonical validation', async () => {

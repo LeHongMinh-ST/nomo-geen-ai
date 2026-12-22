@@ -150,7 +150,26 @@ describe('AuthController cookies + CSRF', () => {
     expect(csrfCookie).not.toContain('HttpOnly');
     expect(csrfCookie).toContain('SameSite=Lax');
     expect(csrfCookie).toContain('Path=/');
-    expect(cookieValue(cookies, CSRF_COOKIE_NAME)?.length).toBe(64);
+    const csrfValue = cookieValue(cookies, CSRF_COOKIE_NAME);
+    expect(csrfValue?.length).toBe(64);
+    expect(body.csrfToken).toBe(csrfValue);
+  });
+
+  it('exposes the current CSRF cookie token for cross-subdomain clients', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/csrf',
+      headers: { cookie: `${CSRF_COOKIE_NAME}=csrf-1` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ csrfToken: 'csrf-1' });
+
+    const missing = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/csrf',
+    });
+    expect(missing.statusCode).toBe(200);
+    expect(missing.json()).toEqual({ csrfToken: null });
   });
 
   it('share cookies across subdomains when COOKIE_DOMAIN is configured', async () => {
@@ -244,15 +263,17 @@ describe('AuthController cookies + CSRF', () => {
     expect(response.statusCode).toBe(200);
     expect(auth.refresh).toHaveBeenCalledWith('refresh-1');
     const body = response.json();
-    expect(body).toEqual({
+    expect(body).toMatchObject({
       accessToken: 'access-2',
       tokenType: 'Bearer',
       expiresIn: 900,
     });
     const cookies = setCookiesOf(response.headers);
     expect(cookieValue(cookies, REFRESH_COOKIE_NAME)).toBe('refresh-2');
-    expect(cookieValue(cookies, CSRF_COOKIE_NAME)).not.toBe('csrf-1');
-    expect(cookieValue(cookies, CSRF_COOKIE_NAME)?.length).toBe(64);
+    const csrfToken = cookieValue(cookies, CSRF_COOKIE_NAME);
+    expect(csrfToken).not.toBe('csrf-1');
+    expect(csrfToken?.length).toBe(64);
+    expect(body.csrfToken).toBe(csrfToken);
   });
 
   it('refresh without refresh cookie returns 401 INVALID_REFRESH_TOKEN', async () => {

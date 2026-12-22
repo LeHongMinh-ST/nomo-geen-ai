@@ -29,17 +29,19 @@ import {
   CSRF_COOKIE_NAME,
   generateCsrfToken,
   REFRESH_COOKIE_NAME,
+  readCsrfToken,
   readRefreshToken,
   requireRefreshToken,
 } from './auth-cookies.js';
 
 const CSRF_HEADER_DESCRIPTION = `Double-submit token; must match the readable ${CSRF_COOKIE_NAME} cookie.`;
 
-function publicTokens(tokens: AuthTokens) {
+function publicTokens(tokens: AuthTokens, csrfToken: string) {
   return {
     accessToken: tokens.accessToken,
     tokenType: tokens.tokenType,
     expiresIn: tokens.expiresIn,
+    csrfToken,
   };
 }
 
@@ -61,9 +63,9 @@ export class AuthController {
     @Res({ passthrough: true }) reply: CookieReplyLike,
   ) {
     const result = await this.auth.register(body);
-    this.setSessionCookies(reply, result.refreshToken);
+    const csrfToken = this.setSessionCookies(reply, result.refreshToken);
     return {
-      ...publicTokens(result),
+      ...publicTokens(result, csrfToken),
       account: result.account,
       household: result.household,
     };
@@ -81,9 +83,9 @@ export class AuthController {
     @Res({ passthrough: true }) reply: CookieReplyLike,
   ) {
     const result = await this.auth.login(body);
-    this.setSessionCookies(reply, result.refreshToken);
+    const csrfToken = this.setSessionCookies(reply, result.refreshToken);
     return {
-      ...publicTokens(result),
+      ...publicTokens(result, csrfToken),
       account: result.account,
       household: result.household,
     };
@@ -115,17 +117,18 @@ export class AuthController {
   ) {
     assertCsrf(request);
     const rawRefreshToken = requireRefreshToken(request);
-    try {
-      const tokens = await this.auth.refresh(rawRefreshToken);
-      this.setSessionCookies(reply, tokens.refreshToken);
-      return publicTokens(tokens);
-    } catch (error) {
-      reply.header(
-        'Set-Cookie',
-        buildClearAuthCookies(this.cookieSecure(), this.cookieDomain()),
-      );
-      throw error;
-    }
+    const tokens = await this.auth.refresh(rawRefreshToken);
+    const csrfToken = this.setSessionCookies(reply, tokens.refreshToken);
+    return publicTokens(tokens, csrfToken);
+  }
+
+  @Public()
+  @Get('csrf')
+  @ApiOperation({
+    summary: 'Read the current CSRF double-submit token for the calling origin',
+  })
+  csrf(@Req() request: CookieRequestLike) {
+    return { csrfToken: readCsrfToken(request) };
   }
 
   @Public()
@@ -174,17 +177,19 @@ export class AuthController {
   private setSessionCookies(
     reply: CookieReplyLike,
     refreshToken: string,
-  ): void {
+  ): string {
     const days = this.config.get<number>('REFRESH_TTL_DAYS') ?? 30;
     const domain = this.cookieDomain();
+    const csrfToken = generateCsrfToken();
     reply.header(
       'Set-Cookie',
-      buildAuthCookies(refreshToken, generateCsrfToken(), {
+      buildAuthCookies(refreshToken, csrfToken, {
         maxAgeSeconds: days * 24 * 60 * 60,
         secure: this.cookieSecure(),
         ...(domain ? { domain } : {}),
       }),
     );
+    return csrfToken;
   }
 
   private cookieSecure(): boolean {

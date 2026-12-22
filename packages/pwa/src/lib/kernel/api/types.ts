@@ -26,6 +26,7 @@ export interface AuthTokens {
 	accessToken: string;
 	tokenType: 'Bearer';
 	expiresIn: number;
+	csrfToken?: string;
 }
 
 export type AccountRole = 'FARMER' | 'EDITOR' | 'ADMIN';
@@ -1315,6 +1316,13 @@ export interface paths {
 			responses: {
 				204: CreatedResponse<never>;
 				403: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/auth/csrf': {
+		get: {
+			responses: {
+				200: JsonResponse<{ csrfToken: string | null }>;
 			};
 		};
 	};

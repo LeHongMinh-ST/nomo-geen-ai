@@ -174,7 +174,7 @@ export async function restoreSession(): Promise<void> {
 			restoreCompleted = true;
 			resumeOutboxForSession();
 		} catch (error) {
-			const rejected = error instanceof ApiError && (error.status === 401 || error.status === 403);
+			const rejected = error instanceof ApiError && error.status === 401;
 			if (rejected) {
 				needsOnlineRevalidate = false;
 				persist(null);
@@ -240,6 +240,7 @@ export async function logout(): Promise<void> {
 		// Local logout must succeed even when the network/session is already gone.
 	} finally {
 		needsOnlineRevalidate = false;
+		restoreCompleted = false;
 		persist(null);
 		await clearOutboxForSession();
 	}

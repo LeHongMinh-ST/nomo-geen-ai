@@ -180,8 +180,10 @@ Quy tắc:
 
 - Access token chỉ giữ trong memory (`src/lib/kernel/api/token-store.ts`); refresh token nằm trong cookie `HttpOnly; Secure (COOKIE_SECURE, mặc định true); SameSite=Lax; Path=/api/v1/auth`; không lưu token vào localStorage/sessionStorage/IndexedDB.
 - `POST /auth/refresh` và `POST /auth/logout` dùng double-submit CSRF: cookie `ng_csrf_token` (không HttpOnly, `SameSite=Lax`, `Path=/`) + header `X-CSRF-Token`; thiếu/sai trả 403 `CSRF_TOKEN_MISSING`/`CSRF_TOKEN_INVALID`. Refresh token bị xoay bằng CAS theo hash cũ nên hai refresh đồng thời chỉ một request thành công.
-- Khi mở app (kể cả `start_url` `/`), root layout gọi `restoreSession()` → `POST /auth/refresh` dựa cookie; hợp lệ thì `/` redirect `/home`, lỗi mạng được phép thử lại, 401/403 là hết phiên.
-- **PWA và API phải cùng host/site** (cùng domain, khác port vẫn được) để browser gửi cookie `SameSite=Lax` và `getCsrfToken()` đọc được `document.cookie`. Nếu API khác host production, phải dùng cookie `Domain` cấp cha dùng chung (HTTPS + `COOKIE_SECURE=true`) hoặc reverse proxy API cùng origin; nếu không refresh/logout sẽ thiếu CSRF và trả 403.
+- Login/register/refresh trả `csrfToken` trong JSON và giữ trong memory (`src/lib/kernel/api/csrf.ts`), nên client không bắt buộc đọc được `document.cookie` ở subdomain khác. Nếu token thiếu/sai, client gọi `GET /auth/csrf` (server đọc cookie hiện tại) rồi thử lại refresh/logout một lần; token không ghi vào localStorage/sessionStorage/IndexedDB.
+- Refresh và logout dùng single-flight + Web Locks (`nomogreen-auth-refresh`) để các request/tab đồng thời không xoay cùng một refresh token. Chỉ `401` từ refresh mới kết thúc phiên; 403 CSRF, 429/5xx hay lỗi mạng giữ session cache và cho phép thử lại.
+- Khi mở app (kể cả `start_url` `/`), root layout gọi `restoreSession()` → `POST /auth/refresh` dựa cookie; hợp lệ thì `/` redirect `/home`, lỗi mạng được phép thử lại, 401 là hết phiên.
+- **PWA và API phải cùng site** (cùng domain, khác port/subdomain vẫn được) để browser gửi cookie `SameSite=Lax`. Nếu API khác subdomain production, đặt `Domain` cấp cha dùng chung (`COOKIE_DOMAIN`, HTTPS + `COOKIE_SECURE=true`) hoặc reverse proxy API cùng origin; nếu API khác site hoàn toàn, cookie refresh sẽ không được gửi (`SameSite=Lax`).
 - Cài đặt local (`largeText`, vùng giọng…) lưu theo scope `householdId` để tài khoản khác nhau trên cùng thiết bị không dùng chung.
 
 ## 4. Chuyển màn native-like
