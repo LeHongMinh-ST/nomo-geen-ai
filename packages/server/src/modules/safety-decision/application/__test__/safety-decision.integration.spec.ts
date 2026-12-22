@@ -1487,6 +1487,18 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
       'CRITERIA_NOT_APPROVED',
     );
     expect(unapprovedCriteria.json().checklist).toEqual([]);
+    // The run without criteria does not hide the last real checklist.
+    expect(
+      await app
+        .get(SafetyDecisionService)
+        .getLatestStandards(household.householdId, [unit.unitId]),
+    ).toEqual([
+      expect.objectContaining({
+        unitId: unit.unitId,
+        passed: ok.checklist.length,
+        total: ok.checklist.length,
+      }),
+    ]);
     expect(unapprovedCriteria.json().disclaimer).toContain(
       'tham khảo, không phải chứng nhận',
     );

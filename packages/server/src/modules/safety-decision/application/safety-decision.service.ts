@@ -389,6 +389,34 @@ export class SafetyDecisionService {
     };
   }
 
+  /** Newest VietGAP checklist of each crop or herd, as "passed of total". */
+  async getLatestStandards(householdId: string, unitIds: string[]) {
+    if (unitIds.length === 0) return [];
+    const checks = await this.repo.listLatestChecks(householdId, {
+      checkType: 'STANDARDS',
+      limit: 200,
+    });
+    return unitIds.flatMap((unitId) => {
+      for (const check of checks) {
+        if (check.unitId !== unitId) continue;
+        const { checklist = [] } = (check.details ?? {}) as {
+          checklist?: Array<{ status: string }>;
+        };
+        // A run without criteria has nothing to count.
+        if (checklist.length === 0) continue;
+        return [
+          {
+            unitId,
+            passed: checklist.filter((item) => item.status === 'Đạt').length,
+            total: checklist.length,
+            checkedAt: check.createdAt.toISOString(),
+          },
+        ];
+      }
+      return [];
+    });
+  }
+
   async answerHarvestQuestion(
     householdId: string,
     input: {

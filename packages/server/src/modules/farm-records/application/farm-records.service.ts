@@ -35,18 +35,20 @@ export class FarmRecordsService {
     const health = await this.diagnosisHealth.getHouseholdHealth(householdId);
     const units = (profile.sites ?? []).flatMap((site) => site.units ?? []);
     const unitIds = units.map((unit) => unit.id);
-    const [planContext, safetyState, growth, harvests] = await Promise.all([
-      this.carePlanning &&
-      typeof this.carePlanning.getActivePlanContext === 'function'
-        ? this.carePlanning.getActivePlanContext(householdId, unitIds)
-        : Promise.resolve(null),
-      this.safetyDecision &&
-      typeof this.safetyDecision.getLatestSafetyState === 'function'
-        ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
-        : Promise.resolve(null),
-      this.carePlanning?.describeGrowth?.(householdId, unitIds) ?? [],
-      this.repo.listHarvestEvents(householdId),
-    ]);
+    const [planContext, safetyState, growth, harvests, standards] =
+      await Promise.all([
+        this.carePlanning &&
+        typeof this.carePlanning.getActivePlanContext === 'function'
+          ? this.carePlanning.getActivePlanContext(householdId, unitIds)
+          : Promise.resolve(null),
+        this.safetyDecision &&
+        typeof this.safetyDecision.getLatestSafetyState === 'function'
+          ? this.safetyDecision.getLatestSafetyState(householdId, unitIds)
+          : Promise.resolve(null),
+        this.carePlanning?.describeGrowth?.(householdId, unitIds) ?? [],
+        this.repo.listHarvestEvents(householdId),
+        this.safetyDecision?.getLatestStandards?.(householdId, unitIds) ?? [],
+      ]);
     const planTasks = (planContext?.upcomingTasks ?? []).map(
       (task: Record<string, unknown>) => ({
         id: task.id,
@@ -93,6 +95,7 @@ export class FarmRecordsService {
             items: [],
             windows: safetyState?.windows ?? [],
             latestCheck: safetyState?.latestCheck ?? null,
+            standards,
           }
         : {
             available: false,
