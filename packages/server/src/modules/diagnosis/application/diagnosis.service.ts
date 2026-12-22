@@ -24,6 +24,7 @@ import {
   IMAGE_QUALITY_PORT,
   type ImageQualityPort,
 } from '../domain/image-quality.port.js';
+import { CropRouterService } from './crop-router.service.js';
 
 export interface CreateDiagnosisCaseDto {
   mediaIds: string[];
@@ -60,6 +61,7 @@ export class DiagnosisService {
     private readonly qualityGate: ImageQualityPort,
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
+    private readonly cropRouter: CropRouterService,
   ) {}
 
   async createCase(
@@ -79,8 +81,9 @@ export class DiagnosisService {
         'Đơn vị sản xuất không thuộc khu vực sản xuất đã chọn.',
       );
     }
+    let conversationContext: Record<string, unknown> | null = null;
     if (input.originConversationId) {
-      await this.assertOwnedConversation(
+      conversationContext = await this.assertOwnedConversation(
         actor.householdId,
         input.originConversationId,
       );
@@ -92,24 +95,35 @@ export class DiagnosisService {
         { domain: input.domain, unitDomain: unit.domain },
       );
     }
-    const speciesId = input.speciesId ?? unit?.speciesId ?? null;
-    const speciesDomain = domainFromSpeciesId(speciesId);
+    const initialSpeciesId = input.speciesId ?? unit?.speciesId ?? null;
+    const speciesDomain = this.cropRouter.domainOfSpecies(initialSpeciesId);
     if (input.domain && speciesDomain && input.domain !== speciesDomain) {
       throw badRequest(
         'DIAGNOSIS_DOMAIN_MISMATCH',
         'Lĩnh vực chẩn đoán không khớp loài đã chọn.',
-        { domain: input.domain, speciesDomain, speciesId },
+        {
+          domain: input.domain,
+          speciesDomain,
+          speciesId: initialSpeciesId,
+        },
       );
     }
-    const subjectDomain: DiagnosisDomain =
-      input.domain ?? unit?.domain ?? speciesDomain ?? 'CROP';
+    const route = await this.cropRouter.resolve({
+      householdId: actor.householdId,
+      requestedDomain: input.domain ?? null,
+      requestedSpeciesId: input.speciesId ?? null,
+      unitId: input.unitId ?? null,
+      unitDomain: unit?.domain ?? null,
+      unitSpeciesId: unit?.speciesId ?? null,
+      conversationContext,
+    });
 
     const resolved: ResolvedFingerprintInput = {
       mediaIds: input.mediaIds,
       unitId: input.unitId ?? null,
       siteId: input.siteId ?? unit?.siteId ?? null,
-      speciesId,
-      subjectDomain,
+      speciesId: route.speciesId,
+      subjectDomain: route.domain,
       originConversationId: input.originConversationId ?? null,
     };
     const expectedFingerprint = fingerprintOf(resolved);
@@ -134,16 +148,14 @@ export class DiagnosisService {
         sizeBytes: asset.sizeBytes,
       })),
     );
-    const subjectRef = resolved.speciesId
-      ? { speciesId: resolved.speciesId }
-      : undefined;
+    const subjectRef = this.cropRouter.subjectRefForRoute(route);
     const baseInput = {
       householdId: actor.householdId,
       unitId: resolved.unitId,
       siteId: resolved.siteId,
       originConversationId: resolved.originConversationId,
       idempotencyKey,
-      subjectDomain,
+      subjectDomain: resolved.subjectDomain,
       subjectRef,
       mediaIds: input.mediaIds,
       quality: { ...quality },
@@ -291,10 +303,10 @@ export class DiagnosisService {
   private async assertOwnedConversation(
     householdId: string,
     conversationId: string,
-  ) {
+  ): Promise<Record<string, unknown>> {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, householdId },
-      select: { id: true },
+      select: { id: true, context: true },
     });
     if (!conversation) {
       throw notFound(
@@ -302,6 +314,7 @@ export class DiagnosisService {
         'Không tìm thấy cuộc trò chuyện thuộc hộ.',
       );
     }
+    return asRecord(conversation.context);
   }
 
   private async createOrReplay(
@@ -337,7 +350,7 @@ export class DiagnosisService {
       subjectDomain: diagnosisCase.subjectDomain,
       unitId: diagnosisCase.unitId ?? null,
       siteId: diagnosisCase.siteId ?? null,
-      speciesId: speciesIdOfSubjectRef(diagnosisCase.subjectRef),
+      speciesId: resolvedSpeciesIdOfSubjectRef(diagnosisCase.subjectRef),
       originConversationId: diagnosisCase.originConversationId ?? null,
       selectedCandidateId: diagnosisCase.selectedCandidateId ?? null,
       mediaIds: asStringArray(diagnosisCase.mediaIds),
@@ -378,16 +391,6 @@ function resolveIdempotencyKey(input: CreateDiagnosisCaseDto): string | null {
   return explicit ?? alias ?? null;
 }
 
-function domainFromSpeciesId(
-  speciesId: string | null | undefined,
-): DiagnosisDomain | null {
-  if (!speciesId) return null;
-  if (speciesId.startsWith('LIVESTOCK_')) return 'LIVESTOCK';
-  if (speciesId.startsWith('AQUA_')) return 'AQUA';
-  if (speciesId.startsWith('CROP_')) return 'CROP';
-  return null;
-}
-
 function fingerprintOf(input: ResolvedFingerprintInput): string {
   return JSON.stringify({
     mediaIds: input.mediaIds,
@@ -407,7 +410,7 @@ function replayOrConflict(
     mediaIds: asStringArray(existing.mediaIds),
     unitId: existing.unitId ?? null,
     siteId: existing.siteId ?? null,
-    speciesId: speciesIdOfSubjectRef(existing.subjectRef),
+    speciesId: declaredSpeciesIdOfSubjectRef(existing.subjectRef),
     subjectDomain: existing.subjectDomain,
     originConversationId: existing.originConversationId ?? null,
   });
@@ -421,12 +424,37 @@ function replayOrConflict(
   return existing;
 }
 
-function speciesIdOfSubjectRef(value: unknown): string | null {
+function declaredSpeciesIdOfSubjectRef(value: unknown): string | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return null;
   }
   const speciesId = (value as Record<string, unknown>).speciesId;
   return typeof speciesId === 'string' ? speciesId : null;
+}
+
+function resolvedSpeciesIdOfSubjectRef(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const declared = declaredSpeciesIdOfSubjectRef(record);
+  if (declared) return declared;
+  if (
+    typeof record.cropRouting === 'object' &&
+    record.cropRouting !== null &&
+    !Array.isArray(record.cropRouting)
+  ) {
+    const inferred = (record.cropRouting as Record<string, unknown>)
+      .inferredSpeciesId;
+    return typeof inferred === 'string' ? inferred : null;
+  }
+  return null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 function asStringArray(value: unknown): string[] {

@@ -5,14 +5,16 @@ import type {
 import {
   isHouseholdGoal,
   isSensitiveGroup,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import {
+  resolveChipInput,
+  stripOptionPrefix,
+} from '../../../shared/text/option-input.js';
 import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
 import {
   extractHouseholdSlots,
   extractProfileSlots,
-  parseAreaFromText,
-  parseCountFromText,
 } from '../../../shared/text/slot-extraction.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
@@ -22,53 +24,43 @@ import { normalizeHouseholdProfilePatch } from '../../access-household/domain/ho
 import type { ExtractedIntent } from '../../ai-gateway/domain/ai.ports.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
-import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import {
   ReferenceCatalogService,
   type SpeciesCandidate,
 } from '../../knowledge/application/reference-catalog.service.js';
 import { parseSingleAppliedAt } from '../../safety-decision/domain/safety-time.js';
-import { speciesCatalogStatus } from '../domain/capture.types.js';
 import {
-  computeMissingRequired,
-  recomputeMissingRequired,
-} from '../domain/draft-validator.js';
+  interpretHouseholdReply,
+  refreshMissingRequired,
+} from '../domain/capture-flow.js';
 import {
   type ExistingHouseholdProfile,
-  isDeferReplyText,
-  markSlotDeferred,
-  resolveChipInput,
   sameHouseholdValue,
-  stripOptionPrefix,
 } from '../domain/household-planner.js';
+import {
+  applyScaleToDrafts,
+  applySpeciesToDrafts,
+  applyStartDateFromReply,
+  slotEvidence,
+} from './capture-draft-pure.js';
+import { buildFarmProfileDrafts } from './capture-farm-profile-draft.js';
+import { buildInputApplicationDraft } from './capture-input-application-draft.js';
 import {
   type BuildContext,
   CARE_LABEL,
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
-  detectInputEventType,
   farmNameFromReply,
   inferOutputTypeFromDomain,
   inferProductOutputType,
-  invalidateCropDependents,
   isAffirmativeReply,
   parseAppliedAtFromText,
-  parseQuantityFromText,
   removeDraftField,
   SITE_TYPE_LABEL,
   setProfileDraftField,
-  siteDraftForUnit,
+  speciesCatalogStatus,
 } from './capture-support.js';
-
-function slotEvidence(
-  item: ExtractedIntent,
-  path: string,
-): { confidence?: number; rawValue?: unknown } {
-  const entry = item.slotProvenance?.[path];
-  if (!entry) return {};
-  return { confidence: entry.confidence, rawValue: entry.rawQuote };
-}
 
 export class CaptureDraftBuilder {
   constructor(
@@ -109,195 +101,18 @@ export class CaptureDraftBuilder {
     }));
   }
 
-  private async buildInputApplicationDraft(
-    ctx: BuildContext,
-  ): Promise<CaptureDraftInput[]> {
-    const eventText = ctx.item.rawQuote?.trim() || ctx.text;
-    const eventType = detectInputEventType(eventText);
-    let unitId =
-      typeof ctx.sessionContext.unitId === 'string'
-        ? ctx.sessionContext.unitId
-        : undefined;
-    let siteId =
-      typeof ctx.sessionContext.siteId === 'string'
-        ? ctx.sessionContext.siteId
-        : undefined;
-    let targetSource: FieldProvenance['source'] = 'context';
-    let matchedUnit = unitId
-      ? (ctx.units.find((unit) => unit.id === unitId) ?? null)
-      : null;
-    if (!unitId && !siteId) {
-      matchedUnit = matchCareUnitByText(ctx.units, ctx.text);
-      if (matchedUnit) {
-        unitId = matchedUnit.id;
-        siteId = matchedUnit.siteId;
-        targetSource = ctx.source;
-      }
-    } else if (matchedUnit && !siteId) {
-      siteId = matchedUnit.siteId;
-    }
-    const product = await this.products.findApprovedProductByText(ctx.text);
-    const applied = parseAppliedAtFromText(eventText, new Date());
-    const domainOutputType = inferOutputTypeFromDomain(matchedUnit?.domain);
-    const productOutputType = inferProductOutputType(product);
-    const textOutputType = inferOutputTypeFromText(ctx.text);
-    const outputType = domainOutputType ?? productOutputType ?? textOutputType;
-    const quantity = parseQuantityFromText(eventText);
-    const careTaskId =
-      typeof ctx.sessionContext.careTaskId === 'string' &&
-      ctx.sessionContext.careTaskId.trim()
-        ? ctx.sessionContext.careTaskId.trim()
-        : undefined;
-    const provenance: FieldProvenance[] = [
-      {
-        path: 'eventType',
-        value: eventType,
-        source: ctx.source,
-        status: 'confirmed',
-        confidence: ctx.confidence,
-      },
-    ];
-    if (unitId) {
-      provenance.push({
-        path: 'unitId',
-        value: unitId,
-        source: targetSource,
-        status: targetSource === 'context' ? 'auto' : 'confirmed',
-      });
-    }
-    if (siteId) {
-      provenance.push({
-        path: 'siteId',
-        value: siteId,
-        source: targetSource,
-        status: targetSource === 'context' ? 'auto' : 'confirmed',
-      });
-    }
-    if (product) {
-      provenance.push(
-        {
-          path: 'productKey',
-          value: product.productKey,
-          source: ctx.source,
-          status: 'confirmed',
-          confidence: ctx.confidence,
-        },
-        {
-          path: 'productVersion',
-          value: product.version,
-          source: ctx.source,
-          status: 'confirmed',
-        },
-        {
-          path: 'productText',
-          value: product.name,
-          source: ctx.source,
-          status: 'confirmed',
-        },
-      );
-    }
-    if (applied) {
-      provenance.push(
-        {
-          path: 'appliedAt',
-          value: applied.value,
-          source: ctx.source,
-          status: 'confirmed',
-        },
-        {
-          path: 'timePrecision',
-          value: applied.timePrecision,
-          source: ctx.source,
-          status: 'confirmed',
-        },
-      );
-    }
-    if (outputType) {
-      provenance.push({
-        path: 'outputType',
-        value: outputType,
-        source:
-          textOutputType && !domainOutputType && !productOutputType
-            ? ctx.source
-            : matchedUnit || product
-              ? 'context'
-              : 'default',
-        status: 'auto',
-      });
-    }
-    if (quantity) {
-      provenance.push({
-        path: 'quantity',
-        value: quantity,
-        source: ctx.source,
-        status: 'approx',
-      });
-    }
-    const body: Record<string, unknown> = {
-      ...(product
-        ? {
-            productKey: product.productKey,
-            productVersion: product.version,
-            productText: product.name,
-          }
-        : { productText: ctx.text }),
-      ...(outputType ? { outputType } : {}),
-      ...(applied
-        ? {
-            appliedAt: applied.value,
-            timePrecision: applied.timePrecision,
-          }
-        : {}),
-      ...(quantity ? { quantity } : {}),
-      note: ctx.text,
-    };
-    const draft: CaptureDraftInput = {
-      operation: 'CREATE',
-      entityType: 'EVENT_LOG',
-      payload: {
-        intent: 'record_input_application',
-        eventType,
-        ...(unitId ? { unitId } : {}),
-        ...(siteId ? { siteId } : {}),
-        ...(product
-          ? {
-              productKey: product.productKey,
-              productVersion: product.version,
-              productText: product.name,
-            }
-          : { productText: ctx.text }),
-        ...(applied
-          ? {
-              appliedAt: applied.value,
-              timePrecision: applied.timePrecision,
-              occurredAt: applied.at.toISOString(),
-            }
-          : {}),
-        ...(outputType ? { outputType } : {}),
-        ...(quantity ? { quantity } : {}),
-        ...(careTaskId ? { careTaskId } : {}),
-        note: ctx.text,
-        body,
-      },
-      fieldProvenance: provenance,
-      missingRequired: [],
-      missingRecommended: quantity ? [] : ['quantity'],
-      warnings: [],
-      status: 'DRAFT',
-    };
-    recomputeMissingRequired([draft]);
-    return [draft];
-  }
-
   async buildDrafts(ctx: BuildContext): Promise<CaptureDraftInput[]> {
     if (ctx.intent === 'record_input_application') {
-      return this.buildInputApplicationDraft(ctx);
+      return buildInputApplicationDraft(ctx, this.products);
     }
     if (
       ctx.intent === 'declare_farm_profile' ||
       ctx.intent === 'update_farm_profile'
     ) {
-      return this.buildFarmProfileDrafts(ctx);
+      return buildFarmProfileDrafts(ctx, {
+        records: this.records,
+        resolveLocation: (text) => this.resolveLocationFromText(text),
+      });
     }
     if (
       ctx.intent === 'onboarding_conversation' ||
@@ -572,7 +387,7 @@ export class CaptureDraftBuilder {
           status: 'DRAFT',
         },
       ];
-      recomputeMissingRequired(drafts);
+      refreshMissingRequired(drafts);
       return drafts;
     }
 
@@ -664,7 +479,7 @@ export class CaptureDraftBuilder {
         status: 'DRAFT',
       },
     ];
-    recomputeMissingRequired(drafts);
+    refreshMissingRequired(drafts);
     return drafts;
   }
 
@@ -911,133 +726,8 @@ export class CaptureDraftBuilder {
         drafts.push(...planting);
       }
     }
-    recomputeMissingRequired(drafts, existing);
+    refreshMissingRequired(drafts, existing);
     return drafts;
-  }
-
-  private async buildFarmProfileDrafts(
-    ctx: BuildContext,
-  ): Promise<CaptureDraftInput[]> {
-    const slots = ctx.item.slots ?? {};
-    const fields: Record<string, unknown> = {};
-    const provenance: FieldProvenance[] = [];
-    const addField = (
-      path: string,
-      value: unknown,
-      evidencePath = path,
-      rawFallback: unknown = ctx.text,
-    ) => {
-      const evidence = slotEvidence(ctx.item, evidencePath);
-      fields[path] = value;
-      provenance.push({
-        path,
-        value,
-        source: ctx.source,
-        status: 'auto',
-        confidence: evidence.confidence ?? ctx.confidence,
-        rawValue: evidence.rawValue ?? rawFallback,
-      });
-    };
-    const textFields = extractProfileSlots(ctx.text).slots;
-    const stringFields = [
-      'displayName',
-      'purpose',
-      'soilType',
-      'soilNotes',
-      'baselineInputNote',
-      'waterSource',
-    ] as const;
-    for (const field of stringFields) {
-      const slotValue = slots[field];
-      const textValue = textFields[field];
-      const raw =
-        typeof slotValue === 'string'
-          ? slotValue
-          : typeof textValue === 'string'
-            ? textValue
-            : undefined;
-      const trimmed = raw?.trim();
-      if (trimmed) addField(field, trimmed);
-    }
-    const areaCandidate =
-      typeof slots.areaM2 === 'number'
-        ? slots.areaM2
-        : typeof textFields.areaM2 === 'number'
-          ? textFields.areaM2
-          : undefined;
-    if (
-      typeof areaCandidate === 'number' &&
-      Number.isFinite(areaCandidate) &&
-      areaCandidate > 0
-    ) {
-      addField('areaM2', areaCandidate);
-    }
-    const expectedStartRaw =
-      typeof slots.expectedStartAt === 'string'
-        ? slots.expectedStartAt
-        : typeof textFields.expectedStartAt === 'string'
-          ? textFields.expectedStartAt
-          : undefined;
-    if (expectedStartRaw) {
-      const parsed = new Date(expectedStartRaw);
-      if (!Number.isNaN(parsed.getTime())) {
-        addField('expectedStartAt', parsed.toISOString());
-      }
-    }
-    const slotProvince =
-      typeof slots.provinceCode === 'string' ? slots.provinceCode.trim() : '';
-    const slotCommune =
-      typeof slots.communeCode === 'string' ? slots.communeCode.trim() : '';
-    if (slotProvince && slotCommune) {
-      addField('provinceCode', slotProvince.toUpperCase());
-      addField('communeCode', slotCommune.toUpperCase());
-    } else {
-      const resolved = await this.resolveLocationFromText(ctx.text);
-      if (resolved) {
-        addField('provinceCode', resolved.provinceCode, 'provinceText');
-        addField('communeCode', resolved.communeCode, 'communeText');
-      }
-    }
-    const profilePayload = Object.fromEntries(
-      Object.entries(fields).filter(([key]) =>
-        (FARM_PROFILE_FIELDS as readonly string[]).includes(key),
-      ),
-    );
-    const farm = await this.records.findProfileFarm(
-      ctx.householdId,
-      typeof ctx.sessionContext.farmId === 'string'
-        ? ctx.sessionContext.farmId
-        : undefined,
-    );
-    // A declare for a household that already owns a profile updates that farm
-    // instead of creating a hidden second farm.
-    if (ctx.intent === 'declare_farm_profile' && !farm) {
-      const draft: CaptureDraftInput = {
-        operation: 'CREATE',
-        entityType: 'FARM_PROFILE',
-        payload: { intent: 'declare_farm_profile', ...profilePayload },
-        fieldProvenance: provenance,
-        missingRequired: [],
-        missingRecommended: [],
-        warnings: [],
-        status: 'DRAFT',
-      };
-      recomputeMissingRequired([draft]);
-      return [draft];
-    }
-    const draft: CaptureDraftInput = {
-      operation: 'UPDATE',
-      entityType: 'FARM_PROFILE',
-      ...(farm ? { targetId: farm.id, baseVersion: farm.profileVersion } : {}),
-      payload: { intent: 'update_farm_profile', ...profilePayload },
-      fieldProvenance: provenance,
-      missingRequired: [],
-      missingRecommended: [],
-      warnings: [],
-      status: 'DRAFT',
-    };
-    recomputeMissingRequired([draft]);
-    return [draft];
   }
 
   async resolveLocationFromText(
@@ -1052,170 +742,6 @@ export class CaptureDraftBuilder {
       : null;
   }
 
-  private applySpeciesToDrafts(
-    drafts: CaptureDraftInput[],
-    species: SpeciesCandidate,
-    source: 'user_voice' | 'user_text' | 'user_chip',
-    rawQuote?: string,
-  ): boolean {
-    const units = drafts.filter(
-      (draft) => draft.entityType === 'PRODUCTION_UNIT',
-    );
-    const unitDraft =
-      units.find((draft) => {
-        const hasLabel =
-          typeof draft.payload.speciesLabel === 'string' &&
-          draft.payload.speciesLabel.trim().length > 0;
-        const hasId =
-          typeof draft.payload.speciesId === 'string' &&
-          draft.payload.speciesId.trim().length > 0;
-        return (
-          !hasLabel || (draft.payload.catalogStatus !== 'UNVERIFIED' && !hasId)
-        );
-      }) ?? units[0];
-    if (!unitDraft) return false;
-    const previousId = unitDraft.payload.speciesId;
-    const previousLabel = unitDraft.payload.speciesLabel;
-    const changed =
-      previousId !== species.speciesId || previousLabel !== species.name;
-    unitDraft.payload.speciesId = species.speciesId;
-    unitDraft.payload.speciesLabel = species.name;
-    unitDraft.payload.catalogStatus = speciesCatalogStatus(true);
-    if (changed) {
-      invalidateCropDependents(drafts, unitDraft, 'species');
-    }
-    const rawValue = rawQuote?.trim() || species.name;
-    setProfileDraftField(
-      unitDraft,
-      'speciesId',
-      species.speciesId,
-      source,
-      'confirmed',
-      {
-        confidence: 1,
-        rawValue,
-      },
-    );
-    setProfileDraftField(
-      unitDraft,
-      'speciesLabel',
-      species.name,
-      source,
-      'confirmed',
-      {
-        confidence: 1,
-        rawValue,
-      },
-    );
-    setProfileDraftField(
-      unitDraft,
-      'catalogStatus',
-      speciesCatalogStatus(true),
-      source,
-      'confirmed',
-      { confidence: 1, rawValue },
-    );
-    const siteDraft = siteDraftForUnit(drafts, unitDraft);
-    if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
-      const name = `${SITE_TYPE_LABEL[siteDraft.payload.siteType] ?? 'Luống'} ${species.name}`;
-      siteDraft.payload.name = name;
-      const existing = siteDraft.fieldProvenance.find(
-        (entry) => entry.path === 'name',
-      );
-      if (existing) existing.value = name;
-      else {
-        siteDraft.fieldProvenance.push({
-          path: 'name',
-          value: name,
-          source: 'default',
-          status: 'auto',
-          confidence: 1,
-          rawValue: name,
-        });
-      }
-    }
-    return true;
-  }
-
-  private applyScaleToDrafts(
-    drafts: CaptureDraftInput[],
-    rawText: string,
-    source: 'user_voice' | 'user_text' | 'user_chip',
-    rawQuote?: string,
-  ): boolean {
-    const normalized = normalizeText(rawText);
-    const approx =
-      /(?:~|≈|khoang|chung|tam)\b/.test(normalized) || /~|≈/.test(rawText);
-    const area = parseAreaFromText(rawText);
-    if (area) {
-      const areaM2 = area.value;
-      const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
-      const target =
-        siteDraft ??
-        drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
-      if (!target) return false;
-      if (target.payload.areaM2 === areaM2) return false;
-      invalidateCropDependents(drafts, target, 'scale');
-      setProfileDraftField(
-        target,
-        'areaM2',
-        areaM2,
-        source,
-        approx ? 'approx' : 'confirmed',
-        { confidence: 1, rawValue: rawQuote ?? rawText },
-      );
-      return true;
-    }
-    const count = parseCountFromText(rawText);
-    if (count) {
-      const stockCount = count.value;
-      const unitDraft = drafts.find(
-        (draft) => draft.entityType === 'PRODUCTION_UNIT',
-      );
-      if (!unitDraft) return false;
-      if (unitDraft.payload.stockCount === stockCount) return false;
-      invalidateCropDependents(drafts, unitDraft, 'scale');
-      setProfileDraftField(
-        unitDraft,
-        'stockCount',
-        stockCount,
-        source,
-        approx ? 'approx' : 'confirmed',
-        { confidence: 1, rawValue: rawQuote ?? rawText },
-      );
-      return true;
-    }
-    return false;
-  }
-
-  private applyStartDateFromReply(
-    drafts: CaptureDraftInput[],
-    rawText: string,
-    source: 'user_voice' | 'user_text' | 'user_chip',
-  ): boolean {
-    const normalized = normalizeText(rawText);
-    let offsetDays: number | null = null;
-    if (/\bhom nay\b|\btoday\b/.test(normalized)) offsetDays = 0;
-    else if (/\bhom qua\b|\byesterday\b/.test(normalized)) offsetDays = -1;
-    else if (/\b(tuan truoc|last week)\b/.test(normalized)) offsetDays = -7;
-    if (offsetDays === null) return false;
-    const unitDraft = drafts.find(
-      (draft) => draft.entityType === 'PRODUCTION_UNIT',
-    );
-    if (!unitDraft) return false;
-    const date = new Date(
-      Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 86_400_000,
-    )
-      .toISOString()
-      .slice(0, 10);
-    if (unitDraft.payload.startDate === date) return false;
-    setProfileDraftField(unitDraft, 'startDate', date, source, 'confirmed', {
-      confidence: 1,
-      rawValue: rawText.trim(),
-    });
-    return true;
-  }
-
   async applyClarificationReply(
     drafts: CaptureDraftInput[],
     text: string,
@@ -1227,7 +753,7 @@ export class CaptureDraftBuilder {
     existingHousehold?: ExistingHouseholdProfile,
     askedSlot?: string,
   ): Promise<boolean> {
-    const missing = computeMissingRequired(drafts);
+    const missing = refreshMissingRequired(drafts);
     let changed = false;
     const existing = householdId
       ? await this.loadExistingHousehold(householdId, existingHousehold)
@@ -1331,7 +857,7 @@ export class CaptureDraftBuilder {
       }
       if (
         species &&
-        this.applySpeciesToDrafts(drafts, species, source, cleaned || text)
+        applySpeciesToDrafts(drafts, species, source, cleaned || text)
       ) {
         changed = true;
       }
@@ -1591,7 +1117,8 @@ export class CaptureDraftBuilder {
           askedSlot === 'displayName' &&
           typeof cleanedText === 'string' &&
           cleanedText.trim() &&
-          !isDeferReplyText(cleanedText)
+          interpretHouseholdReply({ text: cleanedText, classifyOnly: true })
+            .kind !== 'DEFER'
         ) {
           const name = cleanedText
             .trim()
@@ -1682,7 +1209,7 @@ export class CaptureDraftBuilder {
         /\b(?:khong phai|ma la|doi thanh)\b/.test(normalizeText(text));
       if (
         scaleCue &&
-        this.applyScaleToDrafts(
+        applyScaleToDrafts(
           drafts,
           stripOptionPrefix(
             correctedText !== text ? correctedText : cleanedText,
@@ -1696,7 +1223,7 @@ export class CaptureDraftBuilder {
     } else if (
       (askedSlot === 'productionScale' ||
         /\b(?:khong phai|ma la|doi thanh)\b/.test(normalizeText(text))) &&
-      this.applyScaleToDrafts(
+      applyScaleToDrafts(
         drafts,
         stripOptionPrefix(correctedText !== text ? correctedText : text),
         source,
@@ -1707,7 +1234,7 @@ export class CaptureDraftBuilder {
     }
     if (
       askedSlot === 'productionStart' &&
-      this.applyStartDateFromReply(drafts, stripOptionPrefix(text), source)
+      applyStartDateFromReply(drafts, stripOptionPrefix(text), source)
     ) {
       changed = true;
     }
@@ -1822,7 +1349,7 @@ export class CaptureDraftBuilder {
       }
     }
     if (changed) {
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
     }
     return changed;
   }
@@ -1919,12 +1446,13 @@ export class CaptureDraftBuilder {
       (slotKey === 'defer' && Boolean(valueText || labelText));
 
     if (isDeferChip) {
-      const missing = computeMissingRequired(drafts);
-      const target = askedSlot ?? missing[0];
-      if (!target) return false;
-      const changed = markSlotDeferred(drafts, target, labelText || valueText);
-      if (changed) recomputeMissingRequired(drafts, existing);
-      return changed;
+      return interpretHouseholdReply({
+        defer: true,
+        drafts,
+        existingHousehold: existing,
+        askedSlot,
+        text: labelText || valueText,
+      }).changed;
     }
 
     const locationSlot =
@@ -1966,7 +1494,7 @@ export class CaptureDraftBuilder {
             householdDraft,
             'communeCode',
           );
-          recomputeMissingRequired(drafts, existing);
+          refreshMissingRequired(drafts, existing);
           return removedProvince || removedCommune;
         }
         setProfileDraftField(
@@ -1985,7 +1513,7 @@ export class CaptureDraftBuilder {
           'confirmed',
           { confidence: 1, rawValue: raw },
         );
-        recomputeMissingRequired(drafts, existing);
+        refreshMissingRequired(drafts, existing);
         return true;
       }
       return false;
@@ -2008,7 +1536,7 @@ export class CaptureDraftBuilder {
         sameHouseholdValue('goals', goals, existing)
       ) {
         const removed = removeDraftField(householdDraft, 'goals');
-        recomputeMissingRequired(drafts, existing);
+        refreshMissingRequired(drafts, existing);
         return removed;
       }
       setProfileDraftField(
@@ -2019,7 +1547,7 @@ export class CaptureDraftBuilder {
         'confirmed',
         { confidence: 1, rawValue: labelText || valueText },
       );
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (
@@ -2039,7 +1567,7 @@ export class CaptureDraftBuilder {
         sameHouseholdValue('sensitiveGroups', groups, existing)
       ) {
         const removed = removeDraftField(householdDraft, 'sensitiveGroups');
-        recomputeMissingRequired(drafts, existing);
+        refreshMissingRequired(drafts, existing);
         return removed;
       }
       setProfileDraftField(
@@ -2050,7 +1578,7 @@ export class CaptureDraftBuilder {
         'confirmed',
         { confidence: 1, rawValue: labelText || valueText },
       );
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (
@@ -2066,7 +1594,7 @@ export class CaptureDraftBuilder {
         sameHouseholdValue('displayName', name, existing)
       ) {
         const removed = removeDraftField(householdDraft, 'displayName');
-        recomputeMissingRequired(drafts, existing);
+        refreshMissingRequired(drafts, existing);
         return removed;
       }
       setProfileDraftField(
@@ -2077,7 +1605,7 @@ export class CaptureDraftBuilder {
         'confirmed',
         { confidence: 1, rawValue: labelText || name },
       );
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (
@@ -2106,7 +1634,7 @@ export class CaptureDraftBuilder {
             'confirmed',
             { confidence: 1, rawValue: value },
           );
-          recomputeMissingRequired(drafts, existing);
+          refreshMissingRequired(drafts, existing);
           return true;
         }
         if (slotKey === 'communecode') {
@@ -2126,28 +1654,28 @@ export class CaptureDraftBuilder {
             'confirmed',
             { confidence: 1, rawValue: value },
           );
-          recomputeMissingRequired(drafts, existing);
+          refreshMissingRequired(drafts, existing);
           return true;
         }
       }
     }
     if (slotKey === 'productionscale' || slotKey === 'scale') {
-      const applied = this.applyScaleToDrafts(
+      const applied = applyScaleToDrafts(
         drafts,
         valueText || labelText,
         'user_chip',
         labelText || valueText,
       );
-      if (applied) recomputeMissingRequired(drafts, existing);
+      if (applied) refreshMissingRequired(drafts, existing);
       return applied;
     }
     if (slotKey === 'productionstart' || slotKey === 'startdate') {
-      const applied = this.applyStartDateFromReply(
+      const applied = applyStartDateFromReply(
         drafts,
         valueText || labelText,
         'user_chip',
       );
-      if (applied) recomputeMissingRequired(drafts, existing);
+      if (applied) refreshMissingRequired(drafts, existing);
       return applied;
     }
     if (
@@ -2176,13 +1704,13 @@ export class CaptureDraftBuilder {
         }
       }
       if (!species) return false;
-      const applied = this.applySpeciesToDrafts(
+      const applied = applySpeciesToDrafts(
         drafts,
         species,
         'user_chip',
         labelText || raw,
       );
-      if (applied) recomputeMissingRequired(drafts, existing);
+      if (applied) refreshMissingRequired(drafts, existing);
       return applied;
     }
     if (
@@ -2235,7 +1763,7 @@ export class CaptureDraftBuilder {
         const outputType = inferOutputTypeFromDomain(unit.domain);
         if (outputType) eventDraft.payload.outputType = outputType;
       }
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'product') {
@@ -2266,7 +1794,7 @@ export class CaptureDraftBuilder {
         const outputType = inferProductOutputType(product);
         if (outputType) applicationDraft.payload.outputType = outputType;
       }
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'appliedat') {
@@ -2285,7 +1813,7 @@ export class CaptureDraftBuilder {
           source: 'user_chip',
           status: 'confirmed',
         });
-        recomputeMissingRequired(drafts, existing);
+        refreshMissingRequired(drafts, existing);
         return true;
       } catch {
         return false;
@@ -2304,7 +1832,7 @@ export class CaptureDraftBuilder {
         source: 'user_chip',
         status: 'confirmed',
       });
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     if (slotKey === 'eventtype') {
@@ -2319,7 +1847,7 @@ export class CaptureDraftBuilder {
         source: 'user_chip',
         status: 'confirmed',
       });
-      recomputeMissingRequired(drafts, existing);
+      refreshMissingRequired(drafts, existing);
       return true;
     }
     return false;
@@ -2343,7 +1871,7 @@ export class CaptureDraftBuilder {
     careDraft.missingRequired = rebuilt.missingRequired;
     careDraft.missingRecommended = rebuilt.missingRecommended;
     careDraft.warnings = rebuilt.warnings;
-    recomputeMissingRequired(drafts, existing);
+    refreshMissingRequired(drafts, existing);
     return true;
   }
 }

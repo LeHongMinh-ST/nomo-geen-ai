@@ -70,6 +70,9 @@ export class PrismaDiagnosisRepository implements DiagnosisRepository {
         where: { id },
         data: {
           status: input.status,
+          ...(input.subjectRef !== undefined
+            ? { subjectRef: json(input.subjectRef) }
+            : {}),
           disclaimerVersion: input.disclaimerVersion,
           modelVersion: input.modelVersion,
           kbVersion: input.kbVersion,

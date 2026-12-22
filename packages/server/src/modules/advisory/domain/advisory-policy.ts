@@ -7,9 +7,8 @@ import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   type KnowledgeScope,
   type KnowledgeSource,
-  scopeCommuneCodes as knowledgeScopeCommuneCodes,
-  scopeProvinceCodes as knowledgeScopeProvinceCodes,
 } from '../../knowledge/domain/knowledge.js';
+import { knowledgeScopeCodes } from '../../knowledge/domain/knowledge-query.js';
 
 export const ADVISORY_POLICY_VERSION = 'advisory.policy.v1';
 
@@ -192,13 +191,12 @@ function scopeMatchesLocation(
   scope: KnowledgeScope,
   location: { regionCode?: string; communeCode?: string },
 ): boolean {
-  const provinceCodes = knowledgeScopeProvinceCodes(scope);
+  const { provinceCodes, communeCodes } = knowledgeScopeCodes(scope);
   if (provinceCodes.length > 0) {
     if (!location.regionCode || !provinceCodes.includes(location.regionCode)) {
       return false;
     }
   }
-  const communeCodes = knowledgeScopeCommuneCodes(scope);
   if (communeCodes.length > 0) {
     if (!location.communeCode || !communeCodes.includes(location.communeCode)) {
       return false;

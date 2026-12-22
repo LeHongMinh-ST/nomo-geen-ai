@@ -21,8 +21,6 @@ import {
 import { KNOWLEDGE_VECTOR_DIMENSION } from '../domain/knowledge-search.port.js';
 import { KnowledgeChunkService } from './knowledge-chunk.service.js';
 
-export { buildKnowledgeChunks } from '../domain/knowledge-chunker.js';
-
 export interface KnowledgeIngestionResult {
   ingested: boolean;
   chunks: number;

@@ -356,6 +356,115 @@ describe('DiagnosisAnalysisHandler', () => {
     );
   });
 
+  it('infers species from the top approved vision profile when crop context is unresolved', async () => {
+    const unresolvedCase = {
+      ...diagnosisCase,
+      subjectDomain: 'CROP',
+      subjectRef: { cropRouting: { source: 'UNRESOLVED' } },
+    } as unknown as DiagnosisCase;
+    const riceProfile = {
+      ...profile,
+      id: 'rice-profile',
+      domain: 'CROP',
+      commonName: 'Bệnh đạo ôn lúa',
+      speciesIds: ['CROP_RICE'],
+    } as unknown as PestDiseaseProfile;
+    const { handler, vision, repo } = makeHarness(
+      {
+        candidates: [
+          {
+            profileId: riceProfile.id,
+            label: riceProfile.commonName,
+            confidence: 0.92,
+            observedSymptoms: ['vết bệnh hình thoi'],
+          },
+        ],
+        providerAvailable: true,
+        modelVersion: 'onnx-rice-v1',
+        promptVersion: 'onnx-vision.v1',
+      },
+      {
+        caseRecord: unresolvedCase,
+        profiles: [riceProfile],
+      },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(vision.analyze).toHaveBeenCalledWith(
+      expect.objectContaining({
+        speciesId: undefined,
+        catalog: [
+          {
+            profileId: riceProfile.id,
+            label: 'Bệnh đạo ôn lúa',
+          },
+        ],
+      }),
+      { householdId: 'household-1', diagnosisCaseId: 'case-1' },
+    );
+    expect(repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        status: 'COMPLETED',
+        subjectRef: {
+          cropRouting: {
+            source: 'VISION',
+            inferredSpeciesId: 'CROP_RICE',
+          },
+        },
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('does not infer species when the winning profile matches multiple crops', async () => {
+    const multiCropCase = {
+      ...diagnosisCase,
+      subjectDomain: 'CROP',
+      subjectRef: { cropRouting: { source: 'UNRESOLVED' } },
+    } as unknown as DiagnosisCase;
+    const multiCropProfile = {
+      ...profile,
+      id: 'multi-crop-profile',
+      domain: 'CROP',
+      commonName: 'Bệnh héo xanh',
+      speciesIds: ['CROP_TOMATO', 'CROP_POTATO'],
+    } as unknown as PestDiseaseProfile;
+    const { handler, repo } = makeHarness(
+      {
+        candidates: [
+          {
+            profileId: multiCropProfile.id,
+            label: multiCropProfile.commonName,
+            confidence: 0.9,
+          },
+        ],
+        providerAvailable: true,
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v2',
+      },
+      {
+        caseRecord: multiCropCase,
+        profiles: [multiCropProfile],
+      },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    const input = vi.mocked(repo.completeCase).mock.calls[0]?.[1];
+    expect(input).toBeDefined();
+    expect(input).not.toHaveProperty('subjectRef');
+  });
+
   it('records NEEDS_RETAKE when vision asks for another photo', async () => {
     const { handler, repo } = makeHarness({
       candidates: [],

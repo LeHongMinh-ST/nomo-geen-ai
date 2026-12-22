@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { KnowledgeIngestionState, Prisma } from '@prisma/client';
-import { parseEmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import { parseEmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import type {
   ClaimIngestionInput,
   ClaimIngestionResult,

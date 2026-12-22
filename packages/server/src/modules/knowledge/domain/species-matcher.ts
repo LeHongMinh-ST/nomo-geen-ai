@@ -76,6 +76,27 @@ function hasDiacritics(words: string[]): boolean {
   return words.some((word) => normalizeText(word) !== word);
 }
 
+export interface SpeciesMentionAnalysis<T extends SpeciesNames> {
+  matches: SpeciesMatch<T>[];
+  group: T[];
+  unknownSpecies: boolean;
+}
+
+/** One call for reference-catalog species resolution and clarification scope. */
+export function analyzeSpeciesMentions<T extends SpeciesNames>(
+  text: string,
+  catalog: T[],
+): SpeciesMentionAnalysis<T> {
+  const matches = matchSpecies(text, catalog);
+  const group = speciesInMentionedGroups(text, catalog);
+  return {
+    matches,
+    group,
+    unknownSpecies:
+      matches.length === 0 && group.length === 0 && namesUnknownHost(text),
+  };
+}
+
 /**
  * Whole-word phrase check. Diacritics must agree unless the text has none, so
  * "bị đạo ôn" is never read as "bí đao".

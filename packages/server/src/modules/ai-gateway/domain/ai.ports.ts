@@ -1,16 +1,16 @@
 import type { AnswerKind } from '@prisma/client';
+import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import type {
   EmbeddingDescriptor,
   EmbeddingPurpose,
-} from '../../../shared/ai/embedding.types.js';
-import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
+} from '../../../shared/vector/embedding.types.js';
 import type { AiCallContext } from './ai-routing.types.js';
 import type { IntentMode } from './intent.js';
 
 export type {
   EmbeddingDescriptor,
   EmbeddingPurpose,
-} from '../../../shared/ai/embedding.types.js';
+} from '../../../shared/vector/embedding.types.js';
 
 export interface LlmUsage {
   inputTokens?: number;

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   HOUSEHOLD_GOAL_CODES,
   SENSITIVE_GROUP_CODES,
-} from '../household-profile.js';
+} from '../household/household-profile.js';
 import {
   addDaysToDateString,
   isValidDateString,

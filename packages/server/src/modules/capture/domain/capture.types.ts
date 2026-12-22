@@ -31,12 +31,6 @@ export type InputApplicationEventType =
   (typeof INPUT_APPLICATION_EVENT_TYPES)[number];
 
 /** Species is VERIFIED only when resolved from the active reference catalog. */
-export function speciesCatalogStatus(
-  resolvedFromCatalog: boolean,
-): 'VERIFIED' | 'UNVERIFIED' {
-  return resolvedFromCatalog ? 'VERIFIED' : 'UNVERIFIED';
-}
-
 export interface CaptureSessionContext {
   farmId?: string;
   siteId?: string;

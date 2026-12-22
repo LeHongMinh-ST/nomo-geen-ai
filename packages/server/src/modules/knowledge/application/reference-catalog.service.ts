@@ -14,11 +14,7 @@ import {
   type KnowledgeRepository,
 } from '../domain/knowledge.repository.js';
 import { SPECIES_SEED } from '../domain/species-catalog.js';
-import {
-  matchSpecies,
-  namesUnknownHost,
-  speciesInMentionedGroups,
-} from '../domain/species-matcher.js';
+import { analyzeSpeciesMentions } from '../domain/species-matcher.js';
 
 export interface SpeciesCandidate {
   speciesId: string;
@@ -211,7 +207,7 @@ export class ReferenceCatalogService implements OnModuleInit {
    * ambiguous; callers must not pick one on their own.
    */
   async resolveSpeciesText(text: string): Promise<SpeciesCandidate[]> {
-    return matchSpecies(text, await this.speciesNames()).map(
+    return analyzeSpeciesMentions(text, await this.speciesNames()).matches.map(
       ({ species, alias, uncertain }) => ({
         speciesId: species.id,
         name: species.name,
@@ -228,8 +224,8 @@ export class ReferenceCatalogService implements OnModuleInit {
    * its whole group for searching; it is never narrowed to one species here.
    */
   async resolveQuestionSpecies(text: string): Promise<QuestionSpecies> {
-    const catalog = await this.speciesNames();
-    const matches = matchSpecies(text, catalog);
+    const analysis = analyzeSpeciesMentions(text, await this.speciesNames());
+    const { matches } = analysis;
     const idsOf = (uncertain: boolean) =>
       matches
         .filter(
@@ -240,14 +236,13 @@ export class ReferenceCatalogService implements OnModuleInit {
     const generic = matches.some((match) => match.species.isGeneric);
     const group =
       specific.length === 0 || generic
-        ? speciesInMentionedGroups(text, catalog).map((species) => species.id)
+        ? analysis.group.map((species) => species.id)
         : [];
     return {
       speciesIds: specific,
       groupSpeciesIds: group.filter((id) => !specific.includes(id)),
       uncertainSpeciesIds: idsOf(true),
-      unknownSpecies:
-        matches.length === 0 && group.length === 0 && namesUnknownHost(text),
+      unknownSpecies: analysis.unknownSpecies,
     };
   }
 

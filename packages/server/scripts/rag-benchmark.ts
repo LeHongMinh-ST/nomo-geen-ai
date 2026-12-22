@@ -1,8 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import { PrismaKnowledgeChunkIndex } from '../src/modules/knowledge/infrastructure/prisma-knowledge-chunk.index.js';
 import { QdrantKnowledgeChunkIndex } from '../src/modules/knowledge/infrastructure/qdrant-knowledge-chunk.index.js';
-import type { EmbeddingDescriptor } from '../src/shared/ai/embedding.types.js';
 import { PrismaService } from '../src/shared/database/prisma.service.js';
+import type { EmbeddingDescriptor } from '../src/shared/vector/embedding.types.js';
 import { loadProjectEnv } from './load-env.js';
 
 loadProjectEnv();

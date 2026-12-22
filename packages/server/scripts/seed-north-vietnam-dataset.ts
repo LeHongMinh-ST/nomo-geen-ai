@@ -3,10 +3,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { KNOWLEDGE_INGESTION_EVENT } from '../src/modules/knowledge/domain/knowledge.events.js';
 import { DEFAULT_KNOWLEDGE_CHUNKER_POLICY } from '../src/modules/knowledge/domain/knowledge-chunker.js';
 import {
-  buildNorthVietnamArtifacts,
   type NorthVietnamDataset,
-  toKnowledgeImportItems,
-  validateNorthVietnamDataset,
+  prepareNorthVietnamDataset,
 } from '../src/modules/knowledge/domain/north-vietnam-dataset.js';
 import { uuidv7 } from '../src/shared/id/uuid-v7.js';
 import { normalizeText } from '../src/shared/text/text.util.js';
@@ -22,7 +20,11 @@ function readJson<T>(name: string): T {
   return JSON.parse(readFileSync(new URL(name, DATA_DIR), 'utf8')) as T;
 }
 
-function loadDataset(): NorthVietnamDataset {
+function loadDataset(): {
+  dataset: NorthVietnamDataset;
+  artifacts: ReturnType<typeof prepareNorthVietnamDataset>['artifacts'];
+  importItems: ReturnType<typeof prepareNorthVietnamDataset>['importItems'];
+} {
   const sources = readJson<unknown[]>('sources.json');
   const species = readJson<{ species: unknown[] }>('species.json').species;
   const crop = readJson<{ profiles: unknown[] }>('crop-diseases.json').profiles;
@@ -30,7 +32,7 @@ function loadDataset(): NorthVietnamDataset {
     'livestock-diseases.json',
   ).profiles;
   const aqua = readJson<{ profiles: unknown[] }>('aqua-diseases.json').profiles;
-  const result = validateNorthVietnamDataset(sources, species, [
+  const result = prepareNorthVietnamDataset(sources, species, [
     ...crop,
     ...livestock,
     ...aqua,
@@ -40,12 +42,11 @@ function loadDataset(): NorthVietnamDataset {
       `Dataset Bắc Bộ không hợp lệ:\n${result.errors.map((error) => `- ${error}`).join('\n')}`,
     );
   }
-  return result.dataset;
+  return result;
 }
 
 async function main(): Promise<void> {
-  const dataset = loadDataset();
-  const artifacts = buildNorthVietnamArtifacts(dataset);
+  const { dataset, artifacts, importItems } = loadDataset();
   const summary = {
     species: dataset.species.length,
     speciesByDomain: {
@@ -67,9 +68,7 @@ async function main(): Promise<void> {
   };
 
   if (exportKnowledge) {
-    const output = toKnowledgeImportItems(artifacts)
-      .map((item) => JSON.stringify(item))
-      .join('\n');
+    const output = importItems.map((item) => JSON.stringify(item)).join('\n');
     console.log(output);
     return;
   }

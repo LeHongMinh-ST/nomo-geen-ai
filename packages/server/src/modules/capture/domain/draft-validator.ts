@@ -8,8 +8,7 @@ import {
   HOUSEHOLD_PROFILE_ERRORS,
   HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_META_KEYS,
-  HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import {
   isValidDateString,
@@ -216,119 +215,6 @@ export function recomputeMissingRequired(
     }
     draft.missingRequired = missing;
   }
-}
-
-export function askForMissingSlot(
-  missing: string[],
-  options: Array<{ value: string; label: string }> = [],
-): { question: string; options: Array<{ value: string; label: string }> } {
-  const slot = missing[0];
-  const template = (
-    key: keyof typeof HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
-  ) => ({
-    question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES[key].question,
-    options:
-      options.length > 0
-        ? options
-        : HOUSEHOLD_PROFILE_QUESTION_TEMPLATES[key].chips.map((chip) => ({
-            value: chip.value,
-            label: chip.label,
-          })),
-  });
-  if (slot === 'species') {
-    return {
-      question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.species.question,
-      options,
-    };
-  }
-  if (
-    slot === 'householdLocation' ||
-    slot === 'householdProfileUpdate' ||
-    slot === 'productionStart' ||
-    slot === 'productionScale' ||
-    slot === 'displayName' ||
-    slot === 'goals' ||
-    slot === 'sensitiveGroups'
-  ) {
-    return template(slot);
-  }
-  if (slot === 'target') {
-    return {
-      question: 'Bạn muốn ghi việc này cho khu vực hoặc cây nào?',
-      options,
-    };
-  }
-  if (slot === 'eventType') {
-    return {
-      question: 'Bạn muốn ghi hoạt động chăm sóc nào?',
-      options: [
-        { value: 'watering', label: 'Tưới nước' },
-        { value: 'weeding', label: 'Làm cỏ' },
-        { value: 'pruning', label: 'Tỉa cành/lá' },
-        { value: 'manual_pest_removal', label: 'Bắt sâu thủ công' },
-        { value: 'observation', label: 'Ghi quan sát' },
-      ],
-    };
-  }
-  if (slot === 'farmName') {
-    return { question: 'Bạn muốn đặt tên hồ sơ vườn là gì?', options };
-  }
-  if (slot === 'location') {
-    return {
-      question: 'Vườn của bạn ở tỉnh và xã nào ạ?',
-      options,
-    };
-  }
-  if (slot === 'profile') {
-    return {
-      question: 'Bạn chưa có hồ sơ vườn. Bạn muốn khai báo hồ sơ mới không?',
-      options,
-    };
-  }
-  if (slot === 'profileUpdate') {
-    return {
-      question: 'Bạn muốn cập nhật thông tin nào của hồ sơ vườn?',
-      options,
-    };
-  }
-  if (slot === 'template') {
-    return {
-      question:
-        'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Bạn muốn chọn loại cây khác không?',
-      options,
-    };
-  }
-  if (slot === 'startDate') {
-    return {
-      question: 'Bạn muốn bắt đầu kế hoạch chăm sóc từ ngày nào?',
-      options,
-    };
-  }
-  if (slot === 'product') {
-    return {
-      question: 'Bạn đã dùng sản phẩm nào (tên/nhãn đã có trong danh mục)?',
-      options,
-    };
-  }
-  if (slot === 'appliedAt') {
-    return {
-      question: 'Bạn đã bón/phun vào ngày hoặc lúc nào?',
-      options: [],
-    };
-  }
-  if (slot === 'outputType') {
-    return {
-      question: 'Bạn cần kiểm tra an toàn cho sản phẩm thu hoạch nào?',
-      options: [
-        { value: 'PRODUCE', label: 'Rau/quả (PRODUCE)' },
-        { value: 'MEAT', label: 'Thịt (MEAT)' },
-        { value: 'EGG', label: 'Trứng (EGG)' },
-        { value: 'MILK', label: 'Sữa (MILK)' },
-        { value: 'AQUA', label: 'Thủy sản (AQUA)' },
-      ],
-    };
-  }
-  return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }
 
 export async function assertValidHouseholdLocations(

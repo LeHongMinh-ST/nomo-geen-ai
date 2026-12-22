@@ -1,13 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { EmbeddingPort } from '../../../../shared/ai/embedding.types.js';
+import type { EmbeddingPort } from '../../../../shared/vector/embedding.types.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import type { KnowledgeSearchQuery } from '../../domain/knowledge-search.port.js';
-import {
-  buildNorthVietnamArtifacts,
-  northVietnamUuid,
-  validateNorthVietnamDataset,
-} from '../../domain/north-vietnam-dataset.js';
+import { prepareNorthVietnamDataset } from '../../domain/north-vietnam-dataset.js';
 import { SPECIES_SEED } from '../../domain/species-catalog.js';
 import { KnowledgeSearchService } from '../knowledge-search.service.js';
 import { ReferenceCatalogService } from '../reference-catalog.service.js';
@@ -23,7 +19,7 @@ const read = (name: string) =>
 const profiles = (name: string) =>
   (JSON.parse(read(name)) as { profiles: unknown[] }).profiles;
 
-const { dataset } = validateNorthVietnamDataset(
+const prepared = prepareNorthVietnamDataset(
   JSON.parse(read('sources.json')) as unknown[],
   (JSON.parse(read('species.json')) as { species: unknown[] }).species,
   [
@@ -32,7 +28,8 @@ const { dataset } = validateNorthVietnamDataset(
     ...profiles('aqua-diseases.json'),
   ],
 );
-const items = buildNorthVietnamArtifacts(dataset).map((artifact) => ({
+const { dataset } = prepared;
+const items = prepared.artifacts.map((artifact) => ({
   id: artifact.knowledgeItemId,
   title: artifact.title,
   summary: artifact.summary,
@@ -46,8 +43,14 @@ const items = buildNorthVietnamArtifacts(dataset).map((artifact) => ({
   validTo: null,
   updatedAt: new Date('2026-12-01T00:00:00Z'),
 }));
+const artifactIdByDisease = new Map(
+  prepared.artifacts.map((artifact) => [
+    artifact.disease.externalId,
+    artifact.knowledgeItemId,
+  ]),
+);
 const itemId = (externalId: string) =>
-  northVietnamUuid(`knowledge:${externalId}`);
+  artifactIdByDisease.get(externalId) ?? `missing:${externalId}`;
 
 const byCode = new Map(
   [...SPECIES_SEED, ...dataset.species].map((entry) => [

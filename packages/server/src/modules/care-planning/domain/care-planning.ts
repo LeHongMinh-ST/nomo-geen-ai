@@ -156,6 +156,35 @@ export function careTemplateMatchesLocation(
   );
 }
 
+export function careTemplateMatches(
+  template: {
+    name: string;
+    code: string;
+    scope: unknown;
+    domain?: ProductionDomain | null;
+  },
+  input: {
+    unit?: {
+      speciesId?: string | null;
+      speciesLabel?: string | null;
+      domain?: ProductionDomain | null;
+    };
+    provinceCode?: string | null;
+    month?: number;
+  },
+): boolean {
+  if (input.unit && !careTemplateMatchesUnit(template, input.unit)) {
+    return false;
+  }
+  if (input.month !== undefined) {
+    return careTemplateMatchesLocation(template, {
+      provinceCode: input.provinceCode,
+      month: input.month,
+    });
+  }
+  return true;
+}
+
 export function parseCareTemplateScope(raw: unknown): CareTemplateScope {
   const obj = asRecord(raw);
   return {
@@ -256,30 +285,6 @@ export function templateScopeMatchesLocation(
   return true;
 }
 
-export function parseDailyForecast(raw: unknown): CareForecastDay[] {
-  if (!Array.isArray(raw)) return [];
-  const days: CareForecastDay[] = [];
-  for (const item of raw) {
-    const obj = asRecord(item);
-    const dateRaw =
-      typeof obj.time === 'string'
-        ? obj.time
-        : typeof obj.date === 'string'
-          ? obj.date
-          : '';
-    const date = dateRaw.slice(0, 10);
-    const precipitation = obj.precipitation_sum ?? obj.precipitationMm;
-    if (
-      /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-      typeof precipitation === 'number' &&
-      Number.isFinite(precipitation)
-    ) {
-      days.push({ date, precipitationMm: precipitation });
-    }
-  }
-  return days;
-}
-
 /**
  * Deterministic task generation from an APPROVED template, unit start date
  * (Vietnam business date) and optional weather forecast. Never moves dates
@@ -339,6 +344,20 @@ export function generateCareTasks(input: {
     tasks: tasks.map(({ order: _order, ...task }) => task),
     warnings: [...warnings],
   };
+}
+
+export function generateCareTasksForTemplate(input: {
+  template: { scope?: unknown; stages?: unknown };
+  startDate: string;
+  existingPlantingOnStart: boolean;
+  forecast?: CareForecastDay[];
+}): ReturnType<typeof generateCareTasks> {
+  return generateCareTasks({
+    stages: parseCareTemplate(input.template).stages,
+    startDate: input.startDate,
+    existingPlantingOnStart: input.existingPlantingOnStart,
+    forecast: input.forecast,
+  });
 }
 
 export function careTaskActions(

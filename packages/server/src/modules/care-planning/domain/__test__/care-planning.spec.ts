@@ -12,6 +12,7 @@ import {
   defaultPriority,
   shouldCreateNotification,
 } from '../../../notifications/domain/notification.js';
+import { parseDailyForecast } from '../../application/care-forecast.js';
 import {
   isWithinQuietHours,
   toVietnamTimeString,
@@ -23,7 +24,6 @@ import {
   generateCareTasks,
   parseCareTemplateScope,
   parseCareTemplateStages,
-  parseDailyForecast,
   templateScopeMatchesLocation,
   templateScopeMatchesUnit,
 } from '../care-planning.js';

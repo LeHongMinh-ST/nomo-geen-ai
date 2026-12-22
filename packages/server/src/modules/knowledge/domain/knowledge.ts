@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { badRequest, forbidden } from '../../../shared/errors/domain-error.js';
+import { chatTextOfContent } from '../../../shared/text/content-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { mentionsPhrase } from './species-matcher.js';
 
@@ -242,20 +243,4 @@ export function filterDisplayableIpmSteps(steps: IpmStep[]): IpmStep[] {
   });
 }
 
-export function chatTextOfContent(content: unknown): string {
-  if (!Array.isArray(content)) return '';
-  const parts: string[] = [];
-  for (const block of content) {
-    if (typeof block === 'string') {
-      parts.push(block);
-    } else if (
-      typeof block === 'object' &&
-      block !== null &&
-      'text' in block &&
-      typeof block.text === 'string'
-    ) {
-      parts.push(block.text);
-    }
-  }
-  return parts.join('\n');
-}
+export { chatTextOfContent };

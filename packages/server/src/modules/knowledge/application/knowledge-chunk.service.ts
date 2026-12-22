@@ -1,6 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { z } from 'zod';
-import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   badRequest,
@@ -8,6 +7,7 @@ import {
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { sha256Hex } from '../../../shared/text/text.util.js';
+import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import { assertValidVector } from '../../../shared/vector/vector.util.js';
 import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {

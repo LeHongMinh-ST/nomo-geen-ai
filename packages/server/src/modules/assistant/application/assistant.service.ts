@@ -7,7 +7,7 @@ import {
   HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES,
   householdGoalLabel,
   sensitiveGroupLabel,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,

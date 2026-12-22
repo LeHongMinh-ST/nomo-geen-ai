@@ -14,6 +14,7 @@ NomoGreen AI là nền tảng **PWA-first** hỗ trợ nông hộ Việt Nam qu�
 - [Kiến trúc AI Core linh hoạt theo Ports & Adapters](docs/ai-core-kien-truc.md) — AI Gateway theo capability, routing động, RAG/Vision/Intent qua port, embedding contract và lộ trình áp dụng.
 - [Design System v2](packages/pwa/DESIGN.md) — token màu, typography, component và quy ước giao diện cho PWA.
 - [Kiến trúc frontend PWA](docs/frontend-architecture.md) — chuẩn SvelteKit 3: `routes` / `lib`, alias `#lib`, feature gateway, best practices SvelteKit và chuyển màn native-like.
+- [Quy trình fine-tune model nhận diện bệnh](docs/quy-trinh-finetune-model.md) — chuẩn bị dataset, train classifier/YOLOv13, eval và kích hoạt ONNX an toàn.
 
 ## Kiến trúc & công nghệ
 

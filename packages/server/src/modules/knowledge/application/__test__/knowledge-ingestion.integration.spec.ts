@@ -334,7 +334,7 @@ describeDb('Knowledge ingestion durable pipeline integration (#72)', () => {
     fail = false;
     await rawClient.outboxEvent.update({
       where: { id: failedEvent.id },
-      data: { availableAt: new Date(Date.now() - 1_000) },
+      data: { availableAt: new Date(CLOCK.now().getTime() - 1_000) },
     });
     await services.dispatcher.processBatch();
     state = await stateRepo.find(item.id, 1);

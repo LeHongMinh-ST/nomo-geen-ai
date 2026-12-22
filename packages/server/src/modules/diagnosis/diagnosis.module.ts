@@ -4,6 +4,7 @@ import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { MediaAssetsModule } from '../media-assets/media-assets.module.js';
 import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
 import { DiagnosisController } from './api/diagnosis.controller.js';
+import { CropRouterService } from './application/crop-router.service.js';
 import { DiagnosisService } from './application/diagnosis.service.js';
 import { DiagnosisAnalysisHandler } from './application/diagnosis-analysis.handler.js';
 import { DIAGNOSIS_REPOSITORY } from './domain/diagnosis.repository.js';
@@ -27,6 +28,7 @@ import { PrismaDiagnosisSafetyAdapter } from './infrastructure/prisma-diagnosis-
   providers: [
     DiagnosisService,
     DiagnosisAnalysisHandler,
+    CropRouterService,
     ConfidencePolicyConfigService,
     {
       provide: DIAGNOSIS_REPOSITORY,

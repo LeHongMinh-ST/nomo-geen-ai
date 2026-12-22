@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import {
   assertValidVector,
   formatVectorLiteral,

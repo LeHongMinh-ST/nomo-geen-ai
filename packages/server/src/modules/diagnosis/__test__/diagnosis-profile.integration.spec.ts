@@ -38,6 +38,7 @@ import { PrismaMediaRepository } from '../../media-assets/infrastructure/prisma-
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { DiagnosisController } from '../api/diagnosis.controller.js';
+import { CropRouterService } from '../application/crop-router.service.js';
 import { DiagnosisService } from '../application/diagnosis.service.js';
 import { DiagnosisAnalysisHandler } from '../application/diagnosis-analysis.handler.js';
 import { DIAGNOSIS_REPOSITORY } from '../domain/diagnosis.repository.js';
@@ -223,6 +224,7 @@ describeDb('Diagnosis + health profile integration', () => {
       controllers: [DiagnosisController, FarmRecordsController],
       providers: [
         DiagnosisService,
+        CropRouterService,
         {
           provide: DIAGNOSIS_REPOSITORY,
           useClass: PrismaDiagnosisRepository,
@@ -455,6 +457,93 @@ describeDb('Diagnosis + health profile integration', () => {
         where: { householdId: householdA, idempotencyKey: 'idem-retake' },
       }),
     ).toBe(1);
+  });
+
+  it('routes crop from conversation/household context and leaves ambiguous households unresolved', async () => {
+    const fromHousehold = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      idempotencyKey: 'crop-route-household',
+    });
+    expect(fromHousehold.statusCode).toBe(201);
+    expect(fromHousehold.json()).toMatchObject({
+      subjectDomain: 'CROP',
+      speciesId: 'CROP_CABBAGE_SWEET',
+    });
+    const householdCase = await prisma.diagnosisCase.findUniqueOrThrow({
+      where: { id: fromHousehold.json().caseId },
+    });
+    expect(householdCase.subjectRef).toMatchObject({
+      speciesId: 'CROP_CABBAGE_SWEET',
+      cropRouting: { source: 'HOUSEHOLD' },
+    });
+
+    const conversationWithSpecies = uuidv7();
+    await prisma.conversation.create({
+      data: {
+        id: conversationWithSpecies,
+        householdId: householdA,
+        context: { speciesId: 'CROP_TOMATO' },
+      },
+    });
+    const fromConversation = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      originConversationId: conversationWithSpecies,
+      idempotencyKey: 'crop-route-conversation',
+    });
+    expect(fromConversation.statusCode).toBe(201);
+    expect(fromConversation.json()).toMatchObject({
+      speciesId: 'CROP_TOMATO',
+    });
+    const conversationCase = await prisma.diagnosisCase.findUniqueOrThrow({
+      where: { id: fromConversation.json().caseId },
+    });
+    expect(conversationCase.subjectRef).toMatchObject({
+      speciesId: 'CROP_TOMATO',
+      cropRouting: { source: 'CONVERSATION' },
+    });
+
+    const farm = await prisma.farm.findFirstOrThrow({
+      where: { householdId: householdA },
+    });
+    const secondSiteId = uuidv7();
+    await prisma.site.create({
+      data: {
+        id: secondSiteId,
+        farmId: farm.id,
+        type: 'VUON',
+        name: 'Vườn cà chua',
+        status: 'ACTIVE',
+      },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: uuidv7(),
+        siteId: secondSiteId,
+        domain: 'CROP',
+        speciesId: 'CROP_TOMATO',
+        speciesLabel: 'Cà chua',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+        status: 'ACTIVE',
+      },
+    });
+
+    const ambiguous = await postCase(householdA, accountA, {
+      mediaIds: [mediaA],
+      idempotencyKey: 'crop-route-ambiguous',
+    });
+    expect(ambiguous.statusCode).toBe(201);
+    expect(ambiguous.json()).toMatchObject({
+      subjectDomain: 'CROP',
+      speciesId: null,
+    });
+    const ambiguousCase = await prisma.diagnosisCase.findUniqueOrThrow({
+      where: { id: ambiguous.json().caseId },
+    });
+    expect(ambiguousCase.subjectRef).toMatchObject({
+      cropRouting: { source: 'UNRESOLVED' },
+    });
+    expect(ambiguousCase.subjectRef).not.toHaveProperty('speciesId');
   });
 
   it('rejects unit/site/conversation/media owned by another household', async () => {

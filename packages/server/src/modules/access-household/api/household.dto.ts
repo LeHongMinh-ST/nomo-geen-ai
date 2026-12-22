@@ -15,7 +15,7 @@ import {
   type HouseholdGoal,
   SENSITIVE_GROUPS,
   type SensitiveGroup,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import { TEXT_SCALES } from '../domain/household.js';
 
 export class UpdateProfileDto {

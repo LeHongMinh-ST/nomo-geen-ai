@@ -347,3 +347,32 @@ export function toKnowledgeImportItems(
     sources: artifact.sources,
   }));
 }
+
+export interface NorthVietnamDatasetBundle {
+  dataset: NorthVietnamDataset;
+  errors: string[];
+  artifacts: NorthVietnamKnowledgeArtifact[];
+  importItems: NorthVietnamKnowledgeItemExport[];
+}
+
+/** Validate raw Bắc Bộ data and build its deterministic artifacts/export rows. */
+export function prepareNorthVietnamDataset(
+  rawSources: unknown,
+  rawSpecies: unknown,
+  rawDiseases: unknown,
+): NorthVietnamDatasetBundle {
+  const result = validateNorthVietnamDataset(
+    rawSources,
+    rawSpecies,
+    rawDiseases,
+  );
+  const artifacts =
+    result.errors.length === 0
+      ? buildNorthVietnamArtifacts(result.dataset)
+      : [];
+  return {
+    ...result,
+    artifacts,
+    importItems: toKnowledgeImportItems(artifacts),
+  };
+}

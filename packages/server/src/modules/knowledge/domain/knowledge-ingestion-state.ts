@@ -1,4 +1,4 @@
-import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 
 export const KNOWLEDGE_INGESTION_STATUSES = [
   'PENDING',

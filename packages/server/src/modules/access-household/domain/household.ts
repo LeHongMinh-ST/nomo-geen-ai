@@ -15,7 +15,7 @@ import {
   parseHouseholdGoalList,
   parseSensitiveGroupList,
   type SensitiveGroup,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 
 export const TEXT_SCALES = ['normal', 'large'] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];

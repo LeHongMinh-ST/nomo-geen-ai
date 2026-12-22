@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
-import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   serviceUnavailable,
 } from '../../../shared/errors/domain-error.js';
+import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import { assertValidVector } from '../../../shared/vector/vector.util.js';
 import type {
   ActiveChunkStatus,

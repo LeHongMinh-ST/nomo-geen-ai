@@ -1,15 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {
-  CaptureCommit,
   CaptureSession,
   CaptureTurn,
-  EntityDraft,
-  EventType,
   OutputType,
   Prisma,
-  SafetyCheck,
-  SafetyWindow,
 } from '@prisma/client';
 import type {
   CaptureDraftInput,
@@ -28,7 +23,7 @@ import {
   HOUSEHOLD_PROFILE_FIELDS,
   HOUSEHOLD_PROFILE_MAX_CHIPS,
   HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -46,7 +41,6 @@ import type {
   BundleDraft,
   CreatedRef,
 } from '../../farm-records/domain/farm-records.contract.js';
-import { assertEventAllowed } from '../../farm-records/domain/farm-records.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import {
   ReferenceCatalogService,
@@ -62,38 +56,34 @@ import {
 import {
   type CaptureIntentCode,
   type CaptureSessionContext,
-  speciesCatalogStatus,
 } from '../domain/capture.types.js';
+import {
+  interpretHouseholdReply,
+  refreshMissingRequired,
+  summarizeHouseholdDrafts,
+  validateCaptureDrafts,
+} from '../domain/capture-flow.js';
 import { assertTransition } from '../domain/capture-state-machine.js';
+import { isAllowedIntent } from '../domain/draft-validator.js';
 import {
-  askForMissingSlot,
-  assertValidDrafts,
-  assertValidHouseholdLocations,
-  computeMissingRequired,
-  isAllowedIntent,
-  recomputeMissingRequired,
-} from '../domain/draft-validator.js';
-import {
-  askedSlotFromTurns,
-  countQuestionTurns,
   type ExistingHouseholdProfile,
   type HouseholdProfileFieldFocus,
-  hasDeferredSlot,
-  householdIntentOf,
-  isCancelReplyText,
-  isDeferReplyText,
-  markSlotDeferred,
-  nextHouseholdQuestionSlot,
-  questionLimitForIntent,
-  resolveHouseholdProfileFieldSelection,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 
+import { recordCareTaskApplication } from './capture-application-recorder.js';
 import { CaptureDraftBuilder } from './capture-draft-builder.js';
 import {
-  asArray,
+  householdProvinceHint,
+  householdSnapshot,
+  latestAssistantOptions,
+  missingSlotLabels,
+  presentCaptureCommit,
+  presentCaptureSession,
+} from './capture-presenters.js';
+import { askForMissingSlot } from './capture-prompts.js';
+import {
   asRecord,
-  asStringArray,
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
   carePlanUnitId,
@@ -107,17 +97,8 @@ import {
   setNestedValue,
   setProfileDraftField,
   siteDraftForUnit,
+  speciesCatalogStatus,
 } from './capture-support.js';
-
-const CARE_TASK_APPLICATION_EVENTS: Record<string, EventType> = {
-  fertilize: 'FERTILIZING',
-  fertilizing: 'FERTILIZING',
-  spray: 'PESTICIDE_APPLICATION',
-  pesticide_application: 'PESTICIDE_APPLICATION',
-  vaccination: 'VACCINATION',
-  vaccine: 'VACCINATION',
-  medicine: 'PESTICIDE_APPLICATION',
-};
 
 @Injectable()
 export class CaptureService {
@@ -147,42 +128,6 @@ export class CaptureService {
     );
   }
 
-  private async householdSnapshot(
-    householdId: string,
-  ): Promise<ExistingHouseholdProfile> {
-    const { household } = await this.households.getHousehold(householdId);
-    return {
-      displayName: household.displayName,
-      provinceCode: household.provinceCode,
-      communeCode: household.communeCode,
-      goals: household.goals ?? [],
-      sensitiveGroups: household.sensitiveGroups ?? [],
-    };
-  }
-
-  private latestAskedSlot(turns: CaptureTurn[]): string | undefined {
-    return askedSlotFromTurns(
-      turns.map((turn) => ({
-        role: turn.role,
-        extractedSlots: turn.extractedSlots,
-      })),
-    );
-  }
-
-  private missingSlotLabels(missing: string[]): string {
-    const labels: Record<string, string> = {
-      householdLocation: 'địa bàn (tỉnh/thành và xã/phường)',
-      householdProfileUpdate: 'nội dung cần sửa',
-      species: 'loài cây/con',
-      productionStart: 'ngày bắt đầu',
-      productionScale: 'quy mô',
-      displayName: 'họ tên',
-      goals: 'mục tiêu',
-      sensitiveGroups: 'nhóm cần chú ý',
-    };
-    return [...new Set(missing.map((slot) => labels[slot] ?? slot))].join(', ');
-  }
-
   private async respondWithPlan(
     actor: { householdId: string },
     session: CaptureSession,
@@ -203,20 +148,27 @@ export class CaptureService {
       input;
     const missing = [...input.missing];
     const sessionId = session.id;
-    const householdIntent = householdIntentOf(nextDrafts);
-    const qLimit = questionLimitForIntent(householdIntent);
+    const summary = summarizeHouseholdDrafts({
+      drafts: nextDrafts,
+      turns: turns.map((turn) => ({
+        role: turn.role,
+        extractedSlots: turn.extractedSlots,
+      })),
+      existingHousehold,
+      includeOptional: qAsked > 0,
+    });
+    const householdIntent = summary.intent;
+    const qLimit = summary.questionLimit;
 
     if (householdIntent && qLimit !== null) {
-      const candidate =
-        input.pendingField ??
-        nextHouseholdQuestionSlot(nextDrafts, existingHousehold, qAsked > 0);
+      const candidate = input.pendingField ?? summary.nextSlot;
       if (candidate && qAsked < qLimit) {
         const options = await this.optionsForMissing(
           actor.householdId,
           [candidate, ...missing],
           carePlanUnitId(nextDrafts),
           speciesHints,
-          this.householdProvinceHint(nextDrafts, existingHousehold),
+          householdProvinceHint(nextDrafts, existingHousehold),
         );
         const prompt = askForMissingSlot([candidate], options);
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
@@ -239,7 +191,7 @@ export class CaptureService {
           existingHousehold.displayName,
           { slot: candidate },
         );
-        return this.present(
+        return presentCaptureSession(
           updated,
           await this.repo.listTurns(sessionId),
           saved,
@@ -247,13 +199,12 @@ export class CaptureService {
         );
       }
       if (missing.length > 0) {
+        const deferredSlots = new Set(summary.deferredSlots);
         const deferredMissing = missing.every((slot) =>
-          hasDeferredSlot(nextDrafts, slot),
+          deferredSlots.has(slot),
         );
-        const remaining = missing.filter(
-          (slot) => !hasDeferredSlot(nextDrafts, slot),
-        );
-        const labels = this.missingSlotLabels(
+        const remaining = missing.filter((slot) => !deferredSlots.has(slot));
+        const labels = missingSlotLabels(
           deferredMissing
             ? missing
             : remaining.length > 0
@@ -270,7 +221,7 @@ export class CaptureService {
               remaining.length > 0 ? remaining : missing,
               carePlanUnitId(nextDrafts),
               speciesHints,
-              this.householdProvinceHint(nextDrafts, existingHousehold),
+              householdProvinceHint(nextDrafts, existingHousehold),
             );
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
@@ -291,7 +242,7 @@ export class CaptureService {
           options,
           existingHousehold.displayName,
         );
-        return this.present(
+        return presentCaptureSession(
           updated,
           await this.repo.listTurns(sessionId),
           saved,
@@ -322,7 +273,7 @@ export class CaptureService {
         [],
         existingHousehold.displayName,
       );
-      return this.present(
+      return presentCaptureSession(
         updated,
         await this.repo.listTurns(sessionId),
         saved,
@@ -337,7 +288,7 @@ export class CaptureService {
             missing,
             carePlanUnitId(nextDrafts),
             speciesHints,
-            this.householdProvinceHint(nextDrafts, existingHousehold),
+            householdProvinceHint(nextDrafts, existingHousehold),
           )
         : [];
     if (missing.length === 0) {
@@ -365,7 +316,7 @@ export class CaptureService {
         [],
         existingHousehold.displayName,
       );
-      return this.present(
+      return presentCaptureSession(
         updated,
         await this.repo.listTurns(sessionId),
         saved,
@@ -396,7 +347,7 @@ export class CaptureService {
       missingPrompt.options,
       existingHousehold.displayName,
     );
-    return this.present(
+    return presentCaptureSession(
       updated,
       await this.repo.listTurns(sessionId),
       saved,
@@ -420,7 +371,7 @@ export class CaptureService {
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
-    return this.present(session, [], []);
+    return presentCaptureSession(session, [], []);
   }
 
   async createProposalSession(
@@ -432,12 +383,18 @@ export class CaptureService {
       question: string;
     },
   ) {
-    const existingHousehold = await this.householdSnapshot(actor.householdId);
-    assertValidDrafts(input.drafts, {
-      allowMissingRequired: true,
-      existingHousehold,
+    const existingHousehold = await householdSnapshot(
+      this.households,
+      actor.householdId,
+    );
+    await validateCaptureDrafts(input.drafts, {
+      draftValidation: {
+        allowMissingRequired: true,
+        existingHousehold,
+      },
+      locationPairExists: (provinceCode, communeCode) =>
+        this.catalog.isLocationPairValid(provinceCode, communeCode),
     });
-    await this.assertHouseholdLocations(input.drafts);
     await this.assertConversationOwned(actor.householdId, input.conversationId);
     const ttlMinutes =
       this.config.get<number>('CAPTURE_SESSION_TTL_MINUTES') ?? 60;
@@ -454,8 +411,11 @@ export class CaptureService {
     for (const draft of input.drafts) {
       draft.status = 'AWAITING_CONFIRM';
     }
-    recomputeMissingRequired(input.drafts, existingHousehold);
-    const missing = computeMissingRequired(input.drafts);
+    const missing = refreshMissingRequired(input.drafts, existingHousehold);
+    const summary = summarizeHouseholdDrafts({
+      drafts: input.drafts,
+      existingHousehold,
+    });
     if (missing.length > 0) {
       const savedDrafts = await this.persistDrafts(
         session.id,
@@ -467,10 +427,7 @@ export class CaptureService {
         draftVersion: 1,
         lastActivityAt: new Date(),
       });
-      const candidate = householdIntentOf(input.drafts)
-        ? nextHouseholdQuestionSlot(input.drafts, existingHousehold)
-        : null;
-      const slot = candidate ?? missing[0] ?? '';
+      const slot = summary.nextSlot ?? missing[0] ?? '';
       const prompt = askForMissingSlot(
         [slot],
         await this.optionsForMissing(
@@ -478,7 +435,7 @@ export class CaptureService {
           [slot, ...missing],
           carePlanUnitId(input.drafts),
           [],
-          this.householdProvinceHint(input.drafts, existingHousehold),
+          householdProvinceHint(input.drafts, existingHousehold),
         ),
       );
       await this.appendAssistant(
@@ -487,9 +444,9 @@ export class CaptureService {
         prompt.question,
         prompt.options,
         existingHousehold.displayName,
-        householdIntentOf(input.drafts) ? { slot } : undefined,
+        summary.intent ? { slot } : undefined,
       );
-      return this.present(
+      return presentCaptureSession(
         updated,
         await this.repo.listTurns(session.id),
         savedDrafts,
@@ -513,7 +470,7 @@ export class CaptureService {
       [],
       existingHousehold.displayName,
     );
-    return this.present(
+    return presentCaptureSession(
       updated,
       await this.repo.listTurns(session.id),
       savedDrafts,
@@ -600,7 +557,7 @@ export class CaptureService {
       this.repo.listTurns(sessionId),
       this.repo.listDrafts(sessionId),
     ]);
-    return this.present(current, turns, drafts);
+    return presentCaptureSession(current, turns, drafts);
   }
 
   async submitTurn(
@@ -646,7 +603,7 @@ export class CaptureService {
     }
 
     const turns = await this.repo.listTurns(sessionId);
-    const previousOptions = this.latestAssistantOptions(turns);
+    const previousOptions = latestAssistantOptions(turns);
     const currentDrafts = await this.repo.listDrafts(sessionId);
     const modality = input.modality ?? (input.transcript ? 'VOICE' : 'TEXT');
     const text = (
@@ -662,7 +619,10 @@ export class CaptureService {
       );
     }
 
-    const existingHousehold = await this.householdSnapshot(actor.householdId);
+    const existingHousehold = await householdSnapshot(
+      this.households,
+      actor.householdId,
+    );
     if (!turnOptions?.skipUserTurn) {
       await this.repo.addTurn({
         sessionId,
@@ -684,13 +644,6 @@ export class CaptureService {
       units,
     );
     const source = modality === 'VOICE' ? 'user_voice' : 'user_text';
-    const askedSlot = this.latestAskedSlot(turns);
-    const qAsked = countQuestionTurns(
-      turns.map((turn) => ({
-        role: turn.role,
-        extractedSlots: turn.extractedSlots,
-      })),
-    );
     let nextDrafts: CaptureDraftInput[] = draftsToInputs(currentDrafts);
     let warnings: string[] = [];
     let changed = false;
@@ -699,7 +652,17 @@ export class CaptureService {
     let options: Array<{ value: string; label: string }> = [];
     let skipHandled = false;
     let pendingField: HouseholdProfileFieldFocus | undefined;
-    const preMissing = computeMissingRequired(nextDrafts);
+    const turnSummary = summarizeHouseholdDrafts({
+      drafts: nextDrafts,
+      turns: turns.map((turn) => ({
+        role: turn.role,
+        extractedSlots: turn.extractedSlots,
+      })),
+      existingHousehold,
+    });
+    const askedSlot = turnSummary.askedSlot;
+    const qAsked = turnSummary.questionTurns;
+    const preMissing = turnSummary.missing;
     const expectingUpdateField =
       askedSlot === 'householdProfileUpdate' ||
       (!askedSlot && preMissing.includes('householdProfileUpdate'));
@@ -708,16 +671,14 @@ export class CaptureService {
       const chipSlotKey = String(input.chip.slot ?? '')
         .trim()
         .toLowerCase();
-      const selectedField =
-        expectingUpdateField || chipSlotKey === 'householdprofileupdate'
-          ? resolveHouseholdProfileFieldSelection(
-              input.chip.value,
-              input.chip.label,
-              previousOptions,
-            )
-          : undefined;
-      if (selectedField) {
-        pendingField = selectedField;
+      const reply = interpretHouseholdReply({
+        choice: input.chip,
+        expectingUpdateField:
+          expectingUpdateField || chipSlotKey === 'householdprofileupdate',
+        previousOptions,
+      });
+      if (reply.kind === 'SELECT_FIELD' && reply.selectedField) {
+        pendingField = reply.selectedField;
         changed = true;
       } else {
         const applied = await this.drafts.applyChip(
@@ -730,38 +691,26 @@ export class CaptureService {
         );
         if (applied) {
           changed = true;
-          recomputeMissingRequired(nextDrafts, existingHousehold);
+          refreshMissingRequired(nextDrafts, existingHousehold);
         }
       }
     } else {
-      if (nextDrafts.length > 0 && isCancelReplyText(text)) {
-        return this.cancel(actor, sessionId);
-      }
-      if (nextDrafts.length > 0 && isDeferReplyText(text)) {
-        const currentMissing = computeMissingRequired(nextDrafts);
-        const target =
-          askedSlot ??
-          currentMissing[0] ??
-          nextHouseholdQuestionSlot(nextDrafts, existingHousehold) ??
-          undefined;
-        if (target) {
-          recomputeMissingRequired(nextDrafts, existingHousehold);
-          changed = markSlotDeferred(nextDrafts, target, text);
-          skipHandled = true;
-          if (changed) recomputeMissingRequired(nextDrafts, existingHousehold);
-        }
-      }
-      if (!skipHandled && expectingUpdateField) {
-        const selectedField = resolveHouseholdProfileFieldSelection(
-          text,
-          undefined,
-          previousOptions,
-        );
-        if (selectedField) {
-          pendingField = selectedField;
-          changed = true;
-          skipHandled = true;
-        }
+      const reply = interpretHouseholdReply({
+        text,
+        drafts: nextDrafts,
+        existingHousehold,
+        askedSlot,
+        previousOptions,
+        expectingUpdateField,
+      });
+      if (reply.kind === 'CANCEL') return this.cancel(actor, sessionId);
+      if (reply.kind === 'DEFER') {
+        changed = changed || reply.changed;
+        skipHandled = true;
+      } else if (reply.kind === 'SELECT_FIELD' && reply.selectedField) {
+        pendingField = reply.selectedField;
+        changed = true;
+        skipHandled = true;
       }
       if (!skipHandled) {
         const extraction =
@@ -900,10 +849,16 @@ export class CaptureService {
     }
 
     if (nextDrafts.length > 0) {
-      recomputeMissingRequired(nextDrafts, existingHousehold);
+      refreshMissingRequired(nextDrafts, existingHousehold);
     }
-    await this.assertHouseholdLocations(nextDrafts);
-    const missing = computeMissingRequired(nextDrafts);
+    await validateCaptureDrafts(nextDrafts, {
+      locationPairExists: (provinceCode, communeCode) =>
+        this.catalog.isLocationPairValid(provinceCode, communeCode),
+    });
+    const missing = summarizeHouseholdDrafts({
+      drafts: nextDrafts,
+      existingHousehold,
+    }).missing;
     const speciesHints =
       nextDrafts.length > 0 &&
       missing.includes('species') &&
@@ -925,7 +880,7 @@ export class CaptureService {
     }
 
     const currentTurns = await this.repo.listTurns(sessionId);
-    return this.present(session, currentTurns, currentDrafts);
+    return presentCaptureSession(session, currentTurns, currentDrafts);
   }
 
   async correctField(
@@ -956,7 +911,10 @@ export class CaptureService {
       throw notFound('DRAFT_NOT_FOUND', 'Không tìm thấy bản nháp.');
     }
     const source = input.source ?? 'user_text';
-    const existingHousehold = await this.householdSnapshot(actor.householdId);
+    const existingHousehold = await householdSnapshot(
+      this.households,
+      actor.householdId,
+    );
     if (targetInput.entityType === 'HOUSEHOLD_PROFILE') {
       const isHouseholdUpdate =
         targetInput.payload.intent === 'update_household_profile';
@@ -1079,7 +1037,7 @@ export class CaptureService {
         const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
         throw badRequest(code, message);
       }
-      recomputeMissingRequired(inputs, existingHousehold);
+      refreshMissingRequired(inputs, existingHousehold);
       // Continue through the shared persist/recompute block below.
     } else if (
       input.path === 'speciesId' &&
@@ -1151,9 +1109,11 @@ export class CaptureService {
     if (input.path === 'siteId') {
       delete targetInput.payload.unitId;
     }
-    recomputeMissingRequired(inputs, existingHousehold);
-    await this.assertHouseholdLocations(inputs);
-    const missing = computeMissingRequired(inputs);
+    await validateCaptureDrafts(inputs, {
+      locationPairExists: (provinceCode, communeCode) =>
+        this.catalog.isLocationPairValid(provinceCode, communeCode),
+    });
+    const missing = refreshMissingRequired(inputs, existingHousehold);
     const state = missing.length === 0 ? 'CONFIRMING' : 'CLARIFYING';
     if (session.state !== state) assertTransition(session.state, state);
     const nextVersion = session.draftVersion + 1;
@@ -1171,11 +1131,11 @@ export class CaptureService {
     let question = '';
     let options: Array<{ value: string; label: string }> = [];
     if (missing.length > 0) {
-      const householdIntent = householdIntentOf(inputs);
-      const candidate = householdIntent
-        ? nextHouseholdQuestionSlot(inputs, existingHousehold)
-        : null;
-      const slot = candidate ?? missing[0] ?? '';
+      const summary = summarizeHouseholdDrafts({
+        drafts: inputs,
+        existingHousehold,
+      });
+      const slot = summary.nextSlot ?? missing[0] ?? '';
       const prompt = askForMissingSlot(
         [slot],
         await this.optionsForMissing(
@@ -1183,7 +1143,7 @@ export class CaptureService {
           [slot, ...missing],
           carePlanUnitId(inputs),
           [],
-          this.householdProvinceHint(inputs, existingHousehold),
+          householdProvinceHint(inputs, existingHousehold),
         ),
       );
       question = prompt.question;
@@ -1194,7 +1154,7 @@ export class CaptureService {
         question,
         options,
         existingHousehold.displayName,
-        householdIntent ? { slot } : undefined,
+        summary.intent ? { slot } : undefined,
       );
     } else {
       question = describeDrafts(inputs);
@@ -1206,7 +1166,7 @@ export class CaptureService {
         existingHousehold.displayName,
       );
     }
-    return this.present(
+    return presentCaptureSession(
       updated,
       await this.repo.listTurns(sessionId),
       updatedDrafts,
@@ -1233,7 +1193,7 @@ export class CaptureService {
           'Idempotency key đã được dùng cho phiên khác.',
         );
       }
-      return this.presentCommit(existing);
+      return presentCaptureCommit(existing);
     }
 
     const session = await this.requireSession(actor, sessionId);
@@ -1264,8 +1224,11 @@ export class CaptureService {
       goals: household.goals ?? [],
       sensitiveGroups: household.sensitiveGroups ?? [],
     };
-    assertValidDrafts(drafts, { existingHousehold });
-    await this.assertHouseholdLocations(drafts);
+    await validateCaptureDrafts(drafts, {
+      draftValidation: { existingHousehold },
+      locationPairExists: (provinceCode, communeCode) =>
+        this.catalog.isLocationPairValid(provinceCode, communeCode),
+    });
 
     const applicationDrafts = drafts.filter(
       (draft) => draft.payload.intent === 'record_input_application',
@@ -1687,7 +1650,7 @@ export class CaptureService {
       if (drafts.some((draft) => draft.entityType === 'CARE_PLAN')) {
         await this.carePlanning.triggerDueReminders();
       }
-      return this.presentCommit(commit);
+      return presentCaptureCommit(commit);
     } catch (error) {
       if (
         error instanceof DomainError &&
@@ -1698,7 +1661,7 @@ export class CaptureService {
       if (isUniqueViolation(error)) {
         const raced = await this.repo.findCommitByKey(input.idempotencyKey);
         if (raced && raced.householdId === actor.householdId) {
-          return this.presentCommit(raced);
+          return presentCaptureCommit(raced);
         }
         if (raced) {
           throw notFound(
@@ -1729,265 +1692,17 @@ export class CaptureService {
       note?: string;
     },
   ) {
-    const productKey = input.productKey.trim();
-    if (!productKey) {
-      throw badRequest(
-        'PRODUCT_REQUIRED',
-        'Cần sản phẩm đã được duyệt trong danh mục.',
-      );
-    }
-    const appliedAtInput = input.appliedAt.trim();
-    if (!appliedAtInput) {
-      throw badRequest('APPLIED_AT_REQUIRED', 'Cần thời điểm sử dụng.');
-    }
-    const resolved = await this.carePlanning.resolveTaskForApplication(
-      actor.householdId,
-      taskId,
-      input.idempotencyKey,
-    );
-    if (resolved.replayed) {
-      const event = resolved.event;
-      return {
-        task: {
-          id: resolved.task.id,
-          status: resolved.task.status,
-          completedEventId: resolved.task.completedEventId,
-          completedAt: resolved.task.completedAt?.toISOString() ?? null,
-          version: resolved.task.version,
-        },
-        event: event
-          ? {
-              id: event.id,
-              eventType: event.eventType,
-              occurredAt: event.occurredAt.toISOString(),
-              unitId: event.unitId,
-              siteId: event.siteId,
-            }
-          : null,
-        checkId: null,
-        windowId: null,
-        replayed: true,
-      };
-    }
-    const eventType =
-      CARE_TASK_APPLICATION_EVENTS[resolved.task.taskType.trim().toLowerCase()];
-    if (!eventType) {
-      throw badRequest(
-        'CARE_TASK_APPLICATION_UNSUPPORTED',
-        'Loại việc chăm sóc này không hỗ trợ ghi nhận bón/phun/tiêm.',
-        { taskType: resolved.task.taskType },
-      );
-    }
-    const actionType = input.actionType?.trim().toUpperCase() || eventType;
-    const prepared = await this.safety.evaluateForCapture(actor.householdId, {
-      unitId: resolved.unit.id,
-      siteId: resolved.unit.siteId,
-      productKey,
-      ...(input.productVersion !== undefined
-        ? { productVersion: input.productVersion }
-        : {}),
-      ...(input.quantity?.trim() ? { quantity: input.quantity.trim() } : {}),
-      ...(input.outputType ? { outputType: input.outputType } : {}),
-      appliedAt: appliedAtInput,
-      actionType,
-    });
-    const blockingReasons: string[] = [
-      REASON.PRODUCT_REQUIRED,
-      REASON.PRODUCT_NOT_FOUND,
-      REASON.PRODUCT_NOT_APPROVED,
-      REASON.APPLIED_AT_REQUIRED,
-      REASON.OUTPUT_TYPE_REQUIRED,
-      REASON.TARGET_USE_MISSING,
-      REASON.WITHHOLD_DAYS_MISSING,
-    ];
-    if (
-      prepared.decision.verdict === 'C' ||
-      prepared.decision.reasonCodes.some((code) =>
-        blockingReasons.includes(code),
-      )
-    ) {
-      const rejected = await this.safety.recordRejectedCheck(actor, {
-        unitId: resolved.unit.id,
-        siteId: resolved.unit.siteId,
-        actionType,
-        prepared,
-      });
-      if (prepared.decision.verdict === 'C') {
-        throw unprocessable(
-          'SAFETY_CONTRAINDICATED',
-          'Sản phẩm bị chống chỉ định cho đối tượng/sản phẩm thu hoạch này; không ghi nhận bón/phun.',
-          {
-            checkId: rejected.id,
-            verdict: rejected.verdict,
-            reasonCodes: rejected.reasonCodes,
-          },
-        );
-      }
-      throw badRequest(
-        'SAFETY_DATA_REQUIRED',
-        'Thiếu dữ liệu an toàn bắt buộc hoặc sản phẩm chưa được duyệt; chưa ghi nhận bón/phun.',
-        {
-          checkId: rejected.id,
-          verdict: rejected.verdict,
-          reasonCodes: rejected.reasonCodes,
-        },
-      );
-    }
-    const appliedAt = prepared.decision.appliedAt ?? new Date(appliedAtInput);
-    const timePrecision = prepared.decision.timePrecision ?? 'DAY';
-    const eventId = uuidv7();
-    const now = new Date();
-    const productVersion =
-      prepared.decision.productVersion ?? input.productVersion ?? null;
-    const eventPayload = {
-      intent: 'record_input_application',
-      productKey: prepared.decision.productKey ?? productKey,
-      productVersion,
-      productText: prepared.product?.name ?? productKey,
-      outputType: prepared.decision.outputType ?? input.outputType ?? null,
-      appliedAt: appliedAt.toISOString(),
-      timePrecision,
-      quantity: input.quantity?.trim() || null,
-      careTaskId: resolved.task.id,
-      taskId: resolved.task.id,
-      note: input.note?.trim() || `Hoàn thành việc: ${resolved.task.title}`,
-    };
-    assertEventAllowed(eventType, eventPayload);
-    try {
-      const { check, window } = await this.prisma.$transaction(async (tx) => {
-        const event = await tx.eventLog.create({
-          data: {
-            id: eventId,
-            householdId: actor.householdId,
-            unitId: resolved.unit.id,
-            siteId: resolved.unit.siteId,
-            eventType,
-            occurredAt: appliedAt,
-            timePrecision,
-            source: 'MANUAL',
-            payload: eventPayload as Prisma.InputJsonValue,
-            createdBy: actor.accountId,
-          },
-        });
-        const safetyCheck = await this.safety.recordApplicationCheck(
-          tx,
-          actor.accountId,
-          {
-            householdId: actor.householdId,
-            unitId: resolved.unit.id,
-            siteId: resolved.unit.siteId,
-            checkType: 'PRE_ACTION',
-            actionType,
-            sourceEventId: event.id,
-            prepared,
-          },
-        );
-        const safetyWindow = await this.safety.openWindowForApplication(tx, {
-          householdId: actor.householdId,
-          unitId: resolved.unit.id,
-          sourceEventId: event.id,
-          prepared,
-        });
-        await this.carePlanning.completeTaskFromApplication(tx, {
-          householdId: actor.householdId,
-          actorId: actor.accountId,
-          taskId: resolved.task.id,
-          eventId: event.id,
-          idempotencyKey: input.idempotencyKey,
-          completedAt: now,
-        });
-        await this.emitApplicationSafetyOutbox(tx, {
-          householdId: actor.householdId,
-          eventId: event.id,
-          unitId: resolved.unit.id,
-          siteId: resolved.unit.siteId,
-          check: safetyCheck,
-          window: safetyWindow,
-          prepared,
-        });
-        return { check: safetyCheck, window: safetyWindow };
-      });
-      return {
-        task: {
-          id: resolved.task.id,
-          status: 'DONE',
-          completedEventId: eventId,
-          completedAt: now.toISOString(),
-          version: resolved.task.version + 1,
-        },
-        event: {
-          id: eventId,
-          eventType,
-          occurredAt: appliedAt.toISOString(),
-          unitId: resolved.unit.id,
-          siteId: resolved.unit.siteId,
-        },
-        checkId: check.id,
-        windowId: window?.id ?? null,
-        replayed: false,
-      };
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw conflict(
-          'IDEMPOTENCY_KEY_REUSED',
-          'Idempotency key đã được dùng cho việc khác.',
-        );
-      }
-      throw error;
-    }
-  }
-
-  private async emitApplicationSafetyOutbox(
-    tx: Prisma.TransactionClient,
-    input: {
-      householdId: string;
-      eventId: string;
-      unitId: string;
-      siteId: string | null;
-      check: SafetyCheck;
-      window: SafetyWindow | null;
-      prepared: PreparedApplication;
-    },
-  ): Promise<void> {
-    const decision = input.prepared.decision;
-    await this.outbox.add(tx, {
-      type: 'safety.application.recorded',
-      aggregateId: input.eventId,
-      householdId: input.householdId,
-      payload: {
-        eventId: input.eventId,
-        checkId: input.check.id,
-        unitId: input.unitId,
-        siteId: input.siteId,
-        outputType: decision.outputType ?? null,
-        productKey: decision.productKey ?? null,
-        productVersion: decision.productVersion ?? null,
-        appliedAt: decision.appliedAt ? decision.appliedAt.toISOString() : null,
-        withholdDays: decision.withholdDays ?? null,
-        verdict: input.check.verdict,
-        reasonCodes: input.check.reasonCodes,
+    return recordCareTaskApplication(
+      {
+        prisma: this.prisma,
+        outbox: this.outbox,
+        carePlanning: this.carePlanning,
+        safety: this.safety,
       },
-    });
-    if (input.window) {
-      await this.outbox.add(tx, {
-        type: 'safety.window.opened',
-        aggregateId: input.window.id,
-        householdId: input.householdId,
-        payload: {
-          windowId: input.window.id,
-          sourceEventId: input.eventId,
-          eventId: input.eventId,
-          unitId: input.unitId,
-          outputType: input.window.outputType,
-          productKey: input.window.productKey,
-          productVersion: input.window.productVersion,
-          withholdDays: input.window.withholdDays,
-          appliedAt: input.window.appliedAt.toISOString(),
-          safeFrom: input.window.safeFrom.toISOString(),
-          policyVersion: input.window.policyVersion,
-        },
-      });
-    }
+      actor,
+      taskId,
+      input,
+    );
   }
 
   async cancel(actor: { householdId: string }, sessionId: string) {
@@ -2008,25 +1723,6 @@ export class CaptureService {
       await this.repo.updateDraft(draft.id, { status: 'DISCARDED' });
     }
     return this.getSession(actor, sessionId);
-  }
-
-  private householdProvinceHint(
-    drafts: CaptureDraftInput[],
-    existing?: ExistingHouseholdProfile,
-  ): string | undefined {
-    const householdDraft = drafts.find(
-      (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
-    );
-    const draftProvince =
-      typeof householdDraft?.payload.provinceCode === 'string'
-        ? householdDraft.payload.provinceCode.trim()
-        : '';
-    if (draftProvince) return draftProvince.toUpperCase();
-    const existingProvince =
-      typeof existing?.provinceCode === 'string'
-        ? existing.provinceCode.trim()
-        : '';
-    return existingProvince ? existingProvince.toUpperCase() : undefined;
   }
 
   private async optionsForMissing(
@@ -2161,24 +1857,6 @@ export class CaptureService {
     return cleaned;
   }
 
-  private latestAssistantOptions(
-    turns: CaptureTurn[],
-  ): Array<{ value: string; label: string }> {
-    const latest = [...turns]
-      .reverse()
-      .find((turn) => turn.role === 'ASSISTANT');
-    const meta = asRecord(latest?.extractedSlots);
-    if (!Array.isArray(meta.options)) return [];
-    return meta.options
-      .map((option) => asRecord(option))
-      .filter((option) => Object.keys(option).length > 0)
-      .map((option) => ({
-        value: String(option.value ?? ''),
-        label: String(option.label ?? option.value ?? ''),
-      }))
-      .filter((option) => option.value || option.label);
-  }
-
   private async loadUnits(householdId: string) {
     const units = await this.records.listUnits(householdId);
     return units.map((unit) => ({
@@ -2262,14 +1940,6 @@ export class CaptureService {
     });
   }
 
-  private async assertHouseholdLocations(
-    drafts: CaptureDraftInput[],
-  ): Promise<void> {
-    await assertValidHouseholdLocations(drafts, (provinceCode, communeCode) =>
-      this.catalog.isLocationPairValid(provinceCode, communeCode),
-    );
-  }
-
   private async draftVersionConflict(sessionId: string) {
     const latestSession = await this.repo.findSessionById(sessionId);
     if (!latestSession) {
@@ -2287,7 +1957,7 @@ export class CaptureService {
       'Bản nháp đã thay đổi. Vui lòng xem lại trước khi lưu.',
       {
         currentDraftVersion: latestSession.draftVersion,
-        latestSession: this.present(latestSession, turns, drafts),
+        latestSession: presentCaptureSession(latestSession, turns, drafts),
       },
     );
   }
@@ -2319,68 +1989,5 @@ export class CaptureService {
       });
     }
     return session;
-  }
-
-  private present(
-    session: CaptureSession,
-    turns: CaptureTurn[],
-    drafts: EntityDraft[],
-    latestAssistantQuestion?: string,
-  ) {
-    const latestAssistant = [...turns]
-      .reverse()
-      .find((turn) => turn.role === 'ASSISTANT');
-    const assistantMeta = asRecord(latestAssistant?.extractedSlots);
-    return {
-      sessionId: session.id,
-      state: session.state,
-      draftVersion: session.draftVersion,
-      schemaVersion: session.schemaVersion,
-      conversationId: session.conversationId,
-      context: asRecord(session.context),
-      expiresAt: session.expiresAt,
-      discardReason: session.discardReason,
-      assistantQuestion:
-        latestAssistantQuestion ?? latestAssistant?.assistantQuestion ?? null,
-      options: Array.isArray(assistantMeta.options)
-        ? assistantMeta.options
-        : [],
-      drafts: drafts.map((draft) => ({
-        draftId: draft.id,
-        operation: draft.operation,
-        entityType: draft.entityType,
-        targetId: draft.targetId,
-        baseVersion: draft.baseVersion,
-        payload: asRecord(draft.payload),
-        fieldProvenance: asArray(draft.fieldProvenance),
-        missingRequired: asStringArray(draft.missingRequired),
-        missingRecommended: asStringArray(draft.missingRecommended),
-        warnings: asStringArray(draft.warnings),
-        status: draft.status,
-      })),
-      turns: turns.map((turn) => ({
-        turnId: turn.id,
-        role: turn.role,
-        modality: turn.modality,
-        text: turn.normalizedText ?? turn.transcript ?? null,
-        assistantQuestion: turn.assistantQuestion ?? null,
-        createdAt: turn.createdAt,
-      })),
-    };
-  }
-
-  private presentCommit(commit: CaptureCommit) {
-    return {
-      commitId: commit.id,
-      sessionId: commit.sessionId,
-      status: commit.status,
-      createdRefs: asArray(commit.createdRefs),
-      idempotencyKey: commit.idempotencyKey,
-      accountId: commit.accountId,
-      policyVersion: commit.policyVersion,
-      promptVersion: commit.promptVersion,
-      kbVersion: commit.kbVersion,
-      committedAt: commit.committedAt,
-    };
   }
 }

@@ -1,4 +1,4 @@
-import type { EmbeddingDescriptor } from '../../../shared/ai/embedding.types.js';
+import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import type { KnowledgeSource } from './knowledge.js';
 
 export const KNOWLEDGE_SEARCH_PORT = Symbol('KNOWLEDGE_SEARCH_PORT');

@@ -11,19 +11,17 @@ import {
   RERANKER_PORT,
 } from '../../ai-gateway/domain/ai.tokens.js';
 import {
-  chatTextOfContent,
   isKnowledgeItemEffective,
-  isKnowledgeNamedIn,
-  type KnowledgeScope,
   type KnowledgeSource,
-  relevanceScore,
-  scopeMatches,
-  scopeSpecificity,
 } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,
   type KnowledgeRepository,
 } from '../domain/knowledge.repository.js';
+import {
+  prepareKnowledgeQueryItems,
+  rankKnowledgeFallback,
+} from '../domain/knowledge-query.js';
 import {
   type ChunkIndexHit,
   KNOWLEDGE_CHUNK_INDEX_PORT,
@@ -35,30 +33,6 @@ import {
   type KnowledgeSearchResult,
   type RetrievedKnowledgeChunk,
 } from '../domain/knowledge-search.port.js';
-
-function isInQueryScope(
-  item: { title: string; content: unknown; scope: unknown },
-  query: KnowledgeSearchQuery,
-): boolean {
-  const scope = item.scope as KnowledgeScope;
-  const region = {
-    regionCode: query.regionCode,
-    communeCode: query.communeCode,
-    question: query.question,
-  };
-  const matchesAny = (speciesIds: string[]) =>
-    speciesIds.some((speciesId) =>
-      scopeMatches(scope, { ...region, speciesId }),
-    );
-  if (!scope.speciesIds?.length) return scopeMatches(scope, region);
-  if (query.speciesIds?.length) return matchesAny(query.speciesIds);
-  if (query.unknownSpecies) return false;
-  return (
-    matchesAny(query.likelySpeciesIds ?? []) ||
-    (scopeMatches({ ...scope, speciesIds: undefined }, region) &&
-      isKnowledgeNamedIn(query.question, item))
-  );
-}
 
 interface RankedCandidate {
   chunk: RetrievedKnowledgeChunk;
@@ -84,11 +58,15 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     const startedAt = Date.now();
     const approved = await this.repo.findApprovedItems();
     const now = this.clock?.now() ?? new Date();
-    const allowed = approved.filter((item) => {
-      if (item.status !== 'APPROVED') return false;
-      if (!isKnowledgeItemEffective(item, now)) return false;
-      return isInQueryScope(item, query);
-    });
+    const eligible = approved.filter(
+      (item) =>
+        item.status === 'APPROVED' && isKnowledgeItemEffective(item, now),
+    );
+    const scoped = prepareKnowledgeQueryItems(eligible, query);
+    const allowed = scoped.map((entry) => entry.item);
+    const specificityByItem = new Map(
+      scoped.map((entry) => [entry.item.id, entry.specificity]),
+    );
     if (allowed.length === 0) {
       return {
         chunks: [],
@@ -183,12 +161,6 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
       );
     }
 
-    const specificityByItem = new Map(
-      allowed.map((item) => [
-        item.id,
-        scopeSpecificity(item.scope as KnowledgeScope),
-      ]),
-    );
     const fused = new Map<
       string,
       {
@@ -353,38 +325,23 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     diagnostics: KnowledgeSearchDiagnostics,
     startedAt = Date.now(),
   ): KnowledgeSearchResult {
-    const ranked = allowed
-      .map((item) => ({
-        item,
-        score: relevanceScore(query.question, {
-          title: item.title,
-          summary: item.summary,
-          content: item.content,
-        }),
-        specificity: scopeSpecificity(item.scope as KnowledgeScope),
-      }))
-      .filter((entry) => entry.score > 0)
-      .sort(
-        (left, right) =>
-          right.score - left.score ||
-          left.specificity - right.specificity ||
-          right.item.version - left.item.version,
-      )
-      .slice(0, limit);
-    const chunks: RetrievedKnowledgeChunk[] = ranked.map(({ item, score }) => ({
-      chunkId: `legacy:${item.id}@${item.version}`,
-      knowledgeItemId: item.id,
-      version: item.version,
-      title: item.title,
-      summary: item.summary,
-      excerpt: `${item.summary}\n${chatTextOfContent(item.content)}`.trim(),
-      kind: item.kind,
-      status: item.status,
-      sources: asSources(item.sources),
-      scope: asScope(item.scope),
-      updatedAt: isoDate(item.updatedAt),
-      score,
-    }));
+    const ranked = rankKnowledgeFallback(allowed, query.question, limit);
+    const chunks: RetrievedKnowledgeChunk[] = ranked.map(
+      ({ item, score, excerpt }) => ({
+        chunkId: `legacy:${item.id}@${item.version}`,
+        knowledgeItemId: item.id,
+        version: item.version,
+        title: item.title,
+        summary: item.summary,
+        excerpt,
+        kind: item.kind,
+        status: item.status,
+        sources: asSources(item.sources),
+        scope: asScope(item.scope),
+        updatedAt: isoDate(item.updatedAt),
+        score,
+      }),
+    );
     if (process.env.NODE_ENV !== 'test') {
       this.logger.debug(
         JSON.stringify({

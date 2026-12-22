@@ -10,7 +10,7 @@ import {
   resolveHouseholdGoalInput,
   resolveSensitiveGroupInput,
   SENSITIVE_GROUP_LABELS,
-} from '../../../shared/household-profile.js';
+} from '../../../shared/household/household-profile.js';
 import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
 import {
   normalizeText,
@@ -49,6 +49,12 @@ export interface BuildContext {
     domain: string;
     site: { id: string; name: string; type: string };
   }>;
+}
+
+export function speciesCatalogStatus(
+  resolvedFromCatalog: boolean,
+): 'VERIFIED' | 'UNVERIFIED' {
+  return resolvedFromCatalog ? 'VERIFIED' : 'UNVERIFIED';
 }
 
 export const SITE_TYPE_LABEL: Record<string, string> = {

@@ -9,7 +9,7 @@ import { configureApp } from '../../../../shared/config/configure-app.js';
 import {
   HOUSEHOLD_GOALS,
   SENSITIVE_GROUPS,
-} from '../../../../shared/household-profile.js';
+} from '../../../../shared/household/household-profile.js';
 import { HouseholdService } from '../../application/household.service.js';
 import { HouseholdController } from '../household.controller.js';
 

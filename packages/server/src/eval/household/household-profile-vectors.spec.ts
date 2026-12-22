@@ -13,7 +13,7 @@ import {
   HOUSEHOLD_PROFILE_SCHEMA_VERSION,
   HOUSEHOLD_PROFILE_SLOTS,
   SENSITIVE_GROUPS,
-} from '../../shared/household-profile.js';
+} from '../../shared/household/household-profile.js';
 import { extractHouseholdSlots } from '../../shared/text/slot-extraction.js';
 
 interface VectorExpected {

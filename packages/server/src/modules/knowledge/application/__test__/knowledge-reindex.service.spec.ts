@@ -1,7 +1,7 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { EmbeddingDescriptor } from '../../../../shared/ai/embedding.types.js';
 import type { Clock } from '../../../../shared/clock/clock.js';
+import type { EmbeddingDescriptor } from '../../../../shared/vector/embedding.types.js';
 import type { AiRoutingConfigService } from '../../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import { KNOWLEDGE_CHUNKER_VERSION } from '../../domain/knowledge-chunker.js';

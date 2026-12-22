@@ -39,15 +39,13 @@ import {
   CARE_POLICY_VERSION,
   type CareForecastDay,
   careTaskActions,
-  careTemplateMatchesLocation,
-  careTemplateMatchesUnit,
+  careTemplateMatches,
   eventTypeForCareTask,
-  generateCareTasks,
+  generateCareTasksForTemplate,
   isPreHarvestCareTaskType,
-  parseCareTemplate,
-  parseDailyForecast,
 } from '../domain/care-planning.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
+import { parseDailyForecast } from './care-forecast.js';
 import { CareReminderScheduler } from './care-reminder.scheduler.js';
 import { vietnamDayRangeUtc } from './care-reminder-time.js';
 
@@ -141,10 +139,12 @@ export class CarePlanningService {
       now,
     );
     const template = templates.find((candidate) =>
-      careTemplateMatchesUnit(candidate, {
-        speciesId: unit.speciesId,
-        speciesLabel: unit.speciesLabel,
-        domain: unit.domain,
+      careTemplateMatches(candidate, {
+        unit: {
+          speciesId: unit.speciesId,
+          speciesLabel: unit.speciesLabel,
+          domain: unit.domain,
+        },
       }),
     );
     const contextSnapshot = this.buildContextSnapshot({
@@ -192,8 +192,8 @@ export class CarePlanningService {
       unit.id,
       startDate,
     );
-    const generated = generateCareTasks({
-      stages: parseCareTemplate(template).stages,
+    const generated = generateCareTasksForTemplate({
+      template,
       startDate,
       existingPlantingOnStart: existingPlanting,
       forecast,
@@ -361,12 +361,12 @@ export class CarePlanningService {
     const month = Number(toVietnamDateString(confirmedAt).slice(5, 7));
     if (
       !household ||
-      !careTemplateMatchesUnit(template, {
-        speciesId: unit.speciesId,
-        speciesLabel: unit.speciesLabel,
-        domain: unit.domain,
-      }) ||
-      !careTemplateMatchesLocation(template, {
+      !careTemplateMatches(template, {
+        unit: {
+          speciesId: unit.speciesId,
+          speciesLabel: unit.speciesLabel,
+          domain: unit.domain,
+        },
         provinceCode: household.provinceCode,
         month,
       })
@@ -398,8 +398,8 @@ export class CarePlanningService {
       unit.id,
       startDate,
     );
-    const generated = generateCareTasks({
-      stages: parseCareTemplate(template).stages,
+    const generated = generateCareTasksForTemplate({
+      template,
       startDate,
       existingPlantingOnStart: plantingExists,
       forecast,
@@ -1498,7 +1498,7 @@ export class CarePlanningService {
     });
     const month = Number(toVietnamDateString(now).slice(5, 7));
     return templates.filter((template) =>
-      careTemplateMatchesLocation(template, { provinceCode, month }),
+      careTemplateMatches(template, { provinceCode, month }),
     );
   }
 

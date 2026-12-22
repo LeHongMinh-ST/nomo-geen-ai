@@ -12,10 +12,7 @@ import type {
 import type { KnowledgeService } from '../../modules/knowledge/application/knowledge.service.js';
 import { KnowledgeSearchService } from '../../modules/knowledge/application/knowledge-search.service.js';
 import { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
-import {
-  chatTextOfContent,
-  SEARCH_STOPWORDS,
-} from '../../modules/knowledge/domain/knowledge.js';
+import { SEARCH_STOPWORDS } from '../../modules/knowledge/domain/knowledge.js';
 import type { KnowledgeRepository } from '../../modules/knowledge/domain/knowledge.repository.js';
 import type {
   ChunkIndexHit,
@@ -26,6 +23,7 @@ import type {
 } from '../../modules/knowledge/domain/knowledge-search.port.js';
 import type { SafetyDecisionPort } from '../../modules/safety-decision/domain/safety-decision.port.js';
 import type { Clock } from '../../shared/clock/clock.js';
+import { chatTextOfContent } from '../../shared/text/content-text.js';
 import { normalizeText } from '../../shared/text/text.util.js';
 
 export const EVAL_NOW = new Date('2026-12-18T03:00:00.000Z');

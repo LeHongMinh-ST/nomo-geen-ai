@@ -8,6 +8,10 @@ import { VISION_ANALYZER_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
 import { MediaService } from '../../media-assets/application/media.service.js';
 import {
+  inferSpeciesFromVisionCandidates,
+  subjectRefWithInferredSpecies,
+} from '../domain/crop-routing.js';
+import {
   DISCLAIMER_VERSION,
   decideDiagnosisOutcome,
   mapRawCandidates,
@@ -134,6 +138,20 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             confidencePolicy: policy,
             harvestWindowKnown: safety?.harvestWindowKnown === true,
           });
+      const inferredSpeciesId =
+        !speciesId && outcome.status === 'COMPLETED'
+          ? inferSpeciesFromVisionCandidates(
+              outcome.candidates,
+              profiles,
+              diagnosisCase.subjectDomain,
+            )
+          : null;
+      const subjectRefUpdate = inferredSpeciesId
+        ? subjectRefWithInferredSpecies(
+            diagnosisCase.subjectRef,
+            inferredSpeciesId,
+          )
+        : undefined;
       const kbVersion =
         mapped.length > 0
           ? mapped
@@ -149,6 +167,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
           caseId,
           {
             status: outcome.status,
+            ...(subjectRefUpdate ? { subjectRef: subjectRefUpdate } : {}),
             disclaimerVersion: DISCLAIMER_VERSION,
             modelVersion: vision.modelVersion,
             kbVersion,
