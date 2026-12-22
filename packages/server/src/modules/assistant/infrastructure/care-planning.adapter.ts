@@ -20,6 +20,7 @@ export class CarePlanningAdapter implements CarePlanningPort {
       householdId: input.householdId,
       text: input.text,
       ...(input.speciesLabel ? { speciesLabel: input.speciesLabel } : {}),
+      ...(input.unitId ? { unitId: input.unitId } : {}),
     });
     return {
       available: true,
@@ -29,6 +30,7 @@ export class CarePlanningAdapter implements CarePlanningPort {
           title: task.title,
           ...(task.taskType ? { taskType: task.taskType } : {}),
           ...(task.dueDate ? { dueDate: task.dueDate } : {}),
+          ...(task.stage ? { stage: task.stage } : {}),
           ...(task.safetyRequired ? { safetyRequired: true } : {}),
         })),
         ...(result.proposal.templateRef

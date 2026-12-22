@@ -41,7 +41,7 @@ AI chỉ đề xuất. Không có gì được lưu trước khi người dùng 
 
 Đợt đã thu khi chưa hết cách ly vẫn được lưu vì đó là việc đã xảy ra, kèm cảnh báo trước khi lưu và nhãn đỏ trên hồ sơ.
 
-Không đổi cấu trúc CSDL. Thu hoạch nằm trong `EventLog`, kết quả kiểm tra nằm trong `SafetyCheck`.
+Bảng `CareTask` có thêm cột `stage` (giai đoạn). Thu hoạch nằm trong `EventLog`, kết quả kiểm tra nằm trong `SafetyCheck`.
 
 ## 3. Ba bước đã làm
 
@@ -55,20 +55,21 @@ Kết quả chạy với AI thật: trồng 20 m² cải ngọt, tạo lịch 9 
 
 Kiểm tra bằng AI thật trên môi trường thử riêng.
 
-| Luồng               | Bước                                               | Kết quả                                                                                                                |
-| ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1. Khai báo         | Nhận diện tích, mục đích                           | Đúng                                                                                                                   |
-|                     | Hỏi địa chỉ, đất, phân/thuốc đã dùng, ngày dự kiến | Đúng sau khi sửa: hỏi gộp trong một câu và lưu cả 4 ý. Hệ thống vẫn hỏi thêm tên vườn                                  |
-|                     | Ghi **hai** cây rau cải và rau muống               | **Chưa đúng:** chỉ chọn được một loài mỗi lần, có lượt không lưu cây nào                                               |
-|                     | Cây _dự định_ trồng                                | **Chưa có:** cây chỉ có trạng thái đang trồng. Có lượt bản nháp lấy hôm nay làm ngày trồng dù người dùng nói tuần sau  |
-| 2. Tư vấn trồng     | Chuẩn bị đất, gieo trồng, thời vụ, có nguồn        | Đúng                                                                                                                   |
-|                     | Dựa trên khu vườn đã khai báo                      | **Một phần:** có dùng thời tiết và cây đang trồng, chưa thấy dùng loại đất, diện tích                                  |
-| 3. Lịch nhắc        | Đồng ý thì tạo việc theo ngày, hiện ở Trang chủ    | Đúng                                                                                                                   |
-|                     | Thông báo theo cài đặt                             | Đúng (kiểm bằng test tích hợp, chưa thử trên điện thoại)                                                               |
-| 4. Hỏi đáp, an toàn | "Phun hôm qua, bao giờ thu hoạch?"                 | Đúng: chưa có nhật ký phun thì hỏi lại, không đoán                                                                     |
-|                     | "Rau có bị bệnh này không?"                        | Đúng: xin mô tả dấu hiệu, không kết luận bừa                                                                           |
-|                     | "Phân này có phù hợp không?"                       | **Chưa ổn định:** có lượt trả lời đủ, có lượt báo chưa có dữ liệu đã duyệt                                             |
-|                     | "Có đạt VietGAP không?"                            | **Một phần:** không kết luận bừa, nhưng chưa dùng bảng tiêu chí VietGAP đang có ở `/farm`; có lượt báo chưa có dữ liệu |
+| Luồng               | Bước                                                              | Kết quả                                                                                                                                   |
+| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Khai báo         | Ghi vườn, diện tích, mục đích và **mọi** cây trong câu            | Đúng. 100 m² là của vườn, không gán cho từng cây                                                                                          |
+|                     | Hỏi địa chỉ, đất, phân/thuốc đã dùng, ngày dự kiến                | Đúng. Có hỏi thêm tên vườn; "Chưa biết" ngày thì tạm để sau 7 ngày và ghi rõ trên thẻ                                                     |
+|                     | Cây dự định trồng                                                 | Đúng. Lưu với ngày bắt đầu ở tương lai, không ghi nhật ký gieo trồng. Khi trồng thật ở nơi đó thì cập nhật cây này, không tạo cây thứ hai |
+|                     | Bổ sung trên thẻ xác nhận                                         | Thêm được đất, nước, mục đích, phân/thuốc đã dùng, ngày dự kiến                                                                           |
+| 2. Tư vấn trồng     | Chuẩn bị đất, gieo trồng, thời vụ theo vườn đã khai               | Đúng, có nguồn. Câu trả lời dùng diện tích, loại đất, thời tiết                                                                           |
+|                     | Kế hoạch theo giai đoạn                                           | Đúng. Cây đã khai và chưa có lịch thì kèm luôn đề xuất lịch; chưa khai thì hướng dẫn cách khai                                            |
+| 3. Lịch nhắc        | Ngày gieo, độ ẩm đất (sau 3 ngày), nảy mầm (sau 7 ngày), chăm sóc | Đúng với rau cải và rau muống                                                                                                             |
+|                     | Chọn ngày bắt đầu                                                 | Sửa được trên thẻ, mọi việc dời theo. Cây đã trồng thì không dời được                                                                     |
+|                     | Trang chủ, thông báo                                              | Trang chủ có Quá hạn, Hôm nay, Ngày mai. Thông báo trong ứng dụng chờ đến giờ của việc                                                    |
+| 4. Hỏi đáp, an toàn | "Phun hôm qua, bao giờ thu hoạch?", "Còn mấy ngày cách ly?"       | Đúng. Nhiều cây thì hỏi cây nào; chưa có nhật ký phun thì có nút ghi ngay                                                                 |
+|                     | "Phân/thuốc này có phù hợp không?"                                | Đúng. Hỏi tên khi chưa nêu; sản phẩm ngoài danh mục đã duyệt thì nói rõ và chỉ đưa thông tin tham khảo                                    |
+|                     | "Có đạt VietGAP không?"                                           | Đúng. Trả lời theo bảng tiêu chí nội bộ: đã có gì, thiếu gì; không phải chứng nhận                                                        |
+|                     | "Rau có bị bệnh này không?"                                       | Đúng: xin mô tả dấu hiệu, không kết luận bừa                                                                                              |
 
 Các lỗi nhỏ đã sửa khi đối chiếu:
 
@@ -86,3 +87,6 @@ Các lỗi nhỏ đã sửa khi đối chiếu:
 - Giai đoạn chỉ có với loài đã có quy trình được duyệt.
 - Tạo lịch cho cây trồng từ lâu thì các việc đã qua hạn vẫn nằm trong lịch.
 - Nút thu hoạch ở Trang chủ vẫn đòi đủ dữ liệu an toàn; ghi bằng lời hoặc form ở `/farm` thì cho lưu kèm cảnh báo.
+- Loại đất và phân/thuốc đã dùng chỉ được ghi chú vào việc gieo trồng, bón phân; chưa làm thay đổi ngày hay số lượng việc.
+- Danh mục đã duyệt chưa có loại phân bón nào.
+- Chưa có thông báo đẩy khi đóng ứng dụng (Web Push).

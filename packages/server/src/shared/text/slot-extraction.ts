@@ -811,7 +811,14 @@ export function extractProfileSlots(
       : aligned.execRaw(
           /\b(trong rau|trong an trai|trong hoa|nuoi ca|chan nuoi|tu cung tu cap)\b/d,
         );
-  if (purpose) {
+  const forFamily = aligned.execRaw(
+    /\b(?:gia dinh|ca nha|nha) (?:minh |toi )?(?:an|dung|su dung)\b/d,
+  );
+  // "trồng rau cải để gia đình ăn": the reason is the family, not "trồng rau".
+  if (forFamily && purpose !== statedPurpose) {
+    slots.purpose = 'family_food';
+    quotes.purpose = forFamily.quote;
+  } else if (purpose) {
     slots.purpose = purpose.quote.toLowerCase();
     quotes.purpose = purpose.quote;
   }

@@ -555,7 +555,7 @@ export const CARE_PLAN_CASES: CarePlanCase[] = [
             {
               entityType: 'CARE_PLAN',
               path: 'tasks.length',
-              value: 10,
+              value: 12,
             },
           ],
         },
@@ -570,7 +570,7 @@ export const CARE_PLAN_CASES: CarePlanCase[] = [
             units: 0,
             events: 0,
             carePlans: 1,
-            careTasks: 10,
+            careTasks: 12,
           },
           safetyRequiredTaskDelta: 3,
         },

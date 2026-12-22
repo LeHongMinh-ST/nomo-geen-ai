@@ -512,8 +512,38 @@ export class PrismaFarmRecordsRepository {
     // The only crop of a place takes all of it; a shared place is not split.
     const site = await tx.site.findUnique({
       where: { id: siteId },
-      include: { units: { where: { status: 'ACTIVE' }, select: { id: true } } },
+      include: {
+        units: {
+          where: { status: 'ACTIVE' },
+          select: { id: true, speciesId: true, startDate: true },
+        },
+      },
     });
+    // Planting what was planned here starts that crop; it is not a second one.
+    const awaited = site?.units.find(
+      (unit) =>
+        payload.planned !== true &&
+        unit.speciesId === parsed.speciesId &&
+        unit.speciesId !== null &&
+        unit.startDate.getTime() > Date.now(),
+    );
+    if (awaited) {
+      await tx.productionUnit.update({
+        where: { id: awaited.id },
+        data: {
+          startDate: parsed.startDate,
+          ...(parsed.areaM2 !== null ? { areaM2: parsed.areaM2 } : {}),
+          ...(parsed.plantCount !== null
+            ? { plantCount: parsed.plantCount }
+            : {}),
+        },
+      });
+      return {
+        draftId: draft.id,
+        entityType: 'PRODUCTION_UNIT',
+        id: awaited.id,
+      };
+    }
     const areaM2 =
       parsed.areaM2 ?? (site?.units.length === 0 ? site.areaM2 : null);
     const unit = await tx.productionUnit.create({

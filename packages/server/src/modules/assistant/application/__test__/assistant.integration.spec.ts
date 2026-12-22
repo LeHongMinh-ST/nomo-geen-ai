@@ -859,6 +859,21 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
         communeCode: householdA.communeCode,
       },
     });
+    const siteId = uuidv7();
+    await prisma.site.create({
+      data: { id: siteId, farmId, type: 'LUONG', name: 'Luống 1' },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: uuidv7(),
+        siteId,
+        speciesId: 'CROP_GENERIC_LEAFY',
+        speciesLabel: 'Rau cải',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-25T00:00:00Z'),
+        status: 'ACTIVE',
+      },
+    });
     harness.setCarePlanResult({
       available: true,
       proposal: {
@@ -1269,7 +1284,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       draft: { drafts: partial },
     });
     const first = await harness.assistant.sendMessage(a.actor, {
-      text: 'Tôi muốn bắt đầu trồng rau cải, nên làm thế nào?',
+      text: 'Lập kế hoạch chăm sóc rau cải',
     });
     expect(first.kind).toBe('CLARIFY');
     expect(first.captureSessionId).toBeTruthy();

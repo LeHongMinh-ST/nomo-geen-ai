@@ -97,6 +97,9 @@ export function recomputeMissingRequired(
       if (!hasLabel || (!verifiedLike && !unverifiedSpecies)) {
         missing.push('species');
       }
+      if (payload.planned === true && !payload.startDate) {
+        missing.push('plannedStart');
+      }
     }
     if (typeof payload.duplicateSiteId === 'string') missing.push('siteChoice');
     if (intent === 'record_harvest') {
@@ -700,6 +703,15 @@ function validateCarePlanDraft(draft: CaptureDraftInput): void {
       throw badRequest(
         'INVALID_CARE_TASK_SAFETY',
         'Cờ an toàn của việc chăm sóc không hợp lệ.',
+      );
+    }
+    if (
+      task.stage !== undefined &&
+      (typeof task.stage !== 'string' || task.stage.length > 80)
+    ) {
+      throw badRequest(
+        'INVALID_CARE_TASK_STAGE',
+        'Giai đoạn của việc chăm sóc không hợp lệ.',
       );
     }
     if (

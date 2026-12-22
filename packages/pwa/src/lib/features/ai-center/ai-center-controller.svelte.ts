@@ -56,6 +56,8 @@ interface DiagnosisAttempt {
 type DiagnosisOutbox = Pick<OutboxService, 'enqueue' | 'subscribe' | 'retry' | 'discard' | 'list'>;
 
 export interface AiCenterControllerOptions {
+	/** Crop or herd the user came from; only the opening message is about it. */
+	unitId?: string;
 	isOnline?: () => boolean;
 	pollIntervalMs?: number;
 	loadOutbox?: () => Promise<DiagnosisOutbox>;
@@ -117,6 +119,7 @@ export function createAiCenterController(
 	options: AiCenterControllerOptions = {},
 ): AiCenterController {
 	const isOnline = options.isOnline ?? isNavigatorOnline;
+	const unitId = options.unitId;
 	const pollIntervalMs = options.pollIntervalMs ?? 1000;
 	let conversationId = $state<string | null>(null);
 	let turns = $state<AssistantTurn[]>([]);
@@ -176,7 +179,7 @@ export function createAiCenterController(
 		const body: SendAssistantMessageRequest = {
 			text: value,
 			modality,
-			screenContext: { screen: 'ai' },
+			screenContext: { screen: 'ai', ...(turns.length === 0 && unitId ? { unitId } : {}) },
 			...(selectedChoice ? { choice: selectedChoice } : {}),
 			...(conversationId ? { conversationId } : {}),
 			...(clientMessageId ? { clientMessageId } : {}),

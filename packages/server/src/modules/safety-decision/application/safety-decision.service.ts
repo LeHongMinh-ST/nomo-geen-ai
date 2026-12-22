@@ -38,6 +38,14 @@ import {
   toVnDateString,
 } from '../domain/safety-time.js';
 
+const OUTPUT_LABEL: Record<OutputType, string> = {
+  PRODUCE: 'rau quả',
+  MEAT: 'thịt',
+  EGG: 'trứng',
+  MILK: 'sữa',
+  AQUA: 'cá, tôm',
+};
+
 export interface EvaluateCheckInput {
   checkType: SafetyCheckType;
   unitId?: string;
@@ -383,7 +391,12 @@ export class SafetyDecisionService {
 
   async answerHarvestQuestion(
     householdId: string,
-    input: { question: string; unitId?: string; outputType?: OutputType },
+    input: {
+      question: string;
+      unitId?: string;
+      siteId?: string;
+      outputType?: OutputType;
+    },
   ): Promise<HarvestAnswer> {
     const now = this.clock.now();
     let unitId = input.unitId;
@@ -395,7 +408,9 @@ export class SafetyDecisionService {
     if (unitId) {
       matchedUnit = await this.requireUnit(householdId, unitId);
     } else {
-      const units = await this.repo.listHouseholdUnits(householdId);
+      const units = (await this.repo.listHouseholdUnits(householdId)).filter(
+        (unit) => !input.siteId || unit.siteId === input.siteId,
+      );
       const normalized = normalizeText(input.question);
       const matches = units.filter((unit) => {
         const species = normalizeText(unit.speciesLabel);
@@ -419,7 +434,11 @@ export class SafetyDecisionService {
       inferOutputTypeFromText(input.question);
     const status = await this.computeStatus(
       householdId,
-      { unitId, outputType },
+      {
+        unitId,
+        ...(unitId || !input.siteId ? {} : { siteId: input.siteId }),
+        outputType,
+      },
       now,
     );
     return this.buildHarvestAnswer(status, outputType, unitId);
@@ -1250,9 +1269,9 @@ export class SafetyDecisionService {
       const days = status.remainingDays ?? 0;
       return {
         answerText:
-          `Theo dữ liệu đã ghi, bạn chưa nên thu hoạch${outputType ? ` cho ${outputType}` : ''} ngay. ` +
+          `Theo dữ liệu đã ghi, bạn chưa nên thu hoạch${outputType ? ` ${OUTPUT_LABEL[outputType]}` : ''} ngay. ` +
           `Thời gian cách ly đến ${formatVnDateTime(status.safeFrom)} (còn ${days} ngày theo giờ Việt Nam). ` +
-          `Nguồn: ${this.sourceSummary(status.evidenceRefs)}. ${SAFETY_DISCLAIMER}`,
+          `Nguồn: nhật ký bạn đã ghi. ${SAFETY_DISCLAIMER}`,
         answerKind: 'GROUNDED',
         status: 'GROUNDED',
         reasonCodes: status.reasonCodes,
@@ -1268,9 +1287,9 @@ export class SafetyDecisionService {
       const days = status.remainingDays ?? 0;
       return {
         answerText:
-          `Theo dữ liệu đã ghi, bạn có thể thu hoạch${outputType ? ` cho ${outputType}` : ''} từ ${when}` +
+          `Theo dữ liệu đã ghi, bạn có thể thu hoạch${outputType ? ` ${OUTPUT_LABEL[outputType]}` : ''} từ ${when}` +
           `${days > 0 ? ` (còn ${days} ngày)` : ''}. ` +
-          `Nguồn: ${this.sourceSummary(status.evidenceRefs)}. ${SAFETY_DISCLAIMER}`,
+          `Nguồn: nhật ký bạn đã ghi. ${SAFETY_DISCLAIMER}`,
         answerKind: 'GROUNDED',
         status: 'GROUNDED',
         reasonCodes: status.reasonCodes,
@@ -1288,23 +1307,6 @@ export class SafetyDecisionService {
       reasonCodes: status.reasonCodes,
       ...baseMeta,
     };
-  }
-
-  private sourceSummary(evidenceRefs: Array<Record<string, unknown>>): string {
-    const parts: string[] = [];
-    for (const ref of evidenceRefs) {
-      if (ref.type === 'SAFETY_WINDOW' && typeof ref.id === 'string') {
-        parts.push(
-          `cửa sổ an toàn ${ref.id}${typeof ref.sourceEventId === 'string' ? ` (sự kiện ${ref.sourceEventId})` : ''}`,
-        );
-      }
-      if (ref.type === 'EVENT_LOG' && typeof ref.id === 'string') {
-        parts.push(`nhật ký ${ref.id}`);
-      }
-    }
-    return parts.length > 0
-      ? [...new Set(parts)].slice(0, 4).join('; ')
-      : 'không có bản ghi nguồn';
   }
 
   private async requireUnit(

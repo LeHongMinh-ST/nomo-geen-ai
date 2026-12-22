@@ -1186,6 +1186,7 @@ model CareTask {
   unitId           String         @db.Uuid
   title            String         @db.VarChar(240)
   taskType         String         @db.VarChar(40)
+  stage            String?        @db.VarChar(80)
   instructions     String?        @db.Text
   dueDate          DateTime       @db.Date
   dueTime          String?        @db.VarChar(5)

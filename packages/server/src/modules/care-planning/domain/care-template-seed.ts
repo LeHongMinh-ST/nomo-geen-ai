@@ -43,7 +43,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
     code: 'care.rau-cai.v1',
     name: 'Rau cải',
     status: 'APPROVED',
-    version: 1,
+    version: 2,
     domain: 'CROP',
     scope: {
       speciesIds: ['CROP_CABBAGE_SWEET', 'CROP_GENERIC_LEAFY'],
@@ -89,7 +89,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
         ],
       },
       {
-        name: 'Chăm sóc',
+        name: 'Nảy mầm',
         tasks: [
           {
             taskType: 'watering',
@@ -102,6 +102,28 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
           {
             taskType: 'check',
             offsetDays: 3,
+            dueTime: '07:00',
+            title: 'Kiểm tra độ ẩm đất',
+            instructions:
+              'Bóp thử đất ở mặt luống: đất vừa ẩm, không khô nứt, không đọng nước.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'check',
+            offsetDays: 7,
+            dueTime: '07:00',
+            title: 'Kiểm tra nảy mầm',
+            instructions: 'Xem hạt mọc đều chưa; chỗ mọc thưa thì gieo dặm.',
+            safetyRequired: false,
+          },
+        ],
+      },
+      {
+        name: 'Chăm sóc',
+        tasks: [
+          {
+            taskType: 'check',
+            offsetDays: 7,
             dueTime: '07:00',
             title: 'Kiểm tra sâu bệnh',
             instructions: 'Ghi nhận sâu bệnh nếu có, ưu tiên bắt thủ công.',
@@ -152,7 +174,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
     code: 'care.rau-muong.v1',
     name: 'Rau muống',
     status: 'APPROVED',
-    version: 1,
+    version: 2,
     domain: 'CROP',
     scope: {
       speciesIds: ['CROP_WATER_SPINACH'],
@@ -190,7 +212,7 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
         ],
       },
       {
-        name: 'Chăm sóc',
+        name: 'Nảy mầm',
         tasks: [
           {
             taskType: 'watering',
@@ -202,7 +224,30 @@ export const SEED_CARE_TEMPLATES: SeedCareTemplate[] = [
           },
           {
             taskType: 'check',
-            offsetDays: 5,
+            offsetDays: 3,
+            dueTime: '07:00',
+            title: 'Kiểm tra độ ẩm đất',
+            instructions:
+              'Bóp thử đất ở mặt luống: đất vừa ẩm, không khô nứt, không đọng nước.',
+            safetyRequired: false,
+          },
+          {
+            taskType: 'check',
+            offsetDays: 7,
+            dueTime: '07:00',
+            title: 'Kiểm tra nảy mầm / bén rễ',
+            instructions:
+              'Xem hạt nảy mầm hoặc hom bén rễ chưa; chỗ thưa thì dặm lại.',
+            safetyRequired: false,
+          },
+        ],
+      },
+      {
+        name: 'Chăm sóc',
+        tasks: [
+          {
+            taskType: 'check',
+            offsetDays: 7,
             dueTime: '07:00',
             title: 'Kiểm tra sâu bệnh',
             instructions: 'Kiểm tra mặt dưới lá và ngọn non.',

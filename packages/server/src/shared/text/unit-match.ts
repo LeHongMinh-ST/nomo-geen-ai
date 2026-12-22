@@ -55,7 +55,7 @@ export function matchCareUnitByText<T extends CareUnitTextMatchable>(
   text: string,
 ): T | null {
   const normalized = normalizeText(text)
-    .replace(/[.,!?;:]+$/g, '')
+    .replace(/[.,!?;:]+(?=\s|$)/g, '')
     .trim();
   if (!normalized || units.length === 0) return null;
   const keyed = units.map((unit) => ({

@@ -152,7 +152,27 @@ describe('CarePlanning domain', () => {
       forecast,
     });
     expect(first).toEqual(second);
-    expect(first.tasks).toHaveLength(10);
+    expect(first.tasks).toHaveLength(12);
+    expect(
+      first.tasks.map(({ title, stage, dueDate }) => ({
+        title,
+        stage,
+        dueDate,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          title: 'Kiểm tra độ ẩm đất',
+          stage: 'Nảy mầm',
+          dueDate: '2026-12-13',
+        },
+        {
+          title: 'Kiểm tra nảy mầm',
+          stage: 'Nảy mầm',
+          dueDate: '2026-12-17',
+        },
+      ]),
+    );
     expect(
       first.tasks
         .filter((task) => task.safetyRequired)
@@ -174,7 +194,7 @@ describe('CarePlanning domain', () => {
       existingPlantingOnStart: true,
       forecast,
     });
-    expect(withoutPlanting.tasks).toHaveLength(9);
+    expect(withoutPlanting.tasks).toHaveLength(11);
     expect(
       withoutPlanting.tasks.some((task) => task.taskType === 'planting'),
     ).toBe(false);

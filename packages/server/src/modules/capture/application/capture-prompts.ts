@@ -1,4 +1,23 @@
+import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../shared/household/household-profile.js';
+
+/** Asks for the day, plus what a new garden's profile still does not say. */
+export function plannedStartQuestion(drafts: CaptureDraftInput[]): string {
+  const profile = drafts.find(
+    (draft) => draft.payload.intent === 'declare_farm_profile',
+  )?.payload;
+  const unknown = profile
+    ? [
+        profile.soilType || profile.soilNotes ? '' : 'đất hiện tại thế nào',
+        profile.baselineInputNote
+          ? ''
+          : 'trước đây đã dùng phân bón hay thuốc gì chưa',
+      ].filter(Boolean)
+    : [];
+  return unknown.length === 0
+    ? 'Bạn dự kiến trồng khi nào?'
+    : `Bạn dự kiến trồng khi nào? Bạn cho mình biết thêm: ${unknown.join(', ')}.`;
+}
 
 /** Presentation helper for capture prompts; flow state lives in the domain. */
 export function askForMissingSlot(
@@ -136,6 +155,15 @@ export function askForMissingSlot(
       question:
         'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Bạn muốn chọn loại cây khác không?',
       options,
+    };
+  }
+  if (slot === 'plannedStart') {
+    return {
+      question: 'Bạn dự kiến trồng khi nào?',
+      options: ['Hôm nay', 'Ngày mai', 'Tuần sau'].map((label) => ({
+        value: label,
+        label,
+      })),
     };
   }
   if (slot === 'startDate') {

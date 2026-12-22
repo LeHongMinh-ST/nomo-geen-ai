@@ -54,13 +54,13 @@ describeDb('CarePlanning draft/confirm integration', () => {
       intent: 'request_care_plan',
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 1,
+      templateVersion: 2,
       startDate: '2026-12-10',
     });
     expect(draft.payload.contextSnapshot).toMatchObject({
       policyVersion: 'care.mvp1.v1',
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 1,
+      templateVersion: 2,
       startDate: '2026-12-10',
       plantingSkipped: false,
       weather: { available: true, source: 'test-weather' },
@@ -73,7 +73,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
       safetyRequired: boolean;
       instructions?: string;
     }>;
-    expect(tasks).toHaveLength(10);
+    expect(tasks).toHaveLength(12);
     expect(tasks.map((task) => task.dueDate)).toEqual([
       '2026-12-10',
       '2026-12-10',
@@ -81,6 +81,8 @@ describeDb('CarePlanning draft/confirm integration', () => {
       '2026-12-11',
       '2026-12-13',
       '2026-12-13',
+      '2026-12-17',
+      '2026-12-17',
       '2026-12-17',
       '2026-12-24',
       '2026-12-31',
@@ -131,12 +133,12 @@ describeDb('CarePlanning draft/confirm integration', () => {
         entityType: 'CARE_PLAN',
         unitId: unitA,
         templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-        templateVersion: 1,
+        templateVersion: 2,
         supersededPlanId: null,
       }),
     ]);
     const planRef = commit.createdRefs[0];
-    expect(planRef.taskIds).toHaveLength(10);
+    expect(planRef.taskIds).toHaveLength(12);
 
     const plan = await prisma.carePlan.findUniqueOrThrow({
       where: { id: planRef.planId },
@@ -146,11 +148,11 @@ describeDb('CarePlanning draft/confirm integration', () => {
       householdId: householdA,
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 1,
+      templateVersion: 2,
       status: 'ACTIVE',
     });
     expect(plan.startDate.toISOString().slice(0, 10)).toBe('2026-12-10');
-    expect(plan.tasks).toHaveLength(10);
+    expect(plan.tasks).toHaveLength(12);
     expect(plan.tasks.every((task) => task.status === 'PENDING')).toBe(true);
     expect(
       plan.tasks
@@ -191,14 +193,14 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(plansRes.json().items).toHaveLength(1);
     expect(plansRes.json().items[0]).toMatchObject({
       id: plan.id,
-      templateVersion: 1,
+      templateVersion: 2,
       status: 'ACTIVE',
       contextSnapshot: {
         policyVersion: 'care.mvp1.v1',
         weather: { available: true },
       },
     });
-    expect(plansRes.json().items[0].tasks).toHaveLength(10);
+    expect(plansRes.json().items[0].tasks).toHaveLength(12);
     expect(plansRes.json().items[0].tasks[0].actions).toMatchObject({
       action: expect.any(String),
       canComplete: expect.any(Boolean),
@@ -251,7 +253,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(draft.payload).toMatchObject({
       intent: 'request_care_plan',
       templateId: SEED_CARE_TEMPLATE_IDS.rauMuong,
-      templateVersion: 1,
+      templateVersion: 2,
       startDate: '2026-12-12',
       plantingSkipped: true,
     });
@@ -260,7 +262,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
       dueDate: string;
       safetyRequired: boolean;
     }>;
-    expect(tasks).toHaveLength(9);
+    expect(tasks).toHaveLength(11);
     expect(tasks.some((task) => task.taskType === 'planting')).toBe(false);
     expect(
       tasks.some(
@@ -279,7 +281,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
       where: { id: planId },
       include: { tasks: true },
     });
-    expect(stored.tasks).toHaveLength(9);
+    expect(stored.tasks).toHaveLength(11);
     expect(stored.tasks.some((task) => task.taskType === 'planting')).toBe(
       false,
     );
@@ -334,7 +336,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
         },
       ],
     });
-    expect(textRetry.json().drafts[0].payload.tasks).toHaveLength(10);
+    expect(textRetry.json().drafts[0].payload.tasks).toHaveLength(12);
 
     // Selecting another unit from the offered options also changes the draft.
     const missingForChip = await startCaptureTurn(
@@ -549,7 +551,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
         },
       ],
     });
-    expect(chipPick.json().drafts[0].payload.tasks).toHaveLength(10);
+    expect(chipPick.json().drafts[0].payload.tasks).toHaveLength(12);
   });
 
   it('rejects confirm when the template is no longer APPROVED', async () => {

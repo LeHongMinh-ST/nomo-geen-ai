@@ -18,7 +18,11 @@ import {
 } from '../../../shared/household/household-profile.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { isEditIntent } from '../../../shared/text/edit-command.js';
-import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
+import {
+  addDaysToDateString,
+  dateStringToUtcDate,
+  isValidDateString,
+} from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 
@@ -29,6 +33,7 @@ import type {
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
+import { assertPlannedStartDate } from '../../farm-records/domain/farm-records.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import {
   ReferenceCatalogService,
@@ -66,6 +71,10 @@ import {
   isEditDraft,
   openTaskOptions,
 } from './capture-edit-draft.js';
+import {
+  deferPlannedStart,
+  releasePlannedStart,
+} from './capture-garden-link.js';
 import { recordHarvest } from './capture-harvest-recorder.js';
 import {
   householdProvinceHint,
@@ -74,7 +83,7 @@ import {
   missingSlotLabels,
   presentCaptureSession,
 } from './capture-presenters.js';
-import { askForMissingSlot } from './capture-prompts.js';
+import { askForMissingSlot, plannedStartQuestion } from './capture-prompts.js';
 import {
   asRecord,
   canonicalGoalValues,
@@ -323,14 +332,16 @@ export class CaptureService {
     }
     const missingPrompt = askForMissingSlot(missing, options);
     const assistantQuestion =
-      missing[0] === 'species' && speciesHints[0] && modality !== 'CHIP'
-        ? speciesHints.length > 1
-          ? `${WHICH_SPECIES}: ${speciesHints
-              .map((hint) => hint.name)
-              .join(', ')
-              .replace(/, ([^,]+)$/, ' hay $1')}?`
-          : `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
-        : missingPrompt.question;
+      missing[0] === 'plannedStart'
+        ? plannedStartQuestion(nextDrafts)
+        : missing[0] === 'species' && speciesHints[0] && modality !== 'CHIP'
+          ? speciesHints.length > 1
+            ? `${WHICH_SPECIES}: ${speciesHints
+                .map((hint) => hint.name)
+                .join(', ')
+                .replace(/, ([^,]+)$/, ' hay $1')}?`
+            : `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
+          : missingPrompt.question;
     if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
       assertTransition(session.state, 'CLARIFYING');
     }
@@ -716,7 +727,11 @@ export class CaptureService {
       });
       if (reply.kind === 'CANCEL') return this.cancel(actor, sessionId);
       if (reply.kind === 'DEFER') {
-        changed = changed || reply.changed;
+        changed =
+          (preMissing[0] === 'plannedStart' &&
+            deferPlannedStart(nextDrafts, text)) ||
+          changed ||
+          reply.changed;
         skipHandled = true;
       } else if (reply.kind === 'SELECT_FIELD' && reply.selectedField) {
         pendingField = reply.selectedField;
@@ -1078,6 +1093,29 @@ export class CaptureService {
         this.carePlanning.todayDate(),
       );
     } else if (
+      input.path === 'startDate' &&
+      targetInput.entityType === 'CARE_PLAN'
+    ) {
+      const day = String(input.value ?? '').slice(0, 10);
+      if (!isValidDateString(day)) {
+        throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
+      }
+      assertPlannedStartDate(dateStringToUtcDate(day));
+      const { payload, fieldProvenance, missingRequired, warnings } =
+        await this.carePlanning.buildCaptureDraft({
+          householdId: actor.householdId,
+          requestedUnitId: String(targetInput.payload.unitId ?? ''),
+          startDate: day,
+          source,
+        });
+      // Every task moves with the first day, so the card shows the new dates.
+      Object.assign(targetInput, {
+        payload,
+        fieldProvenance,
+        missingRequired,
+        warnings,
+      });
+    } else if (
       input.path === 'speciesId' &&
       targetInput.payload.intent === 'create_crop_planting'
     ) {
@@ -1127,6 +1165,14 @@ export class CaptureService {
         invalidateCropDependents(inputs, targetInput, 'scale');
       } else if (input.path === 'speciesLabel') {
         invalidateCropDependents(inputs, targetInput, 'species');
+      }
+      if (input.path === 'expectedStartAt') {
+        const day = String(input.value ?? '').slice(0, 10);
+        if (!isValidDateString(day)) {
+          throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
+        }
+        assertPlannedStartDate(dateStringToUtcDate(day));
+        releasePlannedStart(inputs, targetInput.payload.expectedStartAt);
       }
       setNestedValue(targetInput.payload, input.path, input.value);
       const existing = targetInput.fieldProvenance.find(

@@ -1,4 +1,7 @@
-import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
+import type {
+  CaptureDraftInput,
+  FieldProvenance,
+} from '../../../shared/context/capture-draft.js';
 import {
   extractProfileSlots,
   parseAreaFromText,
@@ -226,6 +229,25 @@ export function applyStartDateFromReply(
     confidence: 1,
     rawValue: rawText.trim(),
   });
+  return true;
+}
+
+/** One answer sets the day for every planned crop that has none yet. */
+export function applyPlannedStart(
+  drafts: CaptureDraftInput[],
+  day: string | null,
+  source: FieldProvenance['source'],
+  rawText: string,
+): boolean {
+  const waiting = drafts.filter(
+    (draft) => draft.payload.planned === true && !draft.payload.startDate,
+  );
+  if (!day || waiting.length === 0) return false;
+  for (const draft of waiting) {
+    setProfileDraftField(draft, 'startDate', day, source, 'confirmed', {
+      rawValue: rawText.trim(),
+    });
+  }
   return true;
 }
 

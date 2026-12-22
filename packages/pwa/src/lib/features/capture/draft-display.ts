@@ -32,6 +32,7 @@ const HIDDEN_KEYS: Record<string, true> = {
 	templateVersion: true,
 	templateCode: true,
 	plantingSkipped: true,
+	planned: true,
 	baseVersion: true,
 	targetId: true,
 	shiftDays: true,
@@ -205,6 +206,21 @@ function spokenUnit(raw: unknown): string {
 	return /\d\s*(?:sào|công|mẫu|ha|hecta|héc ta)(?!\p{L})/iu.test(raw) ? ` (${raw.trim()})` : '';
 }
 
+/** "Nảy mầm: 26/12 Tưới nước; 30/12 Kiểm tra nảy mầm": the plan by stage. */
+function planStageLines(tasks: unknown): DraftDisplayLine[] {
+	if (!Array.isArray(tasks)) return [];
+	const stages = new Map<string, string[]>();
+	for (const task of tasks as Array<Record<string, unknown>>) {
+		const stage = typeof task.stage === 'string' ? task.stage : captureCopy.draftDisplay.planTasks;
+		const day = typeof task.dueDate === 'string' ? formatDate(task.dueDate, true).slice(0, 5) : '';
+		stages.set(stage, [...(stages.get(stage) ?? []), `${day} ${String(task.title ?? '')}`.trim()]);
+	}
+	return [...stages].map(([label, items]) => {
+		const value = items.join('; ');
+		return { key: `stage-${label}`, label, value, text: `${label}: ${value}` };
+	});
+}
+
 export function formatDraftRows(
 	draft: EntityDraft,
 	options: { previous?: Record<string, unknown> | null } = {},
@@ -280,6 +296,12 @@ export function formatDraftRows(
 				...(previousText ? { previousText } : {}),
 				provenance,
 			});
+		}
+		if (item.entity_type === 'CARE_PLAN') {
+			for (const line of planStageLines(item.payload.tasks)) {
+				lines.push(line.text);
+				fieldLines.push(line);
+			}
 		}
 		if (item.entity_type === 'HOUSEHOLD_PROFILE') {
 			const hasLocation = renderedKeys.has('provinceCode') || renderedKeys.has('communeCode');

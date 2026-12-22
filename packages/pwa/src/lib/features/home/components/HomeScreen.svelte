@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
+		type CareGroupView,
 		type CareTaskView,
 		careTodayViewModel,
 		resolveLocationLabel,
@@ -18,7 +19,7 @@
 	let weather = $state<WeatherView | null>(null);
 	let weatherError = $state('');
 	let unreadCount = $state(0);
-	let careTasks = $state<CareTaskView[]>([]);
+	let careGroups = $state<CareGroupView[]>([]);
 
 	const household = $derived(authState.session?.household);
 	const userName = $derived(household?.displayName?.trim() || 'Người dùng NomoGreen');
@@ -64,8 +65,10 @@
 		void Promise.resolve()
 			.then(() => api.getCareToday())
 			.then((response) => {
-				const todayGroup = careTodayViewModel(response).groups.find((group) => group.key === 'today');
-				careTasks = todayGroup?.tasks ?? [];
+				const { groups } = careTodayViewModel(response);
+				careGroups = (['overdue', 'today', 'tomorrow'] as const)
+					.map((key) => groups.find((group) => group.key === key))
+					.filter((group) => group !== undefined && group.tasks.length > 0) as CareGroupView[];
 			})
 			.catch(() => {});
 	});
@@ -507,7 +510,7 @@
 			style="margin:16px 20px 0;padding:16px 16px 6px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 		>
 			<div style="display:flex;justify-content:space-between;align-items:center;">
-				<h2 style="margin:0;font-size:19px;line-height:normal;font-weight:600;">Lịch chăm sóc hôm nay</h2>
+				<h2 style="margin:0;font-size:19px;line-height:normal;font-weight:600;">Lịch chăm sóc</h2>
 				<button
 					type="button"
 					class="ng-btn"
@@ -530,14 +533,22 @@
 					</svg>
 				</button>
 			</div>
-			{#each careTasks as task, index (task.id)}
+			{#each careGroups as group (group.key)}
+			<h3
+				style="margin:8px 0 0;font-size:14px;line-height:20px;font-weight:600;color:{group.key === 'overdue'
+					? '#B3261E'
+					: '#5F6F66'};"
+			>
+				{group.title}
+			</h3>
+			{#each group.tasks as task, index (task.id)}
 				<button
 					type="button"
 					class="ng-btn"
 					aria-label="{task.title} - {careSubtitle(task)}"
 					onclick={() => void goto(`/farm?taskId=${encodeURIComponent(task.id)}`)}
 					style="width:100%;display:flex;align-items:center;gap:12px;min-height:62px;border-bottom:{index ===
-					careTasks.length - 1
+					group.tasks.length - 1
 						? '0'
 						: '1px solid #EEF3EF'};text-align:left;box-sizing:border-box;"
 				>
@@ -563,9 +574,10 @@
 						<span style="font-size:13px;line-height:normal;color:#5F6F66;">{careSubtitle(task)}</span>
 					</span>
 				</button>
+			{/each}
 			{:else}
 				<p style="margin:4px 0 10px;font-size:13px;line-height:normal;color:#5F6F66;">
-					Không có việc chăm sóc hôm nay.
+					Chưa có việc chăm sóc hôm nay và ngày mai.
 				</p>
 			{/each}
 		</section>

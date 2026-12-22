@@ -16,6 +16,8 @@ import {
   hasQuestionCue,
   normalizeText,
 } from '../../../shared/text/text.util.js';
+import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
+import { displayDate } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
@@ -64,6 +66,17 @@ import {
   type SessionContext,
   sessionTurns,
 } from '../domain/follow-up.js';
+import {
+  asksForPrescription,
+  asksHowToPlant,
+  type GardenCheckState,
+  gardenCheckKind,
+  lastGardenCheck,
+  productNamedIn,
+  resumeGardenCheck,
+  unitAskedAbout,
+  unitLabel,
+} from '../domain/garden-check.js';
 import { ContextBuilder } from './context-builder.service.js';
 import { SessionContextService } from './session-context.service.js';
 
@@ -81,6 +94,12 @@ const TOPIC_QUESTION =
   'Bạn đang hỏi về bệnh hay vấn đề gì, trên cây/con nào? Bạn có thể nói tên, mô tả dấu hiệu hoặc gửi ảnh.';
 const PHOTO_RESULT_MISSING_QUESTION =
   'Ảnh bạn gửi chưa có kết quả chẩn đoán nên mình chưa biết đó là bệnh gì. Bạn chờ có kết quả hoặc chụp lại ảnh rõ hơn rồi hỏi tiếp nhé.';
+const ASK_OFFICER =
+  'Bạn mang nhãn sản phẩm, ngày dùng và tên cây/con tới cán bộ khuyến nông hoặc trạm bảo vệ thực vật ở xã. Trong lúc chờ, bạn chưa nên thu hoạch hay sử dụng.';
+const NO_UNIT_YET =
+  'Hồ sơ của bạn chưa có cây hay con nào nên mình chưa kiểm tra được. Bạn kể đang trồng hoặc nuôi gì, ở đâu, để mình ghi lại nhé.';
+const DECLARE_CROP_FIRST =
+  'Khi đã chọn được ngày, bạn nói ví dụ "Ngày mai tôi trồng rau cải" để mình ghi vào hồ sơ và lập lịch chăm sóc.';
 const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
 const USE_NOW_INTERRUPT_INTENTS = new Set([
   'safety_check',
@@ -210,7 +229,12 @@ export class AssistantService {
       conversation.id,
     );
 
-    if (isPrescriptionRequest(text)) {
+    const checkKind = gardenCheckKind(text);
+    const gardenCheck: GardenCheckState | null =
+      resumeGardenCheck(session, snapshot, text, choiceValue) ??
+      (checkKind ? { kind: checkKind, question: text } : null);
+
+    if (asksForPrescription(text)) {
       primaryMode = 'SAFETY_CHECK';
       core = {
         kind: 'BLOCKED',
@@ -223,6 +247,81 @@ export class AssistantService {
         },
       };
       promptVersion = 'assistant-prescription.v1';
+    } else if (gardenCheck) {
+      primaryIntent =
+        gardenCheck.kind === 'HARVEST' ? 'safety_check' : 'ask_question';
+      primaryMode = gardenCheck.kind === 'HARVEST' ? 'SAFETY_CHECK' : 'ASK';
+      const routed = await this.runGardenCheck(gardenCheck, {
+        actor,
+        conversationId: conversation.id,
+        text: gardenCheck.question,
+        modality,
+        snapshot,
+        extraction: askExtraction(text, 'assistant-garden-check.v1'),
+        primaryIntent,
+        session,
+        followUp: null,
+        screenContext: input.screenContext,
+        captureSessionId: input.captureSessionId,
+        requestedUnitId: gardenCheck.unitId ?? built.requestedUnitId,
+        requestedSiteId: gardenCheck.unitId ? undefined : built.requestedSiteId,
+      });
+      core = routed.core;
+      modelVersion = routed.modelVersion;
+      promptVersion = routed.promptVersion;
+      kbVersion = routed.kbVersion;
+      // Kept so "Ghi nhận sản phẩm" still knows the sentence and the crop.
+      extraMetadata = { gardenCheck: routed.gardenCheck ?? gardenCheck };
+    } else if (choiceValue === 'ask_safety') {
+      primaryIntent = 'safety_check';
+      primaryMode = 'SAFETY_CHECK';
+      core = {
+        kind: 'ANSWER',
+        policyVersion: ASSISTANT_POLICY_VERSION,
+        answer: { text: ASK_OFFICER, citations: [], answerKind: 'ESCALATE' },
+      };
+      promptVersion = 'assistant-safety.v1';
+    } else if (choiceValue === 'record_application') {
+      primaryIntent = 'record_input_application';
+      primaryMode = 'LOG';
+      const asked = lastGardenCheck(session);
+      const told =
+        asked?.question ??
+        (await this.findPreviousUserText(conversation.id)) ??
+        text;
+      const unitId =
+        asked?.unitId ??
+        unitAskedAbout(snapshot, told, built.requestedUnitId).unit?.id;
+      const routed = await this.captureFlow(
+        {
+          actor,
+          conversationId: conversation.id,
+          text: told,
+          modality: 'TEXT',
+          extraction: {
+            ...askExtraction(told, 'assistant-record-application.v1'),
+            mode: 'LOG',
+            items: [
+              {
+                intent: 'record_input_application',
+                slots: {},
+                confidence: 1,
+                rawQuote: told,
+              },
+            ],
+          },
+          screenContext: {
+            ...input.screenContext,
+            ...(unitId ? { unitId } : {}),
+          },
+          captureSessionId: input.captureSessionId,
+        },
+        snapshot,
+      );
+      core = routed.core;
+      modelVersion = routed.modelVersion;
+      promptVersion = routed.promptVersion;
+      kbVersion = routed.kbVersion;
     } else if (choiceValue === 'ask_question' || choiceValue === 'capture') {
       const sourceText =
         (await this.findPreviousUserText(conversation.id)) ?? text;
@@ -462,7 +561,10 @@ export class AssistantService {
         modelVersion = routed.modelVersion;
         promptVersion = routed.promptVersion;
         kbVersion = routed.kbVersion;
-        extraMetadata = routed.followUp ? { followUp: routed.followUp } : {};
+        extraMetadata = {
+          ...(routed.followUp ? { followUp: routed.followUp } : {}),
+          ...(routed.gardenCheck ? { gardenCheck: routed.gardenCheck } : {}),
+        };
       }
     }
 
@@ -522,27 +624,124 @@ export class AssistantService {
     }
   }
 
-  private async route(input: {
-    actor: AuthenticatedActor;
-    conversationId: string;
-    text: string;
-    modality: MessageModality;
-    snapshot: ContextSnapshot;
-    extraction: IntentExtractionResult;
-    primaryIntent: string;
-    screenContext?: AssistantScreenContext;
-    captureSessionId?: string;
-    requestedUnitId?: string;
-    requestedSiteId?: string;
-    session: SessionContext;
-    followUp: ResolvedFollowUp | null;
-  }): Promise<{
-    core: CoreAnswer;
-    modelVersion: string;
-    promptVersion: string;
-    kbVersion: string;
-    followUp?: FollowUpState;
-  }> {
+  /** Answers from the household's own records; asks only for what is missing. */
+  private async runGardenCheck(
+    check: GardenCheckState,
+    input: RouteInput,
+  ): Promise<RoutedAnswer> {
+    const { snapshot } = input;
+    if (check.kind === 'HARVEST') return this.route(input);
+    const { unit, choices } = unitAskedAbout(
+      snapshot,
+      check.question,
+      input.requestedUnitId,
+    );
+    if (!unit) {
+      return choices.length > 0
+        ? askWhichUnit(check, choices)
+        : this.policyAnswer(NO_UNIT_YET, 'FALLBACK');
+    }
+    const label = unitLabel(snapshot, unit);
+    if (check.kind === 'STANDARDS') {
+      const review = await this.safety.reviewStandards({
+        householdId: input.actor.householdId,
+        accountId: input.actor.accountId,
+        unitId: unit.id,
+        unitLabel: label,
+      });
+      return this.policyAnswer(review.text, 'GROUNDED', review);
+    }
+    const product = check.product ?? productNamedIn(check.question);
+    if (!product) {
+      return gardenCheckClarify(
+        'Bạn đang dùng loại phân hay sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
+        [],
+        { ...check, unitId: unit.id, awaiting: 'PRODUCT' },
+      );
+    }
+    const review = await this.safety.reviewProduct({
+      householdId: input.actor.householdId,
+      unitId: unit.id,
+      unitLabel: label,
+      productText: product,
+    });
+    if (review) return this.policyAnswer(review.text, 'GROUNDED', review);
+    const advice = await this.advisoryWithDraftReminder({
+      actor: input.actor,
+      conversationId: input.conversationId,
+      question: `Dùng ${product} cho ${unit.speciesLabel} có phù hợp không, cần lưu ý gì?`,
+      screenContext: input.screenContext,
+      snapshot,
+      captureSessionId: input.captureSessionId,
+      requestedUnitId: unit.id,
+    });
+    const unknown = `Mình chưa có "${product}" trong danh mục đã duyệt nên chưa kết luận được là hợp với ${label} hay không.`;
+    if (advice.core.answer?.answerKind !== 'GROUNDED') {
+      return this.policyAnswer(
+        `${unknown} Bạn xem nhãn có ghi dùng cho ${unit.speciesLabel} không, hoặc hỏi cán bộ khuyến nông.`,
+        'FALLBACK',
+      );
+    }
+    advice.core.answer.text = `${unknown} Thông tin tham khảo: ${advice.core.answer.text}`;
+    return advice;
+  }
+
+  /** "Muốn bắt đầu trồng rau cải, nên làm thế nào?": advice, then a schedule. */
+  private async adviseAndPlan(input: RouteInput): Promise<RoutedAnswer> {
+    const { actor, snapshot, text } = input;
+    const { unit } = unitAskedAbout(snapshot, text);
+    const named = unit && namesUnit(text, unit) ? unit : undefined;
+    const advice = await this.advisoryWithDraftReminder({
+      actor,
+      conversationId: input.conversationId,
+      question: text,
+      screenContext: input.screenContext,
+      snapshot,
+      captureSessionId: input.captureSessionId,
+      requestedUnitId: named?.id,
+      requestedSiteId: input.requestedSiteId,
+    });
+    const answer = advice.core.answer;
+    if (advice.core.kind !== 'ANSWER' || !answer) return advice;
+    const hasPlan = snapshot.carePlan.upcomingTasks.some(
+      (task) => task.unitId === named?.id,
+    );
+    if (!named) {
+      answer.text = `${answer.text}\n\n${DECLARE_CROP_FIRST}`;
+      return advice;
+    }
+    if (hasPlan) return advice;
+    const plan = await this.planFlow({ ...input, requestedUnitId: named.id });
+    if (plan?.core.kind !== 'PROPOSAL' || !plan.core.answer) return advice;
+    plan.core.answer = {
+      ...plan.core.answer,
+      text:
+        answer.answerKind === 'GROUNDED'
+          ? `${answer.text}\n\n${plan.core.answer.text}`
+          : plan.core.answer.text,
+      citations: answer.citations,
+    };
+    return plan;
+  }
+
+  private policyAnswer(
+    text: string,
+    answerKind: AssistantAnswerKind,
+    source?: { citations: unknown[]; policyVersion: string },
+  ): RoutedAnswer {
+    return {
+      core: {
+        kind: 'ANSWER',
+        policyVersion: source?.policyVersion ?? ASSISTANT_POLICY_VERSION,
+        answer: { text, citations: source?.citations ?? [], answerKind },
+      },
+      modelVersion: 'policy.v1',
+      promptVersion: 'assistant-garden-check.v1',
+      kbVersion: source ? `safety:${source.policyVersion}` : 'none',
+    };
+  }
+
+  private async route(input: RouteInput): Promise<RoutedAnswer> {
     const { actor, text, snapshot, primaryIntent, extraction } = input;
     const screen = input.screenContext;
     const mode = resolveExtractionMode(extraction, primaryIntent);
@@ -557,10 +756,18 @@ export class AssistantService {
     );
 
     if (primaryIntent === 'safety_check' || mode === 'SAFETY_CHECK') {
+      const { unit, choices } = unitAskedAbout(
+        snapshot,
+        text,
+        input.requestedUnitId,
+      );
+      if (!unit && !input.requestedSiteId && choices.length > 1) {
+        return askWhichUnit({ kind: 'HARVEST', question: text }, choices);
+      }
       const evaluation = await this.safety.evaluatePreHarvest({
         householdId: actor.householdId,
         question: text,
-        unitId: input.requestedUnitId,
+        unitId: unit?.id ?? input.requestedUnitId,
         siteId: input.requestedSiteId,
       });
       const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
@@ -607,7 +814,11 @@ export class AssistantService {
               text:
                 evaluation.message ??
                 'Theo dữ liệu đã duyệt, chưa thể xác nhận an toàn cho thu hoạch.',
-              citations: [],
+              citations: evaluation.evidenceRefs.map((ref) => ({
+                source: 'safety_decision',
+                type: ref.type,
+                id: ref.id,
+              })),
               answerKind: 'REFUSED',
             },
           },
@@ -678,6 +889,8 @@ export class AssistantService {
       }
     }
 
+    if (asksHowToPlant(text)) return this.adviseAndPlan(input);
+
     const captureMode = mode === 'LOG' || mode === 'PLAN' || mode === 'PROFILE';
     // Short replies during a pending capture often come back from intent
     // extraction as uncertain or low-confidence. An open session tied to this
@@ -710,69 +923,8 @@ export class AssistantService {
     }
 
     if (mode === 'PLAN' || primaryIntent === 'request_care_plan') {
-      const proposal = await this.carePlanning.proposePlan({
-        householdId: actor.householdId,
-        text,
-        speciesLabel: screen?.speciesId,
-        context: snapshot,
-      });
-      if (
-        proposal.available &&
-        proposal.draft &&
-        proposal.draft.drafts.length > 0
-      ) {
-        const session = await this.capture.createProposalSession(actor, {
-          conversationId: input.conversationId,
-          context: {
-            farmId: screen?.farmId,
-            siteId: screen?.siteId,
-            unitId: screen?.unitId,
-            screen: screen?.screen,
-          },
-          drafts: proposal.draft.drafts,
-          question:
-            proposal.proposal?.summary ??
-            'Bạn xác nhận lưu đề xuất kế hoạch chăm sóc này?',
-        });
-        const summary =
-          proposal.proposal?.summary ??
-          'Đã tạo đề xuất kế hoạch chăm sóc để bạn xem lại và xác nhận.';
-        if (session.state === 'CONFIRMING' && session.drafts.length > 0) {
-          return {
-            core: {
-              kind: 'PROPOSAL',
-              policyVersion: 'care.proposal.v1',
-              captureSessionId: session.sessionId,
-              draftVersion: session.draftVersion,
-              answer: {
-                text: withTasksSummary(summary, proposal.proposal?.tasks),
-                citations: [],
-                answerKind: 'ESCALATE',
-              },
-            },
-            modelVersion: 'policy.v1',
-            promptVersion: 'assistant-care-plan.v1',
-            kbVersion: 'none',
-          };
-        }
-        return {
-          core: {
-            kind: 'CLARIFY',
-            policyVersion: 'care.proposal.v1',
-            captureSessionId: session.sessionId,
-            draftVersion: session.draftVersion,
-            clarification: {
-              question:
-                session.assistantQuestion ??
-                'Bạn bổ sung thêm thông tin cho đề xuất kế hoạch nhé?',
-              options: session.options,
-            },
-          },
-          modelVersion: 'policy.v1',
-          promptVersion: 'assistant-care-plan.v1',
-          kbVersion: 'none',
-        };
-      }
+      const planned = await this.planFlow(input);
+      if (planned) return planned;
       return this.advisoryWithDraftReminder({
         actor,
         conversationId: input.conversationId,
@@ -834,6 +986,76 @@ export class AssistantService {
     }
 
     return this.clarifyPicker();
+  }
+
+  /** Null when there is nothing to propose; the caller answers instead. */
+  private async planFlow(input: RouteInput): Promise<RoutedAnswer | null> {
+    const { actor, text, snapshot, screenContext: screen } = input;
+    const proposal = await this.carePlanning.proposePlan({
+      householdId: actor.householdId,
+      text,
+      speciesLabel: screen?.speciesId,
+      unitId: input.requestedUnitId,
+      context: snapshot,
+    });
+    if (
+      proposal.available &&
+      proposal.draft &&
+      proposal.draft.drafts.length > 0
+    ) {
+      const session = await this.capture.createProposalSession(actor, {
+        conversationId: input.conversationId,
+        context: {
+          farmId: screen?.farmId,
+          siteId: screen?.siteId,
+          unitId: screen?.unitId,
+          screen: screen?.screen,
+        },
+        drafts: proposal.draft.drafts,
+        question:
+          proposal.proposal?.summary ??
+          'Bạn xác nhận lưu đề xuất kế hoạch chăm sóc này?',
+      });
+      const summary =
+        proposal.proposal?.summary ??
+        'Đã tạo đề xuất kế hoạch chăm sóc để bạn xem lại và xác nhận.';
+      if (session.state === 'CONFIRMING' && session.drafts.length > 0) {
+        return {
+          core: {
+            kind: 'PROPOSAL',
+            policyVersion: 'care.proposal.v1',
+            captureSessionId: session.sessionId,
+            draftVersion: session.draftVersion,
+            answer: {
+              text: withTasksSummary(summary, proposal.proposal?.tasks),
+              citations: [],
+              answerKind: 'ESCALATE',
+            },
+          },
+          modelVersion: 'policy.v1',
+          promptVersion: 'assistant-care-plan.v1',
+          kbVersion: 'none',
+        };
+      }
+      return {
+        core: {
+          kind: 'CLARIFY',
+          policyVersion: 'care.proposal.v1',
+          captureSessionId: session.sessionId,
+          draftVersion: session.draftVersion,
+          clarification: {
+            question:
+              session.assistantQuestion ??
+              'Bạn bổ sung thêm thông tin cho đề xuất kế hoạch nhé?',
+            options: session.options,
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-care-plan.v1',
+        kbVersion: 'none',
+      };
+    }
+    return null;
   }
 
   private clarifyPicker(): {
@@ -1591,6 +1813,59 @@ function answerHouseholdDataQuestion(
   return null;
 }
 
+interface RouteInput {
+  actor: AuthenticatedActor;
+  conversationId: string;
+  text: string;
+  modality: MessageModality;
+  snapshot: ContextSnapshot;
+  extraction: IntentExtractionResult;
+  primaryIntent: string;
+  screenContext?: AssistantScreenContext;
+  captureSessionId?: string;
+  requestedUnitId?: string;
+  requestedSiteId?: string;
+  session: SessionContext;
+  followUp: ResolvedFollowUp | null;
+}
+
+interface RoutedAnswer {
+  core: CoreAnswer;
+  modelVersion: string;
+  promptVersion: string;
+  kbVersion: string;
+  followUp?: FollowUpState;
+  gardenCheck?: GardenCheckState;
+}
+
+function gardenCheckClarify(
+  question: string,
+  options: Array<{ value: string; label: string }>,
+  gardenCheck: GardenCheckState,
+): RoutedAnswer {
+  return { ...followUpClarify(question, options), gardenCheck };
+}
+
+function askWhichUnit(
+  check: GardenCheckState,
+  choices: Array<{ value: string; label: string }>,
+): RoutedAnswer {
+  return gardenCheckClarify('Bạn đang hỏi cho cây hay con nào?', choices, {
+    ...check,
+    awaiting: 'UNIT',
+  });
+}
+
+/** The only crop is used for harvest questions, but not for "trồng" another. */
+function namesUnit(text: string, unit: { speciesLabel: string }): boolean {
+  return Boolean(
+    matchCareUnitByText(
+      [{ speciesLabel: unit.speciesLabel, site: { name: '' } }],
+      text,
+    ),
+  );
+}
+
 interface AdvisoryRequest {
   actor: AuthenticatedActor;
   conversationId: string;
@@ -1733,16 +2008,20 @@ function resolveExtractionMode(
 
 function withTasksSummary(
   summary: string,
-  tasks?: Array<{ title: string; dueDate?: string; offsetDays?: number }>,
+  tasks: Array<{ title: string; dueDate?: string; stage?: string }> = [],
 ): string {
-  if (!tasks || tasks.length === 0) return summary;
-  const lines = tasks.slice(0, 5).map((task) => {
-    const when =
-      task.dueDate ??
-      (task.offsetDays !== undefined ? `sau ${task.offsetDays} ngày` : '');
-    return `• ${task.title}${when ? ` (${when})` : ''}`;
-  });
-  return `${summary}\n${lines.join('\n')}`;
+  const stages = new Map<string, string[]>();
+  for (const task of tasks) {
+    const stage = task.stage ?? 'Việc cần làm';
+    const when = task.dueDate
+      ? `${displayDate(task.dueDate).slice(0, 5)} `
+      : '';
+    stages.set(stage, [...(stages.get(stage) ?? []), `${when}${task.title}`]);
+  }
+  const lines = [...stages].map(
+    ([stage, titles]) => `• ${stage}: ${titles.join('; ')}.`,
+  );
+  return [summary, ...lines].join('\n');
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

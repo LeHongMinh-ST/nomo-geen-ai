@@ -200,7 +200,11 @@ export class AdvisoryService {
         return {
           text: evaluation.message ?? SAFETY_REFUSAL_ANSWER,
           answerKind: 'REFUSED',
-          citations: [],
+          citations: evaluation.evidenceRefs.map((ref) => ({
+            source: 'safety_decision',
+            type: ref.type,
+            id: ref.id,
+          })),
           kbVersion: `safety:${policyVersion}`,
           modelVersion: 'policy.v1',
           promptVersion: 'advisory-safety.v1',

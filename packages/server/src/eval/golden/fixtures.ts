@@ -333,7 +333,7 @@ export async function createEvalWorld(
   const localAi = new LocalAiProvider(config);
   const safetyRepo = new PrismaSafetyRepository(prisma);
   const safety = new SafetyDecisionService(safetyRepo, productCatalog, clock);
-  const safetyPort = new SafetyDecisionAdapter(safety);
+  const safetyPort = new SafetyDecisionAdapter(safety, productCatalog);
 
   const outbox = new OutboxService();
   const care = new CarePlanningService(

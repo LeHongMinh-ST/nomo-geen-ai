@@ -53,17 +53,47 @@ describe('AI Center draft edit targets', () => {
 		expect(targets.map((target) => target.path)).toEqual([
 			'displayName',
 			'areaM2',
+			'purpose',
 			'soilType',
 			'waterSource',
+			'baselineInputNote',
+			'expectedStartAt',
 		]);
 		expect(targets.map((target) => target.fieldLabel)).toEqual([
 			'Tên vườn',
 			'Diện tích (m²)',
+			'Mục đích',
 			'Loại đất',
 			'Nguồn nước',
+			'Ghi chú vật tư nền',
+			'Bắt đầu dự kiến',
 		]);
 		expect(targets[0]?.value).toBe('Vườn nhà Lan');
 		expect(targets[1]?.value).toBe('50');
+	});
+
+	it('offers only the changed fields when an existing garden is edited', () => {
+		const session = sessionWith([
+			draft({
+				entityType: 'FARM_PROFILE',
+				payload: { intent: 'update_farm_profile', areaM2: 50 },
+			}),
+		]);
+		expect(buildDraftEditTargets(session, 0).map((target) => target.path)).toEqual(['areaM2']);
+	});
+
+	it('reads and writes the planned start as a day', () => {
+		const session = sessionWith([
+			draft({
+				entityType: 'FARM_PROFILE',
+				payload: { intent: 'declare_farm_profile', expectedStartAt: '2026-12-29T00:00:00.000Z' },
+			}),
+		]);
+		const target = buildDraftEditTargets(session, 0).find(
+			(item) => item.path === 'expectedStartAt',
+		);
+		expect(target?.value).toBe('29/12/2026');
+		expect(coerceDraftEditValue('expectedStartAt', '5/1/2027')).toBe('2027-01-05');
 	});
 
 	it('returns all site, planting and care event fields with their options', () => {

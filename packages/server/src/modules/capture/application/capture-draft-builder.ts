@@ -17,6 +17,7 @@ import {
   stripOptionPrefix,
 } from '../../../shared/text/option-input.js';
 import { inferOutputTypeFromText } from '../../../shared/text/output-type.util.js';
+import { plannedStartFromText } from '../../../shared/text/planned-crop.js';
 import {
   extractHouseholdSlots,
   extractProfileSlots,
@@ -62,6 +63,7 @@ import {
   linkCareTasks,
 } from './capture-care-task-link.js';
 import {
+  applyPlannedStart,
   applyScaleToDrafts,
   applySpeciesToDrafts,
   applyStartDateFromReply,
@@ -306,13 +308,15 @@ export class CaptureDraftBuilder {
       const speciesMatches = await this.catalog.resolveSpeciesText(
         rawLabel || itemText,
       );
+      const planned = slots.planned === true;
       const catalogSpecies =
-        speciesMatches.length === 1 && !speciesMatches[0].isGeneric
+        speciesMatches.length === 1 && (planned || !speciesMatches[0].isGeneric)
           ? speciesMatches[0]
           : null;
       // "rau cải" chỉ là tên nhóm: để trống loài để hỏi lại, không lưu đại.
+      // Cây mới dự định trồng thì chưa cần chọn giống, giữ đúng lời kể.
       const onlyGroupName =
-        speciesMatches.length === 1 && speciesMatches[0].isGeneric;
+        !planned && speciesMatches.length === 1 && speciesMatches[0].isGeneric;
       const speciesLabel = onlyGroupName
         ? ''
         : (catalogSpecies?.name ?? rawLabel);
@@ -370,12 +374,13 @@ export class CaptureDraftBuilder {
         typeof siteTypeRaw === 'string' ? siteTypeRaw : defaultSiteType;
       const now = new Date().toISOString();
       // The sentence decides the day; the model's date is only a fallback.
-      const startDateSlot =
-        pastDateFromText(itemText, new Date()) ??
-        (typeof slots.startDate === 'string' &&
-        isValidDateString(slots.startDate)
-          ? slots.startDate
-          : undefined);
+      const startDateSlot = planned
+        ? (plannedStartFromText(ctx.text) ?? undefined)
+        : (pastDateFromText(itemText, new Date()) ??
+          (typeof slots.startDate === 'string' &&
+          isValidDateString(slots.startDate)
+            ? slots.startDate
+            : undefined));
       const startDate = startDateSlot
         ? new Date(`${startDateSlot}T00:00:00.000Z`).toISOString()
         : now;
@@ -423,6 +428,13 @@ export class CaptureDraftBuilder {
           status: 'auto',
         },
       ];
+      if (planned && !startDateSlot) {
+        // Nothing is planted yet, so "today" would be made up; ask instead.
+        provenance.splice(
+          provenance.findIndex((entry) => entry.path === 'startDate'),
+          1,
+        );
+      }
       if (area) {
         provenance.push({
           path: 'areaM2',
@@ -548,7 +560,8 @@ export class CaptureDraftBuilder {
             domain,
             ...(stockCount !== undefined ? { stockCount } : {}),
             ...unitDetails,
-            startDate,
+            ...(planned ? { planned: true } : {}),
+            ...(planned && !startDateSlot ? {} : { startDate }),
           },
           fieldProvenance: provenance.filter((entry) =>
             [
@@ -598,6 +611,8 @@ export class CaptureDraftBuilder {
           status: 'DRAFT',
         },
       ];
+      // The diary records what happened; a plan has not happened.
+      if (planned) drafts.pop();
       refreshMissingRequired(drafts);
       return drafts;
     }
@@ -774,6 +789,12 @@ export class CaptureDraftBuilder {
       : existingHousehold;
     const correctionMatch = /\b(?:mà|ma)\s+(?:là|la)\s+(.+)$/i.exec(text);
     const correctedText = correctionMatch?.[1]?.trim() || text;
+    if (
+      missing.includes('plannedStart') &&
+      applyPlannedStart(drafts, plannedStartFromText(text), source, text)
+    ) {
+      changed = true;
+    }
     const careDraft = drafts.find((draft) => draft.entityType === 'CARE_PLAN');
     if (
       careDraft &&

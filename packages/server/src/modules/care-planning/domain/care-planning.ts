@@ -41,6 +41,8 @@ export interface GeneratedCareTask {
   dueTime?: string;
   safetyRequired: boolean;
   instructions?: string;
+  /** Growth stage of the template this task belongs to. */
+  stage?: string;
 }
 
 export interface CareTaskActionState {
@@ -285,6 +287,31 @@ export function templateScopeMatchesLocation(
   return true;
 }
 
+/** Soil and past inputs matter when planting and when feeding the soil. */
+const GARDEN_NOTE_TASKS: Record<string, true> = {
+  planting: true,
+  sowing: true,
+  fertilize: true,
+};
+
+/** What the garden's profile says, so the tasks are read against this garden. */
+export function gardenNoteOf(farm: {
+  soilType?: string | null;
+  soilNotes?: string | null;
+  baselineInputNote?: string | null;
+  waterSource?: string | null;
+}): string | undefined {
+  const facts = [
+    farm.soilType,
+    farm.soilNotes,
+    farm.baselineInputNote,
+    farm.waterSource ? `nước tưới: ${farm.waterSource}` : null,
+  ].filter((fact): fact is string => Boolean(fact?.trim()));
+  return facts.length > 0
+    ? `Vườn đã ghi: ${facts.join('; ').slice(0, 500)}.`
+    : undefined;
+}
+
 /**
  * Deterministic task generation from an APPROVED template, unit start date
  * (Vietnam business date) and optional weather forecast. Never moves dates
@@ -295,6 +322,7 @@ export function generateCareTasks(input: {
   startDate: string;
   existingPlantingOnStart: boolean;
   forecast?: CareForecastDay[];
+  gardenNote?: string;
 }): { tasks: GeneratedCareTask[]; warnings: string[] } {
   const forecastByDate = new Map(
     (input.forecast ?? []).map((day) => [day.date, day.precipitationMm]),
@@ -312,6 +340,11 @@ export function generateCareTasks(input: {
         continue;
       }
       let instructions = task.instructions;
+      if (input.gardenNote && GARDEN_NOTE_TASKS[task.taskType]) {
+        instructions = [instructions, input.gardenNote]
+          .filter(Boolean)
+          .join(' ');
+      }
       const precipitation = forecastByDate.get(dueDate);
       if (
         task.taskType === 'watering' &&
@@ -329,6 +362,7 @@ export function generateCareTasks(input: {
         ...(task.dueTime ? { dueTime: task.dueTime } : {}),
         safetyRequired: task.safetyRequired,
         ...(instructions ? { instructions } : {}),
+        ...(stage.name ? { stage: stage.name } : {}),
         order: order++,
       });
     }
@@ -351,12 +385,14 @@ export function generateCareTasksForTemplate(input: {
   startDate: string;
   existingPlantingOnStart: boolean;
   forecast?: CareForecastDay[];
+  gardenNote?: string;
 }): ReturnType<typeof generateCareTasks> {
   return generateCareTasks({
     stages: parseCareTemplate(input.template).stages,
     startDate: input.startDate,
     existingPlantingOnStart: input.existingPlantingOnStart,
     forecast: input.forecast,
+    gardenNote: input.gardenNote,
   });
 }
 

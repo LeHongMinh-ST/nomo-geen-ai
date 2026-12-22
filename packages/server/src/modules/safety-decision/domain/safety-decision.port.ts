@@ -29,8 +29,29 @@ export interface SafetyEvaluation {
   message?: string;
 }
 
+/** Answer built only from the household's records and approved catalogs. */
+export interface RecordedAnswer {
+  text: string;
+  citations: Array<{ source: string; type: string; id: string }>;
+  policyVersion: string;
+}
+
 export interface SafetyDecisionPort {
   evaluatePreHarvest(query: SafetyEvaluationQuery): Promise<SafetyEvaluation>;
+  /** Internal VietGAP checklist for one crop/herd; never a certificate. */
+  reviewStandards(input: {
+    householdId: string;
+    accountId: string;
+    unitId: string;
+    unitLabel: string;
+  }): Promise<RecordedAnswer>;
+  /** Null when the product is not in the approved catalog. */
+  reviewProduct(input: {
+    householdId: string;
+    unitId: string;
+    unitLabel: string;
+    productText: string;
+  }): Promise<RecordedAnswer | null>;
   getLatestSafetyState(
     householdId: string,
     unitIds: string[],

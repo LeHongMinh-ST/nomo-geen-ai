@@ -26,6 +26,7 @@ import {
   addDaysToDateString,
   dateStringToUtcDate,
   daysBetweenDateStrings,
+  displayDate,
   isValidDateString,
   isValidTimeString,
   toVietnamDateString,
@@ -33,6 +34,7 @@ import {
   VIETNAM_TIMEZONE,
 } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
+import { assertPlannedStartDate } from '../../farm-records/domain/farm-records.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { alertAppliesToLocation } from '../../weather/domain/weather.js';
 import { evaluateWeatherImpact } from '../../weather/domain/weather-impact.js';
@@ -42,6 +44,7 @@ import {
   careTaskActions,
   careTemplateMatches,
   eventTypeForCareTask,
+  gardenNoteOf,
   generateCareTasksForTemplate,
   isPreHarvestCareTaskType,
   parseCareTemplate,
@@ -60,6 +63,8 @@ interface BuildCareDraftInput {
   source: CaptureDraftInput['fieldProvenance'][number]['source'];
   confidence?: number;
   now?: Date;
+  /** Day the user picked on the card instead of the unit's own start day. */
+  startDate?: string;
 }
 
 interface CarePlanContextDto {
@@ -98,6 +103,7 @@ interface CareDraftTaskPayload {
   dueTime?: string;
   safetyRequired: boolean;
   instructions?: string;
+  stage?: string;
 }
 
 /** ponytail: enough for the page and the assistant; page the list if plans grow. */
@@ -144,7 +150,10 @@ export class CarePlanningService {
         status: 'DRAFT',
       };
     }
-    const startDate = toVietnamDateString(unit.startDate);
+    const startDate = input.startDate ?? toVietnamDateString(unit.startDate);
+    if (startDate !== toVietnamDateString(unit.startDate)) {
+      await this.assertNotPlantedYet(this.prisma, input.householdId, unit);
+    }
     const { weather, forecast } = await this.loadWeatherContext(
       household.provinceCode,
       household.communeCode,
@@ -213,6 +222,7 @@ export class CarePlanningService {
       startDate,
       existingPlantingOnStart: existingPlanting,
       forecast,
+      gardenNote: await this.gardenNote(this.prisma, unit.site.farmId),
     });
     const tasks: CareDraftTaskPayload[] = generated.tasks;
     const missingRequired = tasks.length === 0 ? ['template'] : [];
@@ -263,8 +273,8 @@ export class CarePlanningService {
         {
           path: 'startDate',
           value: startDate,
-          source: 'context',
-          status: 'auto',
+          source: input.startDate ? input.source : 'context',
+          status: input.startDate ? 'confirmed' : 'auto',
         },
         {
           path: 'tasks',
@@ -398,7 +408,23 @@ export class CarePlanningService {
         },
       );
     }
-    const startDate = toVietnamDateString(unit.startDate);
+    const unitStartDate = toVietnamDateString(unit.startDate);
+    // Picking another day on the card moves the crop; any other difference
+    // means the crop changed after the card was made.
+    const pickedStart = input.draft.fieldProvenance.some(
+      (entry) => entry.path === 'startDate' && entry.status === 'confirmed',
+    )
+      ? payloadStartDate
+      : undefined;
+    const startDate = pickedStart ?? unitStartDate;
+    if (pickedStart && pickedStart !== unitStartDate) {
+      assertPlannedStartDate(dateStringToUtcDate(pickedStart), confirmedAt);
+      await this.assertNotPlantedYet(tx, input.householdId, unit);
+      await tx.productionUnit.update({
+        where: { id: unit.id },
+        data: { startDate: dateStringToUtcDate(pickedStart) },
+      });
+    }
     if (payloadStartDate && payloadStartDate !== startDate) {
       throw conflict(
         'CARE_PLAN_STALE',
@@ -419,6 +445,7 @@ export class CarePlanningService {
       startDate,
       existingPlantingOnStart: plantingExists,
       forecast,
+      gardenNote: await this.gardenNote(tx, unit.site.farmId),
     });
     if (generated.tasks.length === 0) {
       throw conflict(
@@ -498,6 +525,7 @@ export class CarePlanningService {
           unitId: unit.id,
           title: task.title,
           taskType: task.taskType,
+          stage: task.stage?.slice(0, 80) ?? null,
           instructions: task.instructions ?? null,
           dueDate: dateStringToUtcDate(task.dueDate),
           dueTime: task.dueTime ?? null,
@@ -655,13 +683,14 @@ export class CarePlanningService {
     return {
       available: true as const,
       proposal: {
-        summary: `Kế hoạch chăm sóc ${speciesLabel}: ${tasks.length} việc từ ${String(payload.startDate ?? '')}.`,
+        summary: `Kế hoạch chăm sóc ${speciesLabel}: ${tasks.length} việc, bắt đầu ngày ${displayDate(String(payload.startDate ?? ''))}.`,
         tasks: tasks.map((task) => {
           const item = asRecord(task);
           return {
             title: String(item.title ?? ''),
             taskType: String(item.taskType ?? ''),
             dueDate: String(item.dueDate ?? ''),
+            ...(typeof item.stage === 'string' ? { stage: item.stage } : {}),
             ...(typeof item.dueTime === 'string'
               ? { dueTime: item.dueTime }
               : {}),
@@ -1564,6 +1593,7 @@ export class CarePlanningService {
       unitId: task.unitId,
       title: task.title,
       taskType: task.taskType,
+      stage: task.stage,
       instructions: task.instructions,
       dueDate: utcDateToDateString(task.dueDate),
       dueTime: task.dueTime,
@@ -1748,6 +1778,29 @@ export class CarePlanningService {
       weather: input.weather,
       plantingSkipped: input.plantingSkipped,
     };
+  }
+
+  private async gardenNote(
+    db: PrismaService | Prisma.TransactionClient,
+    farmId: string,
+  ): Promise<string | undefined> {
+    const farm = await db.farm.findUnique({ where: { id: farmId } });
+    return farm ? gardenNoteOf(farm) : undefined;
+  }
+
+  /** Moving the first day of a crop already in the ground would fake its age. */
+  private async assertNotPlantedYet(
+    db: PrismaService | Prisma.TransactionClient,
+    householdId: string,
+    unit: { id: string; startDate: Date },
+  ): Promise<void> {
+    const start = toVietnamDateString(unit.startDate);
+    if (await this.hasPlantingOnStartDate(db, householdId, unit.id, start)) {
+      throw unprocessable(
+        'CROP_ALREADY_PLANTED',
+        `Cây đã trồng ngày ${displayDate(start)} nên lịch tính từ ngày đó. Nếu ngày trồng sai, bạn sửa trong hồ sơ trước.`,
+      );
+    }
   }
 
   private async hasPlantingOnStartDate(

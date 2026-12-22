@@ -43,6 +43,15 @@ const PROFILE_EDIT_KEYS = [
 	'communeCode',
 ];
 
+const PROFILE_ADDABLE_KEYS: Record<string, true> = {
+	areaM2: true,
+	purpose: true,
+	soilType: true,
+	waterSource: true,
+	baselineInputNote: true,
+	expectedStartAt: true,
+};
+
 const SITE_EDIT_KEYS = ['siteType', 'name', 'areaM2'];
 const UNIT_EDIT_KEYS = [
 	'speciesId',
@@ -53,6 +62,8 @@ const UNIT_EDIT_KEYS = [
 	'stockCount',
 	'areaM2',
 ];
+
+const DATE_KEYS: Record<string, true> = { startDate: true, expectedStartAt: true };
 
 const ROOT_HIDDEN_KEYS: Record<string, true> = {
 	intent: true,
@@ -108,7 +119,12 @@ function keysForDraft(draft: CaptureDraft): string[] {
 		return SITE_EDIT_KEYS.filter((key) => key === 'areaM2' || has(key));
 	}
 	if (draft.entityType === 'PRODUCTION_UNIT') return UNIT_EDIT_KEYS.filter(has);
-	if (draft.entityType === 'FARM_PROFILE') return PROFILE_EDIT_KEYS.filter(has);
+	if (draft.entityType === 'FARM_PROFILE') {
+		// A garden being declared can be completed here, not only corrected.
+		return PROFILE_EDIT_KEYS.filter(
+			(key) => has(key) || (intent === 'declare_farm_profile' && PROFILE_ADDABLE_KEYS[key]),
+		);
+	}
 	if (intent === 'reschedule_care_task') return ['dueDate', 'dueTime'].filter(has);
 	if (draft.entityType === 'CARE_PLAN') return ['startDate'].filter(has);
 	if (draft.entityType === 'EVENT_LOG') {
@@ -184,7 +200,7 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 		const label = optionsForDraft(draft, key).find((option) => option.value === value)?.label;
 		if (label) return label;
 	}
-	if (key === 'startDate' && typeof value === 'string') return formatDate(value, true);
+	if (DATE_KEYS[key] && typeof value === 'string') return formatDate(value, true);
 	if (typeof value === 'string') {
 		return key === 'dueDate' ? value.split('-').reverse().join('/') : value;
 	}
@@ -224,7 +240,7 @@ export function coerceDraftEditValue(path: string, value: string): unknown {
 		const parsed = parseVietnameseNumber(trimmed);
 		return Number.isFinite(parsed) ? parsed : trimmed;
 	}
-	if (path === 'startDate') {
+	if (DATE_KEYS[path]) {
 		const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(trimmed);
 		return match
 			? `${match[3]}-${match[2]?.padStart(2, '0')}-${match[1]?.padStart(2, '0')}`

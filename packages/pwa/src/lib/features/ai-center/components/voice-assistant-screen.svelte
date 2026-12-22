@@ -43,6 +43,7 @@
 	const screenCopy = aiCenterCopy.voiceScreen;
 	const controller = createAiCenterController(apiClient, {
 		loadOutbox: async () => (await import('#lib/offline')).appOutbox,
+		unitId: untrack(() => page.url.searchParams.get('unitId') ?? undefined),
 	});
 	const readAloud = createReadAloud(() => apiClient);
 	const readAloudSupported =

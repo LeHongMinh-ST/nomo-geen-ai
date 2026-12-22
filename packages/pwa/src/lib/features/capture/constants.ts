@@ -250,6 +250,7 @@ export const captureCopy = {
 		emptyValue: '—',
 		yes: 'Có',
 		no: 'Không',
+		planTasks: 'Việc cần làm',
 		emptyRow: 'Chưa có thông tin',
 		notProvided: 'Chưa có',
 		previous: (text: string) => `Cũ: ${text}`,

@@ -54,6 +54,7 @@ export function missingSlotLabels(missing: string[]): string {
     harvestQuantity: 'sản lượng',
     harvestQuality: 'chất lượng',
     careTaskLink: 'việc trong lịch',
+    plannedStart: 'ngày dự kiến trồng',
   };
   return [...new Set(missing.map((slot) => labels[slot] ?? slot))].join(', ');
 }

@@ -414,7 +414,9 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
               ? `, ${count} con`
               : payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA'
                 ? ', chưa có số lượng'
-                : ', chưa có diện tích';
+                : payload.planned === true
+                  ? ''
+                  : ', chưa có diện tích';
         const place =
           typeof site?.payload.name === 'string'
             ? ` tại ${site.payload.name}`
@@ -428,7 +430,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
             ? ` từ ngày ${displayDate(toVnDateString(start))}`
             : '';
         lines.push(
-          `${payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}${quantity}.`,
+          `${payload.planned === true ? 'Dự kiến trồng' : payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}${quantity}.`,
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {
@@ -449,11 +451,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         details.push(`${payload.areaM2} m²`);
       }
       if (typeof payload.soilType === 'string') {
-        details.push(
-          payload.soilType.startsWith('đất ')
-            ? payload.soilType
-            : `đất ${payload.soilType}`,
-        );
+        details.push(`đất ${payload.soilType.replace(/^đất\s+/iu, '')}`);
       }
       if (typeof payload.waterSource === 'string') {
         details.push(`nguồn nước ${payload.waterSource}`);
@@ -476,7 +474,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
             ? payload.productKey
             : 'sản phẩm';
       lines.push(
-        `Ghi nhận ${action} ${productLabel} lúc ${String(payload.appliedAt ?? '')} cho đơn vị đã chọn (${String(payload.outputType ?? '')}).`,
+        `Ghi nhận ${action} ${productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho nơi đã chọn.`,
       );
     } else if (draft.entityType === 'CARE_PLAN') {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
@@ -573,8 +571,25 @@ export function farmNameFromReply(text: string): string | null {
     .replace(/[.!?]+$/g, '')
     .trim();
   if (!cleaned) return null;
-  if (/[,;:]/.test(cleaned)) return null;
+  if (/[,;:]/.test(cleaned)) {
+    // "Vườn nhà, ở Hà Nội": the name comes first, the rest answers other slots.
+    const first = cleaned.split(/[,;:]/)[0]?.trim() ?? '';
+    return /^(?:vuon|trang trai|nong trai|trai|ao)\b(?!.*\d)/.test(
+      normalizeText(first),
+    )
+      ? farmNameFromReply(first)
+      : null;
+  }
   const normalized = normalizeText(cleaned);
+  // Not wanting to choose must not ask the same question forever; the name is
+  // shown on the card and can still be changed there.
+  if (
+    /^(?:chua (?:biet|co|dat|nghi ra)|khong (?:biet|co|can)|tuy|gi cung duoc|bo qua|khong$)/.test(
+      normalized,
+    )
+  ) {
+    return 'Vườn nhà';
+  }
   // Facts about the garden told out of turn are not its name.
   if (
     /^(?:du kien|truoc day|truoc kia|da tung|chua|dat (?:thit|set|cat|phu sa|chua|phen|man|bazan))\b|\b(?:tuan|thang) (?:sau|toi|nay|truoc)\b|\b(?:ngay mai|hom nay|hom qua)\b/.test(

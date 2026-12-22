@@ -28,6 +28,10 @@ const APPLICATION_TERMS =
 const CONSEQUENCE_TERMS =
   /\b(bao gio|bao lau|khi nao|con bao lau|con may ngay|cach ly|thu hoach|an toan|duoc thu hoach|cho phep thu hoach|han thu hoach)\b/;
 
+/** "Còn mấy ngày cách ly?", "hết cách ly chưa?": asks about this garden. */
+const WITHHOLD_LEFT =
+  /\b(?:con|het|qua|du|xong)\b(?: \S+){0,4} cach ly\b|\bcach ly\b(?: \S+){0,4} (?:con|het|xong|chua)\b/;
+
 /** "chưa dùng thuốc gì" reports what was not done; "gì" asks nothing here. */
 const NOTHING_USED =
   /\b(?:chua|khong|chang)(?: (?:tung|he|co))?(?: (?:dung|su dung|phun|bon|xit))(?: (?:thuoc|phan bon|phan|hoa chat))+(?: (?:tru sau|hoa hoc|bao ve thuc vat))?(?: hay (?:thuoc|phan bon|phan|hoa chat))? (?:gi|nao)\b(?: (?:ca|het|khac))?/g;
@@ -46,7 +50,9 @@ export function isPrescriptionRequest(text: string): boolean {
 export function isApplicationConsequenceQuestion(text: string): boolean {
   const normalized = normalizeText(text);
   return (
-    APPLICATION_TERMS.test(normalized) && CONSEQUENCE_TERMS.test(normalized)
+    (APPLICATION_TERMS.test(normalized) &&
+      CONSEQUENCE_TERMS.test(normalized)) ||
+    WITHHOLD_LEFT.test(normalized)
   );
 }
 

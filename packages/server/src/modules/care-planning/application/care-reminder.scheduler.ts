@@ -15,7 +15,10 @@ import {
   toVietnamDateString,
   utcDateToDateString,
 } from '../../../shared/time/vietnam-time.js';
-import { isWithinQuietHours } from './care-reminder-time.js';
+import {
+  isWithinQuietHours,
+  toVietnamTimeString,
+} from './care-reminder-time.js';
 
 const REMINDER_TYPES = ['care.task.due', 'care.task.overdue'];
 
@@ -76,6 +79,7 @@ export class CareReminderScheduler
   private async runOnce() {
     const now = this.clock.now();
     const today = toVietnamDateString(now);
+    const timeNow = toVietnamTimeString(now);
     const tasks = await this.prisma.careTask.findMany({
       where: {
         status: { in: ['PENDING', 'OVERDUE'] },
@@ -128,6 +132,11 @@ export class CareReminderScheduler
             household.quietHoursEnd,
           ))
       ) {
+        skipped += 1;
+        continue;
+      }
+      // "Tưới lúc 17:00" is not due in the morning; a later round picks it up.
+      if (!isOverdue && task.dueTime && task.dueTime > timeNow) {
         skipped += 1;
         continue;
       }

@@ -4,11 +4,27 @@ import type {
 } from '../../../shared/context/capture-draft.js';
 import { householdGoalLabel } from '../../../shared/household/household-profile.js';
 import { extractProfileSlots } from '../../../shared/text/slot-extraction.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import type { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { FARM_PROFILE_FIELDS } from '../../farm-records/domain/farm-records.js';
 import { refreshMissingRequired } from '../domain/capture-flow.js';
 import type { BuildContext } from './capture-build-context.js';
 import { slotEvidence, spokenArea } from './capture-draft-pure.js';
+
+/** "trước đây có bón phân chuồng, chưa dùng thuốc gì", in the farmer's words. */
+function pastInputsFromText(text: string): string | undefined {
+  const told = text
+    .split(/[,.;\n]+/)
+    .map((part) => part.trim())
+    .filter((part) => {
+      const plain = normalizeText(part);
+      return (
+        /\b(?:phan|thuoc|bon|hoa chat)\b/.test(plain) &&
+        /\b(?:truoc day|truoc gio|truoc kia|chua|tung)\b/.test(plain)
+      );
+    });
+  return told.length > 0 ? told.join(', ').slice(0, 300) : undefined;
+}
 
 export async function buildFarmProfileDrafts(
   ctx: BuildContext,
@@ -66,6 +82,10 @@ export async function buildFarmProfileDrafts(
         field === 'purpose' ? householdGoalLabel(trimmed) : trimmed,
       );
     }
+  }
+  if (!fields.baselineInputNote) {
+    const told = pastInputsFromText(ctx.text);
+    if (told) addField('baselineInputNote', told);
   }
   const area = spokenArea(ctx.item, ctx.text, deps.areaRegion);
   if (area) {

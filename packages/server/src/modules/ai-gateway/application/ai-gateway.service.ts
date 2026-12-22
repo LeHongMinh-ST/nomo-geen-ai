@@ -25,6 +25,7 @@ import type {
 import type { AiCallContext } from '../domain/ai-routing.types.js';
 import { guardEditCommands } from '../domain/edit-command-guard.js';
 import { guardHarvestReports } from '../domain/harvest-guard.js';
+import { guardPlannedCrops } from '../domain/planned-crop-guard.js';
 import { ModelRouterService } from './model-router.service.js';
 
 @Injectable()
@@ -87,7 +88,10 @@ export class AiGatewayService
         usage: result.usage,
       }),
     });
-    return guardHarvestReports(text, guardEditCommands(text, result));
+    return guardPlannedCrops(
+      text,
+      guardHarvestReports(text, guardEditCommands(text, result)),
+    );
   }
 
   analyze(

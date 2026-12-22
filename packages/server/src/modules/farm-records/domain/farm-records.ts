@@ -599,6 +599,19 @@ export function assertStartDate(date: Date, now = new Date()): void {
   }
 }
 
+/** A crop that is only planned may start later, but not years ahead. */
+export function assertPlannedStartDate(date: Date, now = new Date()): void {
+  if (Number.isNaN(date.getTime())) {
+    throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
+  }
+  if (date.getTime() > now.getTime() + 366 * 24 * 60 * 60 * 1000) {
+    throw badRequest(
+      'START_DATE_TOO_FAR',
+      'Ngày dự kiến trồng không được quá một năm kể từ hôm nay.',
+    );
+  }
+}
+
 export function assertEventAllowed(
   eventType: string,
   payload: Record<string, unknown>,
@@ -693,7 +706,8 @@ export function parseNewProductionUnitInput(
       ? payload.startDate
       : now.toISOString();
   const startDate = new Date(rawStartDate);
-  assertStartDate(startDate, now);
+  if (payload.planned === true) assertPlannedStartDate(startDate, now);
+  else assertStartDate(startDate, now);
   const speciesId =
     typeof payload.speciesId === 'string' && payload.speciesId.trim()
       ? payload.speciesId.trim()

@@ -1,12 +1,19 @@
 import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import {
+  addDaysToDateString,
+  displayDate,
+} from '../../../shared/time/vietnam-time.js';
+import {
   findDuplicateSite,
   type SiteLike,
   summarizeGardenArea,
 } from '../../farm-records/domain/farm-records.js';
 import { toVnDateString } from '../../safety-decision/domain/safety-time.js';
-import { renameAutoNamedSite } from './capture-draft-pure.js';
+import {
+  applyPlannedStart,
+  renameAutoNamedSite,
+} from './capture-draft-pure.js';
 import { AREA_WARNING, setProfileDraftField } from './capture-support.js';
 
 export interface GardenState {
@@ -33,6 +40,7 @@ export function linkGardenDrafts(
   now: Date,
 ): void {
   linkSites(drafts, garden.sites);
+  linkPlannedStart(drafts);
   alignPlantingDay(drafts, now);
   warnOverArea(drafts, garden);
 }
@@ -91,6 +99,67 @@ function linkSites(drafts: CaptureDraftInput[], sites: SiteLike[]): void {
     payload.name = unique;
     const entry = draft.fieldProvenance.find((item) => item.path === 'name');
     if (entry) entry.value = unique;
+  }
+}
+
+/** "Dự kiến trồng tuần sau" is one day for the garden and its planned crops. */
+function linkPlannedStart(drafts: CaptureDraftInput[]): void {
+  const planned = drafts.filter((draft) => draft.payload.planned === true);
+  const profile = drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
+  if (!profile || planned.length === 0) return;
+  const expected = profile.payload.expectedStartAt;
+  if (typeof expected === 'string') {
+    applyPlannedStart(drafts, expected.slice(0, 10), 'context', expected);
+    return;
+  }
+  const first = planned.find((draft) => draft.payload.startDate);
+  if (!first) return;
+  setProfileDraftField(
+    profile,
+    'expectedStartAt',
+    first.payload.startDate,
+    'context',
+    'auto',
+  );
+}
+
+const START_WARNING = 'Chưa rõ ngày trồng';
+
+/** "Chưa biết khi nào": a week ahead stands in, and the card says so. */
+export function deferPlannedStart(
+  drafts: CaptureDraftInput[],
+  text: string,
+): boolean {
+  const waiting = drafts.filter(
+    (draft) => draft.payload.planned === true && !draft.payload.startDate,
+  );
+  const day = addDaysToDateString(toVnDateString(new Date()), 7);
+  if (!applyPlannedStart(drafts, day, 'default', text)) return false;
+  for (const draft of waiting) {
+    draft.warnings.push(
+      `${START_WARNING} nên mình tạm để ${displayDate(day)}. Bạn sửa lại khi chốt được ngày.`,
+    );
+  }
+  return true;
+}
+
+/** Crops that followed the garden's old day take its new one when relinked. */
+export function releasePlannedStart(
+  drafts: CaptureDraftInput[],
+  previous: unknown,
+): void {
+  for (const draft of drafts) {
+    if (draft.payload.planned !== true || !draft.payload.startDate) continue;
+    if (
+      String(draft.payload.startDate).slice(0, 10) !==
+      String(previous).slice(0, 10)
+    ) {
+      continue;
+    }
+    delete draft.payload.startDate;
+    draft.warnings = draft.warnings.filter(
+      (warning) => !warning.startsWith(START_WARNING),
+    );
   }
 }
 

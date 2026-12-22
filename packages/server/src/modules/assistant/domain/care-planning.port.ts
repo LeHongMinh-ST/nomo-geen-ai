@@ -10,6 +10,7 @@ export interface CarePlanningRequest {
   householdId: string;
   text: string;
   speciesLabel?: string;
+  unitId?: string;
   context: ContextSnapshot;
 }
 
@@ -23,6 +24,7 @@ export interface CarePlanningResult {
       taskType?: string;
       offsetDays?: number;
       dueDate?: string;
+      stage?: string;
       safetyRequired?: boolean;
     }>;
     templateRef?: { templateId: string; version: number };

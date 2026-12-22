@@ -85,7 +85,7 @@
 					units={growth}
 					onMakePlan={(unit) =>
 						void goto(
-							`/voice?q=${encodeURIComponent(productionProfileCopy.growth.makePlanPrompt(unit.speciesLabel, unit.siteName))}`
+							`/voice?q=${encodeURIComponent(productionProfileCopy.growth.makePlanPrompt(unit.speciesLabel, unit.siteName))}&unitId=${encodeURIComponent(unit.unitId)}`
 						)}
 				/>
 			{:else}

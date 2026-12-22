@@ -912,7 +912,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(askByUnit.statusCode).toBe(201);
     expect(askByUnit.json().answer.answerKind).toBe('REFUSED');
-    expect(askByUnit.json().answer.text).toContain('PRODUCE');
+    expect(askByUnit.json().answer.text).toContain('rau quả');
     expect(askByUnit.json().answer.text).toContain('Thời gian cách ly đến');
 
     const askByText = await app.inject({
@@ -926,7 +926,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     });
     expect(askByText.statusCode).toBe(201);
     expect(askByText.json().answer.answerKind).toBe('REFUSED');
-    expect(askByText.json().answer.text).toContain('PRODUCE');
+    expect(askByText.json().answer.text).toContain('rau quả');
     expect(askByText.json().answer.text).not.toContain('AQUA');
   });
 
@@ -1101,7 +1101,9 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(askResponse.statusCode).toBe(201);
     const askBody = askResponse.json();
     expect(askBody.answer.answerKind).toBe('REFUSED');
-    expect(askBody.answer.text).toContain(window.id);
+    // The source stays traceable without reading ids to the farmer.
+    expect(JSON.stringify(askBody.answer.citations)).toContain(window.id);
+    expect(askBody.answer.text).not.toContain(window.id);
     expect(askBody.answer.text).toContain('Thời gian cách ly đến');
     expect(askBody.answer.text).toContain('không thay thế xét nghiệm');
     expect(askBody.answer.kbVersion).toMatch(/^safety:/);

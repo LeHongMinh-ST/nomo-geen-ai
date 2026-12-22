@@ -119,7 +119,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
         safetyFlowIntent: 'record_input_application',
       },
       unit: { id: unitA, speciesLabel: 'Cải ngọt', siteId: siteA },
-      plan: { id: created.planId, status: 'ACTIVE', templateVersion: 1 },
+      plan: { id: created.planId, status: 'ACTIVE', templateVersion: 2 },
     });
     const todayNormal = body.today.find(
       (task: { id: string }) => task.id === todayTask.id,
@@ -195,7 +195,24 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     });
     await prisma.careTask.update({
       where: { id: safety.id },
-      data: { dueDate: new Date('2026-12-18T00:00:00.000Z') },
+      data: { dueDate: new Date('2026-12-18T00:00:00.000Z'), dueTime: '17:00' },
+    });
+
+    // It is 10:00: work set for 17:00 is not announced in the morning.
+    expect(await scheduler.tick()).toMatchObject({ emitted: 2, skipped: 1 });
+    await prisma.outboxEvent.deleteMany({
+      where: {
+        householdId: householdA,
+        type: { in: ['care.task.due', 'care.task.overdue'] },
+      },
+    });
+    await prisma.careTask.update({
+      where: { id: overdueTask.id },
+      data: { status: 'PENDING' },
+    });
+    await prisma.careTask.update({
+      where: { id: safety.id },
+      data: { dueTime: '09:00' },
     });
 
     const firstTick = await scheduler.tick();
@@ -618,10 +635,10 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     });
     expect(proposal.available).toBe(true);
     if (!proposal.available) throw new Error('expected plan proposal');
-    expect(proposal.proposal.tasks).toHaveLength(10);
+    expect(proposal.proposal.tasks).toHaveLength(12);
     expect(proposal.proposal.templateRef).toEqual({
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      version: 1,
+      version: 2,
     });
     expect(proposal.draft.drafts[0]?.entityType).toBe('CARE_PLAN');
     expect(extractionCalls).toEqual([]);
@@ -713,10 +730,10 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       context: adapterContext,
     });
     expect(adapterWithPlan.available).toBe(true);
-    expect(adapterWithPlan.proposal?.tasks).toHaveLength(10);
+    expect(adapterWithPlan.proposal?.tasks).toHaveLength(12);
     expect(adapterWithPlan.proposal?.templateRef).toEqual({
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      version: 1,
+      version: 2,
     });
     expect(adapterWithPlan.draft?.drafts[0]?.entityType).toBe('CARE_PLAN');
     const adapterBeforePlan = await careAdapter.getActivePlanContext(
@@ -735,10 +752,10 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     expect(context.activePlan).toMatchObject({
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 1,
+      templateVersion: 2,
       status: 'ACTIVE',
     });
-    expect(context.upcomingTasks).toHaveLength(10);
+    expect(context.upcomingTasks).toHaveLength(12);
     expect(context.upcomingTasks[0]).toMatchObject({
       unitId: unitA,
       status: 'PENDING',
@@ -751,6 +768,6 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       available: true,
       activePlan: { unitId: unitA, status: 'ACTIVE' },
     });
-    expect(adapterActive.upcomingTasks).toHaveLength(10);
+    expect(adapterActive.upcomingTasks).toHaveLength(12);
   });
 });
