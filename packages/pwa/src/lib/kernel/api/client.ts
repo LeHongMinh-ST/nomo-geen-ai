@@ -181,6 +181,17 @@ async function unwrap<T>(promise: ApiResult<T>): Promise<T> {
 	return result.data as T;
 }
 
+/**
+ * iOS 26 WebKit can drop the body of a multipart request when FormData carries
+ * a disk-backed File (photo picker / IndexedDB restore) and a service worker
+ * controls the page, sending Content-Length: 0. Reading the bytes in the page
+ * and appending a fresh in-memory Blob avoids that path.
+ */
+async function appendUploadBlob(form: FormData, blob: Blob, filename: string): Promise<void> {
+	const bytes = await blob.arrayBuffer();
+	form.append('file', new Blob([bytes], { type: blob.type }), filename);
+}
+
 function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown) {
 	const goals = parseHouseholdGoalList(rawGoals);
 	const sensitiveGroups = parseSensitiveGroupList(rawSensitiveGroups);
@@ -446,7 +457,7 @@ export function createApiClient({
 							? 'ogg'
 							: 'webm';
 			const form = new FormData();
-			form.append('file', audio, filename ?? `capture-audio.${extension}`);
+			await appendUploadBlob(form, audio, filename ?? `capture-audio.${extension}`);
 			const request = new Request(`${baseUrl}/speech/asr/upload`, {
 				method: 'POST',
 				body: form,
@@ -606,7 +617,7 @@ export function createApiClient({
 			purpose = 'DIAGNOSIS_PHOTO',
 		): Promise<MediaAssetResponse> {
 			const form = new FormData();
-			form.append('file', file, filename);
+			await appendUploadBlob(form, file, filename);
 			const request = new Request(
 				`${baseUrl}/media-assets?purpose=${encodeURIComponent(purpose)}`,
 				{

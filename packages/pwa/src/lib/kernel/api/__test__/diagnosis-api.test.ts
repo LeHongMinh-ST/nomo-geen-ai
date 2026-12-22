@@ -171,6 +171,35 @@ describe('API client diagnosis endpoints', () => {
 		expect(firstRequest?.credentials).toBe('include');
 	});
 
+	it('copies a picked File into memory before building the multipart upload', async () => {
+		class TrackedFile extends File {
+			reads = 0;
+			override async arrayBuffer(): Promise<ArrayBuffer> {
+				this.reads += 1;
+				return super.arrayBuffer();
+			}
+		}
+		setAccessToken('access-1');
+		const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+		const file = new TrackedFile([bytes], 'photo.jpg', { type: 'image/jpeg' });
+		const fetchImpl = vi.fn(async (request: Request) => {
+			expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/);
+			const form = await request.clone().formData();
+			const uploaded = form.get('file');
+			expect(uploaded).toBeInstanceOf(File);
+			expect((uploaded as File).name).toBe('photo.jpg');
+			expect(Array.from(new Uint8Array(await (uploaded as File).arrayBuffer()))).toEqual(
+				Array.from(bytes),
+			);
+			return jsonResponse(mediaAsset, 201);
+		});
+		const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+
+		await client.uploadMediaAsset(file, 'photo.jpg', 'DIAGNOSIS_PHOTO');
+
+		expect(file.reads).toBe(1);
+	});
+
 	it('resolves a signed URL for the exact uploaded diagnosis media', async () => {
 		setAccessToken('access-1');
 		const fetchImpl = vi.fn(async (_request: Request) =>
