@@ -115,6 +115,7 @@ describe('AI Center draft edit targets', () => {
 
 	it('coerces numeric edit values for area and quantity fields', () => {
 		expect(coerceDraftEditValue('areaM2', ' 12,5 ')).toBe(12.5);
+		expect(coerceDraftEditValue('areaM2', '1.000')).toBe(1000);
 		expect(coerceDraftEditValue('quantity', '3')).toBe(3);
 		expect(coerceDraftEditValue('note', '  tưới sáng  ')).toBe('tưới sáng');
 		expect(coerceDraftEditValue('areaM2', 'không rõ')).toBe('không rõ');

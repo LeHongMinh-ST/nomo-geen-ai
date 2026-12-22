@@ -29,8 +29,12 @@ export class PrismaDiagnosisHealthReader implements DiagnosisHealthReadPort {
   ): Promise<DiagnosisHealthView> {
     const requested = options.limit ?? DEFAULT_HEALTH_CASES_LIMIT;
     const limit = Math.min(Math.max(Math.trunc(requested), 1), 50);
-    const [totalCases, rows] = await Promise.all([
-      this.prisma.diagnosisCase.count({ where: { householdId } }),
+    const [statusGroups, rows] = await Promise.all([
+      this.prisma.diagnosisCase.groupBy({
+        by: ['status'],
+        where: { householdId },
+        _count: { _all: true },
+      }),
       this.prisma.diagnosisCase.findMany({
         where: { householdId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -84,7 +88,12 @@ export class PrismaDiagnosisHealthReader implements DiagnosisHealthReadPort {
     const statusCounts = Object.fromEntries(
       statusCountKeys.map((status) => [status, 0]),
     ) as Record<DiagnosisStatus, number>;
-    for (const item of cases) statusCounts[item.status] += 1;
+    // Counts cover every case, not only the page of recent ones shown below.
+    let totalCases = 0;
+    for (const group of statusGroups) {
+      statusCounts[group.status] = group._count._all;
+      totalCases += group._count._all;
+    }
 
     const latest = cases[0] ?? null;
     const warnings: string[] = [];
@@ -124,8 +133,15 @@ function computeRiskLevel(
   cases: DiagnosisHealthCaseView[],
 ): DiagnosisHealthRiskLevel {
   let level: DiagnosisHealthRiskLevel = 'NONE';
+  // Cases come newest first: a unit's newer result replaces its older ones.
+  // Cases without a unit may be different plants, so each of them still counts.
+  const seenUnits = new Set<string>();
   for (const item of cases) {
     if (item.status !== 'COMPLETED' || !item.primaryCandidate) continue;
+    if (item.unitId) {
+      if (seenUnits.has(item.unitId)) continue;
+      seenUnits.add(item.unitId);
+    }
     const severity = item.primaryCandidate.severity?.toUpperCase();
     if (severity === 'HIGH' || severity === 'CRITICAL') return 'HIGH';
     if (severity === 'MEDIUM') {

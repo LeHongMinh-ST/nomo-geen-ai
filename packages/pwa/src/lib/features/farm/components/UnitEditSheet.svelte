@@ -84,12 +84,6 @@
 			required
 		/>
 		<TextField
-			label={copy.fields.speciesId}
-			bind:value={values.speciesId}
-			error={errors.speciesId}
-			maxlength={80}
-		/>
-		<TextField
 			label={copy.fields.variety}
 			bind:value={values.variety}
 			error={errors.variety}

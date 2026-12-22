@@ -5,11 +5,14 @@
 	import type { DiagnosisHealthCase, DiagnosisHealthView } from '#lib/kernel/api';
 	import { productionProfileCopy } from '../constants';
 	import {
+		type BadgeTone,
 		formatDateTimeLabel,
 		healthConfidenceScore,
 		healthFeedbackLabel,
+		healthOverview,
 		healthRiskMeta,
 		healthSelectedLabel,
+		healthSeverityLabel,
 		healthStatusMeta,
 		healthWarningLabel,
 	} from '../profile-model';
@@ -28,6 +31,14 @@
 	const copy = productionProfileCopy.health;
 	const overview = productionProfileCopy.overview;
 
+	const bannerStyles: Record<BadgeTone, { bg: string; icon: string; text: string; path: string }> = {
+		danger: { bg: '#FDECEA', icon: '#B42318', text: '#B42318', path: 'M12 6v7 M12 17.5h.01' },
+		warn: { bg: '#FFF6E0', icon: '#B7791F', text: '#7A5200', path: 'M12 6v7 M12 17.5h.01' },
+		info: { bg: '#F3F8FC', icon: '#0A6FC2', text: '#0A6FC2', path: 'M12 6.5h.01 M12 11v7' },
+		safe: { bg: '#E4F5E8', icon: '#2E9E47', text: '#1B7A34', path: 'M20 6 9 17l-5-5' },
+		neutral: { bg: '#F1F5F2', icon: '#5F6F66', text: '#10261A', path: 'M12 6.5h.01 M12 11v7' },
+	};
+
 	const statusCountKeys = ['ANALYZING', 'COMPLETED', 'NEEDS_RETAKE', 'FAILED'] as const;
 	const statusCounts = $derived(
 		statusCountKeys.map((status) => ({
@@ -43,13 +54,8 @@
 			? healthStatusMeta(health.summary.latestStatus).label
 			: copy.emptyTitle,
 	);
-	const healthTitle = $derived(
-		health?.summary.riskLevel === 'HIGH'
-			? 'Cần xử lý sớm'
-			: health?.summary.riskLevel === 'MEDIUM'
-				? 'Cần theo dõi thêm'
-				: 'Cây phát triển tốt',
-	);
+	const overviewMeta = $derived(health ? healthOverview(health) : null);
+	const banner = $derived(bannerStyles[overviewMeta?.tone ?? 'neutral']);
 	const visibleCases = $derived.by(() => {
 		const cases = health?.cases ?? [];
 		if (!focusUnitId) return cases;
@@ -58,7 +64,7 @@
 		);
 	});
 	const latestSubtitle = $derived.by(() => {
-		const latest = visibleCases[0];
+		const latest = health?.cases[0];
 		const date = health?.summary.latestAt ? formatDateTimeLabel(health.summary.latestAt) : '';
 		if (latest?.primaryCandidate?.label) {
 			return `Lần quét gần nhất ${date} · ${latest.primaryCandidate.label}`;
@@ -74,9 +80,8 @@
 		return `${Math.round(value * 100)}%`;
 	}
 
-	function caseTitle(healthCase: DiagnosisHealthCase, index: number): string {
-		if (index === 0) return copy.recentTitle;
-		return `${copy.recentTitle} ${index + 1}`;
+	function caseTitle(healthCase: DiagnosisHealthCase): string {
+		return healthCase.caseId === health?.cases[0]?.caseId ? copy.recentTitle : copy.olderTitle;
 	}
 </script>
 
@@ -102,9 +107,9 @@
 			<EmptyState title={copy.notAvailable} description={productionProfileCopy.errorDetail} />
 		</div>
 	{:else}
-		<div style="margin-top: 10px; padding: 12px; border-radius: 16px; background: #E4F5E8; display: flex; align-items: center; gap: 12px">
+		<div style="margin-top: 10px; padding: 12px; border-radius: 16px; background: {banner.bg}; display: flex; align-items: center; gap: 12px">
 			<span
-				style="width: 40px; height: 40px; border-radius: 999px; background: #2E9E47; display: flex; align-items: center; justify-content: center; flex-shrink: 0"
+				style="width: 40px; height: 40px; border-radius: 999px; background: {banner.icon}; display: flex; align-items: center; justify-content: center; flex-shrink: 0"
 			>
 				<svg
 					aria-hidden="true"
@@ -117,11 +122,11 @@
 					stroke-linecap="round"
 					stroke-linejoin="round"
 				>
-					<path d="M20 6 9 17l-5-5" />
+					<path d={banner.path} />
 				</svg>
 			</span>
 			<span style="display: flex; flex-direction: column; min-width: 0; flex: 1">
-				<b style="font-size: 17px; font-weight: 600; color: #1B7A34">{healthTitle}</b>
+				<b style="font-size: 17px; font-weight: 600; color: {banner.text}">{overviewMeta?.title}</b>
 				<span style="font-size: 13px; color: #3F5560">{latestSubtitle}</span>
 			</span>
 			{#if health.summary.riskLevel !== 'NONE'}
@@ -149,25 +154,7 @@
 					</span>
 				</div>
 			{/each}
-			{#if health.summary.warnings.length === 0}
-				<div
-					style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; font-size: 15px"
-				>
-					<span>{copy.riskLabels.NONE}</span>
-					<span
-						style="height: 26px; padding: 0 10px; border-radius: 999px; background: #E4F5E8; color: #1B7A34; font-size: 13px; font-weight: 600; display: flex; align-items: center"
-					>
-						An toàn
-					</span>
-				</div>
-			{/if}
 		</div>
-
-		{#if visibleCases.length === 0}
-			<div style="margin-top: 8px">
-				<EmptyState title={copy.emptyTitle} description={copy.emptyDescription} />
-			</div>
-		{/if}
 
 		<details style="margin-top: 10px">
 			<summary
@@ -206,25 +193,27 @@
 						<HealthScoreGauge
 							score={confidenceScore}
 							label={copy.confidenceGaugeLabel}
-							source={copy.confidenceGaugeSource}
 							size="sm"
 						/>
 					</div>
 				{/if}
 
-				{#each visibleCases as healthCase, index (healthCase.caseId)}
+				{#if health.summary.totalCases > visibleCases.length}
+					<p style="margin: 0; font-size: 13px; color: #5F6F66">{copy.shownCases(visibleCases.length)}</p>
+				{/if}
+				{#each visibleCases as healthCase (healthCase.caseId)}
 					{@const status = healthStatusMeta(healthCase.status)}
 					{@const isFocused = Boolean(focusUnitId && healthCase.unitId === focusUnitId)}
 					<article
 						style="display: flex; flex-direction: column; gap: 8px; border-radius: 16px; padding: 12px; background: {isFocused
 							? '#E4F5E8'
 							: '#F3F8FC'}"
-						aria-label={caseTitle(healthCase, index)}
+						aria-label={caseTitle(healthCase)}
 						aria-current={isFocused ? 'true' : undefined}
 					>
 						<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
 							<h4 style="margin: 0; flex: 1; font-size: 15px; font-weight: 600; color: #10261A">
-								{caseTitle(healthCase, index)}
+								{caseTitle(healthCase)}
 							</h4>
 							<Badge tone={status.tone} compact>{status.label}</Badge>
 						</header>
@@ -246,7 +235,7 @@
 								>
 									<span>{copy.confidence}: {formatConfidence(candidate.confidence)}</span>
 									<span>
-										{copy.severity}: {candidate.severity ?? productionProfileCopy.garden.notUpdated}
+										{copy.severity}: {healthSeverityLabel(candidate.severity)}
 									</span>
 									<span>{copy.selectedLabel}: {healthSelectedLabel(healthCase)}</span>
 								</div>

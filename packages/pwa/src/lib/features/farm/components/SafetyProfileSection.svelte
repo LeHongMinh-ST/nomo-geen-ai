@@ -25,7 +25,6 @@
 		units?: VietGapUnit[];
 		number?: number;
 		contextLabel?: string;
-		populated?: boolean;
 	}
 
 	let {
@@ -33,8 +32,7 @@
 		unitNames = new Map<string, string>(),
 		units = [],
 		number = 7,
-		contextLabel,
-		populated = false
+		contextLabel
 	}: Props = $props();
 
 	const copy = productionProfileCopy.safety;
@@ -63,26 +61,7 @@
 	/>
 
 	<div style="margin-top: 8px; display: flex; flex-direction: column; gap: 10px">
-		{#if populated}
-			<div style="display: flex; align-items: center; gap: 12px">
-				<b style="font-size: 34px; font-weight: 700">{productCopy.ratingScore}</b>
-				<span style="display: flex; flex-direction: column; gap: 2px">
-					<span style="display: flex; gap: 2px">
-						{#each Array(5) as _}
-							<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-								<path
-									d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"
-									fill="#F2A516"
-								/>
-							</svg>
-						{/each}
-					</span>
-					<span style="font-size: 14px; color: #5F6F66">{productCopy.ratingReviews}</span>
-				</span>
-			</div>
-		{/if}
-
-		<div style="margin-top: 12px; border-top: 1px solid #EEF3EF; padding-top: 10px">
+		<div>
 			<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
 				<b style="font-size: 15px; font-weight: 600">{productCopy.vietGapTitle}</b>
 				{#if latestCheck}

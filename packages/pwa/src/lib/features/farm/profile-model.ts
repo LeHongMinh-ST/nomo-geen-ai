@@ -15,6 +15,7 @@ import type {
 	PatchProductionUnitRequest,
 } from '#lib/kernel/api';
 import { sensitiveGroupLabel } from '#lib/kernel/household-profile';
+import { parseVietnameseNumber, toNumberInput } from '#lib/utils/number';
 import { productionProfileCopy } from './constants';
 import type {
 	LogEntry,
@@ -96,7 +97,7 @@ export const profileFormOptions = {
 export function profileToForm(farm: FarmProfileFarm): ProfileFormValues {
 	return {
 		displayName: farm.displayName,
-		areaM2: farm.areaM2 !== null && farm.areaM2 !== undefined ? String(farm.areaM2) : '',
+		areaM2: toNumberInput(farm.areaM2),
 		purpose: farm.purpose ?? '',
 		soilType: farm.soilType ?? '',
 		soilNotes: farm.soilNotes ?? '',
@@ -115,11 +116,9 @@ export function unitToForm(unit: FarmProfileUnit): UnitFormValues {
 		purpose: unit.purpose ?? '',
 		plantingMethod: unit.plantingMethod ?? '',
 		startDate: unit.startDate.slice(0, 10),
-		areaM2: unit.areaM2 !== null && unit.areaM2 !== undefined ? String(unit.areaM2) : '',
-		plantCount:
-			unit.plantCount !== null && unit.plantCount !== undefined ? String(unit.plantCount) : '',
-		stockCount:
-			unit.stockCount !== null && unit.stockCount !== undefined ? String(unit.stockCount) : '',
+		areaM2: toNumberInput(unit.areaM2),
+		plantCount: toNumberInput(unit.plantCount),
+		stockCount: toNumberInput(unit.stockCount),
 		status: unit.status,
 	};
 }
@@ -128,7 +127,7 @@ export function siteToForm(site: FarmProfileSite): SiteFormValues {
 	return {
 		name: site.name,
 		type: site.type,
-		areaM2: site.areaM2 !== null && site.areaM2 !== undefined ? String(site.areaM2) : '',
+		areaM2: toNumberInput(site.areaM2),
 		status: site.status,
 	};
 }
@@ -140,7 +139,7 @@ function isBlank(value: string): boolean {
 function parseOptionalPositiveNumber(raw: string): { value: number | null; error?: string } {
 	const trimmed = raw.trim();
 	if (!trimmed) return { value: null };
-	const parsed = Number(trimmed.replace(',', '.'));
+	const parsed = parseVietnameseNumber(trimmed);
 	if (!Number.isFinite(parsed) || parsed <= 0) {
 		return { value: null, error: productionProfileCopy.forms.validation.positiveNumber };
 	}
@@ -150,7 +149,7 @@ function parseOptionalPositiveNumber(raw: string): { value: number | null; error
 function parseOptionalPositiveInteger(raw: string): { value: number | null; error?: string } {
 	const trimmed = raw.trim();
 	if (!trimmed) return { value: null };
-	const parsed = Number(trimmed.replace(',', '.'));
+	const parsed = parseVietnameseNumber(trimmed);
 	if (!Number.isInteger(parsed) || parsed <= 0) {
 		return { value: null, error: productionProfileCopy.forms.validation.positiveInteger };
 	}
@@ -370,6 +369,11 @@ export function formatDateTimeLabel(value?: string | null): string {
 	return `${vnDateFormatter.format(date)} ${vnTimeFormatter.format(date)}`;
 }
 
+/** Calendar day in Vietnam, regardless of the device timezone. */
+export function formatVietnamDate(date: Date): string {
+	return vnDateFormatter.format(date);
+}
+
 function vnDateKey(date: Date): string {
 	return vnDateKeyFormatter.format(date);
 }
@@ -567,7 +571,8 @@ export function safetyWindowToData(
 		targetName: unitName ?? `Đơn vị ${window.unitId.slice(0, 8)}`,
 		productName: window.productKey,
 		...(window.appliedAt ? { lastUsedAt: formatDateTimeLabel(window.appliedAt) } : {}),
-		safeAt: formatDateLabel(window.safeFrom),
+		// safeFrom is an instant: slicing its UTC date can show a day too early.
+		safeAt: formatDateTimeLabel(window.safeFrom),
 		remainingDays,
 		totalDays,
 		kind:
@@ -611,6 +616,28 @@ export function healthRiskMeta(riskLevel: string): { label: string; tone: BadgeT
 	return { label, tone };
 }
 
+export function healthSeverityLabel(severity: string | null | undefined): string {
+	if (!severity) return productionProfileCopy.garden.notUpdated;
+	return healthRiskMeta(severity.toUpperCase()).label;
+}
+
+/**
+ * Headline of the health block. Photo diagnosis only ever finds problems, so
+ * missing or failed results must never be reported as a healthy crop.
+ */
+export function healthOverview(health: DiagnosisHealthView): { title: string; tone: BadgeTone } {
+	const titles = productionProfileCopy.health.overviewTitles;
+	const { riskLevel, totalCases } = health.summary;
+	if (riskLevel === 'HIGH') return { title: titles.high, tone: 'danger' };
+	if (riskLevel === 'MEDIUM') return { title: titles.medium, tone: 'warn' };
+	if (riskLevel === 'LOW') return { title: titles.low, tone: 'info' };
+	if (totalCases === 0) return { title: productionProfileCopy.health.emptyTitle, tone: 'neutral' };
+	const found = health.cases.some((item) => item.status === 'COMPLETED' && item.primaryCandidate);
+	return found
+		? { title: titles.unknownSeverity, tone: 'warn' }
+		: { title: titles.noResult, tone: 'neutral' };
+}
+
 export function healthWarningLabel(code: string): string {
 	return (
 		productionProfileCopy.health.warningLabels[
@@ -638,7 +665,7 @@ export function healthSelectedLabel(healthCase: DiagnosisHealthCase): string {
 export function healthConfidenceScore(
 	health: DiagnosisHealthView | null | undefined,
 ): number | null {
-	const candidate = health?.cases.find((item) => item.primaryCandidate)?.primaryCandidate;
+	const candidate = health?.cases[0]?.primaryCandidate;
 	if (!candidate || typeof candidate.confidence !== 'number') return null;
 	return Math.max(0, Math.min(100, Math.round(candidate.confidence * 100)));
 }

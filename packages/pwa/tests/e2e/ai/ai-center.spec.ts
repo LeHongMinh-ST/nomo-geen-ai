@@ -487,7 +487,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 
 		await page.getByRole('button', { name: 'Sửa', exact: true }).click();
 		await expect(page.getByText('Chọn thông tin cần sửa')).toBeVisible();
-		await page.getByRole('button', { name: /Nhóm cần chú ý/ }).click();
+		await page.getByRole('button', { name: 'Nhóm cần chú ý Trẻ nhỏ' }).click();
 		await expect(page.getByText(/Đang sửa: Nhóm cần chú ý/)).toBeVisible();
 		await page.getByRole('button', { name: 'Người cao tuổi', exact: true }).click();
 		const correctPromise = page.waitForResponse(

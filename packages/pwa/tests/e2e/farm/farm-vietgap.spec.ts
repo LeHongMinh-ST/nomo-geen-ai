@@ -179,6 +179,7 @@ test.describe('Đánh giá VietGAP nội bộ trên /farm (G-10)', () => {
 		await page.goto('/farm');
 		expect((await profileResponsePromise).status()).toBe(200);
 
+		await page.getByText('Chi tiết VietGAP & an toàn').click();
 		const block = page.getByRole('region', { name: 'Đánh giá sản phẩm (VietGAP nội bộ)' });
 		await expect(block).toBeVisible();
 		await expect(block.getByRole('button', { name: /Đơn vị sản xuất: Cải ngọt/ })).toBeVisible();

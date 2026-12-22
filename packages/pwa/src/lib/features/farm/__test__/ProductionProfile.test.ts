@@ -3,9 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import type * as KernelApi from '#lib/kernel/api';
 import { ApiError, type FarmProfileFarm, type FarmProfileResponse } from '#lib/kernel/api';
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import FarmProfileScreen from '../components/FarmProfileScreen.svelte';
-import { buildUnitPatch, healthStatusMeta, unitToForm } from '../profile-model';
+import {
+	buildProfilePatch,
+	buildUnitPatch,
+	healthOverview,
+	healthStatusMeta,
+	profileToForm,
+	safetyWindowToData,
+	unitToForm,
+} from '../profile-model';
 import FarmProfileHarness from './FarmProfileHarness.svelte';
 
 function setPageUrl(url: string): void {
@@ -18,12 +27,18 @@ const apiMock = vi.hoisted(() => ({
 	patchProductionUnit: vi.fn(),
 	patchFarmSite: vi.fn(),
 	evaluateSafetyCheck: vi.fn(),
+	completeCareTask: vi.fn(),
 }));
 
 vi.mock('#lib/kernel/api', async (importOriginal) => {
 	const actual = await importOriginal<typeof KernelApi>();
 	return { ...actual, api: apiMock };
 });
+
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	goto: vi.fn(),
+}));
 
 const now = new Date();
 const future = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString();
@@ -544,5 +559,134 @@ describe('Hồ sơ sản xuất /farm', () => {
 			speciesId: 'AQUA_SHRIMP',
 			stockCount: 300,
 		});
+	});
+
+	it('không hiện sản lượng hay điểm đánh giá khi chưa có nguồn thật', async () => {
+		mockSuccess();
+		const { findByText, queryByText } = render(FarmProfileHarness);
+		expect(await findByText('Chưa có dự đoán sản lượng')).toBeTruthy();
+		for (const fake of [/120 kg/, /Giữa tháng 1/, /4\.8/, /lượt đánh giá/, /health #28/]) {
+			expect(queryByText(fake)).toBeNull();
+		}
+	});
+
+	it('không bao giờ kết luận cây tốt khi thiếu kết quả hoặc thiếu mức độ', () => {
+		const health = makeProfile().health;
+		if (!health) throw new Error('missing health');
+		const none = { ...health.summary, riskLevel: 'NONE' as const };
+		const [diseased, retake] = health.cases;
+		expect(healthOverview({ ...health, summary: { ...none, totalCases: 0 }, cases: [] })).toEqual({
+			title: 'Chưa có ca chẩn đoán nào',
+			tone: 'neutral',
+		});
+		expect(healthOverview({ ...health, summary: none, cases: [retake] }).tone).toBe('neutral');
+		expect(healthOverview({ ...health, summary: none, cases: [diseased] })).toEqual({
+			title: 'Có dấu hiệu bệnh, chưa rõ mức độ',
+			tone: 'warn',
+		});
+		expect(
+			healthOverview({ ...health, summary: { ...health.summary, riskLevel: 'HIGH' } }).tone,
+		).toBe('danger');
+	});
+
+	it('độ tin cậy chỉ lấy từ ca gần nhất và mức độ hiện tiếng Việt', async () => {
+		const profile = makeProfile();
+		if (!profile.health) throw new Error('missing health');
+		const [diseased, retake] = profile.health.cases;
+		profile.health.cases = [retake, diseased];
+		mockSuccess(profile);
+		const { findByText, getByText, queryByText, queryByRole } = render(FarmProfileHarness);
+		expect(await findByText('Ca trước đó')).toBeTruthy();
+		expect(queryByRole('img', { name: /Độ tin cậy ca gần nhất/ })).toBeNull();
+		expect(getByText(/Mức độ: Trung bình/)).toBeTruthy();
+		expect(queryByText(/MEDIUM/)).toBeNull();
+		expect(getByText('Chỉ hiển thị 2 ca mới nhất.')).toBeTruthy();
+	});
+
+	it('giờ hết cách ly theo giờ Việt Nam, không sớm hơn một ngày', () => {
+		const data = safetyWindowToData(
+			{ unitId: 'u', productKey: 'P', status: 'ACTIVE', safeFrom: '2026-12-26T22:30:00.000Z' },
+			'Cải ngọt',
+			new Date('2026-12-22T04:00:00.000Z'),
+		);
+		expect(data.safeAt).toBe('27/12/2026 05:30');
+	});
+
+	it('đọc "1.000" là một nghìn ở diện tích và số cây', () => {
+		const farm = makeFarm();
+		expect(
+			buildProfilePatch(farm, { ...profileToForm(farm), areaM2: '1.000' }).payload?.areaM2,
+		).toBe(1000);
+		const unit = makeProfile().sites[0].units[0];
+		expect(
+			buildUnitPatch(unit, { ...unitToForm(unit), plantCount: '1.200' }).payload?.plantCount,
+		).toBe(1200);
+		const decimal = makeFarm({ areaM2: 1.125 });
+		expect(buildProfilePatch(decimal, profileToForm(decimal)).payload).toBeNull();
+	});
+
+	it('hộ chưa có vườn bấm Khai báo sẽ mở trợ lý', async () => {
+		mockSuccess(makeProfile({ farm: null, sites: [], care: [] }));
+		const { findByRole } = render(FarmProfileHarness);
+		await fireEvent.click(await findByRole('button', { name: 'Khai báo hồ sơ vườn' }));
+		expect(goto).toHaveBeenCalledWith(`/voice?q=${encodeURIComponent('Khai báo hồ sơ vườn')}`);
+	});
+
+	it('mở trợ lý từ form để sửa vườn bằng giọng nói', async () => {
+		mockSuccess();
+		const { findByRole, getByRole } = render(FarmProfileHarness);
+		await fireEvent.click(await findByRole('button', { name: 'Sửa hồ sơ vườn' }));
+		await fireEvent.click(getByRole('button', { name: 'Nói để sửa' }));
+		expect(goto).toHaveBeenCalledWith(`/voice?q=${encodeURIComponent('Tôi muốn sửa hồ sơ vườn')}`);
+	});
+
+	it('hiện quy mô đơn vị và chỉ tính cây đang canh tác là đang nuôi trồng', async () => {
+		const profile = makeProfile();
+		const unit = profile.sites[0].units[0];
+		profile.sites[0].units.push({
+			...unit,
+			id: 'unit-2',
+			speciesLabel: 'Cà chua',
+			status: 'HARVESTED',
+		});
+		mockSuccess(profile);
+		const { findByText, getByRole } = render(FarmProfileHarness);
+		const growing = (await findByText('Đang nuôi trồng')).parentElement;
+		expect(growing?.textContent).toContain('Cải ngọt');
+		expect(growing?.textContent).not.toContain('Cà chua');
+		const units = getByRole('list', { name: 'Cây/con trong khu vực' });
+		expect(units.textContent).toContain('10 m²');
+		expect(units.textContent).toContain('20 cây');
+		expect(units.textContent).toContain('Đã thu hoạch');
+	});
+
+	it('đánh dấu xong việc chỉ sau khi xác nhận', async () => {
+		mockSuccess();
+		apiMock.completeCareTask.mockResolvedValue({});
+		const { findByRole } = render(FarmProfileHarness);
+		await fireEvent.click(await findByRole('button', { name: /Tưới sáng cho cải/ }));
+		expect(apiMock.completeCareTask).not.toHaveBeenCalled();
+		await fireEvent.click(await findByRole('button', { name: 'Đã làm xong' }));
+		await waitFor(() => expect(apiMock.completeCareTask).toHaveBeenCalledWith('task-1'));
+		await waitFor(() => expect(apiMock.getFarmProfile).toHaveBeenCalledTimes(2));
+	});
+
+	it('lỗi tải hồ sơ vẫn vào được cài đặt và đăng xuất', async () => {
+		apiMock.getFarmProfile.mockRejectedValue(new ApiError('X', 'Lỗi', 403));
+		const { findByText, getByRole } = render(FarmProfileHarness);
+		expect(await findByText('Chưa tải được hồ sơ sản xuất')).toBeTruthy();
+		expect(getByRole('button', { name: 'Cài đặt' })).toBeTruthy();
+		expect(getByRole('button', { name: 'Đăng xuất' })).toBeTruthy();
+	});
+
+	it('ngày hôm nay theo giờ Việt Nam vào sáng sớm', async () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T23:00:00.000Z') });
+		try {
+			mockSuccess();
+			const { findByText } = render(FarmProfileHarness);
+			expect(await findByText('Hôm nay 22/12/2026')).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

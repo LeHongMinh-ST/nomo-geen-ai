@@ -28,10 +28,33 @@
 
 	const plantedLabel = $derived.by(() => {
 		const source = activeSite ? [activeSite] : sites;
-		const labels = source.flatMap((site) => site.units ?? []).map((unit) => unit.speciesLabel);
+		const labels = source
+			.flatMap((site) => site.units ?? [])
+			.filter((unit) => unit.status === 'ACTIVE')
+			.map((unit) => unit.speciesLabel);
 		const unique = [...new Set(labels.filter(Boolean))];
 		return unique.length > 0 ? unique.join(', ') : copy.notUpdated;
 	});
+
+	function unitCountLabel(unit: FarmProfileUnit): string {
+		if (unit.domain === 'CROP') {
+			return unit.plantCount ? copy.plantCount(formatFarmNumber(unit.plantCount)) : '';
+		}
+		const count = unit.stockCount ?? unit.plantCount;
+		return count ? copy.stockCount(formatFarmNumber(count)) : '';
+	}
+
+	function unitDetails(unit: FarmProfileUnit): string[] {
+		const status =
+			productionProfileCopy.care.seasonLabels[
+				unit.status as keyof typeof productionProfileCopy.care.seasonLabels
+			] ?? unit.status;
+		return [
+			unit.areaM2 ? `${formatFarmNumber(unit.areaM2)} m²` : '',
+			unitCountLabel(unit),
+			unit.status === 'ACTIVE' ? '' : status,
+		].filter(Boolean);
+	}
 
 	function provenanceFor(path: string) {
 		if (!farm) return null;
@@ -60,7 +83,7 @@
 			<button
 				type="button"
 				class="ng-btn"
-				aria-label={copy.edit}
+				aria-label={farm ? copy.edit : copy.declare}
 				onclick={onEdit}
 				style="height: 36px; padding: 0 12px; border-radius: 999px; background: #F3FAF4; color: #1B7A34; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 4px; box-sizing: border-box;"
 			>
@@ -75,8 +98,12 @@
 					stroke-linecap="round"
 					stroke-linejoin="round"
 				>
-					<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3" />
-				</svg>{overview.editAction}
+					<path
+						d={farm
+							? 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'
+							: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M19 11a7 7 0 0 1-14 0 M12 18v3'}
+					/>
+				</svg>{farm ? overview.editAction : copy.declareAction}
 			</button>
 		{/if}
 	</ProfileSectionHeader>
@@ -130,7 +157,7 @@
 				<div
 					style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 11px 0; font-size: 15px"
 				>
-					<dt style="color: #5F6F66">Đang trồng</dt>
+					<dt style="color: #5F6F66">{copy.growingLabel}</dt>
 					<dd style="margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
 						<b style="font-weight: 600; text-align: right; color: #10261A">{plantedLabel}</b>
 						{#if farm.purpose}
@@ -139,6 +166,24 @@
 					</dd>
 				</div>
 			</dl>
+			{#if activeSite?.units?.length}
+				<ul aria-label={copy.unitsTitle} style="margin: 0; padding: 0; list-style: none">
+					{#each activeSite.units as unit (unit.id)}
+						<li
+							style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #EEF3EF; font-size: 14px"
+						>
+							<span style="color: #10261A">{unit.speciesLabel}</span>
+							<span style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; color: #5F6F66">
+								{#each unitDetails(unit) as detail (detail)}
+									<span>{detail}</span>
+								{:else}
+									<span>{copy.notUpdated}</span>
+								{/each}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<details style="margin-top: 4px">
 				<summary
 					style="cursor: pointer; font-size: 14px; font-weight: 500; color: #1B7A34; min-height: 32px; display: flex; align-items: center"

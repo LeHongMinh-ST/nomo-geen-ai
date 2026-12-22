@@ -2,6 +2,7 @@
 	import BottomSheet from '#lib/components/BottomSheet.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import DateTimePicker from '#lib/components/DateTimePicker.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import TextAreaField from '#lib/components/TextAreaField.svelte';
 	import TextField from '#lib/components/TextField.svelte';
@@ -22,6 +23,7 @@
 		errorMessage?: string | null;
 		onsubmit?: (patch: PatchFarmProfileRequest) => void | Promise<void>;
 		onreload?: () => void | Promise<void>;
+		onVoiceEdit?: () => void;
 	}
 
 	let {
@@ -32,6 +34,7 @@
 		errorMessage,
 		onsubmit,
 		onreload,
+		onVoiceEdit,
 	}: Props = $props();
 
 	const copy = productionProfileCopy.forms;
@@ -76,6 +79,13 @@
 			/>
 		{:else if errorMessage}
 			<InlineBanner tone="danger" title={copy.saveErrorTitle} description={errorMessage} />
+		{/if}
+
+		{#if onVoiceEdit}
+			<Button variant="tonal-green" size="m" full disabled={saving} onclick={onVoiceEdit}>
+				<Icon name="mic" size={18} strokeWidth={1.8} />
+				{copy.voiceEdit}
+			</Button>
 		{/if}
 
 		<TextField

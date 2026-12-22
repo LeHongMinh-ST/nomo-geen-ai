@@ -9,6 +9,7 @@ import {
 	SENSITIVE_GROUP_OPTIONS,
 	sensitiveGroupLabel,
 } from '#lib/kernel/household-profile';
+import { parseVietnameseNumber, toNumberInput } from '#lib/utils/number';
 import { aiCenterCopy } from './ai-center-constants';
 
 export interface DraftEditTarget {
@@ -161,7 +162,7 @@ function fieldValue(draft: CaptureDraft, key: string): string {
 	const value = draft.payload[key];
 	if (value === undefined || value === null) return '';
 	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return String(value);
+	if (typeof value === 'number') return toNumberInput(value);
 	return '';
 }
 
@@ -191,7 +192,7 @@ export function buildDraftEditTargets(
 export function coerceDraftEditValue(path: string, value: string): unknown {
 	const trimmed = value.trim();
 	if (path === 'areaM2' || path === 'plantCount' || path === 'quantity') {
-		const parsed = Number(trimmed.replace(',', '.'));
+		const parsed = parseVietnameseNumber(trimmed);
 		return Number.isFinite(parsed) ? parsed : trimmed;
 	}
 	if (path === 'goals' || path === 'sensitiveGroups') {

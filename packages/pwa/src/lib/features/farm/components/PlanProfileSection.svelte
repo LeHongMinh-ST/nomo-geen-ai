@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { productionProfileCopy } from '../constants';
 	import { formatDateLabel, profilePlanTaskToTodayTask } from '../profile-model';
+	import type { TodayTask } from '../types';
 	import ProfileContextNote from './ProfileContextNote.svelte';
 	import ProfileSectionHeader from './ProfileSectionHeader.svelte';
 	import TodayTaskList from './TodayTaskList.svelte';
@@ -15,6 +16,8 @@
 		highlightTaskId?: string | null;
 		number?: number;
 		contextLabel?: string;
+		onCompleteTask?: (task: TodayTask) => void;
+		completing?: boolean;
 	}
 
 	let {
@@ -22,7 +25,9 @@
 		unitNames = new Map<string, string>(),
 		highlightTaskId = null,
 		number = 3,
-		contextLabel
+		contextLabel,
+		onCompleteTask,
+		completing = false
 	}: Props = $props();
 
 	const copy = productionProfileCopy.plan;
@@ -131,6 +136,8 @@
 			title=""
 			subtitle=""
 			{highlightTaskId}
+			onToggleDone={onCompleteTask}
+			disabled={completing}
 			emptyTitle={copy.noTasksTitle}
 			emptyDescription={copy.noTasksDescription}
 		/>

@@ -200,7 +200,6 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 		await expect(page.getByText(/\d+ việc/)).toBeVisible();
 		await expect(page.getByText('Tưới nước lần đầu').first()).toBeVisible();
 		await expect(page.getByText('Chưa có ca chẩn đoán nào').first()).toBeVisible();
-		await expect(page.getByText('Chưa có rủi ro')).toBeVisible();
 		await expect(
 			page.getByText('Ca chẩn đoán ảnh gần nhất và phản hồi sẽ hiện ở đây.'),
 		).toBeVisible();
@@ -249,7 +248,7 @@ test.describe('Hồ sơ sản xuất /farm với backend thật', () => {
 
 		await page.reload();
 		await expect(page.getByText('15 m²')).toBeVisible();
-		await expect(page.getByText('45', { exact: true })).toBeVisible();
+		await expect(page.getByText('45 cây')).toBeVisible();
 	});
 
 	test('409 stale yêu cầu tải lại không ghi đè, hộ khác bị chặn 404', async ({

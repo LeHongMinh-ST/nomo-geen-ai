@@ -10,7 +10,7 @@
 		Toast,
 	} from '#lib/components';
 	import { authState, logout } from '#lib/features/auth';
-	import { formatCareDate, resolveLocationLabel } from '#lib/features/home';
+	import { resolveLocationLabel } from '#lib/features/home';
 	import type { VietGapUnit } from '#lib/features/safety';
 	import {
 		api,
@@ -32,7 +32,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { productionProfileCopy } from '../constants';
-	import { formatFarmNumber, provenanceBadge } from '../profile-model';
+	import { formatFarmNumber, formatVietnamDate, provenanceBadge } from '../profile-model';
+	import type { TodayTask } from '../types';
 	import CareProfileSection from './CareProfileSection.svelte';
 	import GardenProfileSection from './GardenProfileSection.svelte';
 	import HealthProfileSection from './HealthProfileSection.svelte';
@@ -66,7 +67,7 @@
 				? 'Biên tập viên'
 				: 'Chủ hộ',
 	);
-	const todayLabel = $derived(formatCareDate(new Date().toISOString().slice(0, 10)));
+	const todayLabel = formatVietnamDate(new Date());
 	const locationLabel = $derived.by(() => {
 		if (profile?.farm?.location) {
 			return resolveLocationLabel(
@@ -96,15 +97,6 @@
 					profile.farm.profileProvenance?.find((entry) => entry.path === 'areaM2'),
 				)
 			: null,
-	);
-	const populated = $derived(
-		Boolean(
-			profile &&
-				(profile.farm ||
-					profile.sites.length > 0 ||
-					profile.care.length > 0 ||
-					profile.plan.activePlan),
-		),
 	);
 	const contextLabel = $derived.by(() => {
 		if (!profile) return '';
@@ -147,6 +139,9 @@
 	let toastOpen = $state(false);
 	let toastMessage = $state('');
 	let confirmLogout = $state(false);
+	let taskToComplete = $state<TodayTask | null>(null);
+	let confirmTask = $state(false);
+	let completingTask = $state(false);
 
 	const cardShadow =
 		'0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)';
@@ -206,7 +201,16 @@
 		}
 	}
 
+	function askAssistant(prompt: string): void {
+		void goto(`/voice?q=${encodeURIComponent(prompt)}`);
+	}
+
+	/** Without a farm there is nothing to edit yet, so start declaring one by voice. */
 	function openProfile(): void {
+		if (!profile?.farm) {
+			askAssistant(copy.garden.declare);
+			return;
+		}
 		staleMessage = null;
 		sheetError = null;
 		editingProfile = true;
@@ -247,6 +251,22 @@
 			if (!handleConflict(error)) sheetError = apiErrorMessage(error);
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function completeTask(): Promise<void> {
+		const task = taskToComplete;
+		confirmTask = false;
+		if (!task || completingTask) return;
+		completingTask = true;
+		try {
+			await api.completeCareTask(task.id);
+			await loadProfile(false);
+			notify(copy.plan.completed);
+		} catch (error) {
+			notify(apiErrorMessage(error));
+		} finally {
+			completingTask = false;
 		}
 	}
 
@@ -405,10 +425,7 @@
 					type="button"
 					class="ng-btn"
 					aria-label={overview.editLabel}
-					onclick={() => {
-						if (profile?.farm) openProfile();
-						else void goto('/voice');
-					}}
+					onclick={openProfile}
 					style={heroButtonStyle}
 				>
 					<svg
@@ -494,6 +511,11 @@
 				profilePlan={profile.plan}
 				{unitNames}
 				highlightTaskId={linkedTaskId}
+				completing={completingTask}
+				onCompleteTask={(task) => {
+					taskToComplete = task;
+					confirmTask = true;
+				}}
 				number={3}
 				{contextLabel}
 			/>
@@ -503,148 +525,14 @@
 				number={5}
 				{contextLabel}
 			/>
-			<YieldForecastSection number={6} {populated} {contextLabel} />
+			<YieldForecastSection number={6} />
 			<SafetyProfileSection
 				safety={profile.safety}
 				{unitNames}
 				units={vietGapUnits}
 				number={7}
 				{contextLabel}
-				{populated}
 			/>
-
-			<section
-				aria-label="Tiện ích tài khoản"
-				style="margin: 14px 16px 0; padding: 4px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
-			>
-				<button
-					type="button"
-					class="ng-btn"
-					onclick={() => void goto('/profile/info')}
-					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
-				>
-					<svg
-						aria-hidden="true"
-						width="22"
-						height="22"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#1B7A34"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
-					</svg>
-					<span style="flex: 1; font-size: 16px">Thông tin cá nhân</span>
-					<svg
-						aria-hidden="true"
-						width="18"
-						height="18"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#8A988F"
-						stroke-width="1.85"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M9 18l6-6-6-6" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					class="ng-btn"
-					onclick={() => void goto('/profile/settings')}
-					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
-				>
-					<svg
-						aria-hidden="true"
-						width="22"
-						height="22"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#1B7A34"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path
-							d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-						/>
-					</svg>
-					<span style="flex: 1; font-size: 16px">Cài đặt</span>
-					<svg
-						aria-hidden="true"
-						width="18"
-						height="18"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#8A988F"
-						stroke-width="1.85"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M9 18l6-6-6-6" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					class="ng-btn"
-					onclick={() => void goto('/profile/support')}
-					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
-				>
-					<svg
-						aria-hidden="true"
-						width="22"
-						height="22"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#1B7A34"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path
-							d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01"
-						/>
-					</svg>
-					<span style="flex: 1; font-size: 16px">Hỗ trợ</span>
-					<svg
-						aria-hidden="true"
-						width="18"
-						height="18"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#8A988F"
-						stroke-width="1.85"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M9 18l6-6-6-6" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					class="ng-btn"
-					onclick={() => (confirmLogout = true)}
-					style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; color: #B42318; text-align: left"
-				>
-					<svg
-						aria-hidden="true"
-						width="22"
-						height="22"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="#B42318"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9" />
-					</svg>
-					<span style="flex: 1; font-size: 16px; font-weight: 500">Đăng xuất</span>
-				</button>
-			</section>
 
 			{#if profile.farm}
 				<ProfileEditSheet
@@ -655,6 +543,7 @@
 					errorMessage={sheetError}
 					onsubmit={saveProfile}
 					onreload={reloadProfile}
+					onVoiceEdit={() => askAssistant(copy.forms.voiceEditPrompt)}
 				/>
 			{/if}
 			{#if editingUnit && unitOpen}
@@ -698,10 +587,152 @@
 				/>
 			</div>
 		{/if}
+
+		<section
+			aria-label="Tiện ích tài khoản"
+			style="margin: 14px 16px 0; padding: 4px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: 0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07)"
+		>
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => void goto('/profile/info')}
+				style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+			>
+				<svg
+					aria-hidden="true"
+					width="22"
+					height="22"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#1B7A34"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+				</svg>
+				<span style="flex: 1; font-size: 16px">Thông tin cá nhân</span>
+				<svg
+					aria-hidden="true"
+					width="18"
+					height="18"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#8A988F"
+					stroke-width="1.85"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M9 18l6-6-6-6" />
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => void goto('/profile/settings')}
+				style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+			>
+				<svg
+					aria-hidden="true"
+					width="22"
+					height="22"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#1B7A34"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path
+						d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+					/>
+				</svg>
+				<span style="flex: 1; font-size: 16px">Cài đặt</span>
+				<svg
+					aria-hidden="true"
+					width="18"
+					height="18"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#8A988F"
+					stroke-width="1.85"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M9 18l6-6-6-6" />
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => void goto('/profile/support')}
+				style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; border-bottom: 1px solid #EEF3EF; color: #10261A; text-align: left"
+			>
+				<svg
+					aria-hidden="true"
+					width="22"
+					height="22"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#1B7A34"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path
+						d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01"
+					/>
+				</svg>
+				<span style="flex: 1; font-size: 16px">Hỗ trợ</span>
+				<svg
+					aria-hidden="true"
+					width="18"
+					height="18"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#8A988F"
+					stroke-width="1.85"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M9 18l6-6-6-6" />
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => (confirmLogout = true)}
+				style="display: flex; align-items: center; gap: 14px; min-height: 56px; width: 100%; color: #B42318; text-align: left"
+			>
+				<svg
+					aria-hidden="true"
+					width="22"
+					height="22"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="#B42318"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9" />
+				</svg>
+				<span style="flex: 1; font-size: 16px; font-weight: 500">Đăng xuất</span>
+			</button>
+		</section>
 	</main>
 
 	<Toast bind:open={toastOpen} message={toastMessage} />
 	<PrimaryBottomNav active="profile" />
+	<ConfirmDialog
+		bind:open={confirmTask}
+		title={copy.plan.completeTitle}
+		description={copy.plan.completeDescription(taskToComplete?.title ?? '')}
+		confirmLabel={copy.plan.completeConfirm}
+		cancelLabel={copy.plan.completeCancel}
+		icon="check"
+		onConfirm={() => void completeTask()}
+	/>
 	<ConfirmDialog
 		bind:open={confirmLogout}
 		title="Đăng xuất?"
