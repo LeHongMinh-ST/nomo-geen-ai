@@ -73,7 +73,6 @@ test.describe('Offline G-13 — giao diện cũ và cache hồ sơ theo hộ', (
 		await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ sản xuất' })).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByText('Dữ liệu đã lưu').first()).toBeVisible();
 		await expect(page.getByText('Đang offline').first()).toBeVisible();
 		await context.setOffline(false);
 	});

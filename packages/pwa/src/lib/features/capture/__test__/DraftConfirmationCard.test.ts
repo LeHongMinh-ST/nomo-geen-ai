@@ -80,6 +80,37 @@ describe('DraftConfirmationCard', () => {
 		expect(onEdit).toHaveBeenCalledWith(1);
 	});
 
+	it('nhóm lịch preview theo ngày Việt Nam và số việc', () => {
+		const { getByText } = render(DraftConfirmationCard, {
+			props: {
+				draft: {
+					...draft,
+					bundle: [
+						{
+							entity_type: 'CARE_PLAN',
+							operation: 'create',
+							payload: { intent: 'request_care_plan' },
+						},
+					],
+					schedule_preview: [
+						{ label: 'Tưới nước', date: '2026-12-22', note: '07:00' },
+						{ label: 'Kiểm tra sâu bệnh', date: '2026-12-22', note: '16:30' },
+						{ label: 'Bón phân', date: '2026-12-25', note: '06:30' },
+					],
+				},
+				contextLabel: 'Vườn nhà cô Lan',
+			},
+		});
+
+		expect(getByText('3 việc')).toBeTruthy();
+		expect(getByText('22/12/2026')).toBeTruthy();
+		expect(getByText('25/12/2026')).toBeTruthy();
+		expect(getByText('07:00')).toBeTruthy();
+		expect(getByText('16:30')).toBeTruthy();
+		expect(getByText('Tưới nước')).toBeTruthy();
+		expect(getByText('Kiểm tra sâu bệnh')).toBeTruthy();
+	});
+
 	it('gọi onConfirm/onCancel và vô hiệu hóa nút khi đang lưu', async () => {
 		const onConfirm = vi.fn();
 		const onCancel = vi.fn();

@@ -221,6 +221,16 @@ function planStageLines(tasks: unknown): DraftDisplayLine[] {
 	});
 }
 
+/** Care plans carry the unit id for saving; the card shows where, never the id. */
+function carePlanPlace(item: EntityDraftBundleItem): string {
+	const unit = item.payload.unit;
+	if (unit && typeof unit === 'object' && !Array.isArray(unit)) {
+		const siteName = (unit as Record<string, unknown>).siteName;
+		if (typeof siteName === 'string' && siteName.trim()) return siteName.trim();
+	}
+	return typeof item.payload.unitLabel === 'string' ? item.payload.unitLabel.trim() : '';
+}
+
 export function formatDraftRows(
 	draft: EntityDraft,
 	options: { previous?: Record<string, unknown> | null } = {},
@@ -244,17 +254,27 @@ export function formatDraftRows(
 		const entries = Object.entries(item.payload).sort(
 			([left], [right]) => Number(LEAD_KEYS[right] ?? 0) - Number(LEAD_KEYS[left] ?? 0),
 		);
-		for (const [key, value] of entries) {
+		for (const [key, originalValue] of entries) {
 			if (HIDDEN_KEYS[key]) continue;
 			if (key === 'speciesId' && typeof item.payload.speciesLabel === 'string') continue;
-			if ((key === 'unitId' || key === 'siteId') && item.payload.unitLabel) continue;
+			const carePlaceKey =
+				item.entity_type === 'CARE_PLAN' && (key === 'unitId' || key === 'unitLabel');
+			const place = carePlaceKey ? carePlanPlace(item) : '';
+			if (carePlaceKey) {
+				if (!place || renderedKeys.has('carePlanPlace')) continue;
+				renderedKeys.add('carePlanPlace');
+			} else if ((key === 'unitId' || key === 'siteId') && item.payload.unitLabel) {
+				continue;
+			}
 			if (item.payload.intent === 'record_harvest' && HARVEST_TITLE_KEYS[key]) continue;
 			// The row title already says "Cây trồng" / "Chăn nuôi".
 			if (key === 'domain' && item.payload.intent === 'create_crop_planting') continue;
 			renderedKeys.add(key);
+			const value = carePlaceKey ? place : originalValue;
 			const isHousehold = item.entity_type === 'HOUSEHOLD_PROFILE';
-			const label =
-				key === 'displayName' && isHousehold
+			const label = carePlaceKey
+				? (KEY_LABELS.siteId ?? readable('siteId'))
+				: key === 'displayName' && isHousehold
 					? captureCopy.draftDisplay.householdName
 					: (KEY_LABELS[key] ?? readable(key));
 			const dayOnly =
@@ -298,10 +318,8 @@ export function formatDraftRows(
 			});
 		}
 		if (item.entity_type === 'CARE_PLAN') {
-			for (const line of planStageLines(item.payload.tasks)) {
-				lines.push(line.text);
-				fieldLines.push(line);
-			}
+			// Stage summary feeds read-aloud; the card shows the dated schedule preview.
+			for (const line of planStageLines(item.payload.tasks)) lines.push(line.text);
 		}
 		if (item.entity_type === 'HOUSEHOLD_PROFILE') {
 			const hasLocation = renderedKeys.has('provinceCode') || renderedKeys.has('communeCode');

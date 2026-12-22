@@ -693,7 +693,6 @@ export const farmRoutes = {
 } as const;
 
 export const productionProfileCopy = {
-	offlineCacheLabel: 'Hồ sơ sản xuất',
 	metaTitle: 'Hồ sơ sản xuất — NomoGreen AI',
 	metaDescription: 'Hồ sơ vườn, chăm sóc, kế hoạch, sức khỏe và an toàn của hộ.',
 	title: 'Hồ sơ sản xuất',

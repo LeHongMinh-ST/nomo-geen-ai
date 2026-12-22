@@ -25,12 +25,7 @@
 		type PatchProductionUnitRequest,
 		toApiError,
 	} from '#lib/kernel/api';
-	import {
-		fetchWithOfflineCache,
-		offlineCacheKey,
-		offlineCacheStatus,
-	} from '#lib/query/offline-cache.svelte';
-	import OfflineDataBanner from '#lib/query/offline-data-banner.svelte';
+	import { fetchWithOfflineCache } from '#lib/query/offline-cache.svelte';
 	import { newUuid } from '#lib/utils/uuid';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -58,8 +53,6 @@
 	const requestedAnchorId = $derived(page.url.hash.replace(/^#/, '').trim());
 	let lastScrolledKey = '';
 	const householdId = $derived(authState.session?.household.householdId ?? null);
-	const profileCacheKey = $derived(offlineCacheKey(householdId, 'farmProfile'));
-	const profileCache = $derived(offlineCacheStatus(profileCacheKey));
 	let profile = $state<FarmProfileResponse | null>(null);
 	let profileLoading = $state(true);
 	let profileError = $state<string | null>(null);
@@ -511,7 +504,7 @@
 
 		{#if profile}
 			<section
-				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 0 16px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}; text-align: center; display: flex; flex-direction: column; align-items: center"
+				style="position: relative; z-index: 2; margin: -64px 16px 0; padding: 0 16px 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}; text-align: center; display: flex; flex-direction: column; align-items: center"
 				aria-label={userName}
 			>
 				<div
@@ -547,15 +540,6 @@
 					</span>
 				</div>
 			</section>
-
-			{#if profileCache?.fromCache}
-				<div style="margin: 14px 16px 0">
-					<OfflineDataBanner
-						label={productionProfileCopy.offlineCacheLabel}
-						updatedAt={profileCache.updatedAt}
-					/>
-				</div>
-			{/if}
 
 			<GardenProfileSection
 				farm={profile.farm}
@@ -675,7 +659,7 @@
 		{:else if profileLoading}
 			<div
 				role="status"
-				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
+				style="position: relative; z-index: 2; margin: -64px 16px 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
 			>
 				<Skeleton class="h-8 w-1/2" />
 				<Skeleton class="h-24 w-full rounded-block" />
@@ -685,7 +669,7 @@
 		{:else if profileError}
 			<div
 				role="alert"
-				style="position: relative; z-index: 2; margin: -96px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
+				style="position: relative; z-index: 2; margin: -64px 16px 0; padding: 16px; background: #FFFFFF; border-radius: 22px; box-shadow: {cardShadow}"
 			>
 				<ErrorState
 					title={copy.errorTitle}

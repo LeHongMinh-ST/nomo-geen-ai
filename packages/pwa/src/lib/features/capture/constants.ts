@@ -85,6 +85,7 @@ export const captureCopy = {
 		doneLabel: 'Xong',
 		rowEditAria: (label: string) => `Sửa ${label}`,
 		scheduleTitle: 'Lịch sẽ tạo',
+		scheduleCount: (count: number) => `${count} việc`,
 		scheduleEmpty: 'Chưa có quy trình phù hợp cho loài/vùng này',
 	},
 	question: {
