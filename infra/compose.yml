@@ -41,5 +41,36 @@ services:
       start_period: 15s
     logging: *default-logging
 
+  # Self-host TTS nhẹ cho server 16GB: VieNeu-TTS v3 Nano (ONNX CPU, 24kHz).
+  # Bật riêng bằng: docker compose -f infra/compose.yml --profile tts up -d
+  vieneu-tts:
+    container_name: nomo-green-ai-vieneu-tts
+    build:
+      context: infra/docker/vieneu-tts
+    profiles: ["tts"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${VIENEU_TTS_PORT:-8130}:8000"
+    environment:
+      VIENEU_MODE: v3nano
+      VIENEU_THREADS: "${VIENEU_THREADS:-4}"
+      VIENEU_STEPS: "${VIENEU_STEPS:-16}"
+      VIENEU_DEFAULT_VOICE: "${VIENEU_DEFAULT_VOICE:-Minh Quân}"
+      VIENEU_API_KEY: "${VIENEU_LOCAL_API_KEY:-}"
+      HF_HOME: /models/huggingface
+      OMP_NUM_THREADS: "${VIENEU_THREADS:-4}"
+    volumes:
+      - vieneu_models:/models/huggingface
+    mem_limit: "${VIENEU_MEM_LIMIT:-2g}"
+    cpus: 4.0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    logging: *default-logging
+
 volumes:
   postgres_data:
+  vieneu_models:
