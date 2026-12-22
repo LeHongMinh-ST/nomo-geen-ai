@@ -19,6 +19,7 @@ export { default as SpeciesPicker } from './components/SpeciesPicker.svelte';
 export { default as StartChoiceCard } from './components/StartChoiceCard.svelte';
 export * from './constants';
 export { formatCoordinate, roundCoordinate } from './geo';
+export { hasSeenOnboarding, markOnboardingSeen } from './seen';
 export type {
 	CompleteSummaryItem,
 	CompleteTaskItem,

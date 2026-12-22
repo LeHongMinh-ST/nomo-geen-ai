@@ -90,6 +90,12 @@ test.describe('Màn mở app và onboarding', () => {
 		await expect(
 			page.getByRole('heading', { level: 1, name: 'Chào mừng bạn trở lại' }),
 		).toBeVisible();
+
+		await page.goto('/');
+		await expect(page).toHaveURL(/\/login$/);
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Chào mừng bạn trở lại' }),
+		).toBeVisible();
 	});
 
 	test('bấm chấm tiến trình để chọn trang và Bỏ qua tới đăng nhập', async ({ page }) => {

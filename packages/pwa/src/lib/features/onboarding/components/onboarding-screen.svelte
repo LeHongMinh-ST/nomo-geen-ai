@@ -16,6 +16,7 @@
 		onboardingSlides,
 		splashCopy,
 	} from '../constants';
+	import { markOnboardingSeen } from '../seen';
 	import OnboardingDots from './onboarding-dots.svelte';
 
 	let step = $state<OnboardingStep>('splash');
@@ -100,6 +101,7 @@
 	const progressDots = $derived(step === 'splash' ? 0 : slideIndex);
 
 	function goToLogin(): void {
+		markOnboardingSeen();
 		void goto(resolve(onboardingRoutes.login));
 	}
 

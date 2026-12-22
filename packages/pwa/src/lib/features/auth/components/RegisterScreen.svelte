@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { BasicCheckbox, BasicInput, Logo } from '#lib/components';
 	import { apiErrorMessage } from '#lib/kernel/api';
+	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { authRoutes } from '../routes';
@@ -153,7 +154,7 @@
 		type="button"
 		class="ng-btn"
 		aria-label="Quay lại"
-		onclick={() => void goto(resolve(authRoutes.login))}
+		onclick={() => goBack(resolve(authRoutes.login))}
 		style="position:absolute;left:12px;top:48px;width:44px;height:44px;border-radius:999px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;z-index:2;"
 	>
 		<svg

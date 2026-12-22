@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ONBOARDING_SLIDE_COUNT, onboardingSlides, splashCopy } from '../constants';
+import { hasSeenOnboarding, markOnboardingSeen } from '../seen';
 
 describe('onboarding constants', () => {
 	it('có đúng 3 màn giới thiệu sau splash', () => {
@@ -15,5 +16,17 @@ describe('onboarding constants', () => {
 
 	it('màn mở app dùng tagline mới của mock', () => {
 		expect(splashCopy.tagline).toBe('Trợ lý AI cho nhà nông');
+	});
+});
+
+describe('onboarding seen state', () => {
+	beforeEach(() => {
+		window.localStorage.clear();
+	});
+
+	it('ghi nhớ thiết bị đã hoàn tất hoặc bỏ qua onboarding', () => {
+		expect(hasSeenOnboarding()).toBe(false);
+		markOnboardingSeen();
+		expect(hasSeenOnboarding()).toBe(true);
 	});
 });

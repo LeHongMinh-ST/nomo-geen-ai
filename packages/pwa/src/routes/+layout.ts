@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { authRoutes, hasSession, restoreSession } from '#lib/features/auth';
+import { hasSeenOnboarding, markOnboardingSeen } from '#lib/features/onboarding';
 
 export const ssr = false;
 export const prerender = false;
@@ -12,7 +13,11 @@ export async function load({ url }: { url: URL }) {
 	const path = url.pathname.replace(/\/+$/, '') || '/';
 	if (path === '/') {
 		await restoreSession();
-		if (hasSession()) redirect(307, HOME_PATH);
+		if (hasSession()) {
+			markOnboardingSeen();
+			redirect(307, HOME_PATH);
+		}
+		if (hasSeenOnboarding()) redirect(307, authRoutes.login);
 		return {};
 	}
 	if (!PUBLIC_PATHS.has(path)) {

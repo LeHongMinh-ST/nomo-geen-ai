@@ -2,6 +2,7 @@
 	import '../app.css';
 	import { type Component, onMount } from 'svelte';
 	import { authState } from '#lib/features/auth';
+	import { markOnboardingSeen } from '#lib/features/onboarding';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import { createRouteTransitionHandler } from '#lib/kernel/navigation/route-transitions';
 	import { applyTextScale, loadAppSettings } from '#lib/kernel/settings/app-settings';
@@ -26,7 +27,9 @@
 
 	onNavigate(createRouteTransitionHandler());
 	$effect(() => {
-		const household = authState.session?.household;
+		const session = authState.session;
+		if (session) markOnboardingSeen();
+		const household = session?.household;
 		applyTextScale(
 			household ? household.textScale === 'large' : loadAppSettings().largeText
 		);
