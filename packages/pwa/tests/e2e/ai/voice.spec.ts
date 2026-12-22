@@ -60,12 +60,12 @@ test.describe('Home dashboard', () => {
 		await expect(page.getByRole('button', { name: 'Bắt đầu nói' }).first()).toBeVisible();
 	});
 
-	test('nút Xem 7 ngày › mở trang thời tiết 7 ngày', async ({ page }) => {
+	test('nút Xem 7 ngày mở trang thời tiết 7 ngày', async ({ page }) => {
 		await page.goto('/home');
 		const weatherPageResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
@@ -129,25 +129,25 @@ test.describe('Home dashboard', () => {
 			}),
 		);
 		await page.goto('/home');
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
 		await expect(page.getByText('24.5°C', { exact: true })).toBeVisible();
-		await expect(page.getByText('Cao 27° · Thấp 20°', { exact: true })).toBeVisible();
-		await expect(page.locator('.ng-w-row')).toHaveCount(7);
-		const first = page.locator('.ng-w-row').first();
+		await expect(page.getByText(/cao 27° · thấp 20°$/)).toBeVisible();
+		await expect(page.getByTestId('forecast-day')).toHaveCount(7);
+		const first = page.getByTestId('forecast-day').first();
 		await expect(first).toContainText('Hôm nay');
 		await expect(first).toContainText('20/12');
 		await expect(first).toContainText('10%');
 		await expect(first).toContainText('27°');
 		await expect(first).toContainText('Mưa 4 mm');
-		const second = page.locator('.ng-w-row').nth(1);
+		const second = page.getByTestId('forecast-day').nth(1);
 		await expect(second).toContainText('Thứ Hai');
 		await expect(second).toContainText('21/12');
 		await expect(second).toContainText('20%');
 		await expect(second).toContainText('Trời rét');
-		await expect(page.locator('.ng-w-row').last()).toContainText('Thứ Bảy');
-		await expect(page.locator('.ng-w-row').last()).toContainText('26/12');
+		await expect(page.getByTestId('forecast-day').last()).toContainText('Thứ Bảy');
+		await expect(page.getByTestId('forecast-day').last()).toContainText('26/12');
 		await expect(page.getByText(/07:00/)).toBeVisible();
 		await expect(page.getByText(/Open-Meteo/)).toBeVisible();
 	});

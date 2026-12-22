@@ -202,7 +202,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		await page.getByRole('button', { name: 'Mở chi tiết ca' }).click();
 		await expect(page).toHaveURL(new RegExp(`/capture\\?case=${created.caseId}`));
 		await expect(page).toHaveTitle('NomoGreen AI - Kết quả quét');
-		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Sâu tơ' })).toBeVisible();
 	});
 
 	test('chọn unit trong hội thoại → ca gắn unitId/originConversationId, health hồ sơ phản ánh, reload/lịch sử vẫn thấy kết quả', async ({

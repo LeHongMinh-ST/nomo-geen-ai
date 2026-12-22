@@ -63,7 +63,7 @@ describe('AI Center controller', () => {
 				knowledgeItemId: 'kb-1',
 			},
 		]);
-		expect(turn?.answer?.disclaimer).toMatch(/tri thức đã được duyệt/);
+		expect(turn?.answer?.disclaimer).toMatch(/nguồn đã kiểm duyệt/);
 		expect(controller.conversationId).toBe('conv-1');
 		expect(controller.turns.map((item) => item.role)).toEqual(['user', 'assistant']);
 

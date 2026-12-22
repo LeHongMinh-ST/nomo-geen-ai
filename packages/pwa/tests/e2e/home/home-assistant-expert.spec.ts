@@ -36,7 +36,7 @@ test.describe('Home giao diện cũ, điều hướng và ai entry', () => {
 		const weatherPageResponse = page.waitForResponse((response) =>
 			isApiResponse(response, '/weather/current', 'GET'),
 		);
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect(page.getByRole('heading', { name: 'Thời tiết 7 ngày' })).toBeVisible();
@@ -48,11 +48,11 @@ test.describe('Home giao diện cũ, điều hướng và ai entry', () => {
 		}
 		const forecastDays = weatherPagePayload.snapshot?.daily?.length ?? 0;
 		if (forecastDays > 0) {
-			await expect(page.locator('.ng-w-row')).toHaveCount(Math.min(forecastDays, 7));
+			await expect(page.getByTestId('forecast-day')).toHaveCount(Math.min(forecastDays, 7));
 		} else {
 			await expect(page.getByText('Chưa có dự báo 7 ngày.')).toBeVisible();
 		}
-		await expect(page.getByText(/Dự báo/).last()).toBeVisible();
+		await expect(page.getByText(/theo dự báo/)).toBeVisible();
 
 		await page.goto('/home');
 		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();
@@ -75,7 +75,7 @@ test.describe('Home giao diện cũ, điều hướng và ai entry', () => {
 			'aria-selected',
 			'true',
 		);
-		await expect(page.getByText('Chụp toàn thân con vật, tránh ngược sáng.')).toBeVisible();
+		await expect(page.getByText('Chụp toàn thân con vật, tránh ngược sáng')).toBeVisible();
 		await page.getByRole('button', { name: 'Chụp ảnh' }).click();
 		await expect(page).toHaveURL(/\/voice\?capture=1&field=livestock$/);
 		await expect(

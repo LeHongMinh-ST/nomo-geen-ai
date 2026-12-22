@@ -49,7 +49,7 @@ describe('advisory mapping', () => {
 				knowledgeItemId: 'kb-1',
 			},
 		]);
-		expect(data.disclaimer).toMatch(/tri thức đã được duyệt/);
+		expect(data.disclaimer).toMatch(/nguồn đã kiểm duyệt/);
 		expect(answerSpeechText(data)).toContain('Bắt sâu thủ công');
 	});
 

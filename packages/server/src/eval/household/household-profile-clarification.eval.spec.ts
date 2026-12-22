@@ -566,6 +566,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
     expect(responseText(second)).toMatch(/bao lâu/i);
     expect(second.captureSessionId).toBeUndefined();
 
+    const advise = vi.spyOn(world.services.advisory, 'generateAnswer');
     const third = await world.services.assistant.sendMessage(seeded.actor, {
       text: '2 tháng',
       modality: 'TEXT',
@@ -573,7 +574,11 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
     });
     expect(third.kind).toBe('ANSWER');
     expect(third.answer?.answerKind).toBe('GROUNDED');
-    expect(third.answer?.text).toContain('cải ngọt');
+    // Both replies reach the advisor together with the first question.
+    expect(advise).toHaveBeenCalledTimes(1);
+    const question = advise.mock.calls[0]?.[1].question;
+    expect(question).toContain('cây của tôi bị sâu');
+    expect(question).toContain('cải ngọt; 2 tháng');
     expect(third.captureSessionId).toBeUndefined();
     expect(world.memory.rows('captureSession')).toHaveLength(0);
     const after = await businessSnapshot(world, seeded.householdId);

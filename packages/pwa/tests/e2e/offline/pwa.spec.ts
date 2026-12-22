@@ -208,7 +208,7 @@ test.describe('Design System interactions', () => {
 				(b) => b.getAttribute('aria-pressed') === 'true' && b.textContent?.includes('Cải ngọt'),
 			);
 			if (!selectedCrop) throw new Error('Missing selected crop chip');
-			const aiNav = document.querySelector('button[aria-label="AI"]');
+			const aiNav = document.querySelector('button[aria-label="Hỏi AI"]');
 			if (!aiNav) throw new Error('Missing voice nav button');
 			const input = document.querySelector('input');
 			if (!input) throw new Error('Missing input');

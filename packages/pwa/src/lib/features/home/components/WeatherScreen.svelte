@@ -181,6 +181,7 @@
 				{#if weather.daily.length > 0}
 					{#each weather.daily as day, index (day.date || day.day)}
 						<div
+							data-testid="forecast-day"
 							style="display:grid;grid-template-columns:78px 46px 70px 1fr;align-items:center;gap:6px;min-height:60px;border-bottom:{index ===
 							weather.daily.length - 1
 								? '0'

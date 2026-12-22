@@ -239,6 +239,6 @@ describe('Supporting domain policies', () => {
       ],
     });
     expect(answer.citedKnowledgeIds).toEqual(['kb-1']);
-    expect(answer.conclusion).toContain('Phòng trừ sâu tơ');
+    expect(answer.conclusion).toBe('Bắt sâu thủ công');
   });
 });

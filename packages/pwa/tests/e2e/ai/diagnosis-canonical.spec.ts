@@ -290,13 +290,13 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 
 		const resultPath = `/capture?case=${encodeURIComponent(created.caseId)}`;
 		await page.goto(resultPath);
-		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+		await expect(page.getByRole('heading', { level: 1, name: 'Sâu tơ' })).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
 		await page.reload();
-		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+		await expect(page.getByRole('heading', { level: 1, name: 'Sâu tơ' })).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
@@ -307,7 +307,7 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 					`/api/v1/diagnosis/cases/${created.caseId}/selected-candidate` &&
 				response.request().method() === 'PATCH',
 		);
-		await page.getByRole('button', { name: 'Lưu ngay' }).click();
+		await page.getByRole('button', { name: 'Lưu vào hồ sơ' }).click();
 		expect((await selectPromise).status()).toBe(200);
 		await expect(page.getByText('Đã lưu kết quả vào Hồ sơ vườn')).toBeVisible();
 
@@ -328,13 +328,13 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 		await expect(page.getByText('Đã có kết quả').first()).toBeVisible();
 		await historyButton.click();
 		await expect(page).toHaveURL(new RegExp(`[?&]case=${created.caseId}`));
-		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
+		await expect(page.getByRole('heading', { level: 1, name: 'Sâu tơ' })).toBeVisible({
 			timeout: 15_000,
 		});
 
 		await page.getByRole('button', { name: 'Xem Hồ sơ sản xuất' }).click();
 		await expect(page).toHaveURL(new RegExp(`/farm\\?unitId=${unitId}`));
-		await expect(page.getByRole('heading', { name: 'Hồ sơ sản xuất' }).first()).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Sức khỏe cây, con' })).toBeVisible();
 	});
 
 	test('nút Tải ảnh lên trên /capture mở thư viện và đưa ảnh đã chọn sang /voice', async ({

@@ -35,7 +35,7 @@ test.describe('Native-like route transitions', () => {
 		await page.goto('/home');
 		await expect(page.getByText(/Chào buổi (sáng|chiều|tối),/)).toBeVisible();
 
-		await page.getByRole('button', { name: 'Xem 7 ngày ›' }).click();
+		await page.getByRole('button', { name: 'Xem 7 ngày' }).click();
 		await expect(page).toHaveURL(/\/weather$/);
 		await expect(page).toHaveTitle('NomoGreen AI - Thời tiết 7 ngày');
 		await expect.poll(() => recordedEvents(page)).toEqual(['start:forward', 'finished']);

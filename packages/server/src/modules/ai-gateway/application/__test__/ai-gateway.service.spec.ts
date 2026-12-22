@@ -36,7 +36,7 @@ describe('AiGatewayService with dynamic local registry', () => {
       ],
     });
 
-    expect(result.conclusion).toContain('Phòng trừ sâu tơ');
+    expect(result.conclusion).toBe('Bắt sâu thủ công');
     expect(callLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({
         useCase: 'assistant.answer',
