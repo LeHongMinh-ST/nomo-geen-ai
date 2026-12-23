@@ -401,7 +401,7 @@
 	<main
 		style="position: relative; min-height: 100dvh; padding-bottom: {view
 			? 'calc(24px + env(safe-area-inset-bottom, 0px))'
-			: 'calc(120px + env(safe-area-inset-bottom, 0px))'}; box-sizing: border-box"
+			: 'calc(140px + env(safe-area-inset-bottom, 0px))'}; box-sizing: border-box"
 		aria-label={copy.title}
 	>
 		<PullToRefresh onRefresh={refresh} />

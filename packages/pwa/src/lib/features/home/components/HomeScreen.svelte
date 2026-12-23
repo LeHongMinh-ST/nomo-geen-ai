@@ -187,7 +187,7 @@
 <div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
 	<StatusEdge color="#EEF7FC" />
 	<main
-		style="position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:120px;box-sizing:border-box;background:#F6F9F7;"
+		style="position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(140px + env(safe-area-inset-bottom, 0px));box-sizing:border-box;background:#F6F9F7;"
 	>
 		<PullToRefresh onRefresh={refresh} />
 		<header style="position:relative;height:240px;">

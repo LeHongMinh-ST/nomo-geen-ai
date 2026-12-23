@@ -140,7 +140,9 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             harvestWindowKnown: safety?.harvestWindowKnown === true,
           });
       const note =
-        outcome.status === 'NEEDS_RETAKE' ? unmatchedPhotoNote(vision) : null;
+        outcome.status === 'NEEDS_RETAKE'
+          ? unmatchedPhotoNote(vision, diagnosisCase.subjectDomain)
+          : null;
       const inferredSpeciesId =
         !speciesId && outcome.status === 'COMPLETED'
           ? inferSpeciesFromVisionCandidates(
@@ -193,6 +195,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             topCandidate: outcome.candidates[0]?.label ?? null,
             candidateCount: outcome.candidates.length,
             photoIssue: note?.issue ?? null,
+            subjectDomain: diagnosisCase.subjectDomain,
           },
         });
       });

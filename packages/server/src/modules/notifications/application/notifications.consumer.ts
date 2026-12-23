@@ -110,7 +110,10 @@ export class NotificationsConsumer implements OnModuleInit {
         : undefined;
     if (!caseId) return;
     const needsRetake = event.payload.status === 'NEEDS_RETAKE';
-    const retake = retakeNotice(event.payload.photoIssue);
+    const retake = retakeNotice(
+      event.payload.photoIssue,
+      event.payload.subjectDomain,
+    );
     const topCandidate =
       typeof event.payload.topCandidate === 'string'
         ? event.payload.topCandidate
@@ -290,8 +293,29 @@ function asStringArray(value: unknown): string[] {
     : [];
 }
 
-function retakeNotice(photoIssue: unknown): { title: string; body: string } {
+function retakeNotice(
+  photoIssue: unknown,
+  subjectDomain?: unknown,
+): { title: string; body: string } {
   if (photoIssue === 'NOT_SUBJECT') {
+    if (subjectDomain === 'LIVESTOCK') {
+      return {
+        title: 'Chưa thấy vật nuôi',
+        body: 'Trong ảnh không thấy vật nuôi. Bạn chụp thẳng vào con vật cần xem nhé.',
+      };
+    }
+    if (subjectDomain === 'AQUA') {
+      return {
+        title: 'Chưa thấy thuỷ sản',
+        body: 'Trong ảnh không thấy thuỷ sản. Bạn chụp thẳng vào con cá, tôm cần xem nhé.',
+      };
+    }
+    if (subjectDomain === 'CROP') {
+      return {
+        title: 'Chưa thấy cây trồng',
+        body: 'Trong ảnh không thấy cây trồng. Bạn chụp thẳng vào cây trồng cần xem nhé.',
+      };
+    }
     return {
       title: 'Chưa thấy cây hay con vật',
       body: 'Trong ảnh không thấy cây hay con vật. Bạn chụp thẳng vào cây hoặc con vật cần xem nhé.',

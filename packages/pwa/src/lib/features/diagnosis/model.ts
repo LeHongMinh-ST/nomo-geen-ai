@@ -5,7 +5,12 @@ import type {
 	DiagnosisQualityApi,
 } from '#lib/kernel/api';
 import { formatTimeLabel } from '#lib/utils/time';
-import { type DiagnosisField, diagnosisCopy, diagnosisErrorMessages } from './constants';
+import {
+	type DiagnosisField,
+	diagnosisCopy,
+	diagnosisDomainForField,
+	diagnosisErrorMessages,
+} from './constants';
 
 export type DiagnosisTone = 'safe' | 'warn' | 'danger' | 'info';
 
@@ -165,11 +170,21 @@ export function retakeViewForCase(diagnosisCase: DiagnosisCaseResponse): RetakeV
 		};
 	}
 	// Without a reason, do not blame the photo: it did pass the quality check.
-	const { title, status } = issue ? copy.issues[issue] : copy.unknown;
+	const field = diagnosisFieldForDomain(diagnosisCase.subjectDomain);
+	const domain = field ? diagnosisDomainForField(field) : null;
+	const notSubject = domain ? copy.notSubject[domain] : copy.issues.NOT_SUBJECT;
+	const { title, status } =
+		issue === 'NOT_SUBJECT' ? notSubject : issue ? copy.issues[issue] : copy.unknown;
+	const fallbackGuidance =
+		issue === 'NOT_SUBJECT'
+			? notSubject.guidance
+			: domain
+				? copy.unknown.guidanceByDomain[domain]
+				: copy.unknown.guidance;
 	return {
 		title,
 		statusLabel: status,
-		guidance: guidance || copy.unknown.guidance,
+		guidance: guidance || fallbackGuidance,
 		button: copy.otherPhotoButton,
 		...(quality?.observation ? { observation: quality.observation } : {}),
 	};

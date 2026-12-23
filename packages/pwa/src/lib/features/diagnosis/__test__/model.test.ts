@@ -171,7 +171,19 @@ describe('diagnosis model', () => {
 			candidates: [],
 			quality: { acceptable: true, flags: [], issue: 'NOT_SUBJECT' },
 		});
-		expect(historyItemFromCase(notSubject, now).title).toBe('Chưa thấy cây hay con vật');
+		expect(historyItemFromCase(notSubject, now)).toMatchObject({
+			title: 'Chưa thấy cây trồng',
+			statusLabel: 'Không có cây trồng',
+			subtitle: 'Trong ảnh không thấy cây trồng. Bạn chụp thẳng vào cây trồng cần xem nhé.',
+		});
+		expect(historyItemFromCase({ ...notSubject, subjectDomain: 'LIVESTOCK' }, now)).toMatchObject({
+			title: 'Chưa thấy vật nuôi',
+			statusLabel: 'Không có vật nuôi',
+		});
+		expect(historyItemFromCase({ ...notSubject, subjectDomain: 'AQUA' }, now)).toMatchObject({
+			title: 'Chưa thấy thuỷ sản',
+			statusLabel: 'Không có thuỷ sản',
+		});
 		// No reason given and the photo passed the quality check: do not call it blurry.
 		const unknown = makeCase({
 			status: 'NEEDS_RETAKE',

@@ -1,4 +1,8 @@
-import type { DiagnosisStatus, PestDiseaseProfile } from '@prisma/client';
+import type {
+  DiagnosisDomain,
+  DiagnosisStatus,
+  PestDiseaseProfile,
+} from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { unsafeAiTextReason } from '../../../shared/safety/ai-output-safety.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
@@ -61,8 +65,14 @@ export interface UnmatchedPhotoNote {
   observation?: VisionObservation;
 }
 
-const NOT_SUBJECT_GUIDANCE =
-  'Trong ảnh không thấy cây hay con vật. Bạn chụp thẳng vào cây hoặc con vật cần xem nhé.';
+const NOT_SUBJECT_GUIDANCE: Record<DiagnosisDomain | 'UNSURE', string> = {
+  CROP: 'Trong ảnh không thấy cây trồng. Bạn chụp thẳng vào cây trồng cần xem nhé.',
+  LIVESTOCK:
+    'Trong ảnh không thấy vật nuôi. Bạn chụp thẳng vào con vật cần xem nhé.',
+  AQUA: 'Trong ảnh không thấy thuỷ sản. Bạn chụp thẳng vào con cá, tôm cần xem nhé.',
+  UNSURE:
+    'Trong ảnh không thấy cây hay con vật. Bạn chụp thẳng vào cây hoặc con vật cần xem nhé.',
+};
 /** Keyed by what the photo shows: a chat photo is filed as a plant by default. */
 const UNKNOWN_DISEASE_GUIDANCE = {
   CROP: 'Ảnh rõ rồi nhưng chưa đủ để biết cây bị bệnh gì. Bạn hỏi thêm cán bộ khuyến nông nhé.',
@@ -84,15 +94,19 @@ function safePhotoLine(line: string, max: number): string {
 }
 
 /** Says why no approved profile matched. */
-export function unmatchedPhotoNote(vision: {
-  photoIssue?: VisionPhotoIssue;
-  observation?: VisionObservation;
-}): UnmatchedPhotoNote | null {
+export function unmatchedPhotoNote(
+  vision: {
+    photoIssue?: VisionPhotoIssue;
+    observation?: VisionObservation;
+  },
+  subjectDomain?: DiagnosisDomain,
+): UnmatchedPhotoNote | null {
   const issue = vision.photoIssue;
   if (!issue) return null;
   const retakeGuidance =
     issue === 'NOT_SUBJECT'
-      ? NOT_SUBJECT_GUIDANCE
+      ? (NOT_SUBJECT_GUIDANCE[subjectDomain ?? 'UNSURE'] ??
+        NOT_SUBJECT_GUIDANCE.UNSURE)
       : issue === 'OUT_OF_CATALOG'
         ? UNKNOWN_DISEASE_GUIDANCE[vision.observation?.subject ?? 'UNSURE']
         : undefined;

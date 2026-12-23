@@ -39,6 +39,16 @@ describe('Diagnosis domain policies', () => {
       retakeGuidance: expect.stringContaining('không thấy cây hay con vật'),
     });
     expect(
+      unmatchedPhotoNote({ photoIssue: 'NOT_SUBJECT' }, 'LIVESTOCK'),
+    ).toEqual({
+      issue: 'NOT_SUBJECT',
+      retakeGuidance: expect.stringContaining('không thấy vật nuôi'),
+    });
+    expect(unmatchedPhotoNote({ photoIssue: 'NOT_SUBJECT' }, 'AQUA')).toEqual({
+      issue: 'NOT_SUBJECT',
+      retakeGuidance: expect.stringContaining('không thấy thuỷ sản'),
+    });
+    expect(
       unmatchedPhotoNote({
         photoIssue: 'OUT_OF_CATALOG',
         observation: { seen: 'Pha 5 ml thuốc trừ nấm', possibleCauses: [] },

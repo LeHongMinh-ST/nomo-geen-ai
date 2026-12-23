@@ -174,15 +174,39 @@ export const diagnosisCopy = {
 			title: 'Chưa nhận diện được ảnh',
 			status: 'Chưa nhận diện được',
 			guidance: 'Chưa biết trong ảnh là gì. Bạn chụp gần cây hoặc con vật hơn, đủ sáng nhé.',
+			guidanceByDomain: {
+				CROP: 'Chưa biết trong ảnh là cây trồng gì. Bạn chụp gần cây hơn, đủ sáng nhé.',
+				LIVESTOCK: 'Chưa biết trong ảnh là vật nuôi gì. Bạn chụp gần con vật hơn, đủ sáng nhé.',
+				AQUA: 'Chưa biết trong ảnh là thuỷ sản gì. Bạn chụp gần con cá, tôm hơn, đủ sáng nhé.',
+			},
 		},
 		issues: {
 			NOT_SUBJECT: {
 				title: 'Chưa thấy cây hay con vật',
 				status: 'Không có cây, con vật',
+				guidance:
+					'Trong ảnh không thấy cây hay con vật. Bạn chụp thẳng vào cây hoặc con vật cần xem nhé.',
 			},
 			OUT_OF_CATALOG: {
 				title: 'Chưa rõ bệnh',
 				status: 'Đã xem ảnh',
+			},
+		},
+		notSubject: {
+			CROP: {
+				title: 'Chưa thấy cây trồng',
+				status: 'Không có cây trồng',
+				guidance: 'Trong ảnh không thấy cây trồng. Bạn chụp thẳng vào cây trồng cần xem nhé.',
+			},
+			LIVESTOCK: {
+				title: 'Chưa thấy vật nuôi',
+				status: 'Không có vật nuôi',
+				guidance: 'Trong ảnh không thấy vật nuôi. Bạn chụp thẳng vào con vật cần xem nhé.',
+			},
+			AQUA: {
+				title: 'Chưa thấy thuỷ sản',
+				status: 'Không có thuỷ sản',
+				guidance: 'Trong ảnh không thấy thuỷ sản. Bạn chụp thẳng vào con cá, tôm cần xem nhé.',
 			},
 		},
 		observation: {
