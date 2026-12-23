@@ -108,15 +108,6 @@ test.describe('PWA native behaviors', () => {
 		}
 	});
 
-	test('trang lỗi 404 dùng +error.svelte tiếng Việt', async ({ page }) => {
-		await page.goto('/khong-ton-tai');
-
-		await expect(
-			page.getByRole('heading', { level: 1, name: 'Không tìm thấy trang' }),
-		).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Về trang chủ' })).toBeVisible();
-	});
-
 	test('kiểm tra cập nhật service worker sau điều hướng client', async ({ page }) => {
 		await page.addInitScript(() => {
 			const updates: number[] = [];

@@ -3,6 +3,8 @@
  * Cá nhân, Thông tin cá nhân, Cài đặt, Hỗ trợ.
  * UI copy is Vietnamese; identifiers and comments stay English.
  */
+import { supportHotline } from '#lib/kernel/support';
+
 export const profileRoutes = {
 	profile: '/farm',
 	farm: '/farm',
@@ -122,9 +124,9 @@ export const supportCopy = {
 	metaTitle: 'Hỗ trợ — NomoGreen AI',
 	metaDescription: 'Gọi tổng đài NomoGreen miễn phí để được hỗ trợ.',
 	headerTitle: 'Hỗ trợ',
-	hotlineTitle: 'Gọi tổng đài 1800 6868',
+	hotlineTitle: `Gọi tổng đài ${supportHotline.number}`,
 	hotlineNote: 'Miễn phí · 7:00 – 21:00 hằng ngày',
-	hotlineHref: 'tel:18006868',
+	hotlineHref: supportHotline.href,
 	version: 'NomoGreen phiên bản 1.0.0 (MVP)',
 } as const;
 
