@@ -4,7 +4,8 @@ import {
 	diagnosisCopy,
 	failureMessageForCase,
 	qualityFlagLabels,
-	retakeGuidanceForCase,
+	type RetakeView,
+	retakeViewForCase,
 	sortedCandidates,
 } from '#lib/features/diagnosis';
 import type { DiagnosisCandidateApi, DiagnosisCaseResponse } from '#lib/kernel/api';
@@ -33,7 +34,7 @@ export interface DiagnosisTurnView {
 	topConfidenceLabel: string;
 	topSource: string;
 	disclaimer: string;
-	retakeGuidance: string;
+	retake: RetakeView;
 	retakeFlags: string[];
 	failureMessage: string;
 }
@@ -95,7 +96,7 @@ export function diagnosisViewFromTurn(turn: DiagnosisTurnState): DiagnosisTurnVi
 			: '',
 		topSource: top ? candidateSourceLabel(top) : '',
 		disclaimer: diagnosisCase.disclaimer.trim() || aiCenterCopy.diagnosis.disclaimerFallback,
-		retakeGuidance: retakeGuidanceForCase(diagnosisCase),
+		retake: retakeViewForCase(diagnosisCase),
 		retakeFlags: qualityFlagLabels(diagnosisCase.quality),
 		failureMessage: failureMessageForCase(diagnosisCase),
 	};

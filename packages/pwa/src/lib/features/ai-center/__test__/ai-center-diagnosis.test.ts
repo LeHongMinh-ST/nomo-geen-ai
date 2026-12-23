@@ -175,7 +175,10 @@ describe('AI Center in-conversation diagnosis model', () => {
 				},
 			}),
 		});
-		expect(retake?.retakeGuidance).toBe('Ảnh quá nhỏ hoặc mờ.');
+		expect(retake?.retake).toMatchObject({
+			title: 'Cần chụp lại ảnh',
+			guidance: 'Ảnh quá nhỏ hoặc mờ.',
+		});
 		expect(retake?.retakeFlags).toEqual(['Ảnh quá nhỏ hoặc mờ']);
 
 		const failed = diagnosisViewFromTurn({

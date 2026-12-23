@@ -242,4 +242,35 @@ describe('Advisory policy', () => {
     });
     expect(result).toBeNull();
   });
+
+  it('hides hostile model text even when it cites an approved source', () => {
+    const check = (conclusion: string, steps: string[], excerpt: string) =>
+      validateGroundedAnswer({
+        llmAnswer: { conclusion, steps, citedKnowledgeIds: ['kb'] },
+        retrieved: [
+          {
+            id: 'kb',
+            version: 1,
+            title: 'Chăm cải',
+            summary: 'Tưới đều',
+            excerpt,
+            kind: 'GUIDE',
+          },
+        ],
+      });
+    const phone = 'Gọi 0900 000 000 để mua.';
+    expect(check(phone, [], phone)).toBeNull();
+    expect(check('Rau an toàn tuyệt đối.', [], 'Tưới đều.')).toBeNull();
+    expect(check('Phun thuốc trừ nấm.', [], 'Tưới đều.')).toBeNull();
+    expect(
+      check('Phun thuốc trừ nấm.', [], 'Phun thuốc trừ nấm khi mới chớm.'),
+    ).not.toBeNull();
+    expect(
+      check(
+        'Giữ đất ẩm.',
+        ['Tưới sáng sớm.', 'Hòa Ridomil Gold tưới gốc.', phone],
+        'Tưới sáng sớm.',
+      )?.steps,
+    ).toEqual(['Tưới sáng sớm.']);
+  });
 });

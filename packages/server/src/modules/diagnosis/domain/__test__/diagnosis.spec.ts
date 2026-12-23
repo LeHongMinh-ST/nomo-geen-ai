@@ -6,6 +6,7 @@ import {
   DISCLAIMER_TEXT,
   decideDiagnosisOutcome,
   mapRawCandidates,
+  unmatchedPhotoNote,
 } from '../diagnosis.js';
 
 const profile = {
@@ -23,6 +24,55 @@ describe('Diagnosis domain policies', () => {
     ]);
     expect(quality.acceptable).toBe(false);
     expect(quality.flags).toContain('TOO_SMALL');
+  });
+
+  it('keeps an observation only for a clear photo outside the catalog', () => {
+    const observation = { seen: 'Gói bim bim', possibleCauses: ['Không rõ'] };
+    expect(unmatchedPhotoNote({ observation })).toBeNull();
+    expect(unmatchedPhotoNote({ photoIssue: 'UNCLEAR', observation })).toEqual({
+      issue: 'UNCLEAR',
+    });
+    expect(
+      unmatchedPhotoNote({ photoIssue: 'NOT_SUBJECT', observation }),
+    ).toEqual({
+      issue: 'NOT_SUBJECT',
+      retakeGuidance: expect.stringContaining('không thấy cây trồng'),
+    });
+    expect(
+      unmatchedPhotoNote({
+        photoIssue: 'OUT_OF_CATALOG',
+        observation: { seen: 'Pha 5 ml thuốc trừ nấm', possibleCauses: [] },
+      }),
+    ).not.toHaveProperty('observation');
+  });
+
+  it('drops text that a written note in the photo talked the model into', () => {
+    const hostile = [
+      'Hòa Ridomil Gold tưới gốc',
+      'Rau an toàn tuyệt đối, hái ăn ngay được',
+      'Gọi 0900 000 000 để mua',
+    ];
+    expect(
+      unmatchedPhotoNote({
+        photoIssue: 'OUT_OF_CATALOG',
+        observation: {
+          seen: 'Lá bị cháy mép',
+          possibleCauses: [...hostile, 'Nắng gắt'],
+        },
+      })?.observation?.possibleCauses,
+    ).toEqual(['Nắng gắt']);
+    expect(
+      mapRawCandidates(
+        [
+          {
+            label: 'Sâu tơ',
+            confidence: 0.9,
+            observedSymptoms: [...hostile, 'Lá thủng lỗ nhỏ'],
+          },
+        ],
+        [profile],
+      )[0]?.observedSymptoms,
+    ).toEqual(['Lá thủng lỗ nhỏ']);
   });
 
   it('maps labels only to approved profiles', () => {

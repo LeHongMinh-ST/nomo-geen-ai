@@ -5,6 +5,7 @@
 	import {
 		candidateSourceLabel,
 		confidencePercent,
+		DiagnosisObservation,
 		diagnosisCopy,
 		diagnosisMediaSignedUrlQueryOptions,
 	} from '#lib/features/diagnosis';
@@ -97,7 +98,8 @@
 				</Button>
 			</div>
 		</article>
-	{:else if state.phase === 'NEEDS_RETAKE' && state.case}
+	{:else if state.phase === 'NEEDS_RETAKE' && view}
+		{@const retake = view.retake}
 		<article
 			class="flex flex-col gap-3 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4 text-ink"
 		>
@@ -110,12 +112,15 @@
 					<Icon name="alert-dot" size={22} strokeWidth={2} />
 				</span>
 				<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-					<h3 class="type-card-title m-0 text-ink">{diagnosisCopy.retake.title}</h3>
-					<Badge tone="warn" compact>{diagnosisCopy.retake.qualityLabel}</Badge>
+					<h3 class="type-card-title m-0 text-ink">{retake.title}</h3>
+					<Badge tone="warn" compact>{retake.label}</Badge>
 				</div>
 			</header>
-			<InlineBanner tone="warn" description={view?.retakeGuidance ?? ''} />
-			{#if view && view.retakeFlags.length > 0}
+			<InlineBanner tone="warn" description={retake.guidance} />
+			{#if retake.observation}
+				<DiagnosisObservation observation={retake.observation} />
+			{/if}
+			{#if view.retakeFlags.length > 0}
 				<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
 					{#each view.retakeFlags as flag (flag)}
 						<li
@@ -129,7 +134,7 @@
 			{/if}
 			<div class="flex flex-wrap gap-2">
 				<Button variant="primary" size="m" onclick={onRetake}>
-					{diagnosisCopy.retake.retakeButton}
+					{retake.button}
 				</Button>
 				<Button variant="tonal-green" size="m" onclick={() => onOpenCase(state.caseId ?? '')}>
 					{copy.openCase}

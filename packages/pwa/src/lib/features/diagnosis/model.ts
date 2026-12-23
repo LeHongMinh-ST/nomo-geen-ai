@@ -142,7 +142,42 @@ export function diagnosisResultFromCase(
 	};
 }
 
-export function retakeGuidanceForCase(diagnosisCase: DiagnosisCaseResponse): string {
+export interface RetakeView {
+	title: string;
+	label: string;
+	statusLabel: string;
+	guidance: string;
+	button: string;
+	observation?: { seen: string; possibleCauses: string[] };
+}
+
+/** Only a blurry photo asks for a retake; the other reasons say what was wrong instead. */
+export function retakeViewForCase(diagnosisCase: DiagnosisCaseResponse): RetakeView {
+	const copy = diagnosisCopy.retake;
+	const quality = diagnosisCase.quality;
+	const guidance = retakeGuidanceForCase(diagnosisCase);
+	const issue = quality?.issue;
+	if (issue !== 'NOT_SUBJECT' && issue !== 'OUT_OF_CATALOG') {
+		return {
+			title: copy.title,
+			label: copy.qualityLabel,
+			statusLabel: diagnosisCopy.history.status.NEEDS_RETAKE,
+			guidance,
+			button: copy.retakeButton,
+		};
+	}
+	const { title, label, status } = copy.issues[issue];
+	return {
+		title,
+		label,
+		statusLabel: status,
+		guidance,
+		button: copy.otherPhotoButton,
+		...(quality?.observation ? { observation: quality.observation } : {}),
+	};
+}
+
+function retakeGuidanceForCase(diagnosisCase: DiagnosisCaseResponse): string {
 	const guidance = diagnosisCase.quality?.retakeGuidance?.trim();
 	return guidance ? guidance : diagnosisCopy.retake.guidanceDefault;
 }
@@ -162,7 +197,19 @@ export function failureMessageForCase(diagnosisCase: DiagnosisCaseResponse): str
 export function diagnosisSpeechText(diagnosisCase: DiagnosisCaseResponse): string {
 	const status = (diagnosisCase.status ?? '').toUpperCase();
 	if (status === 'NEEDS_RETAKE') {
-		return `${diagnosisCopy.retake.title}. ${retakeGuidanceForCase(diagnosisCase)}`;
+		const { title, guidance, observation } = retakeViewForCase(diagnosisCase);
+		const copy = diagnosisCopy.retake.observation;
+		return [
+			title,
+			guidance,
+			observation ? `${copy.title}, ${copy.badge.toLowerCase()}: ${observation.seen}` : '',
+			observation?.possibleCauses.length
+				? `${copy.causes} ${observation.possibleCauses.join(', ')}`
+				: '',
+		]
+			.filter(Boolean)
+			.map((sentence) => sentence.replace(/\.$/, ''))
+			.join('. ');
 	}
 	if (status === 'FAILED') {
 		return `${diagnosisCopy.failed.title}. ${failureMessageForCase(diagnosisCase)}`;
@@ -216,13 +263,16 @@ export function historyItemFromCase(
 	}
 
 	if (status === 'NEEDS_RETAKE') {
+		const retake = retakeViewForCase(diagnosisCase);
 		return {
 			caseId: diagnosisCase.caseId,
 			status,
-			statusLabel,
+			statusLabel: retake.statusLabel,
 			subjectDomain: diagnosisCase.subjectDomain,
-			title: diagnosisCopy.retake.title,
-			subtitle: diagnosisCopy.history.summary.retake,
+			title: retake.title,
+			subtitle: diagnosisCase.quality?.issue
+				? (retake.observation?.seen ?? retake.guidance)
+				: diagnosisCopy.history.summary.retake,
 			timeLabel,
 			tone: 'warn',
 		};

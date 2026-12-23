@@ -490,4 +490,52 @@ describe('DiagnosisAnalysisHandler', () => {
       expect.anything(),
     );
   });
+
+  it('stores why no approved profile matched, without chemical advice', async () => {
+    const { handler, repo } = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        photoIssue: 'OUT_OF_CATALOG',
+        observation: {
+          seen: 'Lá trầu bà cháy mép nâu, viền vàng.',
+          possibleCauses: [
+            'Thiếu nước',
+            'Phun Mancozeb 20 g cho 10 lít',
+            'Cháy nắng',
+          ],
+        },
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v4',
+      },
+      {
+        caseRecord: {
+          ...diagnosisCase,
+          quality: { score: 0.85, acceptable: true, flags: [] },
+        } as unknown as DiagnosisCase,
+      },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    const input = vi.mocked(repo.completeCase).mock.calls[0]?.[1];
+    expect(input).toMatchObject({
+      status: 'NEEDS_RETAKE',
+      candidates: [],
+      quality: {
+        score: 0.85,
+        issue: 'OUT_OF_CATALOG',
+        retakeGuidance: expect.stringContaining('không cần chụp lại'),
+        observation: {
+          seen: 'Lá trầu bà cháy mép nâu, viền vàng.',
+          possibleCauses: ['Thiếu nước', 'Cháy nắng'],
+        },
+      },
+    });
+  });
 });

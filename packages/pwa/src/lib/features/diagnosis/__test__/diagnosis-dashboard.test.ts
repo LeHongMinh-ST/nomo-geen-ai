@@ -371,6 +371,35 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect(await view.findByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeTruthy();
 	});
 
+	it('explains a clear photo outside the catalog instead of asking for a retake', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({
+				status: 'NEEDS_RETAKE',
+				candidates: [],
+				quality: {
+					acceptable: true,
+					flags: [],
+					issue: 'OUT_OF_CATALOG',
+					retakeGuidance: 'Bạn không cần chụp lại.',
+					observation: { seen: 'Lá cháy mép nâu.', possibleCauses: ['Thiếu nước'] },
+				},
+			}),
+		);
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient() },
+		});
+		await chooseGalleryImage('leaf.jpg');
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+
+		expect(await view.findByRole('heading', { name: 'Chưa khớp bệnh nào đã duyệt' })).toBeTruthy();
+		expect(view.getByText('Lá cháy mép nâu.')).toBeTruthy();
+		expect(view.getByText('Thiếu nước')).toBeTruthy();
+		expect(view.getByText('Tham khảo, chưa được chuyên gia duyệt')).toBeTruthy();
+		expect(view.queryByRole('button', { name: 'Chụp lại ảnh' })).toBeNull();
+		expect(view.getByRole('button', { name: 'Chụp ảnh khác' })).toBeTruthy();
+	});
+
 	it('submits HELPFUL feedback with actualResult/note and shows error then success states', async () => {
 		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
 		apiMock.createDiagnosisCase.mockResolvedValue(makeCase());

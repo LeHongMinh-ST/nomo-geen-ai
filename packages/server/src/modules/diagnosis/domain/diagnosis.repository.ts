@@ -27,6 +27,7 @@ export interface CreateDiagnosisCaseInput {
 export interface CompleteCaseInput {
   status: DiagnosisStatus;
   subjectRef?: Record<string, unknown> | null;
+  quality?: Record<string, unknown>;
   disclaimerVersion?: string;
   modelVersion?: string;
   kbVersion?: string;

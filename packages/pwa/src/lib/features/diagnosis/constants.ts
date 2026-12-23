@@ -172,6 +172,24 @@ export const diagnosisCopy = {
 		guidanceDefault:
 			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần hơn, đủ sáng và giữ chắc tay.',
 		retakeButton: 'Chụp lại ảnh',
+		otherPhotoButton: 'Chụp ảnh khác',
+		issues: {
+			NOT_SUBJECT: {
+				title: 'Chưa thấy cây trồng, vật nuôi',
+				label: 'Ảnh không có cây, con vật',
+				status: 'Không có cây, con vật',
+			},
+			OUT_OF_CATALOG: {
+				title: 'Chưa khớp bệnh nào đã duyệt',
+				label: 'Ngoài danh mục',
+				status: 'Ngoài danh mục',
+			},
+		},
+		observation: {
+			title: 'Nhận xét sơ bộ của AI',
+			badge: 'Tham khảo, chưa được chuyên gia duyệt',
+			causes: 'Nguyên nhân có thể:',
+		},
 		flags: {
 			TOO_SMALL: 'Ảnh quá nhỏ hoặc mờ',
 			NO_IMAGE: 'Chưa có ảnh hợp lệ',

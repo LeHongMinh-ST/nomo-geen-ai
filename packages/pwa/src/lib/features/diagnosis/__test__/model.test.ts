@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiagnosisCaseResponse } from '#lib/kernel/api';
 import {
 	diagnosisResultFromCase,
+	diagnosisSpeechText,
 	historyItemFromCase,
 	isTerminalDiagnosisStatus,
 	shouldPollDiagnosisCase,
@@ -144,6 +145,26 @@ describe('diagnosis model', () => {
 			statusLabel: 'Cần chụp lại',
 			tone: 'warn',
 		});
+
+		const outside = makeCase({
+			status: 'NEEDS_RETAKE',
+			candidates: [],
+			quality: {
+				acceptable: true,
+				flags: [],
+				issue: 'OUT_OF_CATALOG',
+				retakeGuidance: 'Bạn không cần chụp lại.',
+				observation: { seen: 'Lá cháy mép nâu.', possibleCauses: ['Thiếu nước', 'Cháy nắng'] },
+			},
+		});
+		expect(historyItemFromCase(outside, now)).toMatchObject({
+			title: 'Chưa khớp bệnh nào đã duyệt',
+			statusLabel: 'Ngoài danh mục',
+			subtitle: 'Lá cháy mép nâu.',
+		});
+		expect(diagnosisSpeechText(outside)).toBe(
+			'Chưa khớp bệnh nào đã duyệt. Bạn không cần chụp lại. Nhận xét sơ bộ của AI, tham khảo, chưa được chuyên gia duyệt: Lá cháy mép nâu. Nguyên nhân có thể: Thiếu nước, Cháy nắng',
+		);
 
 		const analyzing = historyItemFromCase(makeCase({ status: 'ANALYZING', candidates: [] }), now);
 		expect(analyzing).toMatchObject({

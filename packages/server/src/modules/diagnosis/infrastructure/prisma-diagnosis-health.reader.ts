@@ -141,7 +141,9 @@ export class PrismaDiagnosisHealthReader implements DiagnosisHealthReadPort {
     ) {
       warnings.push('ANALYSIS_IN_PROGRESS');
     }
-    if (latest?.status === 'NEEDS_RETAKE') warnings.push('RETAKE_REQUIRED');
+    if (latest?.status === 'NEEDS_RETAKE' && worthRetaking(rows[0]?.quality)) {
+      warnings.push('RETAKE_REQUIRED');
+    }
     if (cases.some((item) => item.status === 'FAILED')) {
       warnings.push('ANALYSIS_FAILED');
     }
@@ -191,4 +193,13 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
+}
+
+/** A clear photo with no approved match gains nothing from a second shot. */
+function worthRetaking(quality: unknown): boolean {
+  const issue =
+    typeof quality === 'object' && quality !== null && 'issue' in quality
+      ? quality.issue
+      : undefined;
+  return issue !== 'NOT_SUBJECT' && issue !== 'OUT_OF_CATALOG';
 }

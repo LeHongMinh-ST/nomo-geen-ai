@@ -747,7 +747,7 @@ export const productionProfileCopy = {
 		healthLabels: {
 			none: 'Chưa quét',
 			unclear: 'Chưa rõ',
-			retake: 'Cần chụp lại',
+			retake: 'Chưa rõ',
 			high: 'Bệnh nặng',
 			sick: 'Có bệnh',
 			low: 'Bệnh nhẹ',
@@ -954,13 +954,13 @@ export const productionProfileCopy = {
 			QUALITY_CHECK: 'Đang kiểm tra ảnh',
 			ANALYZING: 'Đang phân tích',
 			COMPLETED: 'Hoàn tất',
-			NEEDS_RETAKE: 'Cần chụp lại',
+			NEEDS_RETAKE: 'Chưa có kết quả',
 			FAILED: 'Phân tích lỗi',
 		} satisfies Record<string, string>,
 		statusCountLabels: {
 			ANALYZING: 'Đang phân tích',
 			COMPLETED: 'Hoàn tất',
-			NEEDS_RETAKE: 'Cần chụp lại',
+			NEEDS_RETAKE: 'Chưa có kết quả',
 			FAILED: 'Phân tích lỗi',
 		} satisfies Record<string, string>,
 		riskLabels: {

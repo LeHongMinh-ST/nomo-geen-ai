@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run",
     "test:eval": "prisma generate && vitest run src/eval --silent=false",
+    "test:injection": "tsx scripts/ai-injection-eval.ts",
     "test:watch": "vitest",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

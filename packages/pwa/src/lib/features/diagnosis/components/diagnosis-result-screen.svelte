@@ -17,7 +17,7 @@
 		diagnosisSpeechText,
 		failureMessageForCase,
 		qualityFlagLabels,
-		retakeGuidanceForCase,
+		retakeViewForCase,
 		sortedCandidates,
 	} from '../model';
 	import {
@@ -25,6 +25,7 @@
 		diagnosisMediaSignedUrlQueryOptions,
 		diagnosisQueryKeys,
 	} from '../queries';
+	import DiagnosisObservation from './diagnosis-observation.svelte';
 
 	interface Props {
 		pollIntervalMs?: number;
@@ -69,7 +70,7 @@
 		currentCase ? diagnosisProcessingMessage(currentStatus) : diagnosisCopy.processing.loadingCase,
 	);
 	const retakeFlags = $derived(currentCase ? qualityFlagLabels(currentCase.quality) : []);
-	const retakeGuidance = $derived(currentCase ? retakeGuidanceForCase(currentCase) : '');
+	const retake = $derived(currentCase && isRetake ? retakeViewForCase(currentCase) : null);
 	const failedDetail = $derived(currentCase ? failureMessageForCase(currentCase) : '');
 	const disclaimer = $derived(
 		resultVm?.disclaimer ||
@@ -255,14 +256,19 @@
 					Đang phân tích ảnh…
 				</h1>
 				<p style="margin:10px 0 0;font-size:15px;line-height:1.45;color:#4A5C47;">{analysisCopy}</p>
-			{:else if isRetake}
+			{:else if retake}
 				<div style="font-size:14px;font-weight:700;color:#7A5200;">Kết quả chẩn đoán</div>
 				<h1 style="margin:10px 0 0;font-size:24px;line-height:31px;font-weight:600;color:#10261A;">
-					Cần chụp lại ảnh
+					{retake.title}
 				</h1>
 				<p style="margin:10px 0 0;font-size:15px;line-height:1.45;color:#4A5C47;">
-					{retakeGuidance}
+					{retake.guidance}
 				</p>
+				{#if retake.observation}
+					<div class="mt-3">
+						<DiagnosisObservation observation={retake.observation} />
+					</div>
+				{/if}
 				{#if retakeFlags.length > 0}
 					<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">
 						{#each retakeFlags as flag (flag)}
@@ -279,7 +285,7 @@
 					onclick={() => void goto('/capture')}
 					style="margin-top:14px;height:48px;padding:0 20px;border-radius:999px;background:#1E8B3C;color:#FFFFFF;font-size:17px;font-weight:500;box-shadow:0 4px 12px rgba(30,139,60,0.28);"
 				>
-					Chụp lại ảnh
+					{retake.button}
 				</button>
 			{:else if isFailed}
 				<div style="font-size:14px;font-weight:700;color:#B42828;">Kết quả chẩn đoán</div>

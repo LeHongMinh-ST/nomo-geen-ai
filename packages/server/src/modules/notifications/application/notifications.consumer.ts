@@ -110,6 +110,7 @@ export class NotificationsConsumer implements OnModuleInit {
         : undefined;
     if (!caseId) return;
     const needsRetake = event.payload.status === 'NEEDS_RETAKE';
+    const retake = retakeNotice(event.payload.photoIssue);
     const topCandidate =
       typeof event.payload.topCandidate === 'string'
         ? event.payload.topCandidate
@@ -118,9 +119,9 @@ export class NotificationsConsumer implements OnModuleInit {
       householdId: event.householdId,
       category: 'DIAGNOSIS_RESULT',
       sourceEventId: `diagnosis:${caseId}`,
-      title: needsRetake ? 'Cần chụp lại ảnh' : 'Có kết quả chẩn đoán',
+      title: needsRetake ? retake.title : 'Có kết quả chẩn đoán',
       body: needsRetake
-        ? 'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cây hơn.'
+        ? retake.body
         : topCandidate
           ? `Ứng viên hàng đầu: ${topCandidate}. Mở ứng dụng để xem chi tiết và nguồn.`
           : 'Đã có kết quả chẩn đoán. Mở ứng dụng để xem chi tiết.',
@@ -287,4 +288,23 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
+}
+
+function retakeNotice(photoIssue: unknown): { title: string; body: string } {
+  if (photoIssue === 'NOT_SUBJECT') {
+    return {
+      title: 'Chưa thấy cây trồng, vật nuôi',
+      body: 'Em không thấy cây trồng, vật nuôi trong ảnh. Hãy chụp thẳng vào cây hoặc con vật cần xem.',
+    };
+  }
+  if (photoIssue === 'OUT_OF_CATALOG') {
+    return {
+      title: 'Chưa khớp bệnh nào đã duyệt',
+      body: 'Ảnh đủ rõ nhưng chưa khớp bệnh nào trong danh mục. Mở ứng dụng để xem nhận xét sơ bộ.',
+    };
+  }
+  return {
+    title: 'Cần chụp lại ảnh',
+    body: 'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần cây hơn.',
+  };
 }

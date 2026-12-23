@@ -1,6 +1,12 @@
 import type { DiagnosisStatus, PestDiseaseProfile } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
+import { unsafeAiTextReason } from '../../../shared/safety/ai-output-safety.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import { mentionsChemicalUse } from '../../advisory/domain/advisory-policy.js';
+import type {
+  VisionObservation,
+  VisionPhotoIssue,
+} from '../../ai-gateway/domain/ai.ports.js';
 
 export const DISCLAIMER_VERSION = 'mvp1.disclaimer.1';
 export const DISCLAIMER_TEXT =
@@ -49,6 +55,58 @@ export function assessImageQuality(
   return { score: 0.85, acceptable: true, flags: [] };
 }
 
+export interface UnmatchedPhotoNote {
+  issue: VisionPhotoIssue;
+  retakeGuidance?: string;
+  observation?: VisionObservation;
+}
+
+const UNMATCHED_GUIDANCE: Partial<Record<VisionPhotoIssue, string>> = {
+  NOT_SUBJECT:
+    'Em không thấy cây trồng, vật nuôi trong ảnh. Bạn chụp thẳng vào cây hoặc con vật cần xem giúp em.',
+  OUT_OF_CATALOG:
+    'Ảnh đủ rõ, nhưng chưa khớp bệnh nào em có hồ sơ đã duyệt. Bạn không cần chụp lại; hãy hỏi cán bộ khuyến nông hoặc thú y để biết chắc.',
+};
+
+/** Model text about a photo is unreviewed: an unsafe line becomes ''. */
+function safePhotoLine(line: string, max: number): string {
+  const trimmed = line.trim();
+  return trimmed.length <= max &&
+    !mentionsChemicalUse([trimmed]) &&
+    !unsafeAiTextReason(trimmed)
+    ? trimmed
+    : '';
+}
+
+/** Says why no approved profile matched. */
+export function unmatchedPhotoNote(vision: {
+  photoIssue?: VisionPhotoIssue;
+  observation?: VisionObservation;
+}): UnmatchedPhotoNote | null {
+  const issue = vision.photoIssue;
+  if (!issue) return null;
+  const retakeGuidance = UNMATCHED_GUIDANCE[issue];
+  const seen =
+    issue === 'OUT_OF_CATALOG'
+      ? safePhotoLine(vision.observation?.seen ?? '', 400)
+      : '';
+  return {
+    issue,
+    ...(retakeGuidance ? { retakeGuidance } : {}),
+    ...(seen
+      ? {
+          observation: {
+            seen,
+            possibleCauses: (vision.observation?.possibleCauses ?? [])
+              .map((cause) => safePhotoLine(cause, 160))
+              .filter(Boolean)
+              .slice(0, 3),
+          },
+        }
+      : {}),
+  };
+}
+
 export function confidenceLevel(
   confidence: number,
   config: ConfidencePolicyConfig = DEFAULT_CONFIDENCE_POLICY,
@@ -89,7 +147,9 @@ export function mapRawCandidates(
     mapped.push({
       profile,
       confidence: raw.confidence,
-      observedSymptoms: raw.observedSymptoms ?? [],
+      observedSymptoms: (raw.observedSymptoms ?? [])
+        .map((symptom) => safePhotoLine(symptom, 160))
+        .filter(Boolean),
     });
   }
   return mapped.sort((a, b) => b.confidence - a.confidence);

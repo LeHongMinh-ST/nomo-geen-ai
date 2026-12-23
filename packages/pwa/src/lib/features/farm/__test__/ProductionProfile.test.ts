@@ -379,7 +379,7 @@ describe('Hồ sơ sản xuất /farm', () => {
 		for (const text of [/82%/, /Đã chọn đề xuất này/, 'Hữu ích', /Đỡ sau 3 ngày/, 'Trung bình']) {
 			expect(health.getByText(text)).toBeTruthy();
 		}
-		expect(health.getAllByText('Cần chụp lại').length).toBeGreaterThan(0);
+		expect(health.getAllByText('Chưa có kết quả').length).toBeGreaterThan(0);
 		expect(health.getAllByText('Đang phân tích').length).toBeGreaterThan(0);
 		health.unmount();
 

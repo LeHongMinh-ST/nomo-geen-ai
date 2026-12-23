@@ -113,11 +113,27 @@ export interface VisionAnalysisInput {
   catalog?: VisionCatalogEntry[];
 }
 
+/** Why a photo gave no approved match; only UNCLEAR is worth retaking. */
+export const VISION_PHOTO_ISSUES = [
+  'UNCLEAR',
+  'NOT_SUBJECT',
+  'OUT_OF_CATALOG',
+] as const;
+export type VisionPhotoIssue = (typeof VISION_PHOTO_ISSUES)[number];
+
+/** What the model sees when no approved profile matches; never a treatment. */
+export interface VisionObservation {
+  seen: string;
+  possibleCauses: string[];
+}
+
 export interface VisionAnalysisResult extends ModelMeta {
   candidates: VisionCandidate[];
   providerAvailable: boolean;
   needsRetake?: boolean;
   retakeReason?: string;
+  photoIssue?: VisionPhotoIssue;
+  observation?: VisionObservation;
 }
 
 export interface AsrResult extends ModelMeta {

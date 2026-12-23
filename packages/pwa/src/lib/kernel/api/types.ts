@@ -600,6 +600,10 @@ export interface DiagnosisQualityApi {
 	acceptable?: boolean;
 	flags?: string[];
 	retakeGuidance?: string;
+	/** Why the photo matched no approved profile; absent on cases analysed before this existed. */
+	issue?: 'UNCLEAR' | 'NOT_SUBJECT' | 'OUT_OF_CATALOG';
+	/** Unreviewed model note for OUT_OF_CATALOG; never contains a treatment. */
+	observation?: { seen: string; possibleCauses: string[] };
 }
 
 export interface DiagnosisCaseResponse {

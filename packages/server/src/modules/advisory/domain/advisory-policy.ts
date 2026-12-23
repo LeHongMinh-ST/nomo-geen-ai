@@ -1,5 +1,10 @@
 import type { AnswerKind } from '@prisma/client';
 import {
+  drugNames,
+  recommendsChemicalUse,
+  unsafeAiTextReason,
+} from '../../../shared/safety/ai-output-safety.js';
+import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
@@ -115,11 +120,25 @@ export function validateGroundedAnswer(input: {
     }
   }
   if (citations.length === 0) return null;
+  // Chemicals need a cited source that names them, as doses do.
+  const source = citedItems
+    .map((item) => `${item.title}\n${item.summary}\n${item.excerpt}`)
+    .join('\n');
+  const sourceNames = new Set(drugNames(source));
+  const chemicalGrounded = recommendsChemicalUse(source);
+  const isSafe = (line: string) => {
+    const reason = unsafeAiTextReason(line);
+    if (reason && reason !== 'DRUG_NAME') return false;
+    return (
+      drugNames(line).every((name) => sourceNames.has(name)) &&
+      (chemicalGrounded || !recommendsChemicalUse(line))
+    );
+  };
   const conclusion = input.llmAnswer.conclusion.trim();
-  if (!conclusion) return null;
+  if (!conclusion || !isSafe(conclusion)) return null;
   const steps = input.llmAnswer.steps
     .map((step) => step.trim())
-    .filter(Boolean)
+    .filter((step) => step && isSafe(step))
     .slice(0, 3);
   if (!answerDosesGrounded(conclusion, steps, citedItems)) return null;
   return {

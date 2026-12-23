@@ -15,6 +15,7 @@ import {
   DISCLAIMER_VERSION,
   decideDiagnosisOutcome,
   mapRawCandidates,
+  unmatchedPhotoNote,
 } from '../domain/diagnosis.js';
 import {
   DIAGNOSIS_REPOSITORY,
@@ -138,6 +139,8 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             confidencePolicy: policy,
             harvestWindowKnown: safety?.harvestWindowKnown === true,
           });
+      const note =
+        outcome.status === 'NEEDS_RETAKE' ? unmatchedPhotoNote(vision) : null;
       const inferredSpeciesId =
         !speciesId && outcome.status === 'COMPLETED'
           ? inferSpeciesFromVisionCandidates(
@@ -168,6 +171,9 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
           {
             status: outcome.status,
             ...(subjectRefUpdate ? { subjectRef: subjectRefUpdate } : {}),
+            ...(note
+              ? { quality: { ...asRecord(diagnosisCase.quality), ...note } }
+              : {}),
             disclaimerVersion: DISCLAIMER_VERSION,
             modelVersion: vision.modelVersion,
             kbVersion,
@@ -186,6 +192,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             status: outcome.status,
             topCandidate: outcome.candidates[0]?.label ?? null,
             candidateCount: outcome.candidates.length,
+            photoIssue: note?.issue ?? null,
           },
         });
       });

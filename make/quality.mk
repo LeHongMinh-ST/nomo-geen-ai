@@ -1,6 +1,6 @@
 ##@ Quality — on the host, through the package managers (no stack needed)
 
-.PHONY: help lint lint-fix format typecheck test test-pwa test-server test-eval test-e2e build verify
+.PHONY: help lint lint-fix format typecheck test test-pwa test-server test-eval test-injection test-e2e build verify
 help: ## List every target by group (default)
 	@awk 'BEGIN {FS = ":.*## "} \
 	  /^##@ / {printf "\n%s\n", substr($$0, 5); next} \
@@ -30,6 +30,9 @@ test-server: ## Server unit tests only
 
 test-eval: ## Golden evaluation AI-first (in-memory)
 	pnpm run test:eval
+
+test-injection: ## Prompt injection attacks on the live AI provider (needs its API key)
+	pnpm --dir packages/server run test:injection
 
 test-e2e: ## PWA E2E against the running host backend: make test-e2e FILES="tests/e2e/onboarding-login.spec.ts"
 	@port=$$(grep -E '^PORT=' $(ENV_FILE) 2>/dev/null | tail -1 | cut -d= -f2-); \
