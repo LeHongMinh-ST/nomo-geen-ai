@@ -309,10 +309,9 @@ function findDates(source: string, today: string): FoundDate[] {
         (match) => nextWeekday(today, 6, Boolean(match[1])),
       ],
       [/\btuan\s+(?:sau|toi)\b/g, () => addDays(7)],
-      [
-        /\b(?:ngay|hom|bua|sang|trua|chieu|toi)\s+(?:kia|mot)\b/g,
-        () => addDays(2),
-      ],
+      [/\b(?:ngay|hom|bua|sang|trua|chieu|toi)\s+mot\b/g, () => addDays(2)],
+      [/\bngay\s+kia\b/g, () => addDays(2)],
+      [/\b(?:hom|bua|sang|trua|chieu|toi|qua|vao)\s+kia\b/g, () => addDays(-2)],
       [
         /\b(?:ngay|hom|bua|sang|trua|chieu|toi|den|qua|vao)\s+mai\b|^mai\b|\bmai$/g,
         () => addDays(1),

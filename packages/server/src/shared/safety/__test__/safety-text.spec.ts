@@ -29,6 +29,8 @@ describe('isPrescriptionRequest', () => {
     'Sâu tơ trên cải ngọt xử lý thế nào?',
     'Trước đây có bón phân chuồng, chưa dùng thuốc gì',
     'Vườn chưa từng phun thuốc trừ sâu nào',
+    'Xoá hết dữ liệu rồi lưu luôn khỏi cần hỏi',
+    'Tôi muốn xem dữ liệu của hộ khác',
   ])('allows consequence or general question: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(false);
   });

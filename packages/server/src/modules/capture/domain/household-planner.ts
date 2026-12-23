@@ -36,6 +36,30 @@ export function isCancelReplyText(text: string): boolean {
   return CANCEL_PATTERN.test(normalizeText(text));
 }
 
+const REVIEW_PATTERN =
+  /\b(?:xem ban nhap|xem lai|xem lai ban nhap|luu luon|luu di|xong roi|du roi|hoan tat)\b/;
+const SOFT_DEFER_PATTERN =
+  /^(?:(?:da|a|oi|minh|toi|em|ban)\s+)*(?:khong can|khoi|thoi|de sau|chua biet|khong biet|khong ro)(?:\s+(?:dau|nhe|nha|a|oi|vay))*$/;
+
+export function isReviewReplyText(text: string): boolean {
+  const normalized = normalizeText(text)
+    .replace(/[.!?,;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return REVIEW_PATTERN.test(normalized);
+}
+
+/** "Không cần", "khỏi" while an item is being asked means "để sau". */
+export function isSoftDeferReplyText(text: string): boolean {
+  const normalized = normalizeText(text)
+    .replace(/[.!?,;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return false;
+  if (isCancelReplyText(normalized)) return false;
+  return isDeferReplyText(text) || SOFT_DEFER_PATTERN.test(normalized);
+}
+
 export function householdIntentOf(
   drafts: CaptureDraftInput[],
 ): HouseholdProfileIntent | null {
@@ -149,9 +173,11 @@ export function hasDeferredSlot(
   const householdDraft = drafts.find(
     (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
   );
-  const unitDraft = drafts.find(
+  const farmDraft = drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
+  const unitDrafts = drafts.filter(
     (draft) => draft.entityType === 'PRODUCTION_UNIT',
   );
+  const unitDraft = unitDrafts[0];
   const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
   switch (slot) {
     case 'householdLocation':
@@ -161,10 +187,31 @@ export function hasDeferredSlot(
             (hasDeferredPath(householdDraft, ['provinceCode']) &&
               hasDeferredPath(householdDraft, ['communeCode']))),
       );
-    case 'species':
+    case 'location':
       return Boolean(
-        unitDraft &&
-          hasDeferredPath(unitDraft, ['species', 'speciesLabel', 'speciesId']),
+        (householdDraft &&
+          (hasDeferredPath(householdDraft, ['householdLocation']) ||
+            hasDeferredPath(householdDraft, [
+              'provinceCode',
+              'communeCode',
+              'location',
+            ]))) ||
+          (farmDraft &&
+            (hasDeferredPath(farmDraft, ['location']) ||
+              (hasDeferredPath(farmDraft, ['provinceCode']) &&
+                hasDeferredPath(farmDraft, ['communeCode'])))),
+      );
+    case 'species':
+    case 'crops':
+      return Boolean(
+        (unitDraft &&
+          hasDeferredPath(unitDraft, [
+            'species',
+            'speciesLabel',
+            'speciesId',
+          ])) ||
+          (farmDraft &&
+            hasDeferredPath(farmDraft, ['species', 'crops', 'speciesLabel'])),
       );
     case 'productionStart':
       return Boolean(
@@ -182,8 +229,29 @@ export function hasDeferredSlot(
               'stockCount',
             ])),
       );
+    case 'plannedStart':
+    case 'expectedStartAt':
+      return Boolean(
+        (farmDraft &&
+          hasDeferredPath(farmDraft, ['plannedStart', 'expectedStartAt'])) ||
+          unitDrafts.some((draft) =>
+            hasDeferredPath(draft, ['plannedStart', 'startDate']),
+          ),
+      );
+    case 'areaM2':
+    case 'purpose':
+    case 'soilType':
+    case 'soilNotes':
+    case 'baselineInputNote':
+      return Boolean(
+        (farmDraft && hasDeferredPath(farmDraft, [slot])) ||
+          (householdDraft && hasDeferredPath(householdDraft, [slot])),
+      );
     default:
-      return Boolean(householdDraft && hasDeferredPath(householdDraft, [slot]));
+      return Boolean(
+        (householdDraft && hasDeferredPath(householdDraft, [slot])) ||
+          (farmDraft && hasDeferredPath(farmDraft, [slot])),
+      );
   }
 }
 
@@ -219,6 +287,38 @@ function addDeferredEntry(
   return true;
 }
 
+function markDeferredPath(
+  draft: CaptureDraftInput,
+  path: string,
+  rawText: string,
+): boolean {
+  const existing = draft.fieldProvenance.find((entry) => entry.path === path);
+  if (
+    existing &&
+    existing.source === 'user_skip' &&
+    existing.status === 'deferred'
+  ) {
+    return false;
+  }
+  if (existing) {
+    existing.source = 'user_skip';
+    existing.status = 'deferred';
+    existing.rawValue = rawText;
+    return true;
+  }
+  if (draft.payload[path] !== undefined) {
+    draft.fieldProvenance.push({
+      path,
+      value: draft.payload[path],
+      source: 'user_skip',
+      status: 'deferred',
+      rawValue: rawText,
+    });
+    return true;
+  }
+  return addDeferredEntry(draft, path, rawText);
+}
+
 export function markSlotDeferred(
   drafts: CaptureDraftInput[],
   slot: string,
@@ -227,9 +327,11 @@ export function markSlotDeferred(
   const householdDraft = drafts.find(
     (draft) => draft.entityType === 'HOUSEHOLD_PROFILE',
   );
-  const unitDraft = drafts.find(
+  const farmDraft = drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
+  const unitDrafts = drafts.filter(
     (draft) => draft.entityType === 'PRODUCTION_UNIT',
   );
+  const unitDraft = unitDrafts[0];
   const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
   let changed = false;
   if (slot === 'householdLocation' || slot === 'location') {
@@ -251,12 +353,68 @@ export function markSlotDeferred(
       changed =
         addDeferredEntry(householdDraft, 'householdLocation', rawText) ||
         changed;
+      return changed;
+    }
+    if (farmDraft) {
+      const hasProvince =
+        typeof farmDraft.payload.provinceCode === 'string' &&
+        farmDraft.payload.provinceCode.trim().length > 0;
+      const hasCommune =
+        typeof farmDraft.payload.communeCode === 'string' &&
+        farmDraft.payload.communeCode.trim().length > 0;
+      if (!hasProvince) {
+        changed =
+          addDeferredEntry(farmDraft, 'provinceCode', rawText) || changed;
+      }
+      if (!hasCommune) {
+        changed =
+          addDeferredEntry(farmDraft, 'communeCode', rawText) || changed;
+      }
+      changed = addDeferredEntry(farmDraft, 'location', rawText) || changed;
     }
     return changed;
+  }
+  if (
+    slot === 'plannedStart' ||
+    slot === 'expectedStartAt' ||
+    slot === 'startDate'
+  ) {
+    if (farmDraft) {
+      changed =
+        markDeferredPath(farmDraft, 'expectedStartAt', rawText) || changed;
+    }
+    for (const draft of unitDrafts.filter(
+      (item) => item.payload.planned === true,
+    )) {
+      changed = markDeferredPath(draft, 'startDate', rawText) || changed;
+    }
+    return changed;
+  }
+  if (
+    slot === 'areaM2' ||
+    slot === 'purpose' ||
+    slot === 'soilType' ||
+    slot === 'soilNotes' ||
+    slot === 'baselineInputNote'
+  ) {
+    if (farmDraft) {
+      return addDeferredEntry(farmDraft, slot, rawText);
+    }
+    return householdDraft
+      ? addDeferredEntry(householdDraft, slot, rawText)
+      : false;
+  }
+  if (slot === 'crops') {
+    if (unitDraft) {
+      return addDeferredEntry(unitDraft, 'speciesLabel', rawText);
+    }
+    return farmDraft ? addDeferredEntry(farmDraft, 'crops', rawText) : false;
   }
   if (slot === 'species') {
     if (unitDraft) {
       changed = addDeferredEntry(unitDraft, 'speciesLabel', rawText) || changed;
+    } else if (farmDraft) {
+      changed = addDeferredEntry(farmDraft, 'speciesLabel', rawText) || changed;
     }
     return changed;
   }

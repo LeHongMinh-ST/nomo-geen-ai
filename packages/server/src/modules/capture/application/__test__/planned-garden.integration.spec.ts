@@ -156,7 +156,11 @@ const url = integrationDatabaseUrl();
     };
     await say('Vườn nhà, ở Hà Nội, phường Ba Đình');
     expect(session.assistantQuestion).toContain('dự kiến trồng khi nào');
-    expect(session.assistantQuestion).toContain('đất hiện tại thế nào');
+    await say('Chưa biết');
+    expect(session.state).toBe('CLARIFYING');
+    expect(session.assistantQuestion).toContain('Đất hiện tại');
+    await say('Chưa biết');
+    expect(session.assistantQuestion).toContain('phân bón hay thuốc');
     await say('Chưa biết');
     expect(session.state).toBe('CONFIRMING');
     const profile = session.drafts.find(

@@ -171,10 +171,18 @@ describeDb('Capture farm profile + memory integration', () => {
       ...modelMeta,
     });
     const session = await capture.createSession(actor, { screen: 'voice' });
-    const turn = await capture.submitTurn(actor, session.sessionId, {
+    let turn = await capture.submitTurn(actor, session.sessionId, {
       modality: 'TEXT',
       text: 'Khai báo hồ sơ vườn ở Hà Nội, Ba Đình',
     });
+    // Optional checklist fields are asked one by one; review jumps to the card.
+    if (turn.state !== 'CONFIRMING') {
+      expect(turn.assistantQuestion).toMatch(/cây|con/i);
+      turn = await capture.submitTurn(actor, session.sessionId, {
+        modality: 'TEXT',
+        text: 'Xem bản nháp',
+      });
+    }
     expect(turn.state).toBe('CONFIRMING');
     const commit = await capture.confirm(actor, session.sessionId, {
       draftVersion: turn.draftVersion,
@@ -239,10 +247,16 @@ describeDb('Capture farm profile + memory integration', () => {
       ...modelMeta,
     });
     const session = await capture.createSession(actor, { screen: 'voice' });
-    const shown = await capture.submitTurn(actor, session.sessionId, {
+    let shown = await capture.submitTurn(actor, session.sessionId, {
       modality: 'VOICE',
       text: 'Khai báo hồ sơ vườn ở Hà Nội, Ba Đình, hai mươi mét vuông',
     });
+    if (shown.state !== 'CONFIRMING') {
+      shown = await capture.submitTurn(actor, session.sessionId, {
+        modality: 'TEXT',
+        text: 'Xem bản nháp',
+      });
+    }
     expect(shown.state).toBe('CONFIRMING');
     // The model reads the bare number as an edit of some other plot.
     extractMock.mockResolvedValueOnce({
@@ -339,8 +353,14 @@ describeDb('Capture farm profile + memory integration', () => {
       text: 'Hà Nội, Ba Đình',
     });
     expect(extractMock).toHaveBeenCalledTimes(2);
-    expect(second.state).toBe('CONFIRMING');
-    const located = second.drafts[0];
+    expect(second.state).toBe('CLARIFYING');
+    expect(second.assistantQuestion).toMatch(/cây|con/i);
+    const reviewed = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Xem bản nháp',
+    });
+    expect(reviewed.state).toBe('CONFIRMING');
+    const located = reviewed.drafts[0];
     if (!located) throw new Error('Missing located draft');
     expect(located.payload).toMatchObject({
       provinceCode: '01',
@@ -363,7 +383,7 @@ describeDb('Capture farm profile + memory integration', () => {
       source: 'user_text',
     });
     expect(corrected.state).toBe('CONFIRMING');
-    expect(corrected.draftVersion).toBe(second.draftVersion + 1);
+    expect(corrected.draftVersion).toBe(reviewed.draftVersion + 1);
     expect(
       await prisma.farm.count({ where: { householdId: h.householdId } }),
     ).toBe(0);
@@ -657,12 +677,17 @@ describeDb('Capture farm profile + memory integration', () => {
     expect(sentence.assistantQuestion).toMatch(/đặt tên hồ sơ vườn/i);
 
     extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
-    const named = await capture.submitTurn(actor, session.sessionId, {
+    let named = await capture.submitTurn(actor, session.sessionId, {
       modality: 'TEXT',
       text: 'Tên vườn là Vườn Nhà Lan',
     });
-    expect(named.state).toBe('CONFIRMING');
+    expect(named.state).toBe('CLARIFYING');
     expect(named.drafts[0]?.payload.displayName).toBe('Vườn Nhà Lan');
+    named = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Xem bản nháp',
+    });
+    expect(named.state).toBe('CONFIRMING');
 
     const commit = await capture.confirm(actor, session.sessionId, {
       draftVersion: named.draftVersion,

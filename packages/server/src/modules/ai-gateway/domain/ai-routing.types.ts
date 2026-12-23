@@ -84,4 +84,5 @@ export interface AiCallContext {
 export interface AiCallUsage {
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
 }

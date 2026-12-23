@@ -40,13 +40,13 @@ interface RankedCandidate {
   chunk: RetrievedKnowledgeChunk;
 }
 
-/** Questions whose embedding is held for a search that may never come. */
-const MAX_PREPARED = 50;
+/** Questions whose embedding is kept briefly for later searches. */
+const MAX_PREPARED = 200;
 
 @Injectable()
 export class KnowledgeSearchService implements KnowledgeSearchPort {
   private readonly logger = new Logger(KnowledgeSearchService.name);
-  /** Embeddings started before their search, each used once. */
+  /** Embeddings started before their search, reusable until evicted. */
   private readonly prepared = new Map<string, Promise<EmbeddingResult>>();
 
   constructor(
@@ -65,8 +65,11 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     const key = question.trim();
     if (!key || this.prepared.has(key)) return;
     const pending = this.embedQuestion(key);
-    // A failure is handled by the search that uses it, if there is one.
-    pending.catch(() => {});
+    // A failure is handled by the search that uses it; drop failed entries so
+    // a transient provider error does not poison the cache for hours.
+    pending.catch(() => {
+      if (this.prepared.get(key) === pending) this.prepared.delete(key);
+    });
     this.prepared.set(key, pending);
     const oldest = this.prepared.keys().next().value;
     if (this.prepared.size > MAX_PREPARED && oldest !== undefined) {
@@ -115,7 +118,6 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     try {
       const key = query.question.trim();
       const prepared = this.prepared.get(key);
-      this.prepared.delete(key);
       embeddingResult = await (prepared ?? this.embedQuestion(query.question));
     } catch (error) {
       fallbackReason =

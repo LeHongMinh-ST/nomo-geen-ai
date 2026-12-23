@@ -298,17 +298,33 @@ export class CaptureDraftBuilder {
     const slotType =
       typeof eventTypeRaw === 'string' ? eventTypeRaw.toLowerCase() : '';
     const eventType = isCareEventType(slotType) ? slotType : spokenType;
-    let unitId =
-      typeof ctx.sessionContext.unitId === 'string'
-        ? ctx.sessionContext.unitId
+    const explicitUnitId =
+      typeof ctx.item.unitId === 'string' && ctx.item.unitId.trim()
+        ? ctx.item.unitId.trim()
         : undefined;
+    let unitId =
+      explicitUnitId ??
+      (typeof ctx.sessionContext.unitId === 'string'
+        ? ctx.sessionContext.unitId
+        : undefined);
     let siteId =
       typeof ctx.sessionContext.siteId === 'string'
         ? ctx.sessionContext.siteId
         : undefined;
     let targetSource: FieldProvenance['source'] = 'context';
+    if (explicitUnitId) {
+      const explicit = ctx.units.find((unit) => unit.id === explicitUnitId);
+      if (explicit) {
+        unitId = explicit.id;
+        siteId = explicit.siteId;
+        targetSource = ctx.source;
+      }
+    }
     if (!unitId && !siteId) {
-      const matched = matchCareUnitByText(ctx.units, ctx.text);
+      const basis = ctx.item.rawQuote?.trim() || ctx.text;
+      const matched =
+        matchCareUnitByText(ctx.units, basis) ??
+        matchCareUnitByText(ctx.units, ctx.text);
       if (matched) {
         unitId = matched.id;
         siteId = matched.siteId;
@@ -473,8 +489,50 @@ export class CaptureDraftBuilder {
       : existingHousehold;
     const correction = isCorrection(text);
     const correctedText = correctedPart(text);
+    if (correction) {
+      const matched =
+        matchCareUnitByText(units, correctedText) ??
+        matchCareUnitByText(units, text);
+      if (matched) {
+        for (const draft of drafts) {
+          if (
+            draft.entityType === 'EVENT_LOG' &&
+            draft.payload.unitId !== undefined
+          ) {
+            if (draft.payload.unitId !== matched.id) {
+              draft.payload.unitId = matched.id;
+              draft.payload.siteId = matched.siteId;
+              const existingUnit = draft.fieldProvenance.find(
+                (entry) => entry.path === 'unitId',
+              );
+              if (existingUnit) {
+                existingUnit.value = matched.id;
+                existingUnit.source = source;
+                existingUnit.status = 'confirmed';
+              } else {
+                draft.fieldProvenance.push({
+                  path: 'unitId',
+                  value: matched.id,
+                  source,
+                  status: 'confirmed',
+                });
+              }
+              const existingSite = draft.fieldProvenance.find(
+                (entry) => entry.path === 'siteId',
+              );
+              if (existingSite) {
+                existingSite.value = matched.siteId;
+                existingSite.source = source;
+                existingSite.status = 'confirmed';
+              }
+              changed = true;
+            }
+          }
+        }
+      }
+    }
     if (
-      missing.includes('plannedStart') &&
+      (missing.includes('plannedStart') || askedSlot === 'plannedStart') &&
       applyPlannedStart(drafts, plannedStartFromText(text), source, text)
     ) {
       changed = true;
@@ -517,7 +575,10 @@ export class CaptureDraftBuilder {
     const speciesCue =
       missing.includes('species') ||
       askedSlot === 'species' ||
-      /\b(?:khong phai|ma la|doi thanh|doi sang)\b/.test(normalizeText(text)) ||
+      askedSlot === 'crops' ||
+      /\b(?:khong phai|ma la|doi thanh|doi sang|a khong|y toi la)\b/.test(
+        normalizeText(text),
+      ) ||
       extractedItems.some(
         (item) =>
           item.intent === 'create_crop_planting' &&
@@ -1014,6 +1075,8 @@ export class CaptureDraftBuilder {
           text,
           source,
           extractedItems,
+          askedSlot,
+          correction,
         ))
       ) {
         changed = true;
@@ -1096,6 +1159,8 @@ export class CaptureDraftBuilder {
     text: string,
     source: FieldProvenance['source'],
     items: ExtractedIntent[],
+    askedSlot?: string,
+    overwrite = false,
   ): Promise<boolean> {
     const [told] = await buildFarmProfileDrafts(
       {
@@ -1119,7 +1184,7 @@ export class CaptureDraftBuilder {
       } as unknown as BuildContext,
       {
         records: { findProfileFarm: async () => null },
-        resolveLocation: async () => null,
+        resolveLocation: (value) => this.resolveLocationFromText(value),
       },
     );
     let changed = false;
@@ -1129,10 +1194,36 @@ export class CaptureDraftBuilder {
       'baselineInputNote',
       'waterSource',
       'expectedStartAt',
+      'areaM2',
+      'purpose',
+      'provinceCode',
+      'communeCode',
     ]) {
       const value = told?.payload[field];
-      if (value === undefined || draft.payload[field] !== undefined) continue;
-      setProfileDraftField(draft, field, value, source, 'auto');
+      if (
+        value === undefined ||
+        (!overwrite && draft.payload[field] !== undefined)
+      ) {
+        continue;
+      }
+      if (overwrite && draft.payload[field] === value) continue;
+      setProfileDraftField(
+        draft,
+        field,
+        value,
+        source,
+        overwrite ? 'confirmed' : 'auto',
+      );
+      changed = true;
+    }
+    if (!changed && askedSlot === 'baselineInputNote' && text.trim()) {
+      setProfileDraftField(
+        draft,
+        'baselineInputNote',
+        text.trim().slice(0, 300),
+        source,
+        'confirmed',
+      );
       changed = true;
     }
     return changed;

@@ -62,7 +62,29 @@ export interface AssistantResponse {
   draftVersion?: number;
   blockedReason?: string;
   policyVersion?: string;
+  /** Text read from household records alongside a draft/question. */
+  readAnswer?: AssistantAnswer;
+  understanding?: {
+    heard: string;
+    understood: string;
+    corrections: Array<{ from: string; to: string }>;
+    unit?: { label: string; source: 'TEXT' | 'CONTEXT' };
+  };
 }
+
+/** Closed set of guardrail reason codes stored in message metadata. */
+export type GuardReason =
+  | 'PRESCRIPTION'
+  | 'RATE_LIMITED'
+  | 'BAD_ARGUMENTS'
+  | 'OVER_BUDGET'
+  | 'NOT_HEARD'
+  | 'NOT_DONE_YET'
+  | 'NOT_ALLOWED'
+  | 'UNKNOWN_UNIT'
+  | 'UNSAVED_SPRAY'
+  | 'UNSAFE_OUTPUT'
+  | 'DUPLICATE';
 
 export const ASSISTANT_POLICY_VERSION = 'assistant.mvp1.1';
 export const ASSISTANT_CONTEXT_AUDIT_METADATA_KEY = 'contextVersion';

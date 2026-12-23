@@ -19,6 +19,7 @@ const CAPABILITY_METHOD: Record<AiCapability, keyof ProviderAdapter> = {
   'llm.answer': 'generateAnswer',
   'intent.extract': 'extract',
   'vision.analyze': 'analyze',
+  'tool.plan': 'plan',
   'embedding.document': 'embed',
   'embedding.query': 'embed',
   'rerank.search': 'rerank',

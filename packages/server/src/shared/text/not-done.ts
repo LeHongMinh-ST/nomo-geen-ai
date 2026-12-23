@@ -1,0 +1,180 @@
+import { toVietnamDateString } from '../time/vietnam-time.js';
+import { parseVietnameseDate } from './edit-command.js';
+import { hasQuestionCue, normalizeText } from './text.util.js';
+
+/**
+ * Verbs that report care/input/harvest work. Kept in one place so a negated
+ * action is recognised the same way in every clause.
+ */
+const ACTION_VERBS = [
+  'tưới',
+  'bón',
+  'phun',
+  'xịt',
+  'làm cỏ',
+  'nhổ cỏ',
+  'dọn cỏ',
+  'cắt cỏ',
+  'tỉa',
+  'bắt sâu',
+  'ngắt sâu',
+  'kiểm tra',
+  'quan sát',
+  'theo dõi',
+  'cho ăn',
+  'cân',
+  'đo nước',
+  'thử nước',
+  'tiêm',
+  'tiêm phòng',
+  'tiêm vắc xin',
+  'thu hoạch',
+  'hái',
+  'gặt',
+  'cắt',
+  'trồng',
+  'gieo',
+  'cấy',
+] as const;
+
+const NEGATION = ['không', 'chưa', 'chẳng', 'đừng', 'ko', 'k'];
+const INTENTION = ['định', 'sẽ', 'sắp', 'chuẩn bị'];
+const FUTURE_RELATIVE =
+  /\b(?:mai|mốt|tuần sau|tuần tới|tháng sau|tháng tới|ngày kia|ngày mốt)\b/iu;
+const COMPLETED = /\b(?:đã|rồi|vừa|mới)\b/iu;
+const ABSOLUTE_DATE =
+  /\b(?:ngày|mùng|mong)\s+\d{1,2}(?:\s+tháng\s+\d{1,2})?\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/iu;
+
+/** Split a sentence into clauses, keeping the words that negate each action. */
+export function splitActionClauses(text: string): string[] {
+  return text
+    .normalize('NFC')
+    .split(/[.!?;,\n]+|\b(?:nhưng|chứ|mà|song)\b/iu)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+}
+
+function verbPattern(verb: string): RegExp {
+  const escaped = verb
+    .split(/\s+/)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('\\s+');
+  return new RegExp(`(?<!\\p{L})${escaped}(?!\\p{L})`, 'iu');
+}
+
+function hasAction(clause: string, action?: string): boolean {
+  const pattern = action ? verbPattern(action) : null;
+  if (pattern) return pattern.test(clause);
+  return ACTION_VERBS.some((verb) => verbPattern(verb).test(clause));
+}
+
+function prefixBefore(clause: string, action?: string): string {
+  if (!action) {
+    // Without a specific action, look before the first action verb.
+    let earliest = clause.length;
+    for (const verb of ACTION_VERBS) {
+      const match = verbPattern(verb).exec(clause);
+      if (match && match.index < earliest) earliest = match.index;
+    }
+    return clause.slice(0, earliest);
+  }
+  const match = verbPattern(action).exec(clause);
+  return match ? clause.slice(0, match.index) : clause;
+}
+
+function hasWord(words: readonly string[], text: string): boolean {
+  return words.some((word) =>
+    new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'iu').test(text),
+  );
+}
+
+/**
+ * True when the clause says the action has not happened: negated ("không
+ * tưới", "chưa phun"), intended ("định bón", "sẽ phun"), or placed after today
+ * ("mai bón"). Only the same clause counts so "chỉ làm cỏ chứ không tưới"
+ * still records weeding and "tưới rồi, mai bón" still records watering.
+ *
+ * Vietnamese diacritics are kept: "đừng", "đúng" and "dùng" differ.
+ */
+export function saidNotDone(clause: string, action?: string): boolean {
+  const value = clause.normalize('NFC').trim();
+  if (!value) return false;
+  if (/(?:^|\s)chưa\s*[?.!]*$/iu.test(value)) return false;
+  if (hasQuestionCue(value)) return false;
+  if (!hasAction(value, action)) return false;
+  const prefix = prefixBefore(value, action) || value;
+  if (hasWord(NEGATION, prefix)) return true;
+  if (hasWord(INTENTION, prefix)) return true;
+  // "tưới rồi" or "ngày 20 tháng 12 tôi đã phun" reports completed work.
+  if (COMPLETED.test(value)) return false;
+  if (FUTURE_RELATIVE.test(value)) return true;
+  // Only relative future expressions are trusted here; a bare calendar date
+  // rolls to next year and would otherwise hide work already done.
+  if (ABSOLUTE_DATE.test(value)) return false;
+  const today = toVietnamDateString();
+  const day = parseVietnameseDate(value, today);
+  if (!day || day <= today) return false;
+  // parseVietnameseDate understands relative words only after this point.
+  return true;
+}
+
+/** Action name used by care events/input applications for one event type. */
+export function actionVerbForEvent(
+  eventType: string | undefined,
+): string | undefined {
+  switch (normalizeText(eventType ?? '')) {
+    case 'watering':
+      return 'tưới';
+    case 'weeding':
+      return 'làm cỏ';
+    case 'pruning':
+      return 'tỉa';
+    case 'manual_pest_removal':
+      return 'bắt sâu';
+    case 'observation':
+      return 'kiểm tra';
+    case 'feeding':
+      return 'cho ăn';
+    case 'weighing':
+      return 'cân';
+    case 'water_quality_check':
+      return 'đo nước';
+    case 'fertilizing':
+      return 'bón';
+    case 'pesticide_application':
+      return 'phun';
+    case 'vaccination':
+      return 'tiêm';
+    case 'harvest':
+      return 'thu hoạch';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The action of a sentence for a record item: the event verb, or any verb in
+ * the item's own rawQuote. Used to pick the right clause in a multi-action
+ * sentence.
+ */
+export function actionForItem(item: {
+  intent?: string;
+  slots?: Record<string, unknown>;
+  rawQuote?: string;
+}): string | undefined {
+  const eventType =
+    typeof item.slots?.eventType === 'string'
+      ? item.slots.eventType
+      : item.intent === 'record_harvest'
+        ? 'harvest'
+        : undefined;
+  const fromEvent = actionVerbForEvent(eventType);
+  if (fromEvent) return fromEvent;
+  const quote = item.rawQuote?.trim();
+  if (quote) {
+    for (const verb of ACTION_VERBS) {
+      if (verbPattern(verb).test(quote)) return verb;
+    }
+  }
+  return undefined;
+}

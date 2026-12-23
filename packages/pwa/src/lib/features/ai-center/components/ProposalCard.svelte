@@ -83,6 +83,24 @@
 	);
 	const cancelled = $derived(store.session?.state === 'DISCARDED');
 	const loadFailed = $derived(loaded && !store.session && Boolean(store.error));
+	const gardenChecklist = $derived(store.session?.gardenChecklist ?? []);
+	const checklistGroups = $derived([
+		{
+			state: 'COMPLETED' as const,
+			label: aiCenterCopy.checklist.completed,
+			items: gardenChecklist.filter((item) => item.state === 'COMPLETED'),
+		},
+		{
+			state: 'MISSING' as const,
+			label: aiCenterCopy.checklist.missing,
+			items: gardenChecklist.filter((item) => item.state === 'MISSING'),
+		},
+		{
+			state: 'DEFERRED' as const,
+			label: aiCenterCopy.checklist.deferred,
+			items: gardenChecklist.filter((item) => item.state === 'DEFERRED'),
+		},
+	]);
 
 	$effect(() => {
 		if (saved && !notified) {
@@ -307,6 +325,32 @@
 	<div class="flex flex-col gap-2">
 		{#if store.queued}
 			<CaptureStatusBanner status="offline" />
+		{/if}
+		{#if gardenChecklist.length > 0}
+			<section
+				aria-label={aiCenterCopy.checklist.title}
+				class="flex flex-col gap-2 rounded-card border border-line-soft bg-surface-tint p-3"
+			>
+				<h2 class="m-0 text-15 font-semibold text-ink">{aiCenterCopy.checklist.title}</h2>
+				<div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+					{#each checklistGroups as group (group.state)}
+						<div class="flex min-w-0 flex-col gap-1">
+							<span class="type-caption font-semibold text-ink-2">{group.label}</span>
+							{#if group.items.length === 0}
+								<span class="type-caption text-ink-2">—</span>
+							{:else}
+								<ul class="m-0 flex list-none flex-col gap-1 p-0">
+									{#each group.items as item (item.field)}
+										<li class="type-caption break-words text-ink">
+											{item.label}: <span class="text-ink-2">{group.label}</span>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			</section>
 		{/if}
 		<DraftConfirmationCard
 			{draft}

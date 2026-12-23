@@ -1,3 +1,4 @@
+import { redactPii } from '../../../shared/safety/redact.js';
 import {
   hasQuestionCue,
   normalizeText,
@@ -257,8 +258,29 @@ export function resolvePendingReply(
     : { question: nameTopic(state.question, name) };
 }
 
+function isHouseholdProfileRead(message: SessionMessage): boolean {
+  const metadata = (message.metadata ?? null) as Record<string, unknown> | null;
+  const response = metadata?.assistantResponse;
+  if (!response || typeof response !== 'object') return false;
+  const answer = (response as Record<string, unknown>).answer;
+  if (!answer || typeof answer !== 'object') return false;
+  const citations = (answer as Record<string, unknown>).citations;
+  return (
+    Array.isArray(citations) &&
+    citations.some(
+      (citation) =>
+        typeof citation === 'object' &&
+        citation !== null &&
+        (citation as Record<string, unknown>).source === 'household_profile',
+    )
+  );
+}
+
 /** Recent turns, with photo results in place, for the model to read. */
-export function sessionTurns(session: SessionContext): SessionTurn[] {
+export function sessionTurns(
+  session: SessionContext,
+  options: { redactNames?: string[] } = {},
+): SessionTurn[] {
   const photos = session.diagnoses.map((item) => ({
     at: item.createdAt,
     role: 'ASSISTANT' as const,
@@ -266,11 +288,23 @@ export function sessionTurns(session: SessionContext): SessionTurn[] {
       ? `[Kết quả chẩn đoán ảnh: ${item.label}, độ tin cậy ${Math.round((item.confidence ?? 0) * 100)}%]`
       : '[Ảnh chẩn đoán chưa có kết quả]',
   }));
-  const messages = session.messages.map((message) => ({
-    at: message.createdAt,
-    role: message.role === 'USER' ? ('USER' as const) : ('ASSISTANT' as const),
-    text: message.content.slice(0, MAX_TURN_CHARS),
-  }));
+  const dropped = new Set<number>();
+  session.messages.forEach((message, index) => {
+    if (message.role !== 'ASSISTANT' || !isHouseholdProfileRead(message)) {
+      return;
+    }
+    dropped.add(index);
+    if (session.messages[index - 1]?.role === 'USER') dropped.add(index - 1);
+  });
+  const names = options.redactNames ?? [];
+  const messages = session.messages
+    .filter((_, index) => !dropped.has(index))
+    .map((message) => ({
+      at: message.createdAt,
+      role:
+        message.role === 'USER' ? ('USER' as const) : ('ASSISTANT' as const),
+      text: redactPii(message.content, { names }).slice(0, MAX_TURN_CHARS),
+    }));
   return [...messages, ...photos]
     .sort((left, right) => left.at.getTime() - right.at.getTime())
     .slice(-MAX_TURNS)

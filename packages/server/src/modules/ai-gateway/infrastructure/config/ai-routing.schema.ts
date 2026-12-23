@@ -251,7 +251,8 @@ export const aiRoutingConfigSchema = z
       if (
         useCase === 'speech.asr' ||
         useCase === 'speech.tts' ||
-        useCase === 'diagnosis.vision'
+        useCase === 'diagnosis.vision' ||
+        useCase === 'assistant.plan'
       ) {
         for (const providerId of route.fallback) {
           const provider = providerById.get(providerId);

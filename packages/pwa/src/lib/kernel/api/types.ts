@@ -180,6 +180,16 @@ export interface CaptureChoiceOption {
 	label: string;
 }
 
+export type GardenField =
+	'areaM2' | 'crops' | 'location' | 'purpose' | 'soilType' | 'baselineInputNote' | 'plannedStart';
+
+export interface GardenChecklistItem {
+	field: GardenField;
+	label: string;
+	state: 'COMPLETED' | 'MISSING' | 'DEFERRED';
+	required: boolean;
+}
+
 export interface CaptureSessionResponse {
 	sessionId: string;
 	state: string;
@@ -192,6 +202,7 @@ export interface CaptureSessionResponse {
 	options: CaptureChoiceOption[];
 	drafts: CaptureDraft[];
 	turns: CaptureTurn[];
+	gardenChecklist?: GardenChecklistItem[];
 }
 
 export interface CreateCaptureSessionRequest {
@@ -245,7 +256,7 @@ export interface CaptureCommitResponse {
 
 export interface SpeechTranscriptionResponse {
 	transcript: string;
-	confidence: number;
+	confidence?: number;
 	meta?: Record<string, unknown>;
 	media?: Record<string, unknown>;
 }
@@ -797,17 +808,26 @@ export interface SendAssistantMessageRequest {
 	choice?: { value: string; label?: string };
 }
 
+export interface AssistantUnderstanding {
+	heard: string;
+	understood: string;
+	corrections: Array<{ from: string; to: string }>;
+	unit?: { label: string; source: 'TEXT' | 'CONTEXT' };
+}
+
 export interface AssistantResponse {
 	kind: AssistantKind;
 	conversationId: string;
 	messageId?: string;
 	answerId?: string;
 	answer?: AssistantAnswer;
+	readAnswer?: AssistantAnswer;
 	clarification?: AssistantClarification;
 	captureSessionId?: string;
 	draftVersion?: number;
 	blockedReason?: string;
 	policyVersion?: string;
+	understanding?: AssistantUnderstanding;
 }
 
 export interface FarmProfileProvenanceEntry {

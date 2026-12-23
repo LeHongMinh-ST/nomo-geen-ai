@@ -9,6 +9,7 @@ import {
   INTENT_EXTRACTION_PORT,
   LLM_PORT,
   RERANKER_PORT,
+  TOOL_PLANNER_PORT,
   TTS_PORT,
   VISION_ANALYZER_PORT,
 } from './domain/ai.tokens.js';
@@ -28,6 +29,7 @@ import { AiRoutingConfigService } from './infrastructure/config/ai-routing.confi
     { provide: RERANKER_PORT, useExisting: AiGatewayService },
     { provide: ASR_PORT, useExisting: AiGatewayService },
     { provide: TTS_PORT, useExisting: AiGatewayService },
+    { provide: TOOL_PLANNER_PORT, useExisting: AiGatewayService },
   ],
   exports: [
     AiGatewayService,
@@ -39,6 +41,7 @@ import { AiRoutingConfigService } from './infrastructure/config/ai-routing.confi
     RERANKER_PORT,
     ASR_PORT,
     TTS_PORT,
+    TOOL_PLANNER_PORT,
   ],
 })
 export class AiGatewayModule {}

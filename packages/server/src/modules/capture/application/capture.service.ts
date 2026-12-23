@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CaptureSession, CaptureTurn, OutputType } from '@prisma/client';
+import type {
+  CaptureSession,
+  CaptureTurn,
+  EntityDraft,
+  OutputType,
+} from '@prisma/client';
 import type {
   CaptureDraftInput,
   FieldProvenance,
@@ -57,8 +62,16 @@ import {
 import { assertTransition } from '../domain/capture-state-machine.js';
 import { isAllowedIntent } from '../domain/draft-validator.js';
 import {
+  gardenChecklist,
+  nextGardenField,
+  RECOMMENDED_GARDEN_FIELDS,
+} from '../domain/garden-checklist.js';
+import {
   type ExistingHouseholdProfile,
   type HouseholdProfileFieldFocus,
+  isReviewReplyText,
+  isSoftDeferReplyText,
+  markSlotDeferred,
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 import { guardPlannedCrops } from '../domain/planned-crop-guard.js';
@@ -86,6 +99,7 @@ import {
 } from './drafting/capture-garden-link.js';
 import {
   askForMissingSlot,
+  gardenFieldQuestion,
   plannedStartQuestion,
 } from './drafting/capture-prompts.js';
 import {
@@ -137,6 +151,51 @@ export class CaptureService {
     );
   }
 
+  private async checklistFarmContext(
+    householdId: string,
+  ): Promise<Record<string, unknown>> {
+    const [farm, units] = await Promise.all([
+      this.records.findProfileFarm(householdId),
+      this.records.listUnits(householdId),
+    ]);
+    return {
+      ...(farm ?? {}),
+      crops: units
+        .filter((unit) => unit.status === 'ACTIVE')
+        .map((unit) => unit.speciesLabel),
+    };
+  }
+
+  private applyGardenRecommendations(
+    drafts: CaptureDraftInput[],
+    existingFarm?: Record<string, unknown>,
+  ): void {
+    const checklist = gardenChecklist(drafts, existingFarm);
+    for (const draft of drafts) {
+      if (draft.entityType !== 'FARM_PROFILE') continue;
+      draft.missingRecommended = checklist
+        ? checklist
+            .filter((item) => !item.required && item.state === 'MISSING')
+            .map((item) => item.field)
+        : [];
+    }
+  }
+
+  private async presentSession(
+    householdId: string,
+    session: CaptureSession,
+    turns: CaptureTurn[],
+    drafts: EntityDraft[],
+    question?: string,
+    existingFarm?: Record<string, unknown>,
+  ) {
+    const farmContext =
+      existingFarm ?? (await this.checklistFarmContext(householdId));
+    return presentCaptureSession(session, turns, drafts, question, {
+      existingFarm: farmContext,
+    });
+  }
+
   private async respondWithPlan(
     actor: { householdId: string },
     session: CaptureSession,
@@ -151,12 +210,16 @@ export class CaptureService {
       speciesHints: SpeciesCandidate[];
       qAsked: number;
       pendingField?: HouseholdProfileFieldFocus;
+      existingFarm?: Record<string, unknown>;
+      reviewRequested?: boolean;
     },
   ) {
     const { modality, text, changed, existingHousehold, speciesHints, qAsked } =
       input;
     const missing = [...input.missing];
     const sessionId = session.id;
+    const existingFarm = input.existingFarm;
+    this.applyGardenRecommendations(nextDrafts, existingFarm);
     const summary = summarizeHouseholdDrafts({
       drafts: nextDrafts,
       turns: turns.map((turn) => ({
@@ -201,11 +264,13 @@ export class CaptureService {
           existingHousehold.displayName,
           { slot: candidate },
         );
-        return presentCaptureSession(
+        return this.presentSession(
+          actor.householdId,
           updated,
           await this.repo.listTurns(sessionId),
           saved,
           prompt.question,
+          existingFarm,
         );
       }
       if (missing.length > 0) {
@@ -253,11 +318,13 @@ export class CaptureService {
           options,
           existingHousehold.displayName,
         );
-        return presentCaptureSession(
+        return this.presentSession(
+          actor.householdId,
           updated,
           await this.repo.listTurns(sessionId),
           saved,
           assistantQuestion,
+          existingFarm,
         );
       }
       const prompt = describeDrafts(nextDrafts);
@@ -284,11 +351,118 @@ export class CaptureService {
         [],
         existingHousehold.displayName,
       );
-      return presentCaptureSession(
+      return this.presentSession(
+        actor.householdId,
         updated,
         await this.repo.listTurns(sessionId),
         saved,
         prompt,
+        existingFarm,
+      );
+    }
+
+    const checklist = gardenChecklist(nextDrafts, existingFarm);
+    if (checklist && !missing.includes('farmName')) {
+      const requiredBlocking = checklist.filter(
+        (item) =>
+          item.required &&
+          item.state !== 'COMPLETED' &&
+          !(item.field === 'plannedStart' && item.state === 'DEFERRED'),
+      );
+      const optionalAsked = turns.filter((turn) => {
+        if (turn.role !== 'ASSISTANT') return false;
+        const meta = asRecord(turn.extractedSlots);
+        return (
+          typeof meta.slot === 'string' &&
+          (RECOMMENDED_GARDEN_FIELDS as readonly string[]).includes(meta.slot)
+        );
+      }).length;
+      const nextField = nextGardenField(checklist);
+      const nextItem = checklist.find((item) => item.field === nextField);
+      const canAskNext = Boolean(
+        nextField && (nextItem?.required || optionalAsked < 4),
+      );
+      const canConfirm = requiredBlocking.length === 0;
+      const askNext =
+        canAskNext &&
+        (!canConfirm || nextItem?.required || !input.reviewRequested);
+      if (!askNext && canConfirm) {
+        const prompt = describeDrafts(nextDrafts);
+        if (session.state !== 'CONFIRMING') {
+          assertTransition(session.state, 'CONFIRMING');
+        }
+        const saved = await this.persistDrafts(
+          sessionId,
+          nextDrafts,
+          'AWAITING_CONFIRM',
+        );
+        const nextVersion = changed
+          ? session.draftVersion + 1
+          : session.draftVersion;
+        const updated = await this.repo.updateSession(sessionId, {
+          state: 'CONFIRMING',
+          draftVersion: nextVersion,
+          lastActivityAt: new Date(),
+        });
+        await this.appendAssistant(
+          sessionId,
+          turns.length + 1,
+          prompt,
+          [],
+          existingHousehold.displayName,
+        );
+        return this.presentSession(
+          actor.householdId,
+          updated,
+          await this.repo.listTurns(sessionId),
+          saved,
+          prompt,
+          existingFarm,
+        );
+      }
+      let assistantQuestion: string;
+      let options: Array<{ value: string; label: string }>;
+      let slot: string | undefined;
+      if (askNext && nextField) {
+        const prompt = gardenFieldQuestion(nextField);
+        assistantQuestion = prompt.question;
+        options = prompt.options;
+        slot = nextField;
+      } else {
+        const labels = missingSlotLabels(
+          requiredBlocking.map((item) => item.field),
+        );
+        assistantQuestion = `Mình còn thiếu: ${labels}. Bạn bổ sung giúp mình nhé?`;
+        options = [];
+        slot = requiredBlocking[0]?.field;
+      }
+      if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
+        assertTransition(session.state, 'CLARIFYING');
+      }
+      const saved = await this.persistDrafts(sessionId, nextDrafts, 'DRAFT');
+      const nextVersion = changed
+        ? session.draftVersion + 1
+        : session.draftVersion;
+      const updated = await this.repo.updateSession(sessionId, {
+        state: 'CLARIFYING',
+        draftVersion: nextVersion,
+        lastActivityAt: new Date(),
+      });
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        assistantQuestion,
+        options,
+        existingHousehold.displayName,
+        slot ? { slot } : undefined,
+      );
+      return this.presentSession(
+        actor.householdId,
+        updated,
+        await this.repo.listTurns(sessionId),
+        saved,
+        assistantQuestion,
+        existingFarm,
       );
     }
 
@@ -328,11 +502,13 @@ export class CaptureService {
         [],
         existingHousehold.displayName,
       );
-      return presentCaptureSession(
+      return this.presentSession(
+        actor.householdId,
         updated,
         await this.repo.listTurns(sessionId),
         saved,
         prompt,
+        existingFarm,
       );
     }
     const missingPrompt = askForMissingSlot(missing, options);
@@ -365,12 +541,15 @@ export class CaptureService {
       assistantQuestion,
       missingPrompt.options,
       existingHousehold.displayName,
+      missing[0] ? { slot: missing[0] } : undefined,
     );
-    return presentCaptureSession(
+    return this.presentSession(
+      actor.householdId,
       updated,
       await this.repo.listTurns(sessionId),
       saved,
       assistantQuestion,
+      existingFarm,
     );
   }
 
@@ -390,7 +569,7 @@ export class CaptureService {
       context: compactContext(context) as Record<string, unknown>,
       expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
     });
-    return presentCaptureSession(session, [], []);
+    return this.presentSession(actor.householdId, session, [], []);
   }
 
   async createProposalSession(
@@ -467,7 +646,8 @@ export class CaptureService {
         existingHousehold.displayName,
         summary.intent ? { slot } : undefined,
       );
-      return presentCaptureSession(
+      return this.presentSession(
+        actor.householdId,
         updated,
         await this.repo.listTurns(session.id),
         savedDrafts,
@@ -491,7 +671,8 @@ export class CaptureService {
       [],
       existingHousehold.displayName,
     );
-    return presentCaptureSession(
+    return this.presentSession(
+      actor.householdId,
       updated,
       await this.repo.listTurns(session.id),
       savedDrafts,
@@ -533,8 +714,21 @@ export class CaptureService {
     actor: { householdId: string },
     conversationId: string,
     captureSessionId?: string,
-    options?: { includeDraftEntityTypes?: boolean },
-  ): Promise<{ sessionId: string; draftEntityTypes?: string[] } | null> {
+    options?: {
+      includeDraftEntityTypes?: boolean;
+      includeDraftFields?: boolean;
+      includePendingSlot?: boolean;
+      /** Intent and unit ids for server-side guards; never shown to the model. */
+      includeDraftIntentSummary?: boolean;
+    },
+  ): Promise<{
+    sessionId: string;
+    draftEntityTypes?: string[];
+    draftFields?: string[];
+    pendingSlot?: string;
+    draftIntents?: string[];
+    draftUnitIds?: string[];
+  } | null> {
     const session = captureSessionId
       ? await this.repo.findSessionById(captureSessionId)
       : await this.repo.findOpenSessionByConversation(conversationId);
@@ -561,11 +755,84 @@ export class CaptureService {
     }
     const current = await this.expireIfNeeded(session);
     if (current.state === 'DISCARDED') return null;
-    if (options?.includeDraftEntityTypes) {
+    if (
+      options?.includeDraftEntityTypes ||
+      options?.includeDraftFields ||
+      options?.includePendingSlot ||
+      options?.includeDraftIntentSummary
+    ) {
       const drafts = await this.repo.listDrafts(current.id);
+      const fields: string[] = [
+        ...new Set(
+          drafts.flatMap((draft) => [
+            ...Object.keys(asRecord(draft.payload)).filter(
+              (key) =>
+                ![
+                  'intent',
+                  'localRef',
+                  'rawText',
+                  'targetId',
+                  'baseVersion',
+                ].includes(key),
+            ),
+            ...(Array.isArray(draft.missingRequired)
+              ? draft.missingRequired.map(String)
+              : []),
+            ...(Array.isArray(draft.missingRecommended)
+              ? draft.missingRecommended.map(String)
+              : []),
+          ]),
+        ),
+      ];
+      let pendingSlot: string | undefined;
+      if (options.includePendingSlot) {
+        const turns = await this.repo.listTurns(current.id);
+        for (let index = turns.length - 1; index >= 0; index -= 1) {
+          const turn = turns[index];
+          if (turn?.role !== 'ASSISTANT') continue;
+          const meta = asRecord(turn.extractedSlots);
+          if (typeof meta.slot === 'string' && meta.slot.trim()) {
+            pendingSlot = meta.slot;
+            break;
+          }
+          break;
+        }
+      }
       return {
         sessionId: current.id,
-        draftEntityTypes: [...new Set(drafts.map((draft) => draft.entityType))],
+        ...(options.includeDraftEntityTypes
+          ? {
+              draftEntityTypes: [
+                ...new Set(drafts.map((draft) => draft.entityType)),
+              ],
+            }
+          : {}),
+        ...(options.includeDraftFields ? { draftFields: fields } : {}),
+        ...(pendingSlot ? { pendingSlot } : {}),
+        ...(options.includeDraftIntentSummary
+          ? {
+              draftIntents: [
+                ...new Set(
+                  drafts
+                    .map((draft) => asRecord(draft.payload).intent)
+                    .filter(
+                      (intent): intent is string =>
+                        typeof intent === 'string' && intent.trim().length > 0,
+                    ),
+                ),
+              ],
+              draftUnitIds: [
+                ...new Set(
+                  drafts
+                    .map((draft) => asRecord(draft.payload).unitId)
+                    .filter(
+                      (unitId): unitId is string =>
+                        typeof unitId === 'string' && unitId.trim().length > 0,
+                    ),
+                ),
+              ],
+            }
+          : {}),
       };
     }
     return { sessionId: current.id };
@@ -578,7 +845,7 @@ export class CaptureService {
       this.repo.listTurns(sessionId),
       this.repo.listDrafts(sessionId),
     ]);
-    return presentCaptureSession(current, turns, drafts);
+    return this.presentSession(actor.householdId, current, turns, drafts);
   }
 
   async submitTurn(
@@ -650,6 +917,7 @@ export class CaptureService {
       this.households,
       actor.householdId,
     );
+    const existingFarm = await this.checklistFarmContext(actor.householdId);
     if (!turnOptions?.skipUserTurn) {
       await this.repo.addTurn({
         sessionId,
@@ -678,6 +946,7 @@ export class CaptureService {
     let assistantQuestion = '';
     let options: Array<{ value: string; label: string }> = [];
     let skipHandled = false;
+    let reviewRequested = false;
     let pendingField: HouseholdProfileFieldFocus | undefined;
     const turnSummary = summarizeHouseholdDrafts({
       drafts: nextDrafts,
@@ -693,43 +962,117 @@ export class CaptureService {
     const expectingUpdateField =
       askedSlot === 'householdProfileUpdate' ||
       (!askedSlot && preMissing.includes('householdProfileUpdate'));
+    const gardenFields = [
+      'location',
+      'plannedStart',
+      'areaM2',
+      'crops',
+      'soilType',
+      'baselineInputNote',
+      'purpose',
+    ];
+    const askedGardenField =
+      typeof askedSlot === 'string' && gardenFields.includes(askedSlot);
+    const garden = gardenChecklist(nextDrafts, existingFarm);
+
+    const deferSlot = (slot: string | undefined, rawText: string): void => {
+      const target = slot ?? preMissing[0];
+      if (!target) return;
+      if (
+        (target === 'plannedStart' ||
+          target === 'expectedStartAt' ||
+          target === 'startDate') &&
+        deferPlannedStart(nextDrafts, rawText)
+      ) {
+        changed = true;
+      }
+      if (markSlotDeferred(nextDrafts, target, rawText)) {
+        changed = true;
+      }
+      refreshMissingRequired(nextDrafts, existingHousehold);
+    };
 
     if (input.chip) {
       const chipSlotKey = String(input.chip.slot ?? '')
         .trim()
         .toLowerCase();
-      const reply = interpretHouseholdReply({
-        choice: input.chip,
-        expectingUpdateField:
-          expectingUpdateField || chipSlotKey === 'householdprofileupdate',
-        previousOptions,
-      });
-      if (reply.kind === 'SELECT_FIELD' && reply.selectedField) {
-        pendingField = reply.selectedField;
-        changed = true;
-      } else {
-        const applied = await this.drafts.applyChip(
+      const chipText = String(
+        input.chip.label ?? input.chip.value ?? '',
+      ).trim();
+      const chipValue = String(input.chip.value ?? '')
+        .trim()
+        .toLowerCase();
+      if (garden && (chipValue === 'review' || isReviewReplyText(chipText))) {
+        reviewRequested = true;
+      } else if (
+        chipValue === 'defer' ||
+        (askedSlot && isSoftDeferReplyText(chipText))
+      ) {
+        deferSlot(askedSlot, chipText);
+      } else if (askedGardenField) {
+        const applied = await this.drafts.applyClarificationReply(
           nextDrafts,
-          input.chip,
+          chipText,
+          'user_chip',
+          units,
+          [],
           actor.householdId,
+          previousOptions,
           existingHousehold,
           askedSlot,
-          previousOptions,
         );
         if (applied) {
           changed = true;
           refreshMissingRequired(nextDrafts, existingHousehold);
         }
+      } else {
+        const reply = interpretHouseholdReply({
+          choice: input.chip,
+          expectingUpdateField:
+            expectingUpdateField || chipSlotKey === 'householdprofileupdate',
+          previousOptions,
+        });
+        if (reply.kind === 'SELECT_FIELD' && reply.selectedField) {
+          pendingField = reply.selectedField;
+          changed = true;
+        } else {
+          const applied = await this.drafts.applyChip(
+            nextDrafts,
+            input.chip,
+            actor.householdId,
+            existingHousehold,
+            askedSlot,
+            previousOptions,
+          );
+          if (applied) {
+            changed = true;
+            refreshMissingRequired(nextDrafts, existingHousehold);
+          }
+        }
       }
     } else {
-      const reply = interpretHouseholdReply({
-        text,
-        drafts: nextDrafts,
-        existingHousehold,
-        askedSlot,
-        previousOptions,
-        expectingUpdateField,
-      });
+      if (
+        garden &&
+        (isReviewReplyText(text) ||
+          (session.state === 'CONFIRMING' && isCorrection(text)))
+      ) {
+        reviewRequested = true;
+        if (isReviewReplyText(text)) skipHandled = true;
+      }
+      if (!skipHandled && askedSlot && isSoftDeferReplyText(text)) {
+        deferSlot(askedSlot, text);
+        skipHandled = true;
+      }
+      const reply = skipHandled
+        ? ({ kind: 'NONE', changed: false } as const)
+        : interpretHouseholdReply({
+            text,
+            drafts: nextDrafts,
+            existingHousehold,
+            askedSlot,
+            previousOptions,
+            expectingUpdateField,
+          });
       if (reply.kind === 'CANCEL') return this.cancel(actor, sessionId);
       if (reply.kind === 'DEFER') {
         changed =
@@ -817,7 +1160,9 @@ export class CaptureService {
           !hasHouseholdDraft &&
           !repliesToExisting
         ) {
-          nextDrafts = [];
+          // Keep whatever draft is already open; new work is added to it
+          // instead of dropping an unsaved earlier draft.
+          const builtDrafts: CaptureDraftInput[] = [];
           for (const item of safe) {
             const built = await this.drafts.buildDrafts({
               text,
@@ -831,10 +1176,28 @@ export class CaptureService {
               units,
               existingHousehold,
             });
-            nextDrafts.push(...built);
+            builtDrafts.push(...built);
           }
-          for (const draft of nextDrafts) {
+          for (const draft of builtDrafts) {
             draft.warnings.push(...warnings);
+          }
+          const keepOpenDraft = nextDrafts.some((draft) =>
+            ['EVENT_LOG', 'FARM_PROFILE', 'PRODUCTION_UNIT', 'SITE'].includes(
+              draft.entityType,
+            ),
+          );
+          if (
+            startsEdit ||
+            !keepOpenDraft ||
+            (nextDrafts.some(isEditDraft) &&
+              nextDrafts.every(
+                (draft) => refreshMissingRequired([draft]).length === 0,
+              ) &&
+              safe.every((item) => isEditIntent(item.intent)))
+          ) {
+            nextDrafts = builtDrafts;
+          } else {
+            nextDrafts.push(...builtDrafts);
           }
           changed = true;
         } else if (safe.length > 0 && hasHouseholdDraft) {
@@ -920,11 +1283,18 @@ export class CaptureService {
         speciesHints,
         qAsked,
         pendingField,
+        existingFarm,
+        reviewRequested,
       });
     }
 
     const currentTurns = await this.repo.listTurns(sessionId);
-    return presentCaptureSession(session, currentTurns, currentDrafts);
+    return this.presentSession(
+      actor.householdId,
+      session,
+      currentTurns,
+      currentDrafts,
+    );
   }
 
   /** A reply about something else keeps suggesting from the first sentence. */
@@ -1264,7 +1634,8 @@ export class CaptureService {
         existingHousehold.displayName,
       );
     }
-    return presentCaptureSession(
+    return this.presentSession(
+      actor.householdId,
       updated,
       await this.repo.listTurns(sessionId),
       updatedDrafts,

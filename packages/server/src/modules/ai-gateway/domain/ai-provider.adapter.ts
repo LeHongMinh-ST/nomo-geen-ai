@@ -9,6 +9,8 @@ import type {
   OnAnswerDraft,
   RerankInput,
   RerankResult,
+  ToolPlan,
+  ToolPlanInput,
   TtsOptions,
   TtsResult,
   VisionAnalysisInput,
@@ -50,4 +52,5 @@ export interface ProviderAdapter {
     context?: AiCallContext,
   ): Promise<EmbeddingResult>;
   rerank?(input: RerankInput, context?: AiCallContext): Promise<RerankResult>;
+  plan?(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan>;
 }

@@ -33,7 +33,14 @@ export function isHarvestDraft(draft: CaptureDraftInput): boolean {
 export function buildHarvestDraft(ctx: BuildContext): CaptureDraftInput[] {
   const said = ctx.item.rawQuote?.trim() || ctx.text;
   const active = ctx.units.filter((unit) => unit.status === 'ACTIVE');
+  const explicitUnitId =
+    typeof ctx.item.unitId === 'string' && ctx.item.unitId.trim()
+      ? ctx.item.unitId.trim()
+      : undefined;
   const unit =
+    (explicitUnitId
+      ? ctx.units.find((item) => item.id === explicitUnitId)
+      : undefined) ??
     ctx.units.find((item) => item.id === ctx.sessionContext.unitId) ??
     // The words about this harvest first: "5 kg cải và 3 kg ớt" is two of them.
     matchCareUnitByText(active, said) ??

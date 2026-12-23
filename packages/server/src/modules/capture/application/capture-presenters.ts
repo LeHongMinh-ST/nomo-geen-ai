@@ -6,6 +6,7 @@ import type {
 } from '@prisma/client';
 import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import type { HouseholdService } from '../../access-household/application/household.service.js';
+import { gardenChecklist } from '../domain/garden-checklist.js';
 import type { ExistingHouseholdProfile } from '../domain/household-planner.js';
 import {
   asArray,
@@ -59,6 +60,11 @@ export function missingSlotLabels(missing: string[]): string {
     harvestQuality: 'chất lượng',
     careTaskLink: 'việc trong lịch',
     plannedStart: 'ngày dự kiến trồng',
+    areaM2: 'diện tích',
+    crops: 'cây trồng',
+    purpose: 'mục đích',
+    soilType: 'đất hiện tại',
+    baselineInputNote: 'phân hoặc thuốc đã dùng',
   };
   return [...new Set(missing.map((slot) => labels[slot] ?? slot))].join(', ');
 }
@@ -87,11 +93,32 @@ export function presentCaptureSession(
   turns: CaptureTurn[],
   drafts: EntityDraft[],
   latestAssistantQuestion?: string,
+  options?: { existingFarm?: Record<string, unknown> },
 ) {
   const latestAssistant = [...turns]
     .reverse()
     .find((turn) => turn.role === 'ASSISTANT');
   const assistantMeta = asRecord(latestAssistant?.extractedSlots);
+  const draftInputs = drafts.map(
+    (draft): CaptureDraftInput => ({
+      id: draft.id,
+      operation: draft.operation as CaptureDraftInput['operation'],
+      entityType: draft.entityType as CaptureDraftInput['entityType'],
+      ...(draft.targetId ? { targetId: draft.targetId } : {}),
+      ...(typeof draft.baseVersion === 'number'
+        ? { baseVersion: draft.baseVersion }
+        : {}),
+      payload: asRecord(draft.payload),
+      fieldProvenance: asArray(
+        draft.fieldProvenance,
+      ) as CaptureDraftInput['fieldProvenance'],
+      missingRequired: asStringArray(draft.missingRequired),
+      missingRecommended: asStringArray(draft.missingRecommended),
+      warnings: asStringArray(draft.warnings),
+      status: draft.status as CaptureDraftInput['status'],
+    }),
+  );
+  const checklist = gardenChecklist(draftInputs, options?.existingFarm);
   return {
     sessionId: session.id,
     state: session.state,
@@ -125,6 +152,7 @@ export function presentCaptureSession(
       assistantQuestion: turn.assistantQuestion ?? null,
       createdAt: turn.createdAt,
     })),
+    ...(checklist ? { gardenChecklist: checklist } : {}),
   };
 }
 

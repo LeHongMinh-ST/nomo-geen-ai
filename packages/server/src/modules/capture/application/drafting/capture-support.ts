@@ -549,7 +549,7 @@ export function carePlanUnitId(
 }
 
 const CORRECTION_CUE =
-  /(?<!\p{L})(?:không phải|không đúng|chưa đúng|sai rồi|nói nhầm|nhầm rồi|mà là|phải là|đổi thành|sửa thành|sửa lại|khong phai|ma la|doi thanh|sua thanh|sua lai)(?!\p{L})/iu;
+  /(?<!\p{L})(?:không phải|không đúng|chưa đúng|sai rồi|nói nhầm|nhầm rồi|mà là|phải là|đổi thành|sửa thành|sửa lại|à không(?!\s+có\s+gì)|ý tôi là|khong phai|ma la|doi thanh|sua thanh|sua lai|a khong(?!\s+co\s+gi)|y toi la)(?!\p{L})/iu;
 
 /** "Không phải, ba mươi mét": fixes what was just said. */
 export function isCorrection(text: string): boolean {

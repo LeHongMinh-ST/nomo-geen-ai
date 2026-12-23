@@ -1,5 +1,4 @@
 import type { AnswerKind } from '@prisma/client';
-import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import type {
   EmbeddingDescriptor,
   EmbeddingPurpose,
@@ -15,6 +14,7 @@ export type {
 export interface LlmUsage {
   inputTokens?: number;
   outputTokens?: number;
+  cachedInputTokens?: number;
 }
 
 export interface ModelMeta {
@@ -39,7 +39,7 @@ export interface LlmAnswerInput {
   question: string;
   knowledge: KnowledgeContext[];
   location?: { provinceCode: string; communeCode: string };
-  context?: ContextSnapshot;
+  context?: Record<string, unknown>;
 }
 
 export interface LlmAnswer extends ModelMeta {
@@ -66,6 +66,8 @@ export interface SlotProvenance {
 export interface ExtractedIntent {
   intent: string;
   slots: Record<string, unknown>;
+  /** Server-resolved production unit id; never supplied by the model. */
+  unitId?: string;
   slotProvenance?: Record<string, SlotProvenance>;
   confidence: number;
   rawQuote?: string;
@@ -138,7 +140,7 @@ export interface VisionAnalysisResult extends ModelMeta {
 
 export interface AsrResult extends ModelMeta {
   transcript: string;
-  confidence: number;
+  confidence?: number;
 }
 
 export interface TtsOptions {
@@ -190,6 +192,26 @@ export interface IntentExtractionPort {
     context?: AiCallContext,
     history?: ConversationTurn[],
   ): Promise<IntentExtractionResult>;
+}
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolPlanInput {
+  vocabulary: string;
+  user: string;
+  tools: ToolDefinition[];
+}
+
+export interface ToolPlan extends ModelMeta {
+  calls: Array<{ name: string; arguments: unknown }>;
+}
+
+export interface ToolPlannerPort {
+  plan(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan>;
 }
 
 export interface VisionAnalyzerPort {

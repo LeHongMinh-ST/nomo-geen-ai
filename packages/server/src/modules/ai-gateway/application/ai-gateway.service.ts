@@ -16,6 +16,9 @@ import type {
   RerankerPort,
   RerankInput,
   RerankResult,
+  ToolPlan,
+  ToolPlanInput,
+  ToolPlannerPort,
   TtsOptions,
   TtsPort,
   TtsResult,
@@ -26,6 +29,7 @@ import type {
 import type { AiCallContext } from '../domain/ai-routing.types.js';
 import { guardEditCommands } from '../domain/edit-command-guard.js';
 import { guardHarvestReports } from '../domain/harvest-guard.js';
+import { guardNotDone } from '../domain/not-done-guard.js';
 import { ModelRouterService } from './model-router.service.js';
 
 @Injectable()
@@ -37,7 +41,8 @@ export class AiGatewayService
     EmbeddingPort,
     RerankerPort,
     AsrPort,
-    TtsPort
+    TtsPort,
+    ToolPlannerPort
 {
   constructor(private readonly router: ModelRouterService) {}
 
@@ -89,7 +94,31 @@ export class AiGatewayService
         usage: result.usage,
       }),
     });
-    return guardHarvestReports(text, guardEditCommands(text, result));
+    return guardNotDone(
+      text,
+      guardHarvestReports(text, guardEditCommands(text, result)),
+    );
+  }
+
+  plan(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan> {
+    return this.router.execute({
+      useCase: 'assistant.plan',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.plan) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ tool.plan.',
+          );
+        }
+        return adapter.plan(input, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
   }
 
   analyze(

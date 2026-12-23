@@ -337,6 +337,7 @@ export interface CoreAnswer {
   kind: AssistantResponse['kind'];
   policyVersion: string;
   answer?: AssistantAnswer;
+  readAnswer?: AssistantAnswer;
   clarification?: AssistantResponse['clarification'];
   captureSessionId?: string;
   draftVersion?: number;

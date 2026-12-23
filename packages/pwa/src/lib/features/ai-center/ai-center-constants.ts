@@ -62,6 +62,17 @@ export const aiCenterCopy = {
 		title: 'Trợ lý cần hỏi thêm',
 		hint: 'Chọn một gợi ý hoặc gõ câu trả lời:',
 	},
+	understanding: {
+		label: 'Mình hiểu',
+		contextUnit: (label: string) => `theo câu trước: ${label}`,
+		edit: 'Sửa câu này',
+	},
+	checklist: {
+		title: 'Hồ sơ vườn',
+		completed: 'Đã có',
+		missing: 'Còn thiếu',
+		deferred: 'Để sau',
+	},
 	blocked: {
 		title: 'Không thể thực hiện',
 		fallback: 'Yêu cầu này chưa được hỗ trợ nên trợ lý không trả lời và chưa lưu gì.',

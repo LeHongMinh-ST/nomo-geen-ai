@@ -1,14 +1,17 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   AnswerKind,
   FeedbackRating,
   MessageModality,
 } from '@prisma/client';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import type { LlmPort } from '../../ai-gateway/domain/ai.ports.js';
+import type { LlmAnswer, LlmPort } from '../../ai-gateway/domain/ai.ports.js';
 import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { hasUnsavedInputApplication } from '../../capture/application/unsaved-application.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
@@ -34,6 +37,13 @@ import {
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
 } from '../domain/advisory-policy.js';
+import { modelContext } from '../domain/model-context.js';
+import {
+  AnswerCache,
+  type AnswerCacheEntry,
+  answerCacheKey,
+  isGeneralQuestion,
+} from './answer-cache.js';
 
 const ASK_SPECIES_HINT =
   'Bạn vui lòng nêu rõ cây trồng hoặc vật nuôi đang hỏi để mình tìm đúng hướng dẫn.';
@@ -78,10 +88,14 @@ export interface AdvisoryAnswer {
   modelVersion: string;
   promptVersion: string;
   kbVersion: string;
+  /** Set when the answer was served from the general-answer cache. */
+  cache?: 'ANSWER';
 }
 
 @Injectable()
 export class AdvisoryService {
+  private readonly answerCache = new AnswerCache();
+
   constructor(
     @Inject(ADVISORY_REPOSITORY)
     private readonly repo: AdvisoryRepository,
@@ -94,6 +108,7 @@ export class AdvisoryService {
     private readonly llm: LlmPort,
     @Inject(SAFETY_DECISION_PORT)
     private readonly safety: SafetyDecisionPort,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async ask(
@@ -154,6 +169,7 @@ export class AdvisoryService {
       modelVersion: answer.modelVersion,
       promptVersion: answer.promptVersion,
       policyVersion: ADVISORY_POLICY_VERSION,
+      ...(answer.cache ? { metadata: { cache: answer.cache } } : {}),
     });
     return this.response(saved, conversation.id, answer);
   }
@@ -199,6 +215,22 @@ export class AdvisoryService {
       };
     }
     if (route === 'SAFETY_CHECK') {
+      if (
+        await hasUnsavedInputApplication(
+          this.prisma,
+          actor.householdId,
+          input.unitId,
+        )
+      ) {
+        return {
+          text: UNSAVED_SPRAY_ANSWER,
+          answerKind: 'FALLBACK',
+          citations: [],
+          kbVersion: 'none',
+          modelVersion: 'policy.v1',
+          promptVersion: 'advisory-safety.v1',
+        };
+      }
       const evaluation = await this.safety.evaluatePreHarvest({
         householdId: actor.householdId,
         question,
@@ -371,65 +403,135 @@ export class AdvisoryService {
         : conclusion;
     const { onPartial } = input;
     let shown = '';
-    const llmAnswer = await this.llm.generateAnswer(
-      {
-        question:
-          focus && !general
-            ? `${question} (đang hỏi cho: ${focus.cropName ?? (await this.speciesNames(species.speciesIds)).join(', ')})`
-            : question,
-        knowledge,
-        location: {
-          provinceCode: household.provinceCode,
-          communeCode: household.communeCode,
-        },
-        // The photo may show another plant than the ones in the profile.
-        context: general ? undefined : input.contextSnapshot,
-      },
-      {
-        householdId: actor.householdId,
-        conversationId: input.conversationId,
-        policyVersion: ADVISORY_POLICY_VERSION,
-        kbVersion: retrieved.kbVersion,
-      },
-      // General advice may still be swapped for the non-chemical steps, so it
-      // is only shown whole.
-      onPartial && !general
-        ? (draft) => {
-            const checked = validateGroundedAnswer({
-              llmAnswer: draft,
-              ...grounding,
-            });
-            if (!checked) return;
-            const text = [
-              lead(checked.conclusion),
-              ...checked.steps.map((step) => `• ${step}`),
-            ].join('\n');
-            if (text === shown) return;
-            shown = text;
-            onPartial(text);
-          }
-        : undefined,
-    );
-    let validated = validateGroundedAnswer({ llmAnswer, ...grounding });
-    if (focus && general) {
-      if (
-        validated &&
-        mentionsChemicalUse([validated.conclusion, ...validated.steps])
-      ) {
-        validated = null;
-      }
-      const [firstStep, ...otherSteps] = focus.nonChemicalSteps;
-      if (!validated && firstStep && asksForTreatment(question)) {
-        validated = validateGroundedAnswer({
+    const cacheable = isGeneralQuestion(question, {
+      snapshot: input.contextSnapshot,
+      speciesIds: species.speciesIds,
+      diagnosis: input.diagnosis,
+    });
+    const cacheKey = cacheable
+      ? answerCacheKey({
+          question,
+          speciesIds: species.speciesIds,
+          regionCode: location.provinceCode,
+          communeCode: location.communeCode,
+          knowledge,
+        })
+      : null;
+    let cacheHit = false;
+    let llmAnswer: LlmAnswer | undefined;
+    let validated: ReturnType<typeof validateGroundedAnswer> = null;
+    if (cacheKey) {
+      const cached = this.answerCache.get(cacheKey);
+      if (cached) {
+        const checked = validateGroundedAnswer({
           llmAnswer: {
-            conclusion: firstStep,
-            steps: otherSteps,
-            citedKnowledgeIds: focus.knowledgeItemId
-              ? [focus.knowledgeItemId]
-              : [],
+            conclusion: cached.conclusion,
+            steps: cached.steps,
+            citedKnowledgeIds: cached.citedKnowledgeIds,
+            ...(cached.citedChunkIds
+              ? { citedChunkIds: cached.citedChunkIds }
+              : {}),
           },
           ...grounding,
         });
+        if (checked) {
+          validated = checked;
+          cacheHit = true;
+          llmAnswer = {
+            conclusion: checked.conclusion,
+            steps: checked.steps,
+            citedKnowledgeIds: cached.citedKnowledgeIds,
+            ...(cached.citedChunkIds
+              ? { citedChunkIds: cached.citedChunkIds }
+              : {}),
+            modelVersion: cached.modelVersion,
+            promptVersion: cached.promptVersion,
+          };
+        } else {
+          this.answerCache.delete(cacheKey);
+        }
+      }
+    }
+    if (!llmAnswer) {
+      llmAnswer = await this.llm.generateAnswer(
+        {
+          question:
+            focus && !general
+              ? `${question} (đang hỏi cho: ${focus.cropName ?? (await this.speciesNames(species.speciesIds)).join(', ')})`
+              : question,
+          knowledge,
+          location: {
+            provinceCode: household.provinceCode,
+            communeCode: household.communeCode,
+          },
+          // General questions are answered without household context so the
+          // answer can be shared; the photo may show another plant.
+          context:
+            general || cacheable
+              ? undefined
+              : modelContext(input.contextSnapshot),
+        },
+        {
+          householdId: actor.householdId,
+          conversationId: input.conversationId,
+          policyVersion: ADVISORY_POLICY_VERSION,
+          kbVersion: retrieved.kbVersion,
+        },
+        // General advice may still be swapped for the non-chemical steps, so it
+        // is only shown whole.
+        onPartial && !general
+          ? (draft) => {
+              const checked = validateGroundedAnswer({
+                llmAnswer: draft,
+                ...grounding,
+              });
+              if (!checked) return;
+              const text = [
+                lead(checked.conclusion),
+                ...checked.steps.map((step) => `• ${step}`),
+              ].join('\n');
+              if (text === shown) return;
+              shown = text;
+              onPartial(text);
+            }
+          : undefined,
+      );
+      validated = validateGroundedAnswer({ llmAnswer, ...grounding });
+      if (focus && general) {
+        if (
+          validated &&
+          mentionsChemicalUse([validated.conclusion, ...validated.steps])
+        ) {
+          validated = null;
+        }
+        const [firstStep, ...otherSteps] = focus.nonChemicalSteps;
+        if (!validated && firstStep && asksForTreatment(question)) {
+          validated = validateGroundedAnswer({
+            llmAnswer: {
+              conclusion: firstStep,
+              steps: otherSteps,
+              citedKnowledgeIds: focus.knowledgeItemId
+                ? [focus.knowledgeItemId]
+                : [],
+            },
+            ...grounding,
+          });
+        }
+      }
+      if (validated && cacheKey) {
+        const entry: AnswerCacheEntry = {
+          conclusion: validated.conclusion,
+          steps: validated.steps,
+          citedKnowledgeIds: validated.citations.map(
+            (citation) => citation.knowledgeItemId,
+          ),
+          citedChunkIds: validated.citations
+            .map((citation) => citation.chunkId)
+            .filter((id): id is string => Boolean(id)),
+          modelVersion: llmAnswer.modelVersion,
+          promptVersion: llmAnswer.promptVersion,
+        };
+        this.answerCache.set(cacheKey, entry);
       }
     }
 
@@ -488,6 +590,7 @@ export class AdvisoryService {
       kbVersion: retrieved.kbVersion,
       modelVersion: llmAnswer.modelVersion,
       promptVersion: llmAnswer.promptVersion,
+      ...(cacheHit ? { cache: 'ANSWER' as const } : {}),
     };
   }
 

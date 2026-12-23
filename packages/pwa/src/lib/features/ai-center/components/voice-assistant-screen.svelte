@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, StatusEdge, Toast } from '#lib/components';
 	import { AiAnswerCard, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { authState, refreshHousehold } from '#lib/features/auth';
@@ -267,7 +267,7 @@
 	}
 
 	function toggleAnswerRead(turn: AssistantTurn): void {
-		if (!turn.answer) return;
+		if (!turn.answer && !turn.readAnswer) return;
 		void readAloud.toggle(turn.id, turnSpeechText(turn));
 	}
 
@@ -401,6 +401,15 @@
 		void narrate(controller.chooseClarification({ value: 'defer', label: screenCopy.defer }));
 	}
 
+	async function editUnderstanding(turn: AssistantTurn): Promise<void> {
+		const original = turn.understanding?.heard ?? turn.text;
+		followUp = original;
+		await tick();
+		const input = document.querySelector<HTMLInputElement>('[data-follow-up-input]');
+		input?.focus();
+		input?.setSelectionRange(original.length, original.length);
+	}
+
 	async function submitFeedback(
 		turn: AssistantTurn,
 		value: 'useful' | 'not-useful',
@@ -490,6 +499,46 @@
 		void goto(`${resolve(aiCenterRoutes.diagnosis)}?case=${encodeURIComponent(caseId)}`);
 	}
 </script>
+
+{#snippet understandingNote(turn: AssistantTurn)}
+	{#if turn.understanding}
+		{@const understanding = turn.understanding}
+		<div
+			role="note"
+			style="align-self:flex-end;max-width:300px;display:flex;flex-direction:column;gap:4px;padding:0 4px;font-size:13px;line-height:18px;color:#33432F;"
+		>
+			<span>
+				{aiCenterCopy.understanding.label}:
+				{#if understanding.corrections.length > 0}
+					{understanding.corrections.map((item) => `${item.from} → ${item.to}`).join(', ')}
+				{/if}
+				{#if understanding.unit?.source === 'CONTEXT'}
+					{understanding.corrections.length > 0 ? ' · ' : ''}
+					{aiCenterCopy.understanding.contextUnit(understanding.unit.label)}
+				{/if}
+			</span>
+			<button
+				type="button"
+				class="ng-btn"
+				onclick={() => void editUnderstanding(turn)}
+				style="align-self:flex-start;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid #DCE6DF;background:#FFFFFF;color:#1B7A34;font-size:13px;"
+			>
+				{aiCenterCopy.understanding.edit}
+			</button>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet readAnswerCard(turn: AssistantTurn)}
+	{#if turn.readAnswer}
+		<AiAnswerCard
+			data={turn.readAnswer}
+			speaking={readAloud.speaking(turn.id)}
+			variant="voice"
+			onReadAloud={() => toggleAnswerRead(turn)}
+		/>
+	{/if}
+{/snippet}
 
 {#snippet userBubble(text: string, modality?: string)}
 	<div
@@ -810,6 +859,7 @@
 				{#each controller.turns as turn (turn.id)}
 					{#if turn.role === 'user'}
 						{@render userBubble(turn.text, turn.modality)}
+						{@render understandingNote(turn)}
 					{:else if turn.diagnosis}
 						<DiagnosisPhotoBubble {turn} />
 						<DiagnosisTurnCard
@@ -821,6 +871,7 @@
 						/>
 						{@render listenButton(turn)}
 					{:else if turn.kind === 'ANSWER' && turn.answer}
+						{@render readAnswerCard(turn)}
 						{#if readAloud.speaking(turn.id)}
 							<div style="align-self:center;">
 								<span
@@ -890,6 +941,15 @@
 						</div>
 						{/if}
 					{:else if turn.kind === 'CLARIFY'}
+						{@render readAnswerCard(turn)}
+						{#if turn.answer}
+							<AiAnswerCard
+								data={turn.answer}
+								speaking={readAloud.speaking(turn.id)}
+								variant="voice"
+								onReadAloud={() => toggleAnswerRead(turn)}
+							/>
+						{/if}
 						<article
 							style="display:flex;flex-direction:column;gap:12px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 						>
@@ -935,6 +995,7 @@
 							{@render listenButton(turn)}
 						</article>
 					{:else if turn.kind === 'PROPOSAL'}
+						{@render readAnswerCard(turn)}
 						{#if turn.answer?.conclusion && !(turn.captureSessionId && isCurrentProposal(turn))}
 							<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">
 								{turn.answer.conclusion}
@@ -966,6 +1027,7 @@
 							/>
 						{/if}
 					{:else if turn.kind === 'BLOCKED'}
+						{@render readAnswerCard(turn)}
 						<article
 							style="display:flex;flex-direction:column;gap:8px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 						>
@@ -1043,6 +1105,7 @@
 					>
 						<BasicInput
 							bind:value={followUp}
+							data-follow-up-input
 							aria-label={screenCopy.followUpAria}
 							placeholder={screenCopy.followUpPlaceholder}
 							style="font-size:15px;"

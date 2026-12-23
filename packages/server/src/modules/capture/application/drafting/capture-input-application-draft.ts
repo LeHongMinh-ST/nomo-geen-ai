@@ -21,10 +21,15 @@ export async function buildInputApplicationDraft(
 ): Promise<CaptureDraftInput[]> {
   const eventText = ctx.item.rawQuote?.trim() || ctx.text;
   const eventType = detectInputEventType(eventText);
-  let unitId =
-    typeof ctx.sessionContext.unitId === 'string'
-      ? ctx.sessionContext.unitId
+  const explicitUnitId =
+    typeof ctx.item.unitId === 'string' && ctx.item.unitId.trim()
+      ? ctx.item.unitId.trim()
       : undefined;
+  let unitId =
+    explicitUnitId ??
+    (typeof ctx.sessionContext.unitId === 'string'
+      ? ctx.sessionContext.unitId
+      : undefined);
   let siteId =
     typeof ctx.sessionContext.siteId === 'string'
       ? ctx.sessionContext.siteId
@@ -33,8 +38,15 @@ export async function buildInputApplicationDraft(
   let matchedUnit = unitId
     ? (ctx.units.find((unit) => unit.id === unitId) ?? null)
     : null;
-  if (!unitId && !siteId) {
-    matchedUnit = matchCareUnitByText(ctx.units, ctx.text);
+  if (explicitUnitId && matchedUnit) {
+    unitId = matchedUnit.id;
+    siteId = matchedUnit.siteId;
+    targetSource = ctx.source;
+  } else if (!unitId && !siteId) {
+    const basis = ctx.item.rawQuote?.trim() || ctx.text;
+    matchedUnit =
+      matchCareUnitByText(ctx.units, basis) ??
+      matchCareUnitByText(ctx.units, ctx.text);
     if (matchedUnit) {
       unitId = matchedUnit.id;
       siteId = matchedUnit.siteId;

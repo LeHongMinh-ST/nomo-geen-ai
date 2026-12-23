@@ -85,7 +85,6 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     }
     return {
       transcript: body.text,
-      confidence: 0.8,
       modelVersion: this.profile?.asrModel ?? 'deepseek-asr',
       promptVersion: 'deepseek-asr.v1',
       provider: this.providerName(),

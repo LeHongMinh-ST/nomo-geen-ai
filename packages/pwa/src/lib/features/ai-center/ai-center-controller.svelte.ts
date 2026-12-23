@@ -204,17 +204,18 @@ export function createAiCenterController(
 			if (disposed || requestId !== sendSeq) return null;
 			conversationId = response.conversationId;
 			activeCaptureSessionId = response.captureSessionId ?? null;
+			const assistantTurn = {
+				...turnFromAssistantResponse(response, value),
+				// Giữ nguyên thẻ và giọng đọc đang chạy của phần đã hiện.
+				...(streamed ? { id: partialId } : {}),
+			};
 			const userTurn: AssistantTurn = {
 				id: `user-${response.messageId ?? requestId}`,
 				role: 'user',
 				text: value,
 				modality,
 				createdAt: new Date().toISOString(),
-			};
-			const assistantTurn = {
-				...turnFromAssistantResponse(response, value),
-				// Giữ nguyên thẻ và giọng đọc đang chạy của phần đã hiện.
-				...(streamed ? { id: partialId } : {}),
+				...(assistantTurn.understanding ? { understanding: assistantTurn.understanding } : {}),
 			};
 			turns = [...priorTurns, userTurn, assistantTurn];
 			lastAttempt = null;

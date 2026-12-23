@@ -18,6 +18,7 @@ import type {
 	AssistantClarificationOption,
 	AssistantKind,
 	AssistantResponse,
+	AssistantUnderstanding,
 	DiagnosisCaseResponse,
 } from '#lib/kernel/api';
 import { aiCenterCopy } from './ai-center-constants';
@@ -30,11 +31,13 @@ export interface AssistantTurn {
 	modality?: string;
 	kind?: AssistantKind;
 	answer?: AiAnswerData;
+	readAnswer?: AiAnswerData;
 	clarification?: { question: string; options: AssistantClarificationOption[] };
 	captureSessionId?: string;
 	draftVersion?: number;
 	blockedReason?: string;
 	answerId?: string;
+	understanding?: AssistantUnderstanding;
 	diagnosis?: DiagnosisTurnState;
 	/** Ảnh vừa chụp trên máy này; hội thoại mở lại thì tải ảnh từ máy chủ. */
 	photo?: Blob;
@@ -133,6 +136,10 @@ export function turnFromAssistantResponse(
 		text,
 		kind: response.kind,
 		...(response.answer ? { answer: answerDataFromAssistant(response.answer, question) } : {}),
+		...(response.readAnswer
+			? { readAnswer: answerDataFromAssistant(response.readAnswer, question) }
+			: {}),
+		...(response.understanding ? { understanding: response.understanding } : {}),
 		...(response.clarification
 			? {
 					clarification: {
@@ -188,6 +195,42 @@ function storedAnswerData(
 	return answerDataFromParts(rawText, kind, citations, question);
 }
 
+function parseUnderstanding(value: unknown): AssistantUnderstanding | undefined {
+	const record = asRecord(value);
+	if (
+		!record ||
+		typeof record.heard !== 'string' ||
+		typeof record.understood !== 'string' ||
+		!Array.isArray(record.corrections)
+	) {
+		return undefined;
+	}
+	const corrections = record.corrections
+		.map((entry) => asRecord(entry))
+		.filter((entry): entry is Record<string, unknown> => entry !== null)
+		.map((entry) => ({
+			from: typeof entry.from === 'string' ? entry.from : '',
+			to: typeof entry.to === 'string' ? entry.to : '',
+		}))
+		.filter((entry) => entry.from && entry.to);
+	const unitRecord = asRecord(record.unit);
+	const unit: AssistantUnderstanding['unit'] =
+		unitRecord &&
+		typeof unitRecord.label === 'string' &&
+		(unitRecord.source === 'TEXT' || unitRecord.source === 'CONTEXT')
+			? {
+					label: unitRecord.label,
+					source: unitRecord.source === 'TEXT' ? 'TEXT' : 'CONTEXT',
+				}
+			: undefined;
+	return {
+		heard: record.heard,
+		understood: record.understood,
+		corrections,
+		...(unit ? { unit } : {}),
+	};
+}
+
 function storedTurn(
 	message: AdvisoryConversationMessage,
 	question: string | undefined,
@@ -196,6 +239,15 @@ function storedTurn(
 	kind: AssistantKind,
 ): AssistantTurn {
 	const answer = storedAnswerData(stored, message, question);
+	const readAnswer = asRecord(stored.readAnswer)
+		? answerDataFromParts(
+				String(asRecord(stored.readAnswer)?.text ?? ''),
+				parseAnswerKind(asRecord(stored.readAnswer)?.answerKind) ?? 'FALLBACK',
+				asRecord(stored.readAnswer)?.citations,
+				question,
+			)
+		: undefined;
+	const understanding = parseUnderstanding(stored.understanding);
 	const clarification = clarificationFrom(stored.clarification);
 	const text =
 		typeof asRecord(stored.answer)?.text === 'string'
@@ -222,6 +274,8 @@ function storedTurn(
 		text,
 		kind,
 		...(answer ? { answer } : {}),
+		...(readAnswer ? { readAnswer } : {}),
+		...(understanding ? { understanding } : {}),
 		...(clarification ? { clarification } : {}),
 		...(captureSessionId ? { captureSessionId } : {}),
 		...(draftVersion !== undefined ? { draftVersion } : {}),
@@ -251,7 +305,9 @@ export function turnsFromConversation(detail: AdvisoryConversationDetail): Assis
 		const stored = asRecord(metadata?.assistantResponse);
 		const storedKind = parseAssistantKind(stored?.kind);
 		if (stored && storedKind) {
-			turns.push(storedTurn(message, lastQuestion, metadata, stored, storedKind));
+			const assistantTurn = storedTurn(message, lastQuestion, metadata, stored, storedKind);
+			turns.push(assistantTurn);
+			if (assistantTurn.understanding) attachUnderstanding(turns, assistantTurn.understanding);
 			continue;
 		}
 		const kind = parseAssistantKind(metadata?.kind) ?? 'ANSWER';
@@ -272,6 +328,16 @@ export function turnsFromConversation(detail: AdvisoryConversationDetail): Assis
 		});
 	}
 	return turns;
+}
+
+function attachUnderstanding(turns: AssistantTurn[], understanding: AssistantUnderstanding): void {
+	for (let index = turns.length - 1; index >= 0; index -= 1) {
+		const turn = turns[index];
+		if (turn?.role === 'user') {
+			turn.understanding = understanding;
+			return;
+		}
+	}
 }
 
 export function historyItemFromConversation(conversation: AdvisoryConversation): ChatHistoryItem {

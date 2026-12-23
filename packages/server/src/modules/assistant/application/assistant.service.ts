@@ -1,12 +1,19 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AnswerKind, MessageModality } from '@prisma/client';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { PrismaService } from '../../../shared/database/prisma.service.js';
+import {
+  badRequest,
+  DomainError,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import { HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES } from '../../../shared/household/household-profile.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
+  UNSAVED_SPRAY_ANSWER,
 } from '../../../shared/safety/safety-text.js';
 import {
   hasQuestionCue,
@@ -25,12 +32,21 @@ import {
 import type {
   IntentExtractionPort,
   IntentExtractionResult,
+  ToolPlannerPort,
 } from '../../ai-gateway/domain/ai.ports.js';
-import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import {
+  INTENT_EXTRACTION_PORT,
+  TOOL_PLANNER_PORT,
+} from '../../ai-gateway/domain/ai.tokens.js';
 import type { IntentMode } from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isCorrection } from '../../capture/application/drafting/capture-support.js';
+import { hasUnsavedInputApplication } from '../../capture/application/unsaved-application.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
+import {
+  isReviewReplyText,
+  isSoftDeferReplyText,
+} from '../../capture/domain/household-planner.js';
 import { guardPlannedCrops } from '../../capture/domain/planned-crop-guard.js';
 import {
   SAFETY_DECISION_PORT,
@@ -38,11 +54,17 @@ import {
 } from '../../safety-decision/domain/safety-decision.port.js';
 import {
   ASSISTANT_POLICY_VERSION,
+  type AssistantAnswer,
   type AssistantAnswerKind,
   type AssistantResponse,
   type AssistantScreenContext,
   type SendAssistantMessageInput,
 } from '../domain/assistant.types.js';
+import {
+  ASSISTANT_TOOLS_VERSION,
+  applyCorrections,
+  type ReadCall,
+} from '../domain/assistant-tools.js';
 import {
   CARE_PLANNING_PORT,
   type CarePlanningPort,
@@ -83,6 +105,7 @@ import {
   stripUseNowTrigger,
   withTasksSummary,
 } from './assistant-reply-support.js';
+import { isPlanRateLimited } from './authorize-call.js';
 import { ContextBuilder } from './context-builder.service.js';
 import {
   askWhatToFix,
@@ -102,6 +125,7 @@ import {
   unitAskedAbout,
   unitLabel,
 } from './garden-check.js';
+import { isUnsupportedRequest, planTurn, type TurnPlan } from './plan-turn.js';
 import { answerScheduleQuestion } from './schedule-question.js';
 import { SessionContextService } from './session-context.service.js';
 
@@ -133,6 +157,30 @@ const SMALL_TALK: Record<SmallTalk, string> = {
   THANKS: 'Không có gì. Cần hỏi hay ghi việc gì, bạn cứ nói với mình nhé.',
   REPEAT: `Mình chưa nói gì trong cuộc trò chuyện này. ${CAPABILITIES}`,
 };
+const NOT_DONE_ANSWER =
+  'Việc này chưa làm nên mình chưa ghi. Làm xong bạn nói mình ghi nhé.';
+const UNSAVED_SPRAY_NOTE = 'Lưu lần phun này xong mình mới tính được ngày hái.';
+const UNSUPPORTED_ANSWER =
+  'Mình chưa làm được việc đó. Bạn có thể hỏi kiến thức, xem lịch hoặc kể việc chăm sóc để mình tạo bản nháp trước khi lưu.';
+const RATE_LIMITED_ANSWER =
+  'Bạn đã gửi nhiều câu trong thời gian ngắn. Mình tạm nghỉ một lát, bạn vui lòng thử lại sau nhé.';
+const PLAN_FALLBACK_CODES: Record<string, true> = {
+  AI_CAPABILITY_UNSUPPORTED: true,
+  AI_TIMEOUT: true,
+  AI_PROVIDER_UNAVAILABLE: true,
+  AI_PROVIDER_FAILED: true,
+  AI_RATE_LIMITED: true,
+  AI_INVALID_OUTPUT: true,
+};
+const GARDEN_PENDING_FIELDS: Record<string, true> = {
+  location: true,
+  plannedStart: true,
+  areaM2: true,
+  crops: true,
+  soilType: true,
+  baselineInputNote: true,
+  purpose: true,
+};
 const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
 const USE_NOW_INTERRUPT_INTENTS = new Set([
   'safety_check',
@@ -151,6 +199,16 @@ interface UseNowState {
   pendingQuestion: number;
 }
 
+interface PlannedTurnResult {
+  core: CoreAnswer;
+  modelVersion: string;
+  promptVersion: string;
+  kbVersion: string;
+  primaryIntent: string;
+  primaryMode: IntentMode;
+  extraMetadata: Record<string, unknown>;
+}
+
 @Injectable()
 export class AssistantService {
   constructor(
@@ -167,6 +225,10 @@ export class AssistantService {
     @Inject(CARE_PLANNING_PORT)
     private readonly carePlanning: CarePlanningPort,
     private readonly sessionContext: SessionContextService,
+    @Optional()
+    @Inject(TOOL_PLANNER_PORT)
+    private readonly planner?: ToolPlannerPort,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async sendMessage(
@@ -269,7 +331,8 @@ export class AssistantService {
       (checkKind ? { kind: checkKind, question: text } : null);
 
     // Read without the model: it is instant and never mistaken for new work.
-    const draft = input.choice ? null : draftOnScreen(session);
+    const currentDraft = draftOnScreen(session);
+    const draft = input.choice ? null : currentDraft;
     const command =
       draft && draftCommand(text, draft.awaitingFix ? 'PROPOSAL' : draft.kind);
     const fixing =
@@ -301,6 +364,45 @@ export class AssistantService {
     const schedule = input.choice
       ? null
       : answerScheduleQuestion(text, snapshot, toVietnamDateString());
+    let openCapture: {
+      sessionId: string;
+      draftEntityTypes?: string[];
+      draftFields?: string[];
+      pendingSlot?: string;
+    } | null = null;
+    if (
+      draft &&
+      !input.choice &&
+      !talk &&
+      !schedule &&
+      (isSoftDeferReplyText(text) ||
+        isReviewReplyText(text) ||
+        (!hasQuestionCue(text) && text.trim().split(/\s+/).length <= 14))
+    ) {
+      openCapture = await this.capture.findContinuableSession(
+        actor,
+        conversation.id,
+        draft.captureSessionId,
+        {
+          includeDraftEntityTypes: true,
+          includeDraftFields: true,
+          includePendingSlot: true,
+        },
+      );
+    }
+    const pendingSlot = openCapture?.pendingSlot;
+    const directCapture = Boolean(
+      openCapture &&
+        pendingSlot &&
+        !input.choice &&
+        !talk &&
+        !schedule &&
+        (isSoftDeferReplyText(text) ||
+          isReviewReplyText(text) ||
+          (GARDEN_PENDING_FIELDS[pendingSlot] &&
+            !hasQuestionCue(text) &&
+            text.trim().split(/\s+/).length <= 14)),
+    );
 
     if (asksForPrescription(text)) {
       primaryMode = 'SAFETY_CHECK';
@@ -383,6 +485,26 @@ export class AssistantService {
       kbVersion = routed.kbVersion;
       // Kept so "Ghi nhận sản phẩm" still knows the sentence and the crop.
       extraMetadata = { gardenCheck: routed.gardenCheck ?? gardenCheck };
+    } else if (directCapture && openCapture) {
+      primaryIntent = 'capture';
+      primaryMode = 'LOG';
+      const routed = await this.captureFlow(
+        {
+          actor,
+          conversationId: conversation.id,
+          text,
+          modality,
+          extraction: askExtraction(text, 'assistant-capture-direct.v1'),
+          screenContext: input.screenContext,
+          captureSessionId: input.captureSessionId,
+        },
+        snapshot,
+        openCapture.sessionId,
+      );
+      core = routed.core;
+      modelVersion = routed.modelVersion;
+      promptVersion = routed.promptVersion;
+      kbVersion = routed.kbVersion;
     } else if (choiceValue === 'ask_safety') {
       primaryIntent = 'safety_check';
       primaryMode = 'SAFETY_CHECK';
@@ -510,6 +632,26 @@ export class AssistantService {
           kbVersion = routed.kbVersion;
         }
       }
+    } else if (input.choice && currentDraft && choiceValue) {
+      primaryIntent = 'capture';
+      primaryMode = 'LOG';
+      const routed = await this.captureFlow(
+        {
+          actor,
+          conversationId: conversation.id,
+          text,
+          modality,
+          extraction: askExtraction(text, 'assistant-capture-choice.v1'),
+          screenContext: input.screenContext,
+          captureSessionId: input.captureSessionId,
+        },
+        snapshot,
+        currentDraft.captureSessionId,
+      );
+      core = routed.core;
+      modelVersion = routed.modelVersion;
+      promptVersion = routed.promptVersion;
+      kbVersion = routed.kbVersion;
     } else {
       const profileEditPrompt =
         /^(?:(?:toi|minh|em)\s+)?(?:muon\s+)?(?:sua|cap nhat|doi|thay doi)\s+thong tin\s+ca nhan[.!?]*$/.test(
@@ -518,120 +660,195 @@ export class AssistantService {
       const pendingReply = resolvePendingReply(session, text);
       // Search starts while the model is still reading the question.
       if (hasQuestionCue(text)) this.advisory.prepare(text);
-      let extraction: IntentExtractionResult = pendingReply
-        ? askExtraction(text, 'assistant-follow-up.v1')
-        : profileEditPrompt
-          ? {
-              mode: 'PROFILE',
-              confidence: 0.95,
-              items: [
-                {
-                  intent: 'update_household_profile',
-                  slots: { rawText: text },
-                  confidence: 0.95,
-                  rawQuote: text,
-                },
-              ],
-              modelVersion: 'policy.v1',
-              promptVersion: 'assistant-profile-edit.v1',
-            }
-          : guardPlannedCrops(
-              text,
-              await this.ai.extract(
-                text,
-                {
-                  householdId: actor.householdId,
-                  conversationId: conversation.id,
-                  policyVersion: ASSISTANT_POLICY_VERSION,
-                  kbVersion: 'none',
-                },
-                sessionTurns(session),
-              ),
-            );
-      const followUp =
-        pendingReply ??
-        resolveFollowUp(
-          session,
-          text,
-          extraction.standaloneQuestion,
-          mentionsSpecies(text) &&
-            !/^(?:the|con|vay)\b/.test(normalizeText(text)),
-        );
-      if (
-        !pendingReply &&
-        dependsOnSession(text) &&
-        selectPrimaryIntent(extraction) === 'uncertain'
-      ) {
-        extraction = askExtraction(text, 'assistant-follow-up.v1');
-      }
-      primaryIntent = selectPrimaryIntent(extraction);
-      primaryMode = resolveExtractionMode(extraction, primaryIntent);
-      if (isApplicationConsequenceQuestion(text)) {
-        primaryIntent = 'safety_check';
-        primaryMode = 'SAFETY_CHECK';
-      }
-      const pendingUseNow = this.pendingUseNow(session);
-      const useNowQuestion = input.choice
-        ? { triggered: false, question: text }
-        : stripUseNowTrigger(text);
-      const skipUseNowContext =
-        choiceValue === 'tra_loi_luon' || isUseNowSkipReply(text);
-      if (
-        pendingUseNow &&
-        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
-        primaryMode !== 'SAFETY_CHECK' &&
-        (skipUseNowContext || !hasQuestionCue(text))
-      ) {
-        primaryIntent = 'ask_question';
-        primaryMode = 'ASK';
-        const routed = skipUseNowContext
-          ? await this.answerWithUseNowContext({
+      const turnRequestId = uuidv7();
+      const planOutcome =
+        !profileEditPrompt && !pendingReply
+          ? await this.tryPlanTurn({
               actor,
               conversationId: conversation.id,
-              originalQuestion: pendingUseNow.originalQuestion,
-              answers: pendingUseNow.answers,
+              text,
+              modality,
               snapshot,
+              session,
+              openCapture,
+              draftSessionId: draft?.captureSessionId,
               screenContext: input.screenContext,
               captureSessionId: input.captureSessionId,
               requestedUnitId: built.requestedUnitId,
               requestedSiteId: built.requestedSiteId,
+              householdName: household.displayName,
+              requestId: turnRequestId,
+              onPartial,
             })
-          : await this.advanceUseNow({
+          : null;
+      if (planOutcome) {
+        core = planOutcome.core;
+        modelVersion = planOutcome.modelVersion;
+        promptVersion = planOutcome.promptVersion;
+        kbVersion = planOutcome.kbVersion;
+        primaryIntent = planOutcome.primaryIntent;
+        primaryMode = planOutcome.primaryMode;
+        extraMetadata = planOutcome.extraMetadata;
+      } else {
+        let extraction: IntentExtractionResult = pendingReply
+          ? askExtraction(text, 'assistant-follow-up.v1')
+          : profileEditPrompt
+            ? {
+                mode: 'PROFILE',
+                confidence: 0.95,
+                items: [
+                  {
+                    intent: 'update_household_profile',
+                    slots: { rawText: text },
+                    confidence: 0.95,
+                    rawQuote: text,
+                  },
+                ],
+                modelVersion: 'policy.v1',
+                promptVersion: 'assistant-profile-edit.v1',
+              }
+            : guardPlannedCrops(
+                text,
+                await this.ai.extract(
+                  text,
+                  {
+                    requestId: turnRequestId,
+                    householdId: actor.householdId,
+                    conversationId: conversation.id,
+                    policyVersion: ASSISTANT_POLICY_VERSION,
+                    kbVersion: 'none',
+                  },
+                  sessionTurns(session, {
+                    redactNames: [household.displayName],
+                  }),
+                ),
+              );
+        const followUp =
+          pendingReply ??
+          resolveFollowUp(
+            session,
+            text,
+            extraction.standaloneQuestion,
+            mentionsSpecies(text) &&
+              !/^(?:the|con|vay)\b/.test(normalizeText(text)),
+          );
+        if (
+          !pendingReply &&
+          dependsOnSession(text) &&
+          selectPrimaryIntent(extraction) === 'uncertain'
+        ) {
+          extraction = askExtraction(text, 'assistant-follow-up.v1');
+        }
+        primaryIntent = selectPrimaryIntent(extraction);
+        primaryMode = resolveExtractionMode(extraction, primaryIntent);
+        if (isApplicationConsequenceQuestion(text)) {
+          primaryIntent = 'safety_check';
+          primaryMode = 'SAFETY_CHECK';
+        }
+        const pendingUseNow = this.pendingUseNow(session);
+        const useNowQuestion = input.choice
+          ? { triggered: false, question: text }
+          : stripUseNowTrigger(text);
+        const skipUseNowContext =
+          choiceValue === 'tra_loi_luon' || isUseNowSkipReply(text);
+        if (
+          pendingUseNow &&
+          !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
+          primaryMode !== 'SAFETY_CHECK' &&
+          (skipUseNowContext || !hasQuestionCue(text))
+        ) {
+          primaryIntent = 'ask_question';
+          primaryMode = 'ASK';
+          const routed = skipUseNowContext
+            ? await this.answerWithUseNowContext({
+                actor,
+                conversationId: conversation.id,
+                originalQuestion: pendingUseNow.originalQuestion,
+                answers: pendingUseNow.answers,
+                snapshot,
+                screenContext: input.screenContext,
+                captureSessionId: input.captureSessionId,
+                requestedUnitId: built.requestedUnitId,
+                requestedSiteId: built.requestedSiteId,
+              })
+            : await this.advanceUseNow({
+                actor,
+                conversationId: conversation.id,
+                text,
+                state: pendingUseNow,
+                snapshot,
+                screenContext: input.screenContext,
+                captureSessionId: input.captureSessionId,
+                requestedUnitId: built.requestedUnitId,
+                requestedSiteId: built.requestedSiteId,
+              });
+          core = routed.core;
+          modelVersion = routed.modelVersion;
+          promptVersion = routed.promptVersion;
+          kbVersion = routed.kbVersion;
+          extraMetadata = routed.useNowState
+            ? { useNow: routed.useNowState }
+            : {};
+        } else if (
+          useNowQuestion.triggered &&
+          !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
+          primaryMode !== 'SAFETY_CHECK'
+        ) {
+          primaryIntent = 'ask_question';
+          primaryMode = 'ASK';
+          const questionLimit = Math.min(
+            HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
+            HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
+          );
+          if (mentionsSpecies(useNowQuestion.question) || questionLimit === 0) {
+            const routed = await this.answerWithUseNowContext({
               actor,
               conversationId: conversation.id,
-              text,
-              state: pendingUseNow,
+              originalQuestion: useNowQuestion.question,
+              answers: [],
               snapshot,
               screenContext: input.screenContext,
               captureSessionId: input.captureSessionId,
               requestedUnitId: built.requestedUnitId,
               requestedSiteId: built.requestedSiteId,
             });
-        core = routed.core;
-        modelVersion = routed.modelVersion;
-        promptVersion = routed.promptVersion;
-        kbVersion = routed.kbVersion;
-        extraMetadata = routed.useNowState
-          ? { useNow: routed.useNowState }
-          : {};
-      } else if (
-        useNowQuestion.triggered &&
-        !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
-        primaryMode !== 'SAFETY_CHECK'
-      ) {
-        primaryIntent = 'ask_question';
-        primaryMode = 'ASK';
-        const questionLimit = Math.min(
-          HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
-          HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
-        );
-        if (mentionsSpecies(useNowQuestion.question) || questionLimit === 0) {
-          const routed = await this.answerWithUseNowContext({
+            core = routed.core;
+            modelVersion = routed.modelVersion;
+            promptVersion = routed.promptVersion;
+            kbVersion = routed.kbVersion;
+          } else {
+            core = {
+              kind: 'CLARIFY',
+              policyVersion: ASSISTANT_POLICY_VERSION,
+              clarification: {
+                question:
+                  HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions[0] ?? '',
+                options: USE_NOW_SKIP_OPTIONS,
+              },
+            };
+            modelVersion = 'policy.v1';
+            promptVersion = 'assistant-use-now.v1';
+            kbVersion = 'none';
+            extraMetadata = {
+              useNow: {
+                originalQuestion: useNowQuestion.question,
+                answers: [],
+                pendingQuestion: 0,
+              } satisfies UseNowState,
+            };
+          }
+        } else {
+          const routed = await this.route({
             actor,
             conversationId: conversation.id,
-            originalQuestion: useNowQuestion.question,
-            answers: [],
+            text: useNowQuestion.triggered ? useNowQuestion.question : text,
+            modality,
             snapshot,
+            extraction,
+            primaryIntent,
+            session,
+            followUp,
+            onPartial,
             screenContext: input.screenContext,
             captureSessionId: input.captureSessionId,
             requestedUnitId: built.requestedUnitId,
@@ -641,63 +858,23 @@ export class AssistantService {
           modelVersion = routed.modelVersion;
           promptVersion = routed.promptVersion;
           kbVersion = routed.kbVersion;
-        } else {
-          core = {
-            kind: 'CLARIFY',
-            policyVersion: ASSISTANT_POLICY_VERSION,
-            clarification: {
-              question: HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions[0] ?? '',
-              options: USE_NOW_SKIP_OPTIONS,
-            },
-          };
-          modelVersion = 'policy.v1';
-          promptVersion = 'assistant-use-now.v1';
-          kbVersion = 'none';
           extraMetadata = {
-            useNow: {
-              originalQuestion: useNowQuestion.question,
-              answers: [],
-              pendingQuestion: 0,
-            } satisfies UseNowState,
+            ...(routed.followUp ? { followUp: routed.followUp } : {}),
+            ...(routed.gardenCheck ? { gardenCheck: routed.gardenCheck } : {}),
           };
         }
-      } else {
-        const routed = await this.route({
-          actor,
-          conversationId: conversation.id,
-          text: useNowQuestion.triggered ? useNowQuestion.question : text,
-          modality,
-          snapshot,
-          extraction,
-          primaryIntent,
-          session,
-          followUp,
-          onPartial,
-          screenContext: input.screenContext,
-          captureSessionId: input.captureSessionId,
-          requestedUnitId: built.requestedUnitId,
-          requestedSiteId: built.requestedSiteId,
-        });
-        core = routed.core;
-        modelVersion = routed.modelVersion;
-        promptVersion = routed.promptVersion;
-        kbVersion = routed.kbVersion;
-        extraMetadata = {
-          ...(routed.followUp ? { followUp: routed.followUp } : {}),
-          ...(routed.gardenCheck ? { gardenCheck: routed.gardenCheck } : {}),
-        };
-      }
-      // "Không phải" that changed nothing: showing the same card again would
-      // sound like the correction was taken.
-      if (
-        draft &&
-        core.kind === 'PROPOSAL' &&
-        core.captureSessionId === draft.captureSessionId &&
-        core.draftVersion === draft.draftVersion &&
-        (draft.awaitingFix || isCorrection(text))
-      ) {
-        core = askWhatToFix(draft.captureSessionId, draft.draftVersion);
-        extraMetadata = { awaitingFix: true };
+        // "Không phải" that changed nothing: showing the same card again would
+        // sound like the correction was taken.
+        if (
+          draft &&
+          core.kind === 'PROPOSAL' &&
+          core.captureSessionId === draft.captureSessionId &&
+          core.draftVersion === draft.draftVersion &&
+          (draft.awaitingFix || isCorrection(text))
+        ) {
+          core = askWhatToFix(draft.captureSessionId, draft.draftVersion);
+          extraMetadata = { awaitingFix: true };
+        }
       }
     }
 
@@ -712,6 +889,13 @@ export class AssistantService {
     const responseWithoutIds: AssistantResponse = {
       ...core,
       conversationId: conversation.id,
+      ...(extraMetadata.understanding
+        ? {
+            understanding: extraMetadata.understanding as NonNullable<
+              AssistantResponse['understanding']
+            >,
+          }
+        : {}),
     };
 
     try {
@@ -758,6 +942,737 @@ export class AssistantService {
   }
 
   /** Answers from the household's own records; asks only for what is missing. */
+  private planMetaFor(
+    plan: TurnPlan | null,
+    extraGuards: string[] = [],
+  ): Record<string, unknown> {
+    if (!plan) {
+      return {
+        version: ASSISTANT_TOOLS_VERSION,
+        calls: [],
+        corrections: [],
+        guards: extraGuards,
+      };
+    }
+    return {
+      ...plan.planMeta,
+      version: plan.planMeta.version,
+      guards: [...new Set([...plan.planMeta.guards, ...extraGuards])],
+    };
+  }
+
+  private unsupportedResult(
+    extraGuards: string[] = ['NOT_ALLOWED'],
+  ): PlannedTurnResult {
+    return {
+      core: {
+        kind: 'BLOCKED',
+        blockedReason: 'UNSUPPORTED',
+        policyVersion: ASSISTANT_POLICY_VERSION,
+        answer: {
+          text: UNSUPPORTED_ANSWER,
+          citations: [],
+          answerKind: 'REFUSED',
+        },
+      },
+      modelVersion: 'policy.v1',
+      promptVersion: 'assistant-plan.v1',
+      kbVersion: 'none',
+      primaryIntent: 'unsupported',
+      primaryMode: 'ASK',
+      extraMetadata: {
+        plan: {
+          version: ASSISTANT_TOOLS_VERSION,
+          calls: [],
+          corrections: [],
+          guards: extraGuards,
+        },
+      },
+    };
+  }
+
+  private async executePlanRead(
+    read: ReadCall,
+    plan: TurnPlan,
+    input: {
+      actor: AuthenticatedActor;
+      conversationId: string;
+      snapshot: ContextSnapshot;
+      screenContext?: AssistantScreenContext;
+      captureSessionId?: string;
+      requestedUnitId?: string;
+      requestedSiteId?: string;
+      onPartial?: (text: string) => void;
+    },
+  ): Promise<CoreAnswer> {
+    const { actor, snapshot } = input;
+    // The clause the model chose is the read's own question; the whole
+    // transcript may contain another action in the same turn.
+    const readText =
+      applyCorrections(read.heard, read.corrections) || read.understood;
+    switch (read.tool) {
+      case 'read_garden': {
+        const answer = answerHouseholdDataQuestion(readText, snapshot);
+        if (answer) return answer.core;
+        return this.policyAnswer(
+          'Mình chưa có thông tin đó trong hồ sơ vườn. Bạn nói để mình bổ sung nhé.',
+          'FALLBACK',
+        ).core;
+      }
+      case 'read_schedule': {
+        const dayText =
+          typeof read.args.dayText === 'string' ? read.args.dayText.trim() : '';
+        const schedule =
+          answerScheduleQuestion(
+            dayText ? `${dayText} ${readText}` : readText,
+            snapshot,
+            toVietnamDateString(),
+          ) ??
+          (dayText
+            ? answerScheduleQuestion(dayText, snapshot, toVietnamDateString())
+            : null);
+        if (!schedule) {
+          return this.policyAnswer(
+            'Bạn muốn xem lịch ngày nào? Bạn nói ví dụ "hôm nay" hoặc "tuần sau".',
+            'FALLBACK',
+          ).core;
+        }
+        return {
+          kind: 'ANSWER',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: schedule.text,
+            citations: schedule.planIds.map((id) => ({
+              source: 'care_plan',
+              type: 'CARE_PLAN',
+              id,
+            })),
+            answerKind: 'GROUNDED',
+          },
+        };
+      }
+      case 'search_knowledge': {
+        const question =
+          typeof read.args.question === 'string' && read.args.question.trim()
+            ? read.args.question.trim()
+            : readText;
+        if (asksForPrescription(question)) {
+          return {
+            kind: 'BLOCKED',
+            blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
+            policyVersion: 'safety.prescription.v1',
+            answer: {
+              text: 'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.',
+              citations: [],
+              answerKind: 'REFUSED',
+            },
+          };
+        }
+        const routed = await this.advisoryWithDraftReminder({
+          actor,
+          conversationId: input.conversationId,
+          question,
+          screenContext: input.screenContext,
+          snapshot,
+          captureSessionId: input.captureSessionId,
+          requestedUnitId: input.requestedUnitId,
+          requestedSiteId: input.requestedSiteId,
+          onPartial: input.onPartial,
+        });
+        return routed.core;
+      }
+      case 'check_harvest_safety': {
+        const unitId = plan.unit?.id ?? input.requestedUnitId;
+        if (
+          plan.extraction.items.some(
+            (item) =>
+              item.intent === 'record_input_application' &&
+              (!item.unitId || !unitId || item.unitId === unitId),
+          )
+        ) {
+          return this.policyAnswer(UNSAVED_SPRAY_ANSWER, 'FALLBACK').core;
+        }
+        const routed = await this.harvestSafetyResult(
+          actor,
+          readText,
+          unitId,
+          input.requestedSiteId,
+        );
+        return routed.core;
+      }
+      case 'check_product': {
+        const unit = plan.unit
+          ? snapshot.units.find(
+              (item) => item.id === plan.unit?.id && item.status === 'ACTIVE',
+            )
+          : undefined;
+        if (!unit) {
+          return this.policyAnswer(
+            'Bạn muốn kiểm tra sản phẩm cho luống nào? Bạn nói tên luống giúp mình.',
+            'FALLBACK',
+          ).core;
+        }
+        const label = unitLabel(snapshot, unit);
+        const product = productNamedIn(readText);
+        if (!product) {
+          return {
+            kind: 'CLARIFY',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            clarification: {
+              question:
+                'Bạn đang dùng loại phân hay sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
+              options: [],
+            },
+          };
+        }
+        const review = await this.safety.reviewProduct({
+          householdId: actor.householdId,
+          unitId: unit.id,
+          unitLabel: label,
+          productText: product,
+        });
+        if (review) {
+          return this.policyAnswer(review.text, 'GROUNDED', review).core;
+        }
+        return {
+          kind: 'CLARIFY',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          clarification: {
+            question: `Mình chưa có "${product}" trong danh mục đã duyệt. Bạn đọc lại đúng tên in trên bao bì giúp mình nhé.`,
+            options: [],
+          },
+        };
+      }
+      default:
+        return this.policyAnswer(
+          'Mình chưa hiểu ý bạn. Bạn nói lại giúp mình nhé.',
+          'FALLBACK',
+        ).core;
+    }
+  }
+
+  private async tryPlanTurn(input: {
+    actor: AuthenticatedActor;
+    conversationId: string;
+    text: string;
+    modality: MessageModality;
+    snapshot: ContextSnapshot;
+    session: SessionContext;
+    openCapture: {
+      sessionId: string;
+      draftEntityTypes?: string[];
+      draftFields?: string[];
+      pendingSlot?: string;
+    } | null;
+    draftSessionId?: string;
+    screenContext?: AssistantScreenContext;
+    captureSessionId?: string;
+    requestedUnitId?: string;
+    requestedSiteId?: string;
+    householdName?: string;
+    requestId: string;
+    onPartial?: (text: string) => void;
+  }): Promise<PlannedTurnResult | null> {
+    if (
+      this.prisma &&
+      (await isPlanRateLimited(this.prisma, input.actor.householdId))
+    ) {
+      return {
+        core: {
+          kind: 'ANSWER',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: RATE_LIMITED_ANSWER,
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-rate-limit.v1',
+        kbVersion: 'none',
+        primaryIntent: 'rate_limited',
+        primaryMode: 'ASK',
+        extraMetadata: {
+          plan: this.planMetaFor(null, ['RATE_LIMITED']),
+        },
+      };
+    }
+    if (!this.planner) return null;
+    if (isUnsupportedRequest(input.text)) {
+      return this.unsupportedResult();
+    }
+    let plan: TurnPlan;
+    try {
+      plan = await planTurn({
+        planner: this.planner,
+        transcript: input.text,
+        modality: input.modality as 'TEXT' | 'VOICE' | 'CHIP',
+        snapshot: input.snapshot,
+        session: input.session,
+        draft: input.openCapture
+          ? {
+              entityTypes: input.openCapture.draftEntityTypes,
+              fields: input.openCapture.draftFields,
+              pendingSlot: input.openCapture.pendingSlot,
+            }
+          : null,
+        auditContext: {
+          requestId: input.requestId,
+          householdId: input.actor.householdId,
+          conversationId: input.conversationId,
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          kbVersion: 'none',
+        },
+        householdName: input.householdName,
+        today: toVietnamDateString(),
+      });
+    } catch (error) {
+      const code = error instanceof DomainError ? error.code : '';
+      if (PLAN_FALLBACK_CODES[code]) return null;
+      return {
+        core: {
+          kind: 'BLOCKED',
+          blockedReason: 'GUARDRAIL_ERROR',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: 'Mình chưa làm được việc này lúc này. Bạn thử lại sau nhé.',
+            citations: [],
+            answerKind: 'REFUSED',
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-plan.v1',
+        kbVersion: 'none',
+        primaryIntent: 'blocked',
+        primaryMode: 'ASK',
+        extraMetadata: {
+          plan: this.planMetaFor(null, ['NOT_ALLOWED']),
+        },
+      };
+    }
+    const understanding =
+      plan.corrections.length > 0 || plan.unit?.source === 'CONTEXT'
+        ? {
+            heard: input.text,
+            understood: plan.understoodText,
+            corrections: plan.corrections,
+            ...(plan.unit
+              ? {
+                  unit: {
+                    label: plan.unit.label,
+                    source: plan.unit.source,
+                  },
+                }
+              : {}),
+          }
+        : undefined;
+    const baseExtra: Record<string, unknown> = {
+      ...(understanding ? { understanding } : {}),
+      ...(plan.unit
+        ? {
+            focus: {
+              unitId: plan.unit.id,
+              at: new Date().toISOString(),
+            },
+          }
+        : {}),
+    };
+    if (plan.blockedReason === 'PRESCRIPTION') {
+      return {
+        core: {
+          kind: 'BLOCKED',
+          blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
+          policyVersion: 'safety.prescription.v1',
+          answer: {
+            text: 'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.',
+            citations: [],
+            answerKind: 'REFUSED',
+          },
+        },
+        modelVersion: plan.modelVersion,
+        promptVersion: plan.planMeta.promptVersion,
+        kbVersion: 'none',
+        primaryIntent: 'safety_check',
+        primaryMode: 'SAFETY_CHECK',
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan, ['PRESCRIPTION']),
+        },
+      };
+    }
+    if (plan.ask === 'UNSUPPORTED') {
+      return {
+        ...this.unsupportedResult(['NOT_ALLOWED']),
+        modelVersion: plan.modelVersion,
+        promptVersion: plan.planMeta.promptVersion,
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan, ['NOT_ALLOWED']),
+        },
+      };
+    }
+    if (plan.ask === 'NOT_DONE_YET') {
+      return {
+        core: {
+          kind: 'ANSWER',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: NOT_DONE_ANSWER,
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        },
+        modelVersion: plan.modelVersion,
+        promptVersion: 'assistant-not-done.v1',
+        kbVersion: 'none',
+        primaryIntent: 'not_done',
+        primaryMode: 'ASK',
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan, ['NOT_DONE_YET']),
+        },
+      };
+    }
+    if (plan.needsUnitChoice) {
+      return {
+        core: {
+          kind: 'CLARIFY',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          clarification: {
+            question:
+              'Bạn nói việc này cho luống, ao hay chuồng nào? Bạn chọn hoặc nói tên giúp mình.',
+            options: plan.unitChoices,
+          },
+        },
+        modelVersion: plan.modelVersion,
+        promptVersion: 'assistant-plan-unit.v1',
+        kbVersion: 'none',
+        primaryIntent: 'ask_question',
+        primaryMode: 'ASK',
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan, ['UNKNOWN_UNIT']),
+        },
+      };
+    }
+
+    const harvestCheckRequested = plan.reads.some(
+      (read) => read.tool === 'check_harvest_safety',
+    );
+    let unsavedSpray = false;
+    if (harvestCheckRequested) {
+      const harvestUnitId = plan.unit?.id;
+      const sameTurnInput = plan.extraction.items.some(
+        (item) =>
+          item.intent === 'record_input_application' &&
+          (!item.unitId || !harvestUnitId || item.unitId === harvestUnitId),
+      );
+      let openInput = false;
+      if (!sameTurnInput && input.draftSessionId) {
+        try {
+          const openDraft = await this.capture.findContinuableSession(
+            input.actor,
+            input.conversationId,
+            input.draftSessionId,
+            { includeDraftIntentSummary: true },
+          );
+          openInput = Boolean(
+            openDraft?.draftIntents?.includes('record_input_application') &&
+              (!openDraft.draftUnitIds?.length ||
+                !harvestUnitId ||
+                openDraft.draftUnitIds.includes(harvestUnitId)),
+          );
+        } catch {
+          // A missing draft cannot hide a spray record; the read still runs.
+        }
+      }
+      if (sameTurnInput || openInput) {
+        unsavedSpray = true;
+        plan.reads = plan.reads.filter(
+          (read) => read.tool !== 'check_harvest_safety',
+        );
+        plan.audit = plan.audit.map((entry) =>
+          entry.tool === 'check_harvest_safety' && entry.status === 'OK'
+            ? { ...entry, status: 'DROPPED', reason: 'UNSAVED_SPRAY' }
+            : entry,
+        );
+        plan.planMeta.calls = plan.planMeta.calls.map((entry) =>
+          entry.tool === 'check_harvest_safety' && entry.status === 'OK'
+            ? { ...entry, status: 'DROPPED', reason: 'UNSAVED_SPRAY' }
+            : entry,
+        );
+        if (!plan.guardReasons.includes('UNSAVED_SPRAY')) {
+          plan.guardReasons.push('UNSAVED_SPRAY');
+        }
+        if (!plan.planMeta.guards.includes('UNSAVED_SPRAY')) {
+          plan.planMeta.guards.push('UNSAVED_SPRAY');
+        }
+      }
+    }
+
+    const capturedItems = plan.extraction.items.filter((item) =>
+      isAllowedIntent(item.intent),
+    );
+    if (unsavedSpray && plan.reads.length === 0 && capturedItems.length === 0) {
+      return {
+        core: {
+          kind: 'ANSWER',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: UNSAVED_SPRAY_ANSWER,
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        },
+        modelVersion: plan.modelVersion,
+        promptVersion: plan.planMeta.promptVersion,
+        kbVersion: 'none',
+        primaryIntent: 'safety_check',
+        primaryMode: 'SAFETY_CHECK',
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan, ['UNSAVED_SPRAY']),
+        },
+      };
+    }
+
+    const hasWork = plan.reads.length > 0 || capturedItems.length > 0;
+    if (!hasWork) {
+      const picker = this.clarifyPicker();
+      return {
+        core: picker.core,
+        modelVersion: plan.modelVersion,
+        promptVersion: plan.planMeta.promptVersion,
+        kbVersion: 'none',
+        primaryIntent: 'uncertain',
+        primaryMode: 'UNCERTAIN',
+        extraMetadata: {
+          ...baseExtra,
+          plan: this.planMetaFor(plan),
+        },
+      };
+    }
+
+    const readResults = await Promise.all(
+      plan.reads.map(async (read) => {
+        try {
+          return {
+            core: await this.executePlanRead(read, plan, {
+              actor: input.actor,
+              conversationId: input.conversationId,
+              snapshot: input.snapshot,
+              screenContext: input.screenContext,
+              captureSessionId: input.captureSessionId,
+              requestedUnitId: input.requestedUnitId,
+              requestedSiteId: input.requestedSiteId,
+              onPartial: input.onPartial,
+            }),
+          };
+        } catch {
+          return { error: true as const };
+        }
+      }),
+    );
+    const readAnswers = readResults
+      .map((result) => result.core?.answer)
+      .filter((answer): answer is AssistantAnswer => Boolean(answer));
+    const readClarifications = readResults
+      .map((result) => result.core?.clarification)
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    const readErrors = readResults.filter((result) => 'error' in result).length;
+    let readCore: CoreAnswer | undefined;
+    if (readAnswers.length > 0 || readErrors > 0) {
+      const textParts = readAnswers.map((answer) => answer.text);
+      if (readErrors > 0) {
+        textParts.push(
+          'Mình chưa trả lời được một phần câu hỏi. Bạn thử hỏi lại phần đó nhé.',
+        );
+      }
+      const answerKind: AssistantAnswerKind =
+        readErrors > 0 ||
+        readAnswers.some((answer) => answer.answerKind === 'FALLBACK')
+          ? 'FALLBACK'
+          : readAnswers.some((answer) => answer.answerKind === 'REFUSED')
+            ? 'REFUSED'
+            : 'GROUNDED';
+      readCore = {
+        kind: 'ANSWER',
+        policyVersion: ASSISTANT_POLICY_VERSION,
+        answer: {
+          text: textParts.join('\n\n'),
+          citations: readAnswers.flatMap((answer) => answer.citations),
+          answerKind,
+          ...(readAnswers[0]?.modelVersion
+            ? { modelVersion: readAnswers[0].modelVersion }
+            : {}),
+          ...(readAnswers[0]?.promptVersion
+            ? { promptVersion: readAnswers[0].promptVersion }
+            : {}),
+        },
+      };
+    }
+    if (readClarifications.length > 0) {
+      if (!readCore) {
+        readCore = {
+          kind: 'CLARIFY',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          clarification: readClarifications[0],
+        };
+      } else {
+        readCore.clarification = readClarifications[0];
+        readCore.kind = 'CLARIFY';
+      }
+    }
+
+    let proposeCore: CoreAnswer | undefined;
+    let proposeMeta = {
+      modelVersion: plan.modelVersion,
+      promptVersion: 'assistant-plan.v1',
+      kbVersion: 'none',
+    };
+    let proposeFailed = false;
+    if (capturedItems.length > 0) {
+      try {
+        if (
+          capturedItems.length === 1 &&
+          capturedItems[0]?.intent === 'request_care_plan'
+        ) {
+          const routed = await this.planFlow({
+            actor: input.actor,
+            conversationId: input.conversationId,
+            text: plan.understoodText,
+            modality: input.modality,
+            snapshot: input.snapshot,
+            extraction: plan.extraction,
+            primaryIntent: 'request_care_plan',
+            session: input.session,
+            followUp: null,
+            screenContext: input.screenContext,
+            captureSessionId: input.captureSessionId,
+            requestedUnitId: input.requestedUnitId,
+            requestedSiteId: input.requestedSiteId,
+          });
+          if (routed) {
+            proposeCore = routed.core;
+            proposeMeta = {
+              modelVersion: routed.modelVersion,
+              promptVersion: routed.promptVersion,
+              kbVersion: routed.kbVersion,
+            };
+          } else {
+            proposeFailed = true;
+          }
+        } else {
+          const routed = await this.captureFlow(
+            {
+              actor: input.actor,
+              conversationId: input.conversationId,
+              text: plan.understoodText,
+              modality: input.modality,
+              extraction: plan.extraction,
+              screenContext: input.screenContext,
+              captureSessionId: input.captureSessionId,
+            },
+            input.snapshot,
+          );
+          proposeCore = routed.core;
+          proposeMeta = {
+            modelVersion: routed.modelVersion,
+            promptVersion: routed.promptVersion,
+            kbVersion: routed.kbVersion,
+          };
+        }
+      } catch {
+        proposeFailed = true;
+      }
+    }
+
+    let core: CoreAnswer;
+    if (proposeCore && readCore) {
+      core = {
+        ...proposeCore,
+        ...(readCore.answer ? { readAnswer: readCore.answer } : {}),
+        ...(readCore.clarification && !proposeCore.clarification
+          ? { clarification: readCore.clarification }
+          : {}),
+      };
+    } else if (proposeCore) {
+      core = proposeCore;
+    } else if (readCore) {
+      core = readCore;
+      if (proposeFailed) {
+        const note = 'Mình chưa làm được phần ghi nhận này. Bạn thử lại nhé.';
+        core = {
+          ...core,
+          answer: core.answer
+            ? { ...core.answer, text: `${core.answer.text}\n\n${note}` }
+            : core.answer,
+          ...(core.kind === 'CLARIFY' && !core.answer
+            ? {
+                clarification: {
+                  question:
+                    `${core.clarification?.question ?? ''} ${note}`.trim(),
+                  options: core.clarification?.options ?? [],
+                },
+              }
+            : {}),
+        };
+      }
+    } else if (proposeFailed) {
+      core = this.policyAnswer(
+        'Mình chưa làm được phần ghi nhận này. Bạn thử lại nhé.',
+        'FALLBACK',
+      ).core;
+    } else {
+      core = this.clarifyPicker().core;
+    }
+
+    if (unsavedSpray) {
+      if (core.answer) {
+        core.answer = {
+          ...core.answer,
+          text: `${core.answer.text}\n\n${UNSAVED_SPRAY_NOTE}`,
+        };
+      } else if (core.clarification) {
+        core.clarification = {
+          ...core.clarification,
+          question: `${core.clarification.question} ${UNSAVED_SPRAY_NOTE}`,
+        };
+      }
+    }
+    const planMeta = this.planMetaFor(
+      plan,
+      unsavedSpray ? ['UNSAVED_SPRAY'] : [],
+    );
+    const extraMetadata = {
+      ...baseExtra,
+      plan: planMeta,
+    };
+    const primaryIntent =
+      capturedItems[0]?.intent ?? plan.reads[0]?.tool ?? 'ask_question';
+    const primaryMode: IntentMode =
+      capturedItems.length > 0
+        ? plan.extraction.mode
+        : plan.reads.some((read) => read.tool === 'read_schedule')
+          ? 'ASK'
+          : 'ASK';
+    return {
+      core,
+      modelVersion:
+        proposeCore !== undefined
+          ? proposeMeta.modelVersion
+          : plan.modelVersion,
+      promptVersion:
+        proposeCore !== undefined
+          ? proposeMeta.promptVersion
+          : plan.planMeta.promptVersion,
+      kbVersion: proposeCore !== undefined ? proposeMeta.kbVersion : 'none',
+      primaryIntent,
+      primaryMode,
+      extraMetadata,
+    };
+  }
+
   private async runGardenCheck(
     check: GardenCheckState,
     input: RouteInput,
@@ -857,6 +1772,127 @@ export class AssistantService {
     return plan;
   }
 
+  /** One place for the pre-harvest conclusion and its unsaved-spray guard. */
+  private async harvestSafetyResult(
+    actor: AuthenticatedActor,
+    question: string,
+    unitId?: string,
+    siteId?: string,
+  ): Promise<RoutedAnswer> {
+    if (
+      await hasUnsavedInputApplication(this.prisma, actor.householdId, unitId)
+    ) {
+      return {
+        ...this.policyAnswer(UNSAVED_SPRAY_ANSWER, 'FALLBACK'),
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-safety.v1',
+        kbVersion: 'safety:unsaved-application',
+      };
+    }
+    const evaluation = await this.safety.evaluatePreHarvest({
+      householdId: actor.householdId,
+      question,
+      unitId,
+      siteId,
+    });
+    const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
+    if (
+      evaluation.available &&
+      evaluation.dataCompleteness === 'COMPLETE' &&
+      evaluation.verdict &&
+      evaluation.verdict !== 'C' &&
+      evaluation.safeFrom
+    ) {
+      const remaining =
+        evaluation.remainingDays !== undefined
+          ? ` Còn khoảng ${evaluation.remainingDays} ngày.`
+          : '';
+      return {
+        core: {
+          kind: 'ANSWER',
+          policyVersion,
+          answer: {
+            text: `Theo dữ liệu đã ghi, có thể thu hoạch an toàn từ ${evaluation.safeFrom}.${remaining}`,
+            citations: evaluation.evidenceRefs.map((ref) => ({
+              source: 'safety_decision',
+              type: ref.type,
+              id: ref.id,
+            })),
+            answerKind: 'GROUNDED',
+            modelVersion: 'policy.v1',
+            promptVersion: 'assistant-safety.v1',
+            kbVersion: `safety:${policyVersion}`,
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-safety.v1',
+        kbVersion: `safety:${policyVersion}`,
+      };
+    }
+    if (evaluation.verdict === 'C') {
+      return {
+        core: {
+          kind: 'BLOCKED',
+          blockedReason: 'SAFETY_VERDICT_C',
+          policyVersion,
+          answer: {
+            text:
+              evaluation.message ??
+              'Theo dữ liệu đã duyệt, chưa thể xác nhận an toàn cho thu hoạch.',
+            citations: evaluation.evidenceRefs.map((ref) => ({
+              source: 'safety_decision',
+              type: ref.type,
+              id: ref.id,
+            })),
+            answerKind: 'REFUSED',
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-safety.v1',
+        kbVersion: `safety:${policyVersion}`,
+      };
+    }
+    if (!evaluation.available) {
+      return {
+        core: {
+          kind: 'BLOCKED',
+          blockedReason: 'SAFETY_DECISION_UNAVAILABLE',
+          policyVersion,
+          answer: {
+            text: 'Mình chưa có đủ dữ liệu đã duyệt để kết luận thời điểm thu hoạch. Hãy kiểm tra sản phẩm/ngày phun đã ghi hoặc hỏi cán bộ khuyến nông.',
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-safety.v1',
+        kbVersion: `safety:${policyVersion}`,
+      };
+    }
+    return {
+      core: {
+        kind: 'CLARIFY',
+        blockedReason: 'SAFETY_DATA_INCOMPLETE',
+        policyVersion,
+        clarification: {
+          question:
+            evaluation.message ??
+            'Mình chưa có sản phẩm và thời gian cách ly đã duyệt cho lần phun/bón này. Bạn bổ sung sản phẩm và ngày đã phun giúp mình nhé?',
+          options: [
+            {
+              value: 'record_application',
+              label: 'Ghi nhận sản phẩm/ngày phun',
+            },
+            { value: 'ask_safety', label: 'Hỏi cán bộ khuyến nông' },
+          ],
+        },
+      },
+      modelVersion: 'policy.v1',
+      promptVersion: 'assistant-safety.v1',
+      kbVersion: `safety:${policyVersion}`,
+    };
+  }
+
   private policyAnswer(
     text: string,
     answerKind: AssistantAnswerKind,
@@ -889,6 +1925,13 @@ export class AssistantService {
     );
 
     if (primaryIntent === 'safety_check' || mode === 'SAFETY_CHECK') {
+      if (
+        extraction.items.some(
+          (item) => item.intent === 'record_input_application',
+        )
+      ) {
+        return this.policyAnswer(UNSAVED_SPRAY_ANSWER, 'FALLBACK');
+      }
       const { unit, choices } = unitAskedAbout(
         snapshot,
         text,
@@ -897,111 +1940,12 @@ export class AssistantService {
       if (!unit && !input.requestedSiteId && choices.length > 1) {
         return askWhichUnit({ kind: 'HARVEST', question: text }, choices);
       }
-      const evaluation = await this.safety.evaluatePreHarvest({
-        householdId: actor.householdId,
-        question: text,
-        unitId: unit?.id ?? input.requestedUnitId,
-        siteId: input.requestedSiteId,
-      });
-      const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
-      if (
-        evaluation.available &&
-        evaluation.dataCompleteness === 'COMPLETE' &&
-        evaluation.verdict &&
-        evaluation.verdict !== 'C' &&
-        evaluation.safeFrom
-      ) {
-        const remaining =
-          evaluation.remainingDays !== undefined
-            ? ` Còn khoảng ${evaluation.remainingDays} ngày.`
-            : '';
-        return {
-          core: {
-            kind: 'ANSWER',
-            policyVersion,
-            answer: {
-              text: `Theo dữ liệu đã ghi, có thể thu hoạch an toàn từ ${evaluation.safeFrom}.${remaining}`,
-              citations: evaluation.evidenceRefs.map((ref) => ({
-                source: 'safety_decision',
-                type: ref.type,
-                id: ref.id,
-              })),
-              answerKind: 'GROUNDED',
-              modelVersion: 'policy.v1',
-              promptVersion: 'assistant-safety.v1',
-              kbVersion: `safety:${policyVersion}`,
-            },
-          },
-          modelVersion: 'policy.v1',
-          promptVersion: 'assistant-safety.v1',
-          kbVersion: `safety:${policyVersion}`,
-        };
-      }
-      if (evaluation.verdict === 'C') {
-        return {
-          core: {
-            kind: 'BLOCKED',
-            blockedReason: 'SAFETY_VERDICT_C',
-            policyVersion,
-            answer: {
-              text:
-                evaluation.message ??
-                'Theo dữ liệu đã duyệt, chưa thể xác nhận an toàn cho thu hoạch.',
-              citations: evaluation.evidenceRefs.map((ref) => ({
-                source: 'safety_decision',
-                type: ref.type,
-                id: ref.id,
-              })),
-              answerKind: 'REFUSED',
-            },
-          },
-          modelVersion: 'policy.v1',
-          promptVersion: 'assistant-safety.v1',
-          kbVersion: `safety:${policyVersion}`,
-        };
-      }
-      if (!evaluation.available) {
-        return {
-          core: {
-            kind: 'BLOCKED',
-            blockedReason: 'SAFETY_DECISION_UNAVAILABLE',
-            policyVersion,
-            answer: {
-              text: 'Mình chưa có đủ dữ liệu đã duyệt để kết luận thời điểm thu hoạch. Hãy kiểm tra sản phẩm/ngày phun đã ghi hoặc hỏi cán bộ khuyến nông.',
-              citations: [],
-              answerKind: 'FALLBACK',
-            },
-          },
-          modelVersion: 'policy.v1',
-          promptVersion: 'assistant-safety.v1',
-          kbVersion: `safety:${policyVersion}`,
-        };
-      }
-      return {
-        core: {
-          kind: 'CLARIFY',
-          blockedReason: 'SAFETY_DATA_INCOMPLETE',
-          policyVersion,
-          clarification: {
-            question:
-              evaluation.message ??
-              'Mình chưa có sản phẩm và thời gian cách ly đã duyệt cho lần phun/bón này. Bạn bổ sung sản phẩm và ngày đã phun giúp mình nhé?',
-            options: [
-              {
-                value: 'record_application',
-                label: 'Ghi nhận sản phẩm/ngày phun',
-              },
-              {
-                value: 'ask_safety',
-                label: 'Hỏi cán bộ khuyến nông',
-              },
-            ],
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: `safety:${policyVersion}`,
-      };
+      return this.harvestSafetyResult(
+        actor,
+        text,
+        unit?.id ?? input.requestedUnitId,
+        input.requestedSiteId,
+      );
     }
 
     if (
@@ -1277,6 +2221,7 @@ export class AssistantService {
     modelVersion: string;
     promptVersion: string;
     kbVersion: string;
+    intent?: string;
   }> {
     const screen = input.screenContext;
     const continuation =
@@ -1323,6 +2268,14 @@ export class AssistantService {
         },
       },
     );
+    const draftIntent = (Array.isArray(result.drafts) ? result.drafts : [])
+      .map((item) =>
+        String(
+          (item as { payload?: Record<string, unknown> } | undefined)?.payload
+            ?.intent ?? '',
+        ),
+      )
+      .find(Boolean);
     if (result.state === 'DISCARDED') {
       return {
         core: {
@@ -1340,6 +2293,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'capture-policy.v1',
         kbVersion: 'none',
+        ...(draftIntent ? { intent: draftIntent } : {}),
       };
     }
     if (result.drafts.length > 0 && result.state === 'CONFIRMING') {
@@ -1360,6 +2314,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'assistant-capture.v1',
         kbVersion: 'none',
+        ...(draftIntent ? { intent: draftIntent } : {}),
       };
     }
     if (result.drafts.length > 0) {
@@ -1379,6 +2334,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'assistant-capture.v1',
         kbVersion: 'none',
+        ...(draftIntent ? { intent: draftIntent } : {}),
       };
     }
     return {
@@ -1395,6 +2351,7 @@ export class AssistantService {
       modelVersion: 'policy.v1',
       promptVersion: 'assistant-capture.v1',
       kbVersion: 'none',
+      ...(draftIntent ? { intent: draftIntent } : {}),
     };
   }
 

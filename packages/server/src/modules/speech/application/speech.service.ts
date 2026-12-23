@@ -253,7 +253,9 @@ export class SpeechService {
       mime: asset.mime,
       sizeBytes: data.length,
       transcriptChars: result.transcript.length,
-      confidence: result.confidence,
+      ...(result.confidence !== undefined
+        ? { confidence: result.confidence }
+        : {}),
       provider: result.provider ?? null,
       modelVersion: result.modelVersion,
       promptVersion: result.promptVersion,
@@ -262,7 +264,9 @@ export class SpeechService {
     assertVietnameseTranscript(result.transcript);
     return {
       transcript: result.transcript,
-      confidence: result.confidence,
+      ...(result.confidence !== undefined
+        ? { confidence: result.confidence }
+        : {}),
       meta: {
         ...(result.provider ? { provider: result.provider } : {}),
         modelVersion: result.modelVersion,

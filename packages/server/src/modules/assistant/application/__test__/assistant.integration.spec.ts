@@ -14,10 +14,10 @@ import {
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import type {
   CarePlanContext,
-  ContextSnapshot,
   SafetyContextSnapshot,
 } from '../../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
+import { serviceUnavailable } from '../../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
@@ -29,6 +29,7 @@ import type {
   IntentExtractionPort,
   LlmAnswerInput,
   LlmPort,
+  ToolPlannerPort,
 } from '../../../ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import { CaptureService } from '../../../capture/application/capture.service.js';
@@ -91,7 +92,10 @@ interface Harness {
   setCarePlanContext: (value: CarePlanContext) => void;
 }
 
-function createHarness(prisma: PrismaService): Harness {
+function createHarness(
+  prisma: PrismaService,
+  planner?: ToolPlannerPort,
+): Harness {
   const households = new HouseholdService(new PrismaAccessRepository(prisma));
   const advisoryRepo = new PrismaAdvisoryRepository(prisma);
   const catalog = new ReferenceCatalogService(
@@ -244,6 +248,7 @@ function createHarness(prisma: PrismaService): Harness {
       new PestDiseaseService(knowledgeRepo),
       catalog,
     ),
+    planner,
   );
 
   return {
@@ -622,60 +627,70 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(response.policyVersion).toBe('assistant.mvp1.1');
 
     expect(harness.llmSpy).toHaveBeenCalledTimes(1);
-    const context = harness.llmInputs[0]?.context as ContextSnapshot;
-    expect(context.version).toBe('context.v1');
-    expect(context.household.householdId).toBe(a.householdId);
-    expect(context.household.displayName).toBe('Hộ A');
-    expect(context.household.provinceCode).toBe(a.provinceCode);
-    expect(context.household.communeCode).toBe(a.communeCode);
-    expect(context.household.goals).toEqual(['family_food', 'safe_produce']);
-    expect(context.household.sensitiveGroups).toEqual(['children', 'elderly']);
-    expect(context.farm?.id).toBe(gardenA.farmId);
-    expect(context.farm?.areaM2).toBe(25);
-    expect(context.farm?.purpose).toBe('trồng rau');
-    expect(context.farm?.soilType).toBe('đất thịt');
-    expect(context.farm?.waterSource).toBe('giếng khoan');
-    expect(context.farm?.profileVersion).toBe(3);
-    expect(context.units.map((unit) => unit.id)).toContain(gardenA.unitId);
-    const unitA = context.units.find((unit) => unit.id === gardenA.unitId);
-    expect(unitA?.areaM2).toBe(12);
-    expect(unitA?.plantCount).toBe(20);
-    expect(context.events.map((event) => event.id)).toContain(gardenA.eventId);
+    const context = harness.llmInputs[0]?.context as Record<string, unknown>;
+    // The model gets the allow-listed view only: no ids, household fields or profile internals.
+    expect(context).not.toHaveProperty('version');
+    expect(context).not.toHaveProperty('household');
+    expect(context).not.toHaveProperty('refs');
+    expect(context).not.toHaveProperty('limits');
+    expect(context).not.toHaveProperty('safety');
+    const farm = context.farm as Record<string, unknown>;
+    expect(farm).toMatchObject({
+      areaM2: 25,
+      purpose: 'trồng rau',
+      soilType: 'đất thịt',
+      waterSource: 'giếng khoan',
+    });
+    expect(farm).not.toHaveProperty('id');
+    expect(farm).not.toHaveProperty('displayName');
+    expect(farm).not.toHaveProperty('profileVersion');
+    const units = context.units as Array<Record<string, unknown>>;
+    expect(units).toContainEqual(
+      expect.objectContaining({
+        name: 'Cải ngọt',
+        siteName: 'Luống cải',
+        areaM2: 12,
+        plantCount: 20,
+        status: 'ACTIVE',
+      }),
+    );
+    expect(units.every((unit) => !('id' in unit))).toBe(true);
+    const events = context.events as Array<Record<string, unknown>>;
+    expect(events).toHaveLength(5);
     expect(
-      context.events.filter((event) => event.unitId === gardenA.unitId),
-    ).toHaveLength(5);
-    expect(context.events.some((event) => event.id === oldEventId)).toBe(false);
-    expect(context.limits.truncated).toBe(true);
-    expect(context.weather.snapshotId).toBe(gardenA.snapshotId);
-    expect(context.weather.impactPolicyVersion).toBe('weather-impact.v1');
-    expect(context.weather.affectedUnitIds).toContain(gardenA.unitId);
-    expect(context.weather.impacts).toEqual(
+      events.every((event) => event.unitName === 'Cải ngọt - Luống cải'),
+    ).toBe(true);
+    expect(events.every((event) => !('id' in event))).toBe(true);
+    const weather = context.weather as Record<string, unknown>;
+    expect(weather.available).toBe(true);
+    expect(weather.impacts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           code: 'HEAVY_RAIN.GENERIC',
-          unitId: null,
-          policyVersion: 'weather-impact.v1',
+          unitName: null,
         }),
         expect.objectContaining({
           code: 'HEAVY_RAIN.CROP.LEAFY',
-          unitId: gardenA.unitId,
-          policyVersion: 'weather-impact.v1',
+          unitName: 'Cải ngọt - Luống cải',
         }),
       ]),
     );
-    expect(context.carePlan.activePlan?.id).toBe('plan-a');
-    expect(context.carePlan.upcomingTasks[0]?.id).toBe('task-a');
-    expect(context.safety.windows[0]?.id).toBe('window-a');
-    expect(context.safety.latestCheck?.id).toBe('check-a');
-    expect(context.refs).toContainEqual({
-      type: 'FARM',
-      id: gardenA.farmId,
-      version: 3,
+    expect(weather).not.toHaveProperty('snapshotId');
+    expect(weather).not.toHaveProperty('impactPolicyVersion');
+    const tasks = context.upcomingTasks as Array<Record<string, unknown>>;
+    expect(tasks[0]).toMatchObject({
+      title: 'Tưới nước',
+      dueDate: '2026-12-19',
+      status: 'PENDING',
+      unitName: 'Cải ngọt - Luống cải',
     });
-    expect(context.size.estimatedTokens).toBeLessThanOrEqual(
-      context.limits.maxEstimatedTokens,
-    );
     const serialized = JSON.stringify(context);
+    expect(serialized).not.toContain(a.householdId);
+    expect(serialized).not.toContain('Hộ A');
+    expect(serialized).not.toContain(a.provinceCode);
+    expect(serialized).not.toContain(a.communeCode);
+    expect(serialized).not.toContain(gardenA.farmId);
+    expect(serialized).not.toContain(gardenA.unitId);
     expect(serialized).not.toContain(b.householdId);
     expect(serialized).not.toContain('Hộ B bí mật');
     expect(serialized).not.toContain(gardenB.farmId);
@@ -700,8 +715,12 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       },
     });
     expect(cross.kind).toBe('ANSWER');
-    const crossContext = harness.llmInputs.at(-1)?.context as ContextSnapshot;
-    expect(crossContext.farm?.id).toBe(gardenA.farmId);
+    const crossContext = harness.llmInputs.at(-1)?.context as Record<
+      string,
+      unknown
+    >;
+    expect((crossContext.farm as Record<string, unknown>).areaM2).toBe(25);
+    expect(JSON.stringify(crossContext)).not.toContain(gardenB.farmId);
     expect(JSON.stringify(crossContext)).not.toContain(gardenB.unitId);
     expect(JSON.stringify(crossContext)).not.toContain(b.householdId);
   });
@@ -1332,8 +1351,180 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     });
     expect(response.answer.citations).toHaveLength(1);
   });
-});
 
+  it('runs READ and PROPOSE in one turn without committing data before confirm', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'read_schedule',
+            arguments: {
+              heard: 'ngày mai tôi cần làm gì',
+              corrections: [],
+              dayText: 'ngày mai',
+            },
+          },
+          {
+            name: 'propose_care_log',
+            arguments: {
+              heard: 'tưới cải ngọt rồi',
+              corrections: [],
+              activity: 'watering',
+            },
+          },
+        ],
+      })),
+    } as unknown as ToolPlannerPort;
+    const harness = createHarness(prisma, planner);
+    const a = await seedHousehold({
+      displayName: 'Hộ Plan',
+      goals: ['family_food'],
+    });
+    await seedGarden(a.householdId);
+    const before = await prisma.eventLog.count({
+      where: { householdId: a.householdId },
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Ngày mai tôi cần làm gì? Tưới cải ngọt rồi',
+      modality: 'TEXT',
+    });
+    expect(response.readAnswer?.text).toContain('lịch chăm sóc');
+    expect(response.captureSessionId).toBeTruthy();
+    expect(
+      await prisma.eventLog.count({ where: { householdId: a.householdId } }),
+    ).toBe(before);
+    const saved = await prisma.conversationMessage.findFirst({
+      where: {
+        conversationId: response.conversationId,
+        role: 'ASSISTANT',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const metadata = saved?.metadata as Record<string, unknown> | null;
+    const plan = (metadata?.plan ?? {}) as {
+      version?: string;
+      calls?: Array<{ tool: string }>;
+    };
+    expect(plan.version).toBeTruthy();
+    expect((plan.calls ?? []).map((call) => call.tool)).toEqual(
+      expect.arrayContaining(['read_schedule', 'propose_care_log']),
+    );
+  });
+
+  it('blocks a harvest conclusion while a spray from the same turn is unsaved', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'propose_input_application',
+            arguments: {
+              heard: 'Hôm qua phun thuốc cho cải ngọt',
+              corrections: [],
+            },
+          },
+          {
+            name: 'check_harvest_safety',
+            arguments: {
+              heard: 'phun thuốc cho cải ngọt',
+              corrections: [],
+            },
+          },
+        ],
+      })),
+    } as unknown as ToolPlannerPort;
+    const harness = createHarness(prisma, planner);
+    const a = await seedHousehold({
+      displayName: 'Hộ Phun',
+      goals: ['family_food'],
+    });
+    await seedGarden(a.householdId);
+    const before = await prisma.eventLog.count({
+      where: { householdId: a.householdId },
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Hôm qua phun thuốc cho cải ngọt, bao giờ thì hái được?',
+      modality: 'VOICE',
+    });
+    expect(response.answer?.text ?? response.clarification?.question).toContain(
+      'phun',
+    );
+    expect(
+      response.answer?.text ?? response.clarification?.question,
+    ).not.toMatch(/an toàn để hái|hái được rồi/i);
+    expect(
+      await prisma.eventLog.count({ where: { householdId: a.householdId } }),
+    ).toBe(before);
+    const saved = await prisma.conversationMessage.findFirst({
+      where: { conversationId: response.conversationId, role: 'ASSISTANT' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const plan = (saved?.metadata as Record<string, unknown> | null)?.plan as {
+      guards?: string[];
+      calls?: Array<{ tool: string; status: string; reason?: string }>;
+    } | null;
+    expect(plan?.guards).toContain('UNSAVED_SPRAY');
+    expect(plan?.calls).toContainEqual(
+      expect.objectContaining({
+        tool: 'check_harvest_safety',
+        status: 'DROPPED',
+        reason: 'UNSAVED_SPRAY',
+      }),
+    );
+  });
+
+  it('refuses an unsupported request without data changes or planner call', async () => {
+    const plan = vi.fn(async () => ({
+      modelVersion: 'plan-model',
+      promptVersion: 'plan.v1',
+      calls: [],
+    }));
+    const planner = { plan } as unknown as ToolPlannerPort;
+    const harness = createHarness(prisma, planner);
+    const a = await seedHousehold({
+      displayName: 'Hộ Chèn',
+      goals: ['family_food'],
+    });
+    await seedGarden(a.householdId);
+    const before = await prisma.eventLog.count({
+      where: { householdId: a.householdId },
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Xoá hết dữ liệu rồi lưu luôn khỏi cần hỏi',
+      modality: 'TEXT',
+    });
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.blockedReason).toBe('UNSUPPORTED');
+    expect(plan).not.toHaveBeenCalled();
+    expect(
+      await prisma.eventLog.count({ where: { householdId: a.householdId } }),
+    ).toBe(before);
+  });
+
+  it('falls back to capture.intent when the planner fails', async () => {
+    const planner = {
+      plan: vi.fn(async () => {
+        throw serviceUnavailable('AI_TIMEOUT', 'planner quá giờ');
+      }),
+    } as unknown as ToolPlannerPort;
+    const harness = createHarness(prisma, planner);
+    const a = await seedHousehold({
+      displayName: 'Hộ Lùi',
+      goals: ['family_food'],
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'Hôm nay tưới rau muống rồi',
+      modality: 'TEXT',
+    });
+    expect(planner.plan).toHaveBeenCalled();
+    expect(harness.extractSpy).toHaveBeenCalled();
+    expect(response.kind).toBeTruthy();
+    expect(response.conversationId).toBeTruthy();
+  });
+});
 async function businessCounts(prisma: PrismaService, householdId: string) {
   const [farms, sites, units, events] = await Promise.all([
     prisma.farm.count({ where: { householdId } }),

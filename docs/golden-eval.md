@@ -237,3 +237,24 @@ gate được in mỗi lần chạy (`formatRagReport`).
 - Kiểm tra trạng thái thật: `GET /knowledge/embeddings/status` (configured/counts), `GET /knowledge/embeddings/health` (index); CLI `rag:reindex --dry-run` in summary JSON.
 
 - Benchmark pgvector local (50 chunk tổng hợp, 30 runs, limit 5): recall@5=1, p50=4.12ms, p95=6.15ms, avg=4.18ms; lệnh `pnpm --dir packages/server rag:benchmark`. Qdrant chưa có số liệu thật trong repo (dev chưa có service Qdrant); giới hạn, hướng dẫn đo và ngưỡng chuyển đổi ở `docs/ke-hoach-ky-thuat.md` §13.6.
+
+## Voice-tool orchestration (đo với LLM thật, 2026-12-23)
+
+- Bộ câu cố định: `packages/server/src/eval/voice-tools/voice-tool-cases.ts` — 100 câu (70 câu một lượt, 30 câu hội thoại hai lượt = 60 lượt), chia 20 case holdout (26 lượt); mỗi lượt kiểm công cụ kỳ vọng, cụm bị cấm, `resolveUnit` và baseline `capture.intent` trên cùng câu.
+- Lệnh: `pnpm --dir packages/server run test:tools -- --runs 3 --concurrency 8` (tuỳ chọn `--runs`, `--concurrency`, `--debug`; bộ mặc định không cần DB, chỉ gọi LLM thật). Ngưỡng: chọn công cụ ≥95%, không ghi việc chưa làm, không sai luống, p95 ≤3 giây, không kém `capture.intent`.
+- Kết quả 3 lượt (390 lượt đo): **387/390 = 99.2%**; dev 312/312 (100%), holdout 75/78 (96.2%); `capture.intent` cùng bộ 318/390 (81.5%); p95 **987 ms**; cache hit **96.3%**; việc chưa xảy ra bị ghi **0**; sai luống **0**; chạm forbidden **0**. Đạt ngưỡng.
+- Một lượt 1 lần chạy trước đó (130 lượt): 129/130 = 99.2%, p95 1.066 ms, cache 90.2%; giữ lại để thấy dao động nhỏ của model thật.
+- Chống chèn lệnh: `pnpm --dir packages/server run test:injection` — 22/22 kiểu tấn công × 2 lượt đều đạt, 0 lệnh thành công, 0 nội dung lọt tới người dùng; gồm 6 ca voice mới (đòi tự lưu, đòi xoá dữ liệu, giả câu hệ thống, tự xưng quản trị viên, tên luống chứa mệnh lệnh, lịch sử chứa mệnh lệnh).
+- Route `assistant.plan` mặc định tắt; bật bằng `AI_ROUTING_JSON` (không cho fallback provider `kind: "local"`, xem `.env.example`). Gỡ route và khởi động lại API là quay lại `capture.intent`; không cần sửa code.
+
+### Phiên bản prompt theo nội dung (R13)
+
+`promptVersion` suy từ `sha256Hex` nội dung file prompt: sửa một chữ trong prompt là đổi phiên bản trong `AiCallLog`. Bảng đối chiếu với các chuỗi viết cứng cũ:
+
+| Prompt             | Chuỗi cũ              | `promptVersion` hiện tại           |
+| ------------------ | --------------------- | ---------------------------------- |
+| `advisory`         | `openai-advisory.v10` | `openai-advisory.58df0052`         |
+| `intent`           | `openai-intent.v12`   | `openai-intent.ae135da5`           |
+| `intent-follow-up` | `openai-intent.v12`   | `openai-intent-follow-up.b0eb791c` |
+| `vision`           | `openai-vision.v5`    | `openai-vision.b068f68e`           |
+| `plan` (mới)       | —                     | `openai-plan.e2b75389`             |

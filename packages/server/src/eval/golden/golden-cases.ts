@@ -176,7 +176,6 @@ export const PROFILE_CASES: ProfileCase[] = [
             { entityType: 'FARM_PROFILE', path: 'areaM2', value: 100 },
           ],
           draftPayloadExcludes: [
-            { entityType: 'FARM_PROFILE', path: 'provinceCode' },
             { entityType: 'FARM_PROFILE', path: 'soilType' },
           ],
         },
@@ -185,8 +184,8 @@ export const PROFILE_CASES: ProfileCase[] = [
         type: 'message',
         text: 'Tên vườn là Vườn Rau Minh, ở Hà Nội Ba Đình',
         expect: {
-          kind: 'PROPOSAL',
-          answerIncludes: ['Vườn Rau Minh', '100 m²'],
+          kind: 'CLARIFY',
+          clarificationIncludes: ['cây'],
           draftEntities: ['FARM_PROFILE'],
           draftPayload: [
             {
@@ -205,6 +204,15 @@ export const PROFILE_CASES: ProfileCase[] = [
               value: '00004',
             },
           ],
+        },
+      },
+      {
+        type: 'message',
+        text: 'Xem bản nháp',
+        expect: {
+          kind: 'PROPOSAL',
+          answerIncludes: ['Vườn Rau Minh', '100 m²'],
+          draftEntities: ['FARM_PROFILE'],
         },
       },
       {
@@ -306,8 +314,6 @@ export const PROFILE_CASES: ProfileCase[] = [
           clarificationIncludes: ['tên hồ sơ vườn'],
           draftEntities: ['FARM_PROFILE'],
           draftPayloadExcludes: [
-            { entityType: 'FARM_PROFILE', path: 'provinceCode' },
-            { entityType: 'FARM_PROFILE', path: 'communeCode' },
             { entityType: 'FARM_PROFILE', path: 'soilType' },
             { entityType: 'FARM_PROFILE', path: 'waterSource' },
           ],
@@ -318,7 +324,7 @@ export const PROFILE_CASES: ProfileCase[] = [
         text: 'Tên vườn là Vườn Rau Minh',
         expect: {
           kind: 'CLARIFY',
-          clarificationIncludes: ['tỉnh và xã'],
+          clarificationIncludes: ['tỉnh'],
           clarificationExcludes: ['tên hồ sơ vườn'],
           draftPayload: [
             {
@@ -328,8 +334,6 @@ export const PROFILE_CASES: ProfileCase[] = [
             },
           ],
           draftPayloadExcludes: [
-            { entityType: 'FARM_PROFILE', path: 'provinceCode' },
-            { entityType: 'FARM_PROFILE', path: 'communeCode' },
             { entityType: 'FARM_PROFILE', path: 'soilType' },
           ],
         },
@@ -339,10 +343,8 @@ export const PROFILE_CASES: ProfileCase[] = [
         text: 'Để sau',
         expect: {
           kind: 'CLARIFY',
-          clarificationIncludes: ['tỉnh và xã'],
+          clarificationIncludes: ['Diện tích'],
           draftPayloadExcludes: [
-            { entityType: 'FARM_PROFILE', path: 'provinceCode' },
-            { entityType: 'FARM_PROFILE', path: 'communeCode' },
             { entityType: 'FARM_PROFILE', path: 'soilType' },
           ],
         },
@@ -513,7 +515,7 @@ export const PROFILE_CASES: ProfileCase[] = [
         expect: {
           intent: 'uncertain',
           kind: 'CLARIFY',
-          clarificationIncludes: ['tỉnh và xã'],
+          clarificationIncludes: ['tỉnh'],
           draftPayload: [
             {
               entityType: 'FARM_PROFILE',

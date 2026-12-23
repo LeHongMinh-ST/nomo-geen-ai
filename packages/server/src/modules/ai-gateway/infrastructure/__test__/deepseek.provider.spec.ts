@@ -153,7 +153,6 @@ describe('DeepSeekProvider', () => {
 
     expect(result).toMatchObject({
       transcript: 'Hôm nay tôi tưới rau cải',
-      confidence: 0.8,
       modelVersion: 'deepseek-asr',
       promptVersion: 'deepseek-asr.v1',
       provider: 'deepseek',

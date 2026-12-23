@@ -756,6 +756,7 @@ describe('KnowledgeSearchService', () => {
     await service.search({ question: 'Lúa bị đạo ôn?' });
     expect(embed).toHaveBeenCalledOnce();
     await service.search({ question: 'Lúa bị đạo ôn?' });
-    expect(embed).toHaveBeenCalledTimes(2);
+    // The prepared vector is kept for repeated searches, not consumed once.
+    expect(embed).toHaveBeenCalledOnce();
   });
 });

@@ -34,7 +34,7 @@ export interface RouterExecutionOptions<T> {
     promptVersion?: string;
     policyVersion?: string;
     kbVersion?: string;
-    usage?: AiCallUsage;
+    usage?: AiCallUsage & { cachedInputTokens?: number };
   };
 }
 
@@ -49,6 +49,7 @@ const FORBIDDEN_LOCAL_FALLBACK_USE_CASES: Partial<Record<AiUseCase, true>> = {
   'speech.asr': true,
   'speech.tts': true,
   'diagnosis.vision': true,
+  'assistant.plan': true,
 };
 
 @Injectable()
@@ -121,7 +122,8 @@ export class ModelRouterService {
         );
         continue;
       }
-      if (this.breaker.isOpen(profile.id)) {
+      const breakerKey = `${options.useCase}:${profile.id}`;
+      if (this.breaker.isOpen(breakerKey)) {
         lastError = serviceUnavailable(
           'AI_PROVIDER_UNAVAILABLE',
           `Provider ${profile.id} tạm thời không khả dụng.`,
@@ -140,7 +142,7 @@ export class ModelRouterService {
             Promise.resolve().then(() => options.invoke(adapter, profile)),
             timeoutMs,
           );
-          this.breaker.recordSuccess(profile.id);
+          this.breaker.recordSuccess(breakerKey);
           const meta = options.metaOf?.(result);
           await this.callLogs.record({
             requestId,
@@ -167,7 +169,7 @@ export class ModelRouterService {
           return result;
         } catch (error) {
           lastError = error;
-          this.breaker.recordFailure(profile.id);
+          this.breaker.recordFailure(breakerKey);
           const code =
             error instanceof DomainError ? error.code : 'AI_PROVIDER_FAILED';
           await this.callLogs.record({

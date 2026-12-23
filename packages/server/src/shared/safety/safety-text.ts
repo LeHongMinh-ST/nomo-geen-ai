@@ -39,7 +39,12 @@ const STILL_ASKING =
   /\?|\b(?:gi|nao|sao|nen|can|bao nhieu|the nao|duoc khong)\b/;
 
 export function isPrescriptionRequest(text: string): boolean {
-  const said = normalizeText(text);
+  // "dữ liệu", "tài liệu", "vật liệu" normalize to a `lieu` token but are
+  // not doses; remove those compounds before the dose patterns run.
+  const said = normalizeText(text).replace(
+    /\b(?:du|tai|vat|nguyen|nhien|phu|tu)\s+lieu\b/g,
+    ' ',
+  );
   const rest = said.replace(NOTHING_USED, ' ');
   // Any question left in the sentence keeps the full, stricter reading.
   const normalized =
@@ -68,3 +73,7 @@ export function isApplicationConsequenceQuestion(text: string): boolean {
 export const SAFETY_BLOCK_PATTERN = new RegExp(
   PRESCRIPTION_PATTERNS.map((pattern) => pattern.source).join('|'),
 );
+
+/** Fixed answer while an input application draft is still unconfirmed. */
+export const UNSAVED_SPRAY_ANSWER =
+  'Mình chưa thể kết luận thu hoạch vì còn lần bón hoặc phun chưa lưu. Bạn lưu lần phun này xong mình mới tính được ngày hái.';

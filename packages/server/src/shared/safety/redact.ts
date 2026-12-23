@@ -32,7 +32,7 @@ const ADDRESS_SOFT_TOKEN = String.raw`(?:${ADDRESS_SOFT_STOPWORDS})(?![\p{L}\p{N
 const ADDRESS_TRAILING_TOKEN = String.raw`(?!(?:${ADDRESS_TRAILING_STOPWORDS})(?![\p{L}\p{N}]))${ADDRESS_TOKEN}`;
 const ADDRESS_PHRASE = String.raw`(?:${ADDRESS_NON_STOP_TOKEN}(?:\s+${ADDRESS_TRAILING_TOKEN}){0,3}|${ADDRESS_SOFT_TOKEN}(?:\s+${ADDRESS_SOFT_TOKEN}){0,1}\s+${ADDRESS_NON_STOP_TOKEN}(?:\s+${ADDRESS_TRAILING_TOKEN}){0,3})`;
 const NAME_INTRO_PATTERN = new RegExp(
-  String.raw`\b((?:[Tt]ôi|[Tt]oi|[Mm]ình|[Mm]inh|[Ee]m|[Cc]háu|[Cc]hau)\s+(?:(?:[Tt]ên|[Tt]en)\s+)?(?:[Ll]à|[Ll]a)\s*:?\s+)(${NAME_VALUE})`,
+  String.raw`\b((?:[Tt]ôi|[Tt]oi|[Mm]ình|[Mm]inh|[Ee]m|[Cc]háu|[Cc]hau)\s+(?:(?:[Tt]ên|[Tt]en)\s*(?:[Ll]à|[Ll]a)?|[Ll]à|[Ll]a)\s*:?\s+)(${NAME_VALUE})`,
   'gu',
 );
 const FULL_NAME_LABEL_PATTERN = new RegExp(

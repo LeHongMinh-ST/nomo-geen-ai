@@ -1,22 +1,65 @@
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../../shared/household/household-profile.js';
+import type { GardenField } from '../../domain/garden-checklist.js';
 
-/** Asks for the day, plus what a new garden's profile still does not say. */
-export function plannedStartQuestion(drafts: CaptureDraftInput[]): string {
-  const profile = drafts.find(
-    (draft) => draft.payload.intent === 'declare_farm_profile',
-  )?.payload;
-  const unknown = profile
-    ? [
-        profile.soilType || profile.soilNotes ? '' : 'đất hiện tại thế nào',
-        profile.baselineInputNote
-          ? ''
-          : 'trước đây đã dùng phân bón hay thuốc gì chưa',
-      ].filter(Boolean)
-    : [];
-  return unknown.length === 0
-    ? 'Bạn dự kiến trồng khi nào?'
-    : `Bạn dự kiến trồng khi nào? Bạn cho mình biết thêm: ${unknown.join(', ')}.`;
+/** Asks for the day (single question; garden fields have their own prompts). */
+export function plannedStartQuestion(_drafts?: CaptureDraftInput[]): string {
+  return 'Bạn dự kiến trồng khi nào?';
+}
+
+const GARDEN_QUESTION: Record<
+  GardenField,
+  { question: string; options: Array<{ value: string; label: string }> }
+> = {
+  location: {
+    question:
+      'Vườn của bạn ở tỉnh và xã nào ạ? Bạn nói tên tỉnh và xã giúp mình.',
+    options: [],
+  },
+  plannedStart: {
+    question: 'Bạn dự kiến trồng khi nào?',
+    options: ['Hôm nay', 'Ngày mai', 'Tuần sau'].map((label) => ({
+      value: label,
+      label,
+    })),
+  },
+  areaM2: {
+    question: 'Diện tích khu vườn khoảng bao nhiêu mét vuông?',
+    options: [],
+  },
+  crops: {
+    question: 'Bạn dự kiến trồng hoặc nuôi những cây, con gì?',
+    options: [],
+  },
+  soilType: {
+    question: 'Đất hiện tại ở vườn thế nào? Ví dụ đất thịt, đất pha cát.',
+    options: [],
+  },
+  baselineInputNote: {
+    question: 'Trước đây bạn đã dùng loại phân bón hay thuốc nào chưa?',
+    options: [],
+  },
+  purpose: {
+    question: 'Bạn trồng trọt chủ yếu cho mục đích gì?',
+    options: [],
+  },
+};
+
+export const GARDEN_CHECKLIST_ACTIONS = [
+  { value: 'defer', label: 'Để sau' },
+  { value: 'review', label: 'Xem bản nháp' },
+] as const;
+
+/** One garden-profile item per turn, with Để sau / Xem bản nháp buttons. */
+export function gardenFieldQuestion(field: GardenField): {
+  question: string;
+  options: Array<{ value: string; label: string }>;
+} {
+  const item = GARDEN_QUESTION[field];
+  return {
+    question: item.question,
+    options: [...item.options, ...GARDEN_CHECKLIST_ACTIONS],
+  };
 }
 
 /** Presentation helper for capture prompts; flow state lives in the domain. */
@@ -132,11 +175,7 @@ export function askForMissingSlot(
     return { question: 'Bạn muốn đặt tên hồ sơ vườn là gì?', options };
   }
   if (slot === 'location') {
-    return {
-      question:
-        'Vườn của bạn ở tỉnh và xã nào ạ? Nếu tiện, bạn kể thêm: đất trồng thế nào, đã từng bón phân hay dùng thuốc gì chưa, và dự kiến trồng khi nào.',
-      options,
-    };
+    return gardenFieldQuestion('location');
   }
   if (slot === 'profile') {
     return {
@@ -158,13 +197,16 @@ export function askForMissingSlot(
     };
   }
   if (slot === 'plannedStart') {
-    return {
-      question: 'Bạn dự kiến trồng khi nào?',
-      options: ['Hôm nay', 'Ngày mai', 'Tuần sau'].map((label) => ({
-        value: label,
-        label,
-      })),
-    };
+    return gardenFieldQuestion('plannedStart');
+  }
+  if (
+    slot === 'areaM2' ||
+    slot === 'crops' ||
+    slot === 'soilType' ||
+    slot === 'baselineInputNote' ||
+    slot === 'purpose'
+  ) {
+    return gardenFieldQuestion(slot);
   }
   if (slot === 'startDate') {
     return {

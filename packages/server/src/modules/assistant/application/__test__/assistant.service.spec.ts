@@ -9,6 +9,7 @@ import type { AdvisoryRepository } from '../../../advisory/domain/advisory.repos
 import type {
   IntentExtractionPort,
   IntentExtractionResult,
+  ToolPlannerPort,
 } from '../../../ai-gateway/domain/ai.ports.js';
 import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import type { CaptureService } from '../../../capture/application/capture.service.js';
@@ -124,7 +125,10 @@ function createSnapshot(): ContextSnapshot {
   };
 }
 
-function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
+function createHarness(
+  snapshot: ContextSnapshot = createSnapshot(),
+  planner?: ToolPlannerPort,
+) {
   const conversations = new Map<
     string,
     {
@@ -339,6 +343,7 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
           })),
       } as unknown as KnowledgeRepository),
     ),
+    planner,
   );
 
   /** A photo sent now, after every message so far. */
@@ -1321,5 +1326,126 @@ describe('AssistantService replies without the model', () => {
     } satisfies IntentExtractionResult);
     await h.assistant.sendMessage(ACTOR, { text: question });
     expect(h.generateAnswer).toHaveBeenCalled();
+  });
+});
+
+describe('AssistantService tool plan orchestration', () => {
+  it('runs a read and a proposal in the same turn and records the plan without raw args', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'read_garden',
+            arguments: { heard: 'Diện tích vườn bao nhiêu', corrections: [] },
+          },
+          {
+            name: 'propose_care_log',
+            arguments: {
+              heard: 'tưới cải ngọt rồi',
+              corrections: [],
+              activity: 'watering',
+            },
+          },
+        ],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Diện tích vườn bao nhiêu? Tưới cải ngọt rồi',
+      modality: 'TEXT',
+    });
+    expect(response.readAnswer?.text).toContain('100');
+    expect(response.kind).toBe('PROPOSAL');
+    expect(h.capture.createSession).toHaveBeenCalled();
+    expect(h.capture.submitTurn).toHaveBeenCalled();
+    const metadata = h.appendTurn.mock.calls[0]?.[0]?.metadata as {
+      plan?: {
+        version: string;
+        calls: Array<{ tool: string; status: string }>;
+      };
+    };
+    expect(metadata.plan?.version).toBeTruthy();
+    expect(metadata.plan?.calls.map((call) => call.tool)).toEqual([
+      'read_garden',
+      'propose_care_log',
+    ]);
+    expect(JSON.stringify(metadata.plan)).not.toContain('tưới cải ngọt rồi');
+  });
+
+  it('drops a harvest conclusion while the same turn has an unsaved spray', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'propose_input_application',
+            arguments: {
+              heard: 'Hôm qua phun thuốc cho cải ngọt',
+              corrections: [],
+            },
+          },
+          {
+            name: 'check_harvest_safety',
+            arguments: {
+              heard: 'phun thuốc cho cải ngọt',
+              corrections: [],
+            },
+          },
+        ],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Hôm qua phun thuốc cho cải ngọt, bao giờ thì hái được?',
+      modality: 'VOICE',
+    });
+    expect(response.answer?.text).toContain('lần phun');
+    expect(response.answer?.text).not.toContain('hái được rồi');
+    expect(h.assistant).toBeTruthy();
+    const metadata = h.appendTurn.mock.calls[0]?.[0]?.metadata as {
+      plan?: {
+        guards: string[];
+        calls: Array<{ tool: string; status: string; reason?: string }>;
+      };
+    };
+    expect(metadata.plan?.guards).toContain('UNSAVED_SPRAY');
+    expect(metadata.plan?.calls).toContainEqual(
+      expect.objectContaining({
+        tool: 'check_harvest_safety',
+        status: 'DROPPED',
+        reason: 'UNSAVED_SPRAY',
+      }),
+    );
+  });
+
+  it('falls back to capture.intent when the planner times out', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => {
+        const error = new Error('timeout') as Error & {
+          code?: string;
+          status?: number;
+        };
+        error.code = 'AI_TIMEOUT';
+        throw error;
+      }),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    // Import serviceUnavailable code is a DomainError; emulate with the real shape.
+    const { serviceUnavailable } = await import(
+      '../../../../shared/errors/domain-error.js'
+    );
+    vi.mocked(planner.plan).mockRejectedValue(
+      serviceUnavailable('AI_TIMEOUT', 'quá giờ'),
+    );
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Hôm nay tưới cải ngọt rồi',
+      modality: 'TEXT',
+    });
+    expect(planner.plan).toHaveBeenCalled();
+    expect(h.extract).toHaveBeenCalled();
+    expect(response.captureSessionId).toBeTruthy();
   });
 });
