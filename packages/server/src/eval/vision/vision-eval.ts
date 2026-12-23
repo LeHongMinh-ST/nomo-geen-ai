@@ -18,6 +18,7 @@ import { AiRoutingConfigService } from '../../modules/ai-gateway/infrastructure/
 export interface VisionEvalRecord {
   imageId: string;
   imagePath: string;
+  speciesId?: string;
   expectedProfileId: string | null;
   expectedLabel?: string | null;
   split?: string;
@@ -132,6 +133,8 @@ export function parseVisionEvalManifest(content: string): VisionEvalRecord[] {
     rows.push({
       imageId,
       imagePath,
+      speciesId:
+        typeof record.speciesId === 'string' ? record.speciesId : undefined,
       expectedProfileId: isOutOfCatalog ? null : expectedProfileId,
       expectedLabel:
         typeof record.expectedLabel === 'string' ? record.expectedLabel : null,
@@ -339,6 +342,7 @@ export async function runVisionEval(
             },
           ],
           domain: 'CROP',
+          ...(record.speciesId ? { speciesId: record.speciesId } : {}),
           catalog: options.catalog,
         });
         rows.push({

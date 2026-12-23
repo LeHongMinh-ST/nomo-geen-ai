@@ -272,6 +272,19 @@ export class OnnxVisionProvider implements VisionAnalyzerPort {
         ...baseMeta,
       };
     }
+    // Model chỉ biết vài loài nên ảnh loài khác vẫn bị ép vào bệnh của loài đó.
+    if (!input.speciesId) {
+      this.logAnalyze(startedAt, imageCount, totalBytes, 'NEEDS_RETAKE', {
+        retakeReason: 'SPECIES_UNKNOWN',
+      });
+      return {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        retakeReason: 'SPECIES_UNKNOWN',
+        ...baseMeta,
+      };
+    }
 
     try {
       await this.readyPromise;

@@ -112,7 +112,7 @@ Quy tắc map:
    Nếu không muốn fallback cloud: bỏ `cloud-vision` khỏi `fallback` (ONNX-only fail-closed).
    Khi có fallback cloud, router gọi provider dự phòng khi ONNX lỗi/timeout **hoặc** khi ONNX
    abstain với `retakeReason` `LOW_CONFIDENCE` / `NO_CATALOG_MATCH` (ảnh hợp lệ nhưng ngoài
-   phạm vi 3 bệnh lúa của model). ONNX vẫn fail-closed với `IMAGE_INVALID`, `NO_IMAGES`,
+   phạm vi 3 bệnh lúa của model) / `SPECIES_UNKNOWN` (chưa biết ảnh là loài nào: ONNX không đoán). ONNX vẫn fail-closed với `IMAGE_INVALID`, `NO_IMAGES`,
    `NO_APPROVED_CATALOG` (không gọi cloud). Nếu fallback trả candidate thì kết quả dùng
    `modelVersion` của provider fallback; nếu fallback lỗi thì trả lại kết quả abstain của ONNX.
 3. Restart API. Provider ONNX chạy inference trong worker thread (`onnxruntime-node`),

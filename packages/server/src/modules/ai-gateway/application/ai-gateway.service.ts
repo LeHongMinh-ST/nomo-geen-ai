@@ -112,7 +112,8 @@ export class AiGatewayService
         profile.kind === 'onnx' &&
         result.needsRetake === true &&
         (result.retakeReason === 'LOW_CONFIDENCE' ||
-          result.retakeReason === 'NO_CATALOG_MATCH'),
+          result.retakeReason === 'NO_CATALOG_MATCH' ||
+          result.retakeReason === 'SPECIES_UNKNOWN'),
       metaOf: (result) => ({
         modelVersion: result.modelVersion,
         promptVersion: result.promptVersion,

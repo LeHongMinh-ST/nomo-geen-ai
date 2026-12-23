@@ -63,6 +63,7 @@ afterEach(() => {
 function visionInput() {
   return {
     images: [{ mediaId: 'media-1', mime: 'image/png', data: pngImage }],
+    speciesId: 'CROP_CABBAGE_SWEET',
     domain: 'CROP' as const,
     catalog: [{ profileId: 'profile-1', label: 'Sâu tơ' }],
   };
@@ -378,7 +379,7 @@ describe('ONNX vision routing (issue #93)', () => {
     expect(cloudAnalyze).toHaveBeenCalledTimes(4);
   });
 
-  it.each(['LOW_CONFIDENCE', 'NO_CATALOG_MATCH'])(
+  it.each(['LOW_CONFIDENCE', 'NO_CATALOG_MATCH', 'SPECIES_UNKNOWN'])(
     'falls back to cloud when ONNX abstains with %s',
     async (retakeReason) => {
       const onnxAnalyze = vi

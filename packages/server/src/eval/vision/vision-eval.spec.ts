@@ -123,18 +123,21 @@ describe('vision eval harness (#93 T5)', () => {
         JSON.stringify({
           imageId: 'a',
           imagePath: 'a.png',
+          speciesId: 'CROP_RICE',
           split: 'test',
           expectedProfileId: 'profile-1',
         }),
         JSON.stringify({
           imageId: 'b',
           imagePath: 'b.png',
+          speciesId: 'CROP_RICE',
           split: 'test',
           expectedProfileId: 'profile-2',
         }),
         JSON.stringify({
           imageId: 'unknown',
           imagePath: 'a.png',
+          speciesId: 'CROP_RICE',
           split: 'test',
           expectedProfileId: null,
           isOutOfCatalog: true,

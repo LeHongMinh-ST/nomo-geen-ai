@@ -195,6 +195,20 @@ describe('OnnxVisionProvider', () => {
     });
   });
 
+  it('does not guess when nobody said which crop is in the photo', async () => {
+    const { provider } = makeProvider([0.95, 0.03, 0.01, 0.01]);
+    const { speciesId: _speciesId, ...input } = visionInput([
+      { mediaId: 'media-1', mime: 'image/png', data: pngImage },
+    ]);
+
+    expect(await provider.analyze(input)).toMatchObject({
+      providerAvailable: true,
+      needsRetake: true,
+      retakeReason: 'SPECIES_UNKNOWN',
+      candidates: [],
+    });
+  });
+
   it('returns needsRetake when no model class maps into the passed catalog', async () => {
     const { provider } = makeProvider([0.2, 0.15, 0.1, 0.55], {
       labelEntries: [
