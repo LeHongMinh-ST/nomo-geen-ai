@@ -153,6 +153,7 @@ describe('read aloud controller', () => {
 		const reader = createReadAloud(() => fakeClient(synthesizeSpeech));
 
 		const first = reader.toggle('ans-1', 'Câu một');
+		await vi.waitFor(() => expect(synthesizeSpeech).toHaveBeenCalledOnce());
 		await reader.toggle('ans-2', 'Câu hai');
 		expect(reader.activeId).toBe('ans-2');
 		expect(audioInstances).toHaveLength(1);
@@ -232,5 +233,58 @@ describe('read aloud controller', () => {
 		reader.stop();
 		expect(reader.error).toBe('');
 		expect(reader.activeId).toBeNull();
+	});
+
+	describe('đọc bài còn đang được viết', () => {
+		const setup = () => {
+			const synthesizeSpeech = vi.fn().mockResolvedValue(speechResponse());
+			const reader = createReadAloud(() => fakeClient(synthesizeSpeech));
+			const said = () => synthesizeSpeech.mock.calls.map(([body]) => body.text);
+			return { reader, said };
+		};
+		const endClip = () => audioInstances.at(-1)?.onended?.();
+
+		it('đọc ngay câu đầu, có thêm chữ thì đọc tiếp, không lặp lại', async () => {
+			const { reader, said } = setup();
+			await reader.follow('a', 'Câu một.');
+			expect(reader.status).toBe('playing');
+			await reader.follow('a', 'Câu một. Câu hai.');
+			expect(said()).toEqual(['Câu một.', 'Câu hai.']);
+			endClip();
+			await vi.waitFor(() => expect(audioInstances).toHaveLength(2));
+
+			// Đọc kịp chữ thì chờ, vẫn là đang đọc.
+			endClip();
+			expect(reader.speaking('a')).toBe(true);
+			await reader.follow('a', 'Câu một. Câu hai. Câu ba.', true);
+			await vi.waitFor(() => expect(audioInstances).toHaveLength(3));
+			expect(said()).toEqual(['Câu một.', 'Câu hai.', 'Câu ba.']);
+			endClip();
+			expect(reader.status).toBe('idle');
+		});
+
+		it('kết thúc khi bản cuối không có gì thêm', async () => {
+			const { reader } = setup();
+			await reader.follow('a', 'Câu một.');
+			endClip();
+			await reader.follow('a', 'Câu một.', true);
+			expect(reader.status).toBe('idle');
+		});
+
+		it('người dùng đã bấm dừng thì không tự đọc lại', async () => {
+			const { reader, said } = setup();
+			await reader.follow('a', 'Câu một.');
+			reader.stop();
+			await reader.follow('a', 'Câu một. Câu hai.', true);
+			expect(said()).toEqual(['Câu một.']);
+			expect(reader.status).toBe('idle');
+		});
+
+		it('đọc bản mới khi câu trả lời bị thay hẳn', async () => {
+			const { reader, said } = setup();
+			await reader.follow('a', 'Câu một.');
+			await reader.follow('a', 'Chưa có dữ liệu.', true);
+			expect(said()).toEqual(['Câu một.', 'Chưa có dữ liệu.']);
+		});
 	});
 });

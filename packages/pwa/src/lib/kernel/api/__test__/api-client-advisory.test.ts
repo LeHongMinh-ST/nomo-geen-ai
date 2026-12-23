@@ -118,4 +118,64 @@ describe('API client advisory + speech', () => {
 		expect(new URL(requests[0]?.url ?? '').pathname).toBe('/api/v1/speech/tts');
 		expect(await requests[0]?.json()).toEqual({ text: 'Xin chào' });
 	});
+
+	describe('câu trả lời hiện dần', () => {
+		const stream = (parts: string[]) => {
+			const bytes = new TextEncoder().encode(parts.join(''));
+			return new Response(
+				new ReadableStream({
+					start(controller) {
+						// Cắt giữa sự kiện và giữa chữ có dấu.
+						for (let at = 0; at < bytes.length; at += 11) {
+							controller.enqueue(bytes.slice(at, at + 11));
+						}
+						controller.close();
+					},
+				}),
+				{ headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+			);
+		};
+		const event = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+		const send = async (response: Response) => {
+			const partials: string[] = [];
+			const fetchImpl = vi.fn(async (_request: Request) => response);
+			const client = createApiClient({ baseUrl: BASE_URL, fetchImpl });
+			const result = client.sendAssistantMessage({ text: 'Hỏi' }, (text) => partials.push(text));
+			return { result, partials, fetchImpl };
+		};
+
+		it('báo từng phần rồi trả bản cuối', async () => {
+			const done = { kind: 'ANSWER', conversationId: 'conv-1' };
+			const { result, partials, fetchImpl } = await send(
+				stream([
+					event({ type: 'partial', text: 'Tưới sáng sớm.' }),
+					event({ type: 'partial', text: 'Tưới sáng sớm. Tránh trưa.' }),
+					event({ type: 'done', response: done }),
+				]),
+			);
+			expect(await result).toEqual(done);
+			expect(partials).toEqual(['Tưới sáng sớm.', 'Tưới sáng sớm. Tránh trưa.']);
+			const request = fetchImpl.mock.calls[0]?.[0];
+			expect(request?.headers.get('accept')).toBe('text/event-stream');
+			expect(request?.headers.get('authorization')).toBe('Bearer access-1');
+		});
+
+		it('máy chủ chưa hỗ trợ thì vẫn đọc câu trả lời thường', async () => {
+			const { result, partials } = await send(jsonResponse({ kind: 'ANSWER' }));
+			expect(await result).toEqual({ kind: 'ANSWER' });
+			expect(partials).toEqual([]);
+		});
+
+		it('lỗi trong lúc trả lời và đứt mạng đều thành lỗi rõ ràng', async () => {
+			const closed = await send(
+				stream([event({ type: 'error', error: { statusCode: 400, code: 'CONVERSATION_CLOSED' } })]),
+			);
+			await expect(closed.result).rejects.toMatchObject({
+				code: 'CONVERSATION_CLOSED',
+				status: 400,
+			});
+			const cut = await send(stream([event({ type: 'partial', text: 'Tưới.' })]));
+			await expect(cut.result).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+		});
+	});
 });

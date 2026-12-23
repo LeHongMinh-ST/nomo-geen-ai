@@ -29,6 +29,8 @@
 	interface Props {
 		captureSessionId: string;
 		answerText?: string;
+		/** Đổi khi một câu nói sau đó có thể đã lưu hoặc hủy bản nháp này. */
+		revision?: string;
 		/** Injectable API client for tests; defaults to the shared kernel client. */
 		client?: ApiClient;
 		onConfirmed?: () => void;
@@ -45,6 +47,7 @@
 	let {
 		captureSessionId,
 		answerText,
+		revision,
 		client = api,
 		onConfirmed,
 		onAsk,
@@ -119,6 +122,10 @@
 
 	onMount(() => {
 		void loadSession();
+	});
+
+	$effect(() => {
+		if (revision) untrack(() => void reloadDraft());
 	});
 
 	async function confirmDraft(): Promise<void> {

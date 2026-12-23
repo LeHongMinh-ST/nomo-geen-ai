@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import {
 	API_BASE_URL,
+	assistantBody,
 	isApiResponse,
 	openVoiceAssistant,
 	registerAccount,
@@ -117,7 +118,7 @@ test.describe('Offline outbox cho hội thoại /voice', () => {
 		await page.getByRole('alert').getByRole('button', { name: 'Thử lại' }).click();
 		const retryResponse = await retryPromise;
 		expect(retryResponse.status()).toBe(200);
-		expect((await retryResponse.json()).kind).toBe('CLARIFY');
+		expect((await assistantBody<{ kind: string }>(retryResponse)).kind).toBe('CLARIFY');
 		await expect(page.getByText('Trợ lý cần hỏi thêm')).toBeVisible();
 		expect(await listFarmEvents(request, token)).toHaveLength(0);
 
@@ -125,7 +126,7 @@ test.describe('Offline outbox cho hội thoại /voice', () => {
 			isApiResponse(response, '/assistant/messages', 'POST'),
 		);
 		await page.getByRole('button', { name: 'Cải ngọt' }).click();
-		expect((await (await proposalPromise).json()).kind).toBe('PROPOSAL');
+		expect((await assistantBody<{ kind: string }>(await proposalPromise)).kind).toBe('PROPOSAL');
 		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
 		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
 		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible({ timeout: 15_000 });

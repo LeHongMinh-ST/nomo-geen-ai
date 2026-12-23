@@ -88,6 +88,20 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 	return new Blob([buffer], { type: 'audio/wav' });
 }
 
+/** Đủ cho nhận dạng giọng nói; file nhẹ bằng 1/3 bản 48 kHz của mic. */
+const ASR_SAMPLE_RATE = 16_000;
+/** Im lặng chừng này sau khi đã nghe tiếng nói thì coi như nói xong. */
+const SILENCE_STOP_MS = 1200;
+
+/** decodeAudioData tự đổi về tần số của context; trình duyệt cũ không nhận thì giữ nguyên. */
+function decodingContext(AudioCtx: typeof AudioContext): AudioContext {
+	try {
+		return new AudioCtx({ sampleRate: ASR_SAMPLE_RATE });
+	} catch {
+		return new AudioCtx();
+	}
+}
+
 async function toWavBlob(blob: Blob): Promise<Blob> {
 	if (blob.type === 'audio/wav') return blob;
 	const scope = globalThis as unknown as {
@@ -98,7 +112,7 @@ async function toWavBlob(blob: Blob): Promise<Blob> {
 	if (!AudioCtx) return blob;
 	let context: AudioContext | undefined;
 	try {
-		context = new AudioCtx();
+		context = decodingContext(AudioCtx);
 		const decoded = await context.decodeAudioData(await blob.arrayBuffer());
 		return encodeWav(decoded.getChannelData(0), decoded.sampleRate);
 	} catch {
@@ -207,7 +221,7 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 				}
 				if (!heardSpeech) return;
 				if (silentSince === 0) silentSince = Date.now();
-				if (Date.now() - silentSince >= 2000) stopRecorder();
+				if (Date.now() - silentSince >= SILENCE_STOP_MS) stopRecorder();
 			}, 100);
 			audioContext = context;
 		} catch {

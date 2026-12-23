@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { API_BASE_URL, isApiResponse, openVoiceAssistant, sendAssistantMessage } from '../helpers';
+import {
+	API_BASE_URL,
+	isApiResponse,
+	openVoiceAssistant,
+	assistantBody as readAssistantBody,
+	sendAssistantMessage,
+} from '../helpers';
 
 async function apiList<T>(request: APIRequestContext, token: string, path: string): Promise<T> {
 	const response = await request.get(`${API_BASE_URL}${path}`, {
@@ -176,7 +182,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		expect((await uploadResponse.json()).transcript).toBe('Hôm nay trồng 1 luống cải ngọt');
 		const assistantResponse = await assistantPromise;
 		expect(assistantResponse.status()).toBe(200);
-		const assistantBody = (await assistantResponse.json()) as {
+		const assistantBody = (await readAssistantBody(assistantResponse)) as {
 			kind: string;
 			captureSessionId?: string;
 		};
@@ -245,7 +251,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		await page.getByRole('button', { name: 'Cải ngọt' }).click();
 		const proposalResponse = await proposalPromise;
 		expect(proposalResponse.status()).toBe(200);
-		const proposalBody = (await proposalResponse.json()) as { kind: string }; // proposal
+		const proposalBody = await readAssistantBody<{ kind: string }>(proposalResponse); // proposal
 		expect(proposalBody.kind).toBe('PROPOSAL');
 
 		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();

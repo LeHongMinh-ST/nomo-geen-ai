@@ -37,6 +37,20 @@ export interface AssistantTurn {
 	answerId?: string;
 	diagnosis?: DiagnosisTurnState;
 	createdAt?: string;
+	/** Câu trả lời đang được viết, còn dài thêm. */
+	partial?: boolean;
+}
+
+/** Phần câu trả lời đã qua kiểm tra trong lúc AI còn đang viết tiếp. */
+export function partialAnswerTurn(id: string, text: string, question: string): AssistantTurn {
+	return {
+		id,
+		role: 'assistant',
+		kind: 'ANSWER',
+		text,
+		answer: answerDataFromParts(text, 'GROUNDED', [], question),
+		partial: true,
+	};
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -88,7 +102,10 @@ function answerDataFromParts(
 		conclusion,
 		...(answerKind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		disclaimer: advisoryCopy.disclaimers[answerKind],
+		// "Đã lưu vào hồ sơ." là lời của hệ thống, không dựa trên nguồn nào.
+		...(answerKind === 'GROUNDED' && sources.length === 0
+			? {}
+			: { disclaimer: advisoryCopy.disclaimers[answerKind] }),
 	};
 }
 

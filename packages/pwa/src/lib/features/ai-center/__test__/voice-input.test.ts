@@ -246,6 +246,52 @@ describe('AI Center voice input', () => {
 		expect(view.getUint32(40, true)).toBe(6);
 	});
 
+	it('tự dừng sau 1,2 giây im lặng và gửi bản ghi 16 kHz', async () => {
+		vi.useFakeTimers();
+		let level = 128;
+		class FakeAudioContext {
+			sampleRate: number;
+			constructor(options?: { sampleRate?: number }) {
+				this.sampleRate = options?.sampleRate ?? 48_000;
+			}
+			createMediaStreamSource = () => ({ connect: () => {} });
+			createAnalyser = () => ({
+				fftSize: 0,
+				getByteTimeDomainData: (data: Uint8Array) => data.fill(level),
+			});
+			decodeAudioData = async () => ({
+				sampleRate: this.sampleRate,
+				getChannelData: () => new Float32Array(this.sampleRate),
+			});
+			close = async () => {};
+		}
+		vi.stubGlobal('AudioContext', FakeAudioContext);
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
+		stubUserMedia(
+			vi.fn().mockResolvedValue({
+				getTracks: () => [{ stop: vi.fn() }],
+				getAudioTracks: () => [{}],
+			}),
+		);
+		const transcribe = vi.fn().mockResolvedValue({ transcript: 'Xin chào' });
+		const voice = createVoiceInput({ transcribe, onTranscript: vi.fn() });
+		try {
+			await voice.start();
+			level = 160;
+			await vi.advanceTimersByTimeAsync(300);
+			level = 128;
+			await vi.advanceTimersByTimeAsync(1100);
+			expect(voice.status).toBe('recording');
+			await vi.advanceTimersByTimeAsync(300);
+			expect(voice.status).not.toBe('recording');
+		} finally {
+			vi.useRealTimers();
+		}
+		await vi.waitFor(() => expect(transcribe).toHaveBeenCalledOnce());
+		const sent = transcribe.mock.calls[0]?.[0] as Blob;
+		expect(new DataView(await sent.arrayBuffer()).getUint32(24, true)).toBe(16_000);
+	});
+
 	it('surfaces a clear message for an empty transcript', async () => {
 		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));

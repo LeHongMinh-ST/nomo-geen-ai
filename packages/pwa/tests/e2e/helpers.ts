@@ -108,6 +108,18 @@ export async function openVoiceAssistant(page: Page, question?: string): Promise
 	await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 }
 
+/** The final assistant response, whether it came whole or as an event stream. */
+export async function assistantBody<T>(response: Response): Promise<T> {
+	const text = await response.text();
+	if (!response.headers()['content-type']?.includes('text/event-stream')) {
+		return JSON.parse(text) as T;
+	}
+	const last = text.trim().split('\n\n').at(-1) ?? '';
+	const event = JSON.parse(last.replace(/^data: /, '')) as { type: string; response?: T };
+	if (event.type !== 'done') throw new Error(`Assistant stream ended with ${last}`);
+	return event.response as T;
+}
+
 /** Send a text message from either the listening or answer stage of /voice. */
 export async function sendAssistantMessage(
 	page: Page,
@@ -131,7 +143,7 @@ export async function sendAssistantMessage(
 	);
 	await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).first().click();
 	const response = await responsePromise;
-	return { response, body: (await response.json()) as E2eAssistantBody };
+	return { response, body: await assistantBody<E2eAssistantBody>(response) };
 }
 
 /** Photo diagnosis lives inside /voice; the footer scan button appears in answer stage. */

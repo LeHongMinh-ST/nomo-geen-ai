@@ -85,7 +85,7 @@ export const aiCenterCopy = {
 	},
 	proposal: {
 		unsaved: 'Chưa lưu',
-		unsavedHint: 'Chỉ lưu khi bạn bấm “Đúng, lưu”.',
+		unsavedHint: 'Chỉ lưu khi bạn bấm “Đúng, lưu” hoặc nói “lưu”.',
 		saved: 'Đã lưu',
 		savedHint: 'Dữ liệu đã được lưu sau khi bạn xác nhận.',
 		savedSpeech: 'Đã lưu vào hồ sơ.',
@@ -111,7 +111,7 @@ export const aiCenterCopy = {
 		readAloudIntro: 'Đề xuất từ trợ lý',
 		/** Câu tự đọc khi thẻ vừa hiện hoặc vừa sửa xong. */
 		spokenPrompt: (summary: string) =>
-			`${summary} Nếu đúng, bạn bấm Đúng, lưu. Nếu chưa đúng, bạn bấm Sửa.`,
+			`${summary} Nếu đúng, bạn bấm Đúng, lưu hoặc nói đồng ý. Nếu chưa đúng, bạn nói luôn chỗ cần sửa.`,
 	},
 	citations: {
 		source: (label: string) => `Nguồn ${label}`,

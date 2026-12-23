@@ -39,6 +39,42 @@ const groundedAnswer: AssistantResponse = {
 };
 
 describe('AI Center controller', () => {
+	it('shows the answer while it is being written, then completes the same card', async () => {
+		const finished = Promise.withResolvers<AssistantResponse>();
+		const send = vi.fn((_body: unknown, onPartial?: (text: string) => void) => {
+			onPartial?.('Bắt sâu bằng tay.');
+			return finished.promise;
+		});
+		const controller = createAiCenterController(fakeClient({ sendAssistantMessage: send }));
+		const reply = controller.sendMessage('Sâu tơ xử lý thế nào?');
+
+		const partial = controller.turns.at(-1);
+		expect(partial).toMatchObject({
+			partial: true,
+			kind: 'ANSWER',
+			answer: { conclusion: 'Bắt sâu bằng tay.' },
+		});
+		expect(controller.sending).toBe(true);
+
+		finished.resolve(groundedAnswer);
+		const turn = await reply;
+		expect(controller.turns).toHaveLength(2);
+		expect(turn?.id).toBe(partial?.id);
+		expect(turn?.partial).toBeUndefined();
+		expect(turn?.answerId).toBe('ans-1');
+	});
+
+	it('drops a half-written answer when the connection breaks', async () => {
+		const send = vi.fn(async (_body: unknown, onPartial?: (text: string) => void) => {
+			onPartial?.('Bắt sâu bằng tay.');
+			throw new TypeError('network');
+		});
+		const controller = createAiCenterController(fakeClient({ sendAssistantMessage: send }));
+		expect(await controller.sendMessage('Sâu tơ xử lý thế nào?')).toBeNull();
+		expect(controller.turns).toEqual([]);
+		expect(controller.error).not.toBe('');
+	});
+
 	it('maps ANSWER with sources, disclaimer and keeps conversationId across turns', async () => {
 		const send = vi
 			.fn()

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, StatusEdge, Toast } from '#lib/components';
-	import { AiAnswerCard, type AiAnswerData, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
+	import { AiAnswerCard, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup, takeCapturedPhoto } from '#lib/features/capture';
 	import {
@@ -13,7 +13,7 @@
 		revokePreviewUrl,
 	} from '#lib/features/diagnosis';
 	import { VoiceWaveform } from '#lib/features/voice';
-	import { type ApiClient, api } from '#lib/kernel/api';
+	import { type ApiClient, type AssistantModality, api } from '#lib/kernel/api';
 	import { goBack, goBackTo } from '#lib/kernel/navigation/app-navigation';
 	import { isNavigatorOnline } from '#lib/offline';
 	import { goto } from '$app/navigation';
@@ -21,7 +21,6 @@
 	import { page } from '$app/state';
 	import { aiCenterCopy, aiCenterRoutes } from '../ai-center-constants';
 	import { createAiCenterController } from '../ai-center-controller.svelte';
-	import { answerRevealTotal, visibleAnswerData } from '../answer-reveal';
 	import {
 		type AssistantTurn,
 		blockedDescription,
@@ -51,9 +50,6 @@
 		(typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined');
 	const greetingId = 'greeting';
 	let preferBrowserSpeech = $state(false);
-	let answerReveal = $state<{ turnId: string; total: number; visible: number } | null>(null);
-	let revealWaitTimer: ReturnType<typeof setTimeout> | null = null;
-	let revealTypeTimer: ReturnType<typeof setTimeout> | null = null;
 	const voiceInput = createVoiceInput({
 		transcribe: (blob) => apiClient.transcribeAudio(blob),
 		onInterim: (transcript) => {
@@ -61,13 +57,14 @@
 		},
 		preferBrowserSpeech: () => preferBrowserSpeech,
 		onTranscript: (transcript) => {
-			question = transcript;
-			return sendText(transcript, 'VOICE');
+			// Không chờ câu trả lời: mic phải nói tiếp được trong lúc AI đang nghĩ.
+			void sendText(transcript, 'VOICE');
 		},
 	});
 
 	let stage = $state<'listening' | 'answer'>('listening');
 	let question = $state('');
+	let waiting = $state<Array<{ text: string; modality: AssistantModality }>>([]);
 	let draft = $state('');
 	let typing = $state(false);
 	let followUp = $state('');
@@ -172,52 +169,23 @@
 		});
 	});
 
+	// Câu nói trong lúc AI đang trả lời được giữ lại, gửi ngay khi trả lời xong.
 	$effect(() => {
-		const reveal = answerReveal;
-		if (!reveal || reveal.visible >= reveal.total) return;
-		const active = readAloud.activeId === reveal.turnId;
-		const status = readAloud.status;
-		const progress = readAloud.progress;
-		if (active && status === 'playing') {
-			if (progress > 0) {
-				if (revealWaitTimer) {
-					clearTimeout(revealWaitTimer);
-					revealWaitTimer = null;
-				}
-				const target = Math.min(reveal.total, Math.ceil(reveal.total * progress));
-				if (target > reveal.visible) answerReveal = { ...reveal, visible: target };
-				return;
-			}
-			if (!revealWaitTimer && !revealTypeTimer) {
-				revealWaitTimer = setTimeout(() => {
-					revealWaitTimer = null;
-					const current = answerReveal;
-					if (
-						current &&
-						current.turnId === reveal.turnId &&
-						current.visible < current.total &&
-						readAloud.activeId === reveal.turnId &&
-						readAloud.status === 'playing' &&
-						readAloud.progress === 0
-					) {
-						revealRemainingAnimated(reveal.turnId);
-					}
-				}, 800);
-			}
-			return;
-		}
-		if (!active && status === 'idle') {
-			if (readAloud.error) {
-				if (revealWaitTimer) {
-					clearTimeout(revealWaitTimer);
-					revealWaitTimer = null;
-				}
-				revealRemainingAnimated(reveal.turnId);
-			} else if (reveal.visible < reveal.total) {
-				clearRevealTimers();
-				answerReveal = { ...reveal, visible: reveal.total };
-			}
-		}
+		if (controller.sending || controller.error) return;
+		const [next, ...rest] = waiting;
+		if (!next) return;
+		waiting = rest;
+		void untrack(() => sendText(next.text, next.modality));
+	});
+
+	// AI viết xong câu nào đọc luôn câu đó.
+	$effect(() => {
+		const last = controller.turns.at(-1);
+		if (!last?.partial) return;
+		const speech = turnSpeechText(last);
+		untrack(() => {
+			if (canAutoRead()) void readAloud.follow(last.id, speech);
+		});
 	});
 
 	// Ảnh chẩn đoán có kết quả sau vài giây: đọc khi ca vừa rời trạng thái đang xử lý.
@@ -267,7 +235,6 @@
 	onDestroy(() => {
 		window.removeEventListener('online', handleOnline);
 		window.removeEventListener('offline', handleOffline);
-		stopAnswerReveal();
 		readAloud.stop();
 		voiceInput.cancel();
 		revokePreviewUrl(photoPreviewUrl);
@@ -278,62 +245,23 @@
 		void readAloud.toggle(greetingId, aiCenterCopy.greetingSpeech);
 	}
 
-	function clearRevealTimers(): void {
-		if (revealWaitTimer) {
-			clearTimeout(revealWaitTimer);
-			revealWaitTimer = null;
-		}
-		if (revealTypeTimer) {
-			clearTimeout(revealTypeTimer);
-			revealTypeTimer = null;
-		}
-	}
-
-	function stopAnswerReveal(): void {
-		clearRevealTimers();
-		answerReveal = null;
-	}
-
-	function revealRemainingAnimated(turnId: string): void {
-		if (revealTypeTimer) return;
-		const step = (): void => {
-			revealTypeTimer = null;
-			const current = answerReveal;
-			if (!current || current.turnId !== turnId || current.visible >= current.total) return;
-			const increment = Math.max(1, Math.ceil(current.total / 60));
-			const nextVisible = Math.min(current.total, current.visible + increment);
-			answerReveal = { ...current, visible: nextVisible };
-			if (nextVisible < current.total) revealTypeTimer = setTimeout(step, 24);
-		};
-		step();
-	}
-
 	function startAnswerNarration(turn: AssistantTurn | null): void {
-		stopAnswerReveal();
 		if (!turn || !canAutoRead()) return;
 		const speech = turnSpeechText(turn);
-		if (!speech.trim()) return;
-		if (turn.kind === 'ANSWER' && turn.answer) {
-			const total = answerRevealTotal(turn.answer);
-			if (total > 0) answerReveal = { turnId: turn.id, total, visible: 0 };
-		}
-		void readAloud.say(turn.id, speech);
+		if (speech.trim()) void readAloud.follow(turn.id, speech, true);
 	}
 
-	/** Tự đọc khi người dùng bật "Đọc to câu trả lời" và mic không đang thu tiếng. */
+	/** Tự đọc khi người dùng bật "Đọc to câu trả lời" và họ không đang nói câu khác. */
 	function canAutoRead(): boolean {
-		return authState.session?.household.voiceEnabled !== false && !recording;
+		return (
+			authState.session?.household.voiceEnabled !== false &&
+			voiceInput.status === 'idle' &&
+			waiting.length === 0
+		);
 	}
 
 	function announce(id: string, speech: string): void {
 		if (canAutoRead()) void readAloud.say(id, speech);
-	}
-
-	function answerCardData(turn: AssistantTurn): AiAnswerData | undefined {
-		if (!turn.answer) return undefined;
-		const reveal = answerReveal;
-		if (!reveal || reveal.turnId !== turn.id) return turn.answer;
-		return visibleAnswerData(turn.answer, reveal.visible);
 	}
 
 	function toggleProposalRead(turn: AssistantTurn, speech: string): void {
@@ -342,26 +270,24 @@
 
 	function toggleAnswerRead(turn: AssistantTurn): void {
 		if (!turn.answer) return;
-		const reveal = answerReveal;
-		if (reveal && reveal.turnId === turn.id && reveal.visible < reveal.total) {
-			clearRevealTimers();
-			answerReveal = { ...reveal, visible: reveal.total };
-		}
 		void readAloud.toggle(turn.id, turnSpeechText(turn));
 	}
 
 	async function sendText(
 		value: string,
-		modality: 'TEXT' | 'VOICE' | 'CHIP' = 'TEXT',
+		modality: AssistantModality = 'TEXT',
 	): Promise<void> {
 		const text = value.trim();
-		if (!text || controller.sending) return;
+		if (!text) return;
 		question = '';
 		draft = '';
 		typing = false;
+		if (controller.sending) {
+			waiting = [...waiting, { text, modality }];
+			return;
+		}
 		voiceInput.clearError();
 		readAloud.stop();
-		stopAnswerReveal();
 		stage = 'answer';
 		await narrate(controller.sendMessage(text, modality));
 	}
@@ -369,8 +295,8 @@
 	async function narrate(reply: Promise<AssistantTurn | null>): Promise<void> {
 		readAloud.stop();
 		const turn = await reply;
-		// Lỗi trả về null và đã được đọc cùng thông báo lỗi.
-		if (turn) startAnswerNarration(turn);
+		// Lỗi trả về null và đã được đọc cùng thông báo lỗi; câu kế đã gửi thì không đọc câu cũ.
+		if (turn && !controller.sending) startAnswerNarration(turn);
 	}
 
 	function submitTyped(): void {
@@ -427,8 +353,8 @@
 	function startNewConversation(): void {
 		voiceInput.cancel();
 		voiceInput.clearError();
-		stopAnswerReveal();
 		readAloud.stop();
+		waiting = [];
 		controller.startNewConversation();
 		question = '';
 		draft = '';
@@ -451,6 +377,25 @@
 		if (!selected) return;
 		const option = turn.clarification?.options.find((item) => item.value === selected);
 		void narrate(controller.chooseClarification(option ?? { value: selected, label: selected }));
+	}
+
+	/** Nói "không phải…" tạo thẻ mới cho cùng bản nháp; chỉ thẻ cuối còn bấm được. */
+	function isCurrentProposal(turn: AssistantTurn): boolean {
+		return (
+			controller.turns.findLast(
+				(item) => item.kind === 'PROPOSAL' && item.captureSessionId === turn.captureSessionId,
+			)?.id === turn.id
+		);
+	}
+
+	/** Câu trả lời sau thẻ về cùng bản nháp: có thể vừa lưu hoặc hủy bằng lời. */
+	function proposalRevision(turn: AssistantTurn): string | undefined {
+		const later = controller.turns.findLast(
+			(item) => item.kind === 'ANSWER' && item.captureSessionId === turn.captureSessionId,
+		);
+		return later && controller.turns.indexOf(later) > controller.turns.indexOf(turn)
+			? later.id
+			: undefined;
 	}
 
 	function deferClarify(turn: AssistantTurn): void {
@@ -477,7 +422,7 @@
 	async function selectConversation(item: { id: string }): Promise<void> {
 		failedConversationId = null;
 		openingId = item.id;
-		stopAnswerReveal();
+		waiting = [];
 		readAloud.stop();
 		voiceInput.cancel();
 		const opened = await controller.openConversation(item.id);
@@ -570,6 +515,23 @@
 		void goto(`${resolve(aiCenterRoutes.diagnosis)}?case=${encodeURIComponent(caseId)}`);
 	}
 </script>
+
+{#snippet userBubble(text: string, modality?: string)}
+	<div
+		data-user-turn
+		style="align-self:flex-end;max-width:300px;padding:10px 15px 12px;border-radius:20px 20px 6px 20px;background:#1E8B3C;color:#FFFFFF;font-size:16px;line-height:24px;box-sizing:border-box;"
+	>
+		<span
+			style="display:flex;align-items:center;gap:4px;font-size:12px;opacity:0.85;"
+		>
+			{#if modality === 'VOICE'}
+				<NgIcon name="mic" size={13} stroke="#FFFFFF" strokeWidth={2} />
+			{/if}
+			{modality === 'VOICE' ? screenCopy.userVoice : screenCopy.userAsk}
+		</span>
+		{text}
+	</div>
+{/snippet}
 
 {#snippet listenButton(turn: AssistantTurn)}
 	{#if readAloudSupported && turnSpeechText(turn)}
@@ -872,20 +834,7 @@
 				{/if}
 				{#each controller.turns as turn (turn.id)}
 					{#if turn.role === 'user'}
-						<div
-							data-user-turn
-							style="align-self:flex-end;max-width:300px;padding:10px 15px 12px;border-radius:20px 20px 6px 20px;background:#1E8B3C;color:#FFFFFF;font-size:16px;line-height:24px;box-sizing:border-box;"
-						>
-							<span
-								style="display:flex;align-items:center;gap:4px;font-size:12px;opacity:0.85;"
-							>
-								{#if turn.modality === 'VOICE'}
-									<NgIcon name="mic" size={13} stroke="#FFFFFF" strokeWidth={2} />
-								{/if}
-								{turn.modality === 'VOICE' ? screenCopy.userVoice : screenCopy.userAsk}
-							</span>
-							{turn.text}
-						</div>
+						{@render userBubble(turn.text, turn.modality)}
 					{:else if turn.diagnosis}
 						<DiagnosisTurnCard
 							turn={turn}
@@ -926,14 +875,16 @@
 							</div>
 						{/if}
 						<AiAnswerCard
-							data={answerCardData(turn)}
+							data={turn.answer}
 							speaking={readAloud.speaking(turn.id)}
+							partial={turn.partial}
 							variant="voice"
 							onReadAloud={() => toggleAnswerRead(turn)}
 							onFeedback={turn.answerId
 								? (value) => submitFeedback(turn, value)
 								: undefined}
 						/>
+						{#if !turn.partial}
 						<div style="display:flex;gap:10px;">
 							<button
 								type="button"
@@ -958,6 +909,7 @@
 								{screenCopy.saveToProfile}
 							</button>
 						</div>
+						{/if}
 					{:else if turn.kind === 'CLARIFY'}
 						<article
 							style="display:flex;flex-direction:column;gap:12px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
@@ -1004,18 +956,19 @@
 							{@render listenButton(turn)}
 						</article>
 					{:else if turn.kind === 'PROPOSAL'}
-						{#if turn.answer?.conclusion && !turn.captureSessionId}
+						{#if turn.answer?.conclusion && !(turn.captureSessionId && isCurrentProposal(turn))}
 							<p style="margin:0;padding:0 4px;font-size:15px;color:#10261A;">
 								{turn.answer.conclusion}
 							</p>
 						{/if}
-						{#if turn.captureSessionId}
+						{#if turn.captureSessionId && isCurrentProposal(turn)}
 							<ProposalCard
 								captureSessionId={turn.captureSessionId}
 								answerText={turn.text}
+								revision={proposalRevision(turn)}
 								{client}
 								onConfirmed={() => {
-									readAloud.stop();
+									if (readAloud.speaking(turn.id)) readAloud.stop();
 									controller.clearCaptureSession();
 									void refreshHousehold().catch(() => {});
 								}}
@@ -1026,7 +979,7 @@
 								onReadAloud={(speech) => toggleProposalRead(turn, speech)}
 								onAnnounce={(speech) => announce(turn.id, speech)}
 							/>
-						{:else}
+						{:else if !turn.captureSessionId}
 							<InlineBanner
 								tone="warn"
 								title={aiCenterCopy.proposal.unsaved}
@@ -1056,7 +1009,7 @@
 					{/if}
 				{/each}
 
-				{#if controller.sending}
+				{#if controller.sending && !controller.turns.at(-1)?.partial}
 					<div
 						style="display:flex;align-items:center;gap:12px;border-radius:22px;background:#FFFFFF;padding:16px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
 						role="status"
@@ -1066,6 +1019,9 @@
 						<span style="font-size:15px;color:#5F6F66;">{aiCenterCopy.processing}</span>
 					</div>
 				{/if}
+				{#each waiting as item, index (index)}
+					{@render userBubble(item.text, item.modality)}
+				{/each}
 			</main>
 
 			<footer

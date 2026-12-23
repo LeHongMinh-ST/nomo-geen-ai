@@ -10,11 +10,15 @@ export interface ReadAloudController {
 	readonly activeId: string | null;
 	readonly status: ReadAloudStatus;
 	readonly error: string;
-	readonly progress: number;
 	speaking(id?: string): boolean;
 	toggle(id: string, text: string): Promise<void>;
 	/** Start reading a piece of content regardless of whether it is already active. */
 	say(id: string, text: string): Promise<void>;
+	/**
+	 * Đọc bài còn đang được viết: gọi lại với bản dài hơn thì đọc tiếp phần mới,
+	 * `done` khi đã đủ. Người dùng đã bấm dừng thì không tự đọc lại.
+	 */
+	follow(id: string, text: string, done?: boolean): Promise<void>;
 	stop(): void;
 }
 
@@ -134,54 +138,38 @@ export function createReadAloud(
 	let activeId = $state<string | null>(null);
 	let status = $state<ReadAloudStatus>('idle');
 	let error = $state('');
-	let progress = $state(0);
 	let audio: HTMLAudioElement | null = null;
-	let progressFrame: number | null = null;
-	/** Phần của đoạn đang phát trong toàn bài, để `progress` chạy liền 0 → 1. */
-	let chunkRange = { start: 0, size: 1 };
+	let reading = newReading('', true);
+	/** Bài gần nhất được đọc theo kiểu nối dần. */
+	let followed = '';
 	let requestSeq = 0;
 	let ttsStatus: SpeechTtsStatusResponse | null = null;
 	let ttsStatusLoaded = false;
 
-	function stopProgressFrame(): void {
-		if (progressFrame !== null && typeof cancelAnimationFrame === 'function') {
-			cancelAnimationFrame(progressFrame);
-		}
-		progressFrame = null;
-	}
-
-	function updateAudioProgress(player: HTMLAudioElement, requestId: number): void {
-		if (audio !== player || requestId !== requestSeq) return;
-		const duration = player.duration;
-		if (Number.isFinite(duration) && duration > 0) {
-			const played = Math.min(1, player.currentTime / duration);
-			progress = Math.min(1, chunkRange.start + played * chunkRange.size);
-		}
-	}
-
-	function startProgressFrame(player: HTMLAudioElement, requestId: number): void {
-		if (progressFrame !== null || typeof requestAnimationFrame !== 'function') return;
-		if (!Number.isFinite(player.duration) || player.duration <= 0) return;
-		const tick = (): void => {
-			progressFrame = null;
-			if (audio !== player || requestId !== requestSeq) return;
-			updateAudioProgress(player, requestId);
-			if (audio === player && requestId === requestSeq) {
-				progressFrame = requestAnimationFrame(tick);
-			}
+	function newReading(content: string, done: boolean) {
+		return {
+			content,
+			/** false khi AI còn viết tiếp. */
+			done,
+			/** Số ký tự của `content` đã chia thành đoạn. */
+			queued: 0,
+			chunks: [] as string[],
+			clips: [] as Array<ReturnType<ApiClient['synthesizeSpeech']>>,
+			current: 0,
+			/** Đã đọc hết phần có sẵn, chờ chữ mới. */
+			waiting: false,
+			/** Giọng của trình duyệt chỉ đọc được khi đã đủ bài. */
+			browser: false,
+			synthesize: null as ((chunk: string) => ReturnType<ApiClient['synthesizeSpeech']>) | null,
 		};
-		progressFrame = requestAnimationFrame(tick);
 	}
 
 	function releaseAudio(): void {
-		stopProgressFrame();
 		if (!audio) return;
 		const current = audio;
 		audio = null;
 		current.onended = null;
 		current.onerror = null;
-		current.onloadedmetadata = null;
-		current.ontimeupdate = null;
 		current.pause();
 	}
 
@@ -200,7 +188,6 @@ export function createReadAloud(
 		stopBrowserSpeech();
 		activeId = null;
 		status = 'idle';
-		progress = 0;
 	}
 
 	function stop(): void {
@@ -307,10 +294,6 @@ export function createReadAloud(
 			utterance.lang = 'vi-VN';
 		}
 		utterance.rate = 1;
-		utterance.onboundary = (event) => {
-			if (requestId !== requestSeq || activeId !== id) return;
-			progress = Math.min(1, event.charIndex / Math.max(1, content.length));
-		};
 		utterance.onend = () => {
 			if (requestId !== requestSeq || activeId !== id) return;
 			finish();
@@ -330,19 +313,41 @@ export function createReadAloud(
 		return true;
 	}
 
+	function clip(index: number): ReturnType<ApiClient['synthesizeSpeech']> | undefined {
+		const chunk = reading.chunks[index];
+		if (!chunk || !reading.synthesize) return undefined;
+		if (!reading.clips[index]) {
+			reading.clips[index] = reading.synthesize(chunk);
+			// Lỗi của đoạn tải sẵn được báo khi tới lượt nó.
+			reading.clips[index].catch(() => {});
+		}
+		return reading.clips[index];
+	}
+
+	/** Chia phần chữ mới thành đoạn rồi đọc tiếp nếu đang chờ. */
+	function queueNewText(): void {
+		// Bỏ dấu câu nối giữa phần đã đọc và phần mới.
+		const fresh = reading.content.slice(reading.queued).replace(/^[\s.]+/, '');
+		reading.queued = reading.content.length;
+		if (fresh) reading.chunks.push(...speechChunks(fresh));
+		if (reading.waiting && reading.current < reading.chunks.length) {
+			reading.waiting = false;
+			void playChunk(reading.current, requestSeq);
+		} else if (status === 'playing') {
+			void clip(reading.current + 1);
+		}
+	}
+
 	/** Phát từ đoạn `index`; trả về khi đoạn đó bắt đầu phát, các đoạn sau tự nối tiếp. */
-	async function playChunks(
-		chunks: string[],
-		index: number,
-		synthesis: ReturnType<ApiClient['synthesizeSpeech']>,
-		synthesize: (chunk: string) => ReturnType<ApiClient['synthesizeSpeech']>,
-		requestId: number,
-	): Promise<void> {
+	async function playChunk(index: number, requestId: number): Promise<void> {
 		const fail = (cause?: unknown): void => {
 			if (requestId !== requestSeq) return;
 			finish();
 			error = cause instanceof Error && cause.message ? cause.message : PLAYBACK_ERROR;
 		};
+		reading.current = index;
+		const synthesis = clip(index);
+		if (!synthesis) return;
 		let url: string;
 		try {
 			url = resolveSpeechAudioUrl((await synthesis).audio.url);
@@ -351,27 +356,20 @@ export function createReadAloud(
 			return;
 		}
 		if (requestId !== requestSeq) return;
-		const next = chunks[index + 1];
-		// Tải sẵn đoạn kế trong lúc phát đoạn này; lỗi được báo khi tới lượt nó.
-		const upcoming = next ? synthesize(next) : null;
-		upcoming?.catch(() => {});
-		const total = chunks.join('').length;
-		chunkRange = {
-			start: chunks.slice(0, index).join('').length / total,
-			size: chunks[index].length / total,
-		};
+		// Tải sẵn đoạn kế trong lúc phát đoạn này.
+		void clip(index + 1);
 		releaseAudio();
 		const player = new Audio(url);
 		audio = player;
-		player.onloadedmetadata = () => {
-			updateAudioProgress(player, requestId);
-			startProgressFrame(player, requestId);
-		};
-		player.ontimeupdate = () => updateAudioProgress(player, requestId);
 		player.onended = () => {
 			if (audio !== player) return;
-			if (upcoming) void playChunks(chunks, index + 1, upcoming, synthesize, requestId);
-			else finish();
+			if (index + 1 < reading.chunks.length) void playChunk(index + 1, requestId);
+			else if (reading.done) finish();
+			else {
+				reading.current = index + 1;
+				reading.waiting = true;
+				status = 'loading';
+			}
 		};
 		player.onerror = () => {
 			if (audio === player) fail();
@@ -379,13 +377,12 @@ export function createReadAloud(
 		status = 'playing';
 		try {
 			await player.play();
-			startProgressFrame(player, requestId);
 		} catch {
 			fail();
 		}
 	}
 
-	async function play(id: string, text: string): Promise<void> {
+	async function start(id: string, text: string, done: boolean): Promise<void> {
 		stop();
 		const requestId = requestSeq;
 		const content = text.trim();
@@ -396,23 +393,28 @@ export function createReadAloud(
 		}
 		activeId = id;
 		status = 'loading';
-		progress = 0;
+		reading = newReading(content, done);
 		try {
 			const client = await resolveClient();
 			const useBrowser = browserSpeechScope() && (await prefersBrowserSpeech(client));
 			const backendVoice =
 				typeof client.getTtsStatus === 'function' ? await loadTtsStatus(client) : undefined;
+			if (requestId !== requestSeq) return;
 			if (useBrowser) {
+				if (!reading.done) {
+					reading.browser = true;
+					return;
+				}
+				if (await speakWithBrowser(id, reading.content, requestId)) return;
 				if (requestId !== requestSeq) return;
-				if (await speakWithBrowser(id, content, requestId)) return;
 			}
-			const chunks = speechChunks(content);
-			const synthesize = (chunk: string) =>
+			reading.synthesize = (chunk) =>
 				client.synthesizeSpeech({
 					text: chunk,
 					...(backendVoice ? { voice: backendVoice } : {}),
 				});
-			await playChunks(chunks, 0, synthesize(chunks[0]), synthesize, requestId);
+			queueNewText();
+			await playChunk(0, requestId);
 		} catch (cause) {
 			if (requestId !== requestSeq) return;
 			finish();
@@ -420,12 +422,34 @@ export function createReadAloud(
 		}
 	}
 
+	function say(id: string, text: string): Promise<void> {
+		return start(id, text, true);
+	}
+
+	async function follow(id: string, text: string, done = false): Promise<void> {
+		const content = text.trim();
+		if (!content) return;
+		if (followed !== id) {
+			followed = id;
+			return start(id, content, done);
+		}
+		if (activeId !== id) return;
+		// Câu trả lời bị thay hẳn (không qua được kiểm tra cuối): đọc bản mới.
+		if (!content.startsWith(reading.content)) return start(id, content, done);
+		reading.content = content;
+		reading.done = done;
+		if (reading.browser) return done ? start(id, content, true) : undefined;
+		if (!reading.synthesize) return;
+		queueNewText();
+		if (reading.waiting && done) finish();
+	}
+
 	async function toggle(id: string, text: string): Promise<void> {
 		if (activeId === id && status !== 'idle') {
 			stop();
 			return;
 		}
-		await play(id, text);
+		await say(id, text);
 	}
 
 	return {
@@ -438,15 +462,13 @@ export function createReadAloud(
 		get error() {
 			return error;
 		},
-		get progress() {
-			return progress;
-		},
 		speaking(id?: string) {
 			if (status === 'idle') return false;
 			return id === undefined ? activeId !== null : activeId === id;
 		},
 		toggle,
-		say: play,
+		say,
+		follow,
 		stop,
 	};
 }

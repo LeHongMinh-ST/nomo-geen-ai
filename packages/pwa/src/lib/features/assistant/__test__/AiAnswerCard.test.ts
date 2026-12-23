@@ -122,6 +122,16 @@ describe('AiAnswerCard', () => {
 		expect(getByRole('article').getAttribute('data-answer-kind')).toBe('FALLBACK');
 	});
 
+	it('chưa cho đánh giá khi câu trả lời còn đang viết', async () => {
+		const data = { answerKind: 'GROUNDED' as const, conclusion: 'Bắt sâu bằng tay.' };
+		const { queryByRole, rerender } = render(AiAnswerCard, {
+			props: { data, variant: 'voice', partial: true },
+		});
+		expect(queryByRole('button', { name: 'Hữu ích' })).toBeNull();
+		await rerender({ data, variant: 'voice', partial: false });
+		expect(queryByRole('button', { name: 'Hữu ích' })).not.toBeNull();
+	});
+
 	it('báo lỗi khi gửi phản hồi thất bại', async () => {
 		const onFeedback = vi.fn().mockRejectedValue(new Error('network'));
 		const { getByRole, findByText } = render(AiAnswerCard, {

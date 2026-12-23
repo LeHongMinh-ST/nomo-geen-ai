@@ -2,6 +2,8 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import {
 	API_BASE_URL,
+	assistantBody,
+	type E2eAssistantBody,
 	expectVoiceAssistant,
 	isApiResponse,
 	openVoiceAssistant,
@@ -259,7 +261,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		await page.getByRole('button', { name: 'Cải ngọt', exact: true }).click();
 		const nextResponse = await nextPromise;
 		expect(nextResponse.status()).toBe(200);
-		const nextBody = await nextResponse.json();
+		const nextBody = await assistantBody<E2eAssistantBody>(nextResponse);
 		expect(nextBody.kind).toBe('PROPOSAL');
 		expect(nextBody.conversationId).toBe(first.body.conversationId);
 		expect(nextBody.captureSessionId).toBe(first.body.captureSessionId);
@@ -304,7 +306,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		await page.getByRole('button', { name: 'Thử lại' }).click();
 		const retryResponse = await retryPromise;
 		expect(retryResponse.status()).toBe(200);
-		expect((await retryResponse.json()).kind).toBe('PROPOSAL');
+		expect((await assistantBody<E2eAssistantBody>(retryResponse)).kind).toBe('PROPOSAL');
 		await page.unroute('**/api/v1/assistant/messages');
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
 
@@ -778,7 +780,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		await page.getByRole('button', { name: 'Trả lời luôn', exact: true }).last().click();
 		const answerResponse = await answerPromise;
 		expect(answerResponse.status()).toBe(200);
-		const answer = (await answerResponse.json()) as {
+		const answer = (await assistantBody(answerResponse)) as {
 			kind: string;
 			captureSessionId?: string;
 			answer?: { answerKind?: string };

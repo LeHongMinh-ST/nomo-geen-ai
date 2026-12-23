@@ -13,6 +13,7 @@ import { aiCenterCopy } from './ai-center-constants';
 import {
 	type AssistantTurn,
 	mergeDiagnosisCasesIntoTurns,
+	partialAnswerTurn,
 	turnFromAssistantResponse,
 	turnsFromConversation,
 } from './assistant-conversation';
@@ -161,7 +162,20 @@ export function createAiCenterController(
 		error = '';
 		const requestId = ++sendSeq;
 		const priorTurns = turns;
-		turns = [...turns, { id: `pending-${requestId}`, role: 'user', text: value, modality }];
+		const pendingTurn: AssistantTurn = {
+			id: `pending-${requestId}`,
+			role: 'user',
+			text: value,
+			modality,
+		};
+		turns = [...turns, pendingTurn];
+		const partialId = `answer-${requestId}`;
+		let streamed = false;
+		const onPartial = (partial: string): void => {
+			if (disposed || requestId !== sendSeq) return;
+			streamed = true;
+			turns = [...priorTurns, pendingTurn, partialAnswerTurn(partialId, partial, value)];
+		};
 		if (!isOnline()) {
 			turns = priorTurns;
 			error = OFFLINE_MESSAGE;
@@ -186,7 +200,7 @@ export function createAiCenterController(
 			...(activeCaptureSessionId ? { captureSessionId: activeCaptureSessionId } : {}),
 		};
 		try {
-			const response = await client.sendAssistantMessage(body);
+			const response = await client.sendAssistantMessage(body, onPartial);
 			if (disposed || requestId !== sendSeq) return null;
 			conversationId = response.conversationId;
 			activeCaptureSessionId = response.captureSessionId ?? null;
@@ -197,7 +211,11 @@ export function createAiCenterController(
 				modality,
 				createdAt: new Date().toISOString(),
 			};
-			const assistantTurn = turnFromAssistantResponse(response, value);
+			const assistantTurn = {
+				...turnFromAssistantResponse(response, value),
+				// Giữ nguyên thẻ và giọng đọc đang chạy của phần đã hiện.
+				...(streamed ? { id: partialId } : {}),
+			};
 			turns = [...priorTurns, userTurn, assistantTurn];
 			lastAttempt = null;
 			return assistantTurn;

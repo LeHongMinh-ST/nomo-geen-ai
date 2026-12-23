@@ -109,7 +109,11 @@ export interface ApiClient {
 	getAsrStatus(): Promise<SpeechAsrStatusResponse>;
 	getTtsStatus(): Promise<SpeechTtsStatusResponse>;
 	synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse>;
-	sendAssistantMessage(body: SendAssistantMessageRequest): Promise<AssistantResponse>;
+	/** With `onPartial` the answer so far is reported while it is being written. */
+	sendAssistantMessage(
+		body: SendAssistantMessageRequest,
+		onPartial?: (text: string) => void,
+	): Promise<AssistantResponse>;
 	askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse>;
 	submitAdvisoryFeedback(
 		answerId: string,
@@ -210,6 +214,41 @@ async function buildMultipartUpload(
 		body: new Blob([head, bytes, tail], { type: contentType }),
 		contentType,
 	};
+}
+
+type AssistantStreamEvent =
+	| { type: 'partial'; text: string }
+	| { type: 'done'; response: AssistantResponse }
+	| { type: 'error'; error: unknown };
+
+async function readAssistantStream(
+	body: ReadableStream<Uint8Array>,
+	onPartial: (text: string) => void,
+): Promise<AssistantResponse> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	for (;;) {
+		let chunk: ReadableStreamReadResult<Uint8Array>;
+		try {
+			chunk = await reader.read();
+		} catch {
+			break;
+		}
+		if (chunk.done) break;
+		buffer += decoder.decode(chunk.value, { stream: true });
+		const events = buffer.split('\n\n');
+		buffer = events.pop() ?? '';
+		for (const raw of events) {
+			if (!raw.startsWith('data:')) continue;
+			const event = JSON.parse(raw.slice(5)) as AssistantStreamEvent;
+			if (event.type === 'done') return event.response;
+			if (event.type === 'error') throw apiErrorFromBody(event.error, 500);
+			if (event.type === 'partial') onPartial(event.text);
+		}
+	}
+	// Đứt mạng giữa chừng: báo như lỗi mạng để người dùng bấm thử lại.
+	throw toApiError(new TypeError('assistant stream ended early'));
 }
 
 function canonicalHouseholdLists(rawGoals: unknown, rawSensitiveGroups: unknown) {
@@ -647,8 +686,24 @@ export function createApiClient({
 		async synthesizeSpeech(body: SpeechSynthesisRequest): Promise<SpeechSynthesisResponse> {
 			return unwrap(client.POST('/speech/tts', { body }));
 		},
-		sendAssistantMessage(body: SendAssistantMessageRequest): Promise<AssistantResponse> {
-			return unwrap(client.POST('/assistant/messages', { body }));
+		async sendAssistantMessage(
+			body: SendAssistantMessageRequest,
+			onPartial?: (text: string) => void,
+		): Promise<AssistantResponse> {
+			if (!onPartial) return unwrap(client.POST('/assistant/messages', { body }));
+			const response = await apiFetch(
+				new Request(`${baseUrl}/assistant/messages`, {
+					method: 'POST',
+					credentials: 'include',
+					headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+					body: JSON.stringify(body),
+				}),
+			);
+			const streamed = response.headers.get('content-type')?.includes('text/event-stream');
+			if (!response.ok || !streamed || !response.body) {
+				return readResponse<AssistantResponse>(response);
+			}
+			return readAssistantStream(response.body, onPartial);
 		},
 		askAdvisoryQuestion(body: AskAdvisoryQuestionRequest): Promise<AskAdvisoryQuestionResponse> {
 			return unwrap(client.POST('/advisory/questions', { body }));

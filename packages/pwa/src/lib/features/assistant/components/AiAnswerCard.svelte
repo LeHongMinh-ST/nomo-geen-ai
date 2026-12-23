@@ -11,6 +11,8 @@
 		data?: AiAnswerData;
 		error?: string;
 		speaking?: boolean;
+		/** Câu trả lời còn đang viết: chưa cho đánh giá. */
+		partial?: boolean;
 		fallbackQuestions?: Array<string | SuggestedQuestion>;
 		onRetry?: () => void;
 		onFallbackSelect?: (question: SuggestedQuestion) => void;
@@ -25,6 +27,7 @@
 		data,
 		error,
 		speaking = false,
+		partial = false,
 		fallbackQuestions = [],
 		onRetry,
 		onFallbackSelect,
@@ -201,7 +204,7 @@
 				{/each}
 			</div>
 		{/if}
-		{@render feedbackRow()}
+		{#if !partial}{@render feedbackRow()}{/if}
 	{:else if data}
 		<div class="flex items-start gap-2.5">
 			<span class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-pill bg-white text-green-700 shadow-inset-ring">

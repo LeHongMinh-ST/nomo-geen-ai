@@ -376,4 +376,28 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		expect(secondBody.draftVersion).toBe(3);
 		expect(secondBody.idempotencyKey).not.toBe(firstBody.idempotencyKey);
 	});
+
+	it('shows the draft as saved once it was confirmed by voice', async () => {
+		const getCaptureSession = vi
+			.fn()
+			.mockResolvedValueOnce(householdSession())
+			.mockResolvedValue(householdSession({ state: 'DONE' }));
+		const onConfirmed = vi.fn();
+		const onAnnounce = vi.fn();
+		const props = {
+			captureSessionId: 'sess-hh',
+			client: fakeClient({ getCaptureSession }),
+			onConfirmed,
+			onAnnounce,
+		};
+		const { findByText, queryByRole, rerender } = render(ProposalCard, { props });
+		expect(await findByText('Chưa lưu')).toBeTruthy();
+
+		await rerender({ ...props, revision: 'answer-1' });
+		expect(await findByText('Đã lưu')).toBeTruthy();
+		expect(queryByRole('button', { name: 'Đúng, lưu' })).toBeNull();
+		expect(onConfirmed).toHaveBeenCalledOnce();
+		// The spoken answer already said so.
+		expect(onAnnounce).not.toHaveBeenCalled();
+	});
 });

@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { type E2eAssistantBody, isApiResponse, openVoiceAssistant } from '../helpers';
+import {
+	assistantBody,
+	type E2eAssistantBody,
+	isApiResponse,
+	openVoiceAssistant,
+} from '../helpers';
 
 async function askOnVoice(page: Page, question: string) {
 	const responsePromise = page.waitForResponse((response) =>
@@ -8,7 +13,7 @@ async function askOnVoice(page: Page, question: string) {
 	);
 	await openVoiceAssistant(page, question);
 	const response = await responsePromise;
-	const body = (await response.json()) as E2eAssistantBody;
+	const body = await assistantBody<E2eAssistantBody>(response);
 	return { response, body };
 }
 
