@@ -942,7 +942,7 @@
 						{/if}
 					{:else if turn.kind === 'CLARIFY'}
 						{@render readAnswerCard(turn)}
-						{#if turn.answer}
+						{#if turn.answer && (!turn.readAnswer || turn.answer.conclusion !== turn.readAnswer.conclusion)}
 							<AiAnswerCard
 								data={turn.answer}
 								speaking={readAloud.speaking(turn.id)}
@@ -981,7 +981,7 @@
 									onchange={(value) => chooseClarify(turn, value)}
 								/>
 							{/if}
-							{#if turn.captureSessionId}
+							{#if turn.captureSessionId && !turn.clarification?.options.some((option) => option.value === 'defer')}
 								<button
 									type="button"
 									class="ng-btn"

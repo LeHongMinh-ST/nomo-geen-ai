@@ -10,7 +10,7 @@ const ASKS_CALENDAR =
   /\blich\b(?: \S+){0,6} (?:gi|the nao|ra sao|nhu nao|nao|khong)\b|\b(?:xem|doc|cho biet) (?:\S+ )?lich\b/;
 /** Anything beyond these words and the crop's name is another question. */
 const OWN_WORDS = new Set(
-  'toi minh em nha ban oi a vay nhi hom nay ngay mai kia mot sang trua chieu tuan sau sap bay gio phai can se nen duoc co con nhung cac viec cong lam gi nao the ra sao nhu khong lich cham soc cua cho vuon xem doc biet thu trong la tat ca tuoi nuoc bon phan phun thuoc cay'.split(
+  'toi minh em nha ban oi a vay nhi hom nay ngay mai kia mot sang trua chieu tuan sau sap bay gio phai can se nen duoc co con nhung cac viec cong lam gi nao the ra sao nhu khong lich cham soc cua cho vuon xem doc biet thu trong la tat ca tuoi nuoc bon phan phun thuoc cay nua'.split(
     ' ',
   ),
 );

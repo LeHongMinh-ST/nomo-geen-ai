@@ -212,6 +212,8 @@ export interface ToolPlan extends ModelMeta {
 
 export interface ToolPlannerPort {
   plan(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan>;
+  /** False when no `assistant.plan` route is configured in this process. */
+  isConfigured?(): boolean;
 }
 
 export interface VisionAnalyzerPort {

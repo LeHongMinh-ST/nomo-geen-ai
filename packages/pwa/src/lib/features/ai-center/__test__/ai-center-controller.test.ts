@@ -6,6 +6,7 @@ import {
 	blockedReasonLabel,
 	historyItemFromConversation,
 	turnFromAssistantResponse,
+	turnsFromConversation,
 } from '../assistant-conversation';
 
 function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
@@ -120,6 +121,74 @@ describe('AI Center controller', () => {
 			screenContext: { screen: 'ai' },
 		});
 		expect(typeof secondBody?.clientMessageId).toBe('string');
+	});
+
+	it('keeps readAnswer, answer and understanding in one turn and old history without it', () => {
+		const response: AssistantResponse & { kind: 'CLARIFY' } = {
+			kind: 'CLARIFY',
+			conversationId: 'conv-1',
+			messageId: 'msg-mix',
+			answer: { text: 'Mình đã ghi nhận.', answerKind: 'GROUNDED', citations: [] },
+			readAnswer: {
+				text: 'Ngày mai bạn có một việc.',
+				answerKind: 'GROUNDED',
+				citations: [],
+			},
+			clarification: { question: 'Bạn xác nhận lưu chứ?', options: [] },
+			understanding: {
+				heard: 'tưới cải ngon',
+				understood: 'tưới cải ngọt',
+				corrections: [{ from: 'cải ngon', to: 'cải ngọt' }],
+				unit: { label: 'Cải ngọt - Luống 1', source: 'CONTEXT' },
+			},
+		};
+		const turn = turnFromAssistantResponse(response, 'tưới cải ngon');
+		expect(turn.readAnswer?.conclusion).toContain('Ngày mai');
+		expect(turn.answer?.conclusion).toContain('ghi nhận');
+		expect(turn.clarification?.question).toContain('xác nhận');
+		expect(turn.understanding).toEqual(response.understanding);
+
+		const history = turnsFromConversation({
+			messages: [
+				{
+					id: 'u-1',
+					role: 'USER',
+					content: 'tưới cải ngon',
+					modality: 'VOICE',
+					createdAt: '2026-12-23T09:00:00.000Z',
+				},
+				{
+					id: 'a-1',
+					role: 'ASSISTANT',
+					content: 'Mình hiểu.',
+					metadata: { assistantResponse: response },
+					createdAt: '2026-12-23T09:00:01.000Z',
+				},
+				{
+					id: 'u-old',
+					role: 'USER',
+					content: 'Hôm nay tưới rau muống',
+					modality: 'TEXT',
+					createdAt: '2026-12-22T09:00:00.000Z',
+				},
+				{
+					id: 'a-old',
+					role: 'ASSISTANT',
+					content: 'Đã hiểu.',
+					metadata: {
+						assistantResponse: {
+							kind: 'ANSWER',
+							answer: { text: 'Đã hiểu.', answerKind: 'GROUNDED', citations: [] },
+						},
+					},
+					createdAt: '2026-12-22T09:00:01.000Z',
+				},
+			],
+		} as never);
+		expect(history[0]?.understanding).toEqual(response.understanding);
+		expect(history[1]?.readAnswer?.conclusion).toContain('Ngày mai');
+		expect(history[2]?.understanding).toBeUndefined();
+		expect(history[3]?.understanding).toBeUndefined();
 	});
 
 	it('maps CLARIFY options and forwards captureSessionId when an option is chosen', async () => {

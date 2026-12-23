@@ -1968,4 +1968,138 @@ describeDb('Capture farm profile + memory integration', () => {
         ?.name,
     ).toBe('Luống Cải ngọt');
   });
+
+  it('fills soil and previous inputs in one answer and does not ask them again', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: {
+            displayName: 'Vườn Đất',
+            areaM2: 120,
+            purpose: 'family_food',
+            provinceCode: '01',
+            communeCode: '00004',
+          },
+          confidence: 0.9,
+        },
+        {
+          intent: 'create_crop_planting',
+          slots: {
+            speciesLabel: 'Cải ngọt',
+            domain: 'CROP',
+            planned: true,
+          },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const first = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Khai báo hồ sơ vườn Vườn Đất, 120 m2, Hà Nội Ba Đình, mục đích gia đình ăn, trồng rau cải',
+    });
+    expect(first.state).toBe('CLARIFYING');
+    expect(first.assistantQuestion).toMatch(/dự kiến trồng khi nào/i);
+
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const second = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Chưa biết',
+    });
+    expect(second.assistantQuestion).toMatch(/Đất hiện tại/i);
+
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const third = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Đất thịt, trước có bón phân chuồng',
+    });
+    expect(third.state).toBe('CONFIRMING');
+    const profile = third.drafts.find(
+      (draft) => draft.entityType === 'FARM_PROFILE',
+    );
+    expect(profile?.payload).toMatchObject({
+      soilType: 'đất thịt',
+      baselineInputNote: expect.stringContaining('bón phân chuồng'),
+    });
+    const checklist = third.gardenChecklist ?? [];
+    expect(checklist.find((item) => item.field === 'soilType')?.state).toBe(
+      'COMPLETED',
+    );
+    expect(
+      checklist.find((item) => item.field === 'baselineInputNote')?.state,
+    ).toBe('COMPLETED');
+  });
+
+  it('defers a checklist item on Chưa biết without calling the LLM or storing the words', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: {
+            displayName: 'Vườn Đất Tốt',
+            areaM2: 80,
+            purpose: 'family_food',
+            provinceCode: '01',
+            communeCode: '00004',
+          },
+          confidence: 0.9,
+        },
+        {
+          intent: 'create_crop_planting',
+          slots: {
+            speciesLabel: 'Cải ngọt',
+            domain: 'CROP',
+            planned: true,
+          },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const first = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Khai báo hồ sơ vườn Vườn Đất Tốt, 80 m2, Hà Nội Ba Đình, gia đình ăn, trồng rau cải',
+    });
+    expect(first.assistantQuestion).toMatch(/dự kiến trồng khi nào/i);
+    extractMock.mockClear();
+
+    const deferred = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Chưa biết',
+    });
+    expect(extractMock).not.toHaveBeenCalled();
+    expect(deferred.state).toBe('CLARIFYING');
+    expect(
+      JSON.stringify(deferred.drafts.map((draft) => draft.payload)),
+    ).not.toMatch(/chưa biết/i);
+    expect(
+      deferred.gardenChecklist?.find((item) => item.field === 'plannedStart')
+        ?.state,
+    ).toBe('DEFERRED');
+    expect(deferred.assistantQuestion).toMatch(/Đất hiện tại/i);
+
+    extractMock.mockRejectedValueOnce(new Error('AI down'));
+    const failed = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Hôm nay trời đẹp',
+    });
+    expect(failed.state).toBe('CLARIFYING');
+    expect(failed.assistantQuestion).toMatch(/Đất hiện tại/i);
+    expect(failed.drafts[0]?.payload.soilType).toBeUndefined();
+
+    extractMock.mockRejectedValueOnce(new Error('AI still down'));
+    const shortAnswer = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'TEXT',
+      text: 'Đất thịt',
+    });
+    expect(shortAnswer.drafts[0]?.payload.soilType).toBe('đất thịt');
+    expect(shortAnswer.assistantQuestion).toMatch(/phân bón hay thuốc/i);
+  });
 });

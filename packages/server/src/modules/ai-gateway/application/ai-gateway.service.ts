@@ -100,6 +100,10 @@ export class AiGatewayService
     );
   }
 
+  isConfigured(): boolean {
+    return this.router.hasRoute('assistant.plan');
+  }
+
   plan(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan> {
     return this.router.execute({
       useCase: 'assistant.plan',

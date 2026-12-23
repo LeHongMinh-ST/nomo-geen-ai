@@ -143,6 +143,20 @@ describe('answerCacheKey', () => {
       }),
     ).not.toBe(base);
   });
+
+  it('keeps a negated question in a different cache entry', () => {
+    const base = {
+      speciesIds: ['CROP_CABBAGE_SWEET'],
+      regionCode: '01',
+      communeCode: '00004',
+      knowledge,
+    };
+    expect(
+      answerCacheKey({ ...base, question: 'Tưới cải ngọt thế nào?' }),
+    ).not.toBe(
+      answerCacheKey({ ...base, question: 'Không tưới cải ngọt thế nào?' }),
+    );
+  });
 });
 
 describe('AnswerCache', () => {

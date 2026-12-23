@@ -81,6 +81,8 @@ describe('sửa bằng lời', () => {
     ['Không phải hôm nay mà là hôm qua', 'hôm qua'],
     ['Đổi thành 30 cây', '30 cây'],
     ['Sửa lại hôm qua', 'Sửa lại hôm qua'],
+    ['À không, luống rau muống cơ', 'luống rau muống cơ'],
+    ['Ý tôi là cải ngọt', 'Ý tôi là cải ngọt'],
   ])('%s → %s', (text, value) => {
     expect(isCorrection(text)).toBe(true);
     expect(correctedPart(text)).toBe(value);
@@ -90,6 +92,7 @@ describe('sửa bằng lời', () => {
     const text = 'Hôm nay tưới nước, bón phân';
     expect(isCorrection(text)).toBe(false);
     expect(correctedPart(text)).toBe(text);
+    expect(isCorrection('À không có gì')).toBe(false);
   });
 
   it('hiểu ngày trồng đọc bằng chữ', () => {

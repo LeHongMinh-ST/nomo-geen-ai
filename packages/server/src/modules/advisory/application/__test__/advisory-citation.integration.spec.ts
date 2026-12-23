@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
@@ -653,5 +654,147 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     const listedRow = listed.find((item) => item.id === row?.id);
     expect(listedRow?.question).toBe(row?.question);
     expect(listedRow?.question).not.toContain('Nguyễn Thị Lan');
+  });
+
+  it('reuses a general answer across households, isolates a growing household, and invalidates when knowledge changes', async () => {
+    const question = 'Sâu tơ trên cải ngọt xử lý thế nào?';
+    created.questions.push(question);
+    const item = await seedKnowledge({
+      id: uuidv7(),
+      title: 'Phòng trừ sâu tơ',
+      summary: 'Bắt sâu thủ công trên cải ngọt.',
+      content: 'Kiểm tra mặt dưới lá.',
+      scope: { all: true },
+      status: 'APPROVED',
+    });
+    llmResponder = (input) => {
+      const first = input.knowledge[0];
+      return {
+        conclusion: first
+          ? `Theo tri thức đã duyệt “${first.title}”: ${first.summary}`
+          : '',
+        steps: ['Kiểm tra mặt dưới lá.'],
+        citedKnowledgeIds: first ? [first.id] : [],
+        citedChunkIds: first?.chunkId ? [first.chunkId] : [],
+        modelVersion: 'test-llm',
+        promptVersion: 'test-prompt.v1',
+      };
+    };
+
+    const h1 = await seedHousehold();
+    const h2 = await seedHousehold();
+    const first = await advisory.generateAnswer(
+      { householdId: h1 },
+      { question },
+    );
+    const second = await advisory.generateAnswer(
+      { householdId: h2 },
+      { question },
+    );
+    expect(first.answerKind).toBe('GROUNDED');
+    expect(second.answerKind).toBe('GROUNDED');
+    expect(second.cache).toBe('ANSWER');
+    expect(second.text).toBe(first.text);
+    expect(llmInputs).toHaveLength(1);
+    expect(llmInputs[0]?.context).toBeUndefined();
+    expect(second.text).not.toContain(h1);
+    expect(second.text).not.toContain(h2);
+    expect(second.text).not.toContain('Hộ kiểm thử citation');
+
+    const h3 = await seedHousehold();
+    const snapshot: ContextSnapshot = {
+      version: 'context.v1',
+      builtAt: NOW.toISOString(),
+      household: {
+        householdId: h3,
+        provinceCode: '01',
+        communeCode: '00004',
+        goals: [],
+        sensitiveGroups: [],
+      },
+      farm: null,
+      sites: [],
+      units: [
+        {
+          id: 'u-cabbage',
+          siteId: 's-cabbage',
+          speciesId: 'CROP_CABBAGE_SWEET',
+          speciesLabel: 'Cải ngọt',
+          catalogStatus: 'VERIFIED',
+          variety: null,
+          startDate: '2026-12-01',
+          status: 'ACTIVE',
+        },
+      ],
+      events: [],
+      carePlan: {
+        available: false,
+        policyVersion: 'care.not-available.v1',
+        activePlan: null,
+        upcomingTasks: [],
+      },
+      weather: { available: false, alerts: [] },
+      safety: {
+        available: false,
+        policyVersion: 'safety.not-available.v1',
+        windows: [],
+        latestCheck: null,
+      },
+      refs: [],
+      limits: {
+        maxSites: 20,
+        maxUnits: 20,
+        maxEventsPerUnit: 5,
+        maxEventsTotal: 20,
+        eventWindowDays: 30,
+        maxWeatherAlerts: 5,
+        maxChars: 12000,
+        maxEstimatedTokens: 3000,
+        truncated: false,
+      },
+      size: { chars: 0, estimatedTokens: 0, truncated: false },
+    };
+    const own = await advisory.generateAnswer(
+      { householdId: h3 },
+      { question, contextSnapshot: snapshot },
+    );
+    expect(own.answerKind).toBe('GROUNDED');
+    expect(own.cache).toBeUndefined();
+    expect(llmInputs).toHaveLength(2);
+    expect(llmInputs[1]?.context).toBeDefined();
+
+    await prisma.knowledgeItem.update({
+      where: { id: item.id },
+      data: {
+        version: 2,
+        title: 'Phòng trừ sâu tơ mới',
+        summary: 'Bắt sâu thủ công bằng tay.',
+        updatedAt: new Date('2026-12-22T00:00:00.000Z'),
+      },
+    });
+    const updated = await advisory.generateAnswer(
+      { householdId: h1 },
+      { question },
+    );
+    expect(updated.answerKind).toBe('GROUNDED');
+    expect(updated.text).toContain('Phòng trừ sâu tơ mới');
+    expect(updated.text).not.toBe(first.text);
+    expect(llmInputs).toHaveLength(3);
+
+    await prisma.knowledgeItem.update({
+      where: { id: item.id },
+      data: {
+        status: 'RETIRED',
+        updatedAt: new Date('2026-12-23T00:00:00.000Z'),
+      },
+    });
+    const revoked = await advisory.generateAnswer(
+      { householdId: h1 },
+      { question },
+    );
+    expect(revoked.answerKind).toBe('FALLBACK');
+    expect(revoked.cache).toBeUndefined();
+    expect(revoked.text).not.toBe(updated.text);
+    expect(llmInputs).toHaveLength(3);
   });
 });

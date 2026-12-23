@@ -372,3 +372,230 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		).toHaveLength(0);
 	});
 });
+
+test.describe('Hiểu lại và câu nhiều ý trên /voice', () => {
+	test('hiện từ đã sửa, nút Sửa câu này đưa câu gốc vào ô nhập và không tự gửi', async ({
+		page,
+	}) => {
+		let calls = 0;
+		await page.route('**/api/v1/assistant/messages', async (route) => {
+			calls += 1;
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					kind: 'ANSWER',
+					conversationId: 'conv-understanding',
+					messageId: 'msg-1',
+					answer: {
+						text: 'Mình đã ghi nhận việc tưới cải ngọt.',
+						answerKind: 'GROUNDED',
+						citations: [],
+					},
+					understanding: {
+						heard: 'Tưới cải ngon rồi nhé',
+						understood: 'Tưới cải ngọt rồi nhé',
+						corrections: [{ from: 'cải ngon', to: 'cải ngọt' }],
+						unit: { label: 'Cải ngọt - Luống 1', source: 'CONTEXT' },
+					},
+				}),
+			});
+		});
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Tưới cải ngon rồi nhé');
+		await expect(page.getByText(/Mình hiểu: cải ngon → cải ngọt/)).toBeVisible();
+		await expect(page.getByText(/theo câu trước: Cải ngọt - Luống 1/)).toBeVisible();
+		await page.getByRole('button', { name: 'Sửa câu này' }).click();
+		const input = page.getByRole('textbox', { name: 'Hỏi thêm' });
+		await expect(input).toHaveValue('Tưới cải ngon rồi nhé');
+		await page.waitForTimeout(300);
+		expect(calls).toBe(1);
+	});
+
+	test('hiện cả câu trả lời và câu hỏi trong cùng một lượt', async ({ page }) => {
+		await page.route('**/api/v1/assistant/messages', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					kind: 'CLARIFY',
+					conversationId: 'conv-mixed',
+					messageId: 'msg-2',
+					readAnswer: {
+						text: 'Ngày mai bạn có một việc.',
+						answerKind: 'GROUNDED',
+						citations: [],
+					},
+					answer: {
+						text: 'Mình đã tạo bản nháp.',
+						answerKind: 'ESCALATE',
+						citations: [],
+					},
+					clarification: { question: 'Bạn xác nhận lưu chứ?', options: [] },
+				}),
+			});
+		});
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Ngày mai làm gì và tưới cải ngọt rồi');
+		await expect(page.getByText('Ngày mai bạn có một việc.')).toBeVisible();
+		await expect(page.getByText('Mình đã tạo bản nháp.')).toBeVisible();
+		await expect(page.getByText('Bạn xác nhận lưu chứ?')).toBeVisible();
+	});
+
+	test('nút Để sau gửi lựa chọn kế tiếp', async ({ page }) => {
+		let posts = 0;
+		await page.route('**/api/v1/assistant/messages', async (route) => {
+			posts += 1;
+			if (posts === 1) {
+				await route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						kind: 'CLARIFY',
+						conversationId: 'conv-checklist',
+						messageId: 'msg-3',
+						captureSessionId: 'cap-e2e',
+						draftVersion: 1,
+						clarification: {
+							question: 'Đất hiện tại ở vườn thế nào?',
+							options: [],
+						},
+					}),
+				});
+				return;
+			}
+			expect(route.request().postDataJSON()).toMatchObject({
+				text: 'Để sau',
+				choice: { value: 'defer', label: 'Để sau' },
+			});
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					kind: 'CLARIFY',
+					conversationId: 'conv-checklist',
+					messageId: 'msg-4',
+					captureSessionId: 'cap-e2e',
+					draftVersion: 2,
+					clarification: {
+						question: 'Bạn xác nhận lưu chứ?',
+						options: [],
+					},
+				}),
+			});
+		});
+		await page.route('**/api/v1/capture/sessions/cap-e2e', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					sessionId: 'cap-e2e',
+					state: 'CLARIFYING',
+					draftVersion: 1,
+					schemaVersion: 1,
+					context: {},
+					expiresAt: '2026-12-24T00:00:00.000Z',
+					discardReason: null,
+					assistantQuestion: 'Đất hiện tại ở vườn thế nào?',
+					options: [],
+					drafts: [],
+					turns: [],
+				}),
+			});
+		});
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Khai báo hồ sơ vườn');
+		await expect(page.getByText('Đất hiện tại ở vườn thế nào?')).toBeVisible();
+		await page.getByRole('button', { name: 'Để sau' }).click();
+		await expect(page.getByText('Bạn xác nhận lưu chứ?')).toBeVisible();
+	});
+
+	test('thẻ xác nhận hiện checklist bảy mục với trạng thái', async ({ page }) => {
+		await page.route('**/api/v1/assistant/messages', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					kind: 'PROPOSAL',
+					conversationId: 'conv-card',
+					messageId: 'msg-card',
+					captureSessionId: 'cap-card',
+					draftVersion: 1,
+					answer: {
+						text: 'Mình đã tạo bản nháp hồ sơ vườn.',
+						answerKind: 'ESCALATE',
+						citations: [],
+					},
+				}),
+			});
+		});
+		await page.route('**/api/v1/capture/sessions/cap-card', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					sessionId: 'cap-card',
+					state: 'CONFIRMING',
+					draftVersion: 1,
+					schemaVersion: 1,
+					context: {},
+					expiresAt: '2026-12-24T00:00:00.000Z',
+					discardReason: null,
+					assistantQuestion: 'Bạn xác nhận hồ sơ vườn?',
+					options: [],
+					turns: [],
+					drafts: [
+						{
+							draftId: 'draft-card',
+							operation: 'CREATE',
+							entityType: 'FARM_PROFILE',
+							payload: { intent: 'declare_farm_profile', displayName: 'Vườn A' },
+							fieldProvenance: [],
+							missingRequired: [],
+							missingRecommended: [],
+							warnings: [],
+							status: 'AWAITING_CONFIRM',
+						},
+					],
+					gardenChecklist: [
+						{ field: 'location', label: 'Vị trí', state: 'COMPLETED', required: true },
+						{ field: 'areaM2', label: 'Diện tích', state: 'COMPLETED', required: false },
+						{ field: 'crops', label: 'Cây trồng', state: 'MISSING', required: false },
+						{ field: 'soilType', label: 'Đất hiện tại', state: 'MISSING', required: false },
+						{
+							field: 'baselineInputNote',
+							label: 'Phân hoặc thuốc đã dùng',
+							state: 'DEFERRED',
+							required: false,
+						},
+						{ field: 'purpose', label: 'Mục đích', state: 'MISSING', required: false },
+						{
+							field: 'plannedStart',
+							label: 'Ngày dự kiến trồng',
+							state: 'DEFERRED',
+							required: false,
+						},
+					],
+				}),
+			});
+		});
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Khai báo hồ sơ vườn');
+		const section = page.locator('section[aria-label="Hồ sơ vườn"]');
+		await expect(section).toBeVisible();
+		for (const label of [
+			'Vị trí',
+			'Diện tích',
+			'Cây trồng',
+			'Đất hiện tại',
+			'Mục đích',
+			'Phân hoặc thuốc đã dùng',
+			'Ngày dự kiến trồng',
+		]) {
+			await expect(section).toContainText(label);
+		}
+		await expect(section).toContainText('Đã có');
+		await expect(section).toContainText('Còn thiếu');
+		await expect(section).toContainText('Để sau');
+	});
+});

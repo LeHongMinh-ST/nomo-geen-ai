@@ -1198,6 +1198,7 @@ export class AssistantService {
       };
     }
     if (!this.planner) return null;
+    if (this.planner.isConfigured?.() === false) return null;
     if (isUnsupportedRequest(input.text)) {
       return this.unsupportedResult();
     }
@@ -1589,8 +1590,10 @@ export class AssistantService {
 
     let core: CoreAnswer;
     if (proposeCore && readCore) {
+      const answer = readCore.answer ?? proposeCore.answer;
       core = {
         ...proposeCore,
+        ...(answer ? { answer } : {}),
         ...(readCore.answer ? { readAnswer: readCore.answer } : {}),
         ...(readCore.clarification && !proposeCore.clarification
           ? { clarification: readCore.clarification }

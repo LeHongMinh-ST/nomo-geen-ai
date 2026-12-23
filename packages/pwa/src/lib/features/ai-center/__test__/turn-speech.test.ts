@@ -29,6 +29,31 @@ describe('turnSpeechText', () => {
 		expect(speech).toContain('ba 5 mét vuông');
 	});
 
+	it('đọc phần trả lời trước rồi mới tới câu hỏi cần xác nhận', () => {
+		const speech = turnSpeechText(
+			turn({
+				kind: 'CLARIFY',
+				readAnswer: {
+					conclusion: 'Ngày mai bạn có một việc.',
+					details: [],
+					answerKind: 'GROUNDED',
+				} as never,
+				answer: {
+					conclusion: 'Mình đã tạo bản nháp.',
+					details: [],
+					answerKind: 'ESCALATE',
+				} as never,
+				clarification: { question: 'Bạn xác nhận lưu chứ?', options: [] },
+			}),
+		);
+		const readAt = speech.indexOf('Ngày mai');
+		const answerAt = speech.indexOf('Mình đã tạo bản nháp');
+		const questionAt = speech.indexOf('Bạn xác nhận lưu');
+		expect(readAt).toBeGreaterThanOrEqual(0);
+		expect(answerAt).toBeGreaterThan(readAt);
+		expect(questionAt).toBeGreaterThan(answerAt);
+	});
+
 	it('đọc lý do chặn, câu trả lời thường và lỗi ảnh; im khi đang phân tích', () => {
 		expect(turnSpeechText(turn({ kind: 'BLOCKED', text: 'Chưa hỗ trợ.' }))).toBe('Chưa hỗ trợ.');
 		expect(turnSpeechText(turn({ text: 'Chào bạn.' }))).toBe('Chào bạn.');

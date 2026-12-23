@@ -21,6 +21,10 @@ import { serviceUnavailable } from '../../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
+import {
+  addDaysToDateString,
+  toVietnamDateString,
+} from '../../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { AdvisoryService } from '../../../advisory/application/advisory.service.js';
@@ -1523,6 +1527,177 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(harness.extractSpy).toHaveBeenCalled();
     expect(response.kind).toBeTruthy();
     expect(response.conversationId).toBeTruthy();
+  });
+
+  it('answers the schedule and keeps two proposed works in one draft session', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'read_schedule',
+            arguments: {
+              heard: 'mai làm gì nữa',
+              corrections: [],
+              dayText: 'mai',
+            },
+          },
+          {
+            name: 'propose_harvest',
+            arguments: {
+              heard: 'hái được năm cân rau muống',
+              corrections: [],
+            },
+          },
+          {
+            name: 'propose_care_log',
+            arguments: {
+              heard: 'tưới cải ngọt rồi',
+              corrections: [],
+              activity: 'watering',
+            },
+          },
+        ],
+      })),
+    } as unknown as ToolPlannerPort;
+    const harness = createHarness(prisma, planner);
+    const a = await seedHousehold({
+      displayName: 'Hộ Ba Việc',
+      goals: ['family_food'],
+    });
+    const garden = await seedGarden(a.householdId);
+    const waterSiteId = uuidv7();
+    const waterUnitId = uuidv7();
+    await prisma.site.create({
+      data: {
+        id: waterSiteId,
+        farmId: garden.farmId,
+        type: 'LUONG',
+        name: 'Luống rau muống',
+        areaM2: 12,
+      },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: waterUnitId,
+        siteId: waterSiteId,
+        speciesId: 'CROP_WATER_SPINACH',
+        speciesLabel: 'Rau muống',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-01T00:00:00Z'),
+        status: 'ACTIVE',
+        areaM2: 12,
+      },
+    });
+    const tomorrow = addDaysToDateString(toVietnamDateString(), 1);
+    harness.setCarePlanContext({
+      available: true,
+      policyVersion: 'care.test.v1',
+      activePlan: {
+        id: 'plan-a',
+        unitId: garden.unitId,
+        status: 'ACTIVE',
+        templateVersion: 2,
+      },
+      upcomingTasks: [
+        {
+          id: 'task-a',
+          planId: 'plan-a',
+          unitId: garden.unitId,
+          title: 'Tưới nước',
+          dueDate: tomorrow,
+          status: 'PENDING',
+        },
+      ],
+    });
+    const before = await prisma.eventLog.count({
+      where: { householdId: a.householdId },
+    });
+    const response = await harness.assistant.sendMessage(a.actor, {
+      text: 'hái được năm cân rau muống với lại tưới cải ngọt rồi, mai làm gì nữa',
+      modality: 'VOICE',
+    });
+    expect(response.readAnswer?.text).toContain('Ngày mai');
+    expect(response.readAnswer?.text).toContain('Tưới nước');
+    expect(response.answer?.text).toContain('Ngày mai');
+    expect(response.captureSessionId).toBeTruthy();
+    const drafts = await prisma.entityDraft.findMany({
+      where: { sessionId: response.captureSessionId as string },
+    });
+    const events = drafts.filter((draft) => draft.entityType === 'EVENT_LOG');
+    expect(events).toHaveLength(2);
+    const harvest = events.find(
+      (draft) =>
+        (draft.payload as Record<string, unknown>).intent === 'record_harvest',
+    );
+    const care = events.find(
+      (draft) =>
+        (draft.payload as Record<string, unknown>).intent === 'log_care_event',
+    );
+    expect(harvest?.payload).toMatchObject({ unitId: waterUnitId });
+    expect(care?.payload).toMatchObject({ unitId: garden.unitId });
+    expect(
+      await prisma.eventLog.count({ where: { householdId: a.householdId } }),
+    ).toBe(before);
+  });
+
+  it('turns a correction into one screening work on the rau muống unit', async () => {
+    const a = await seedHousehold({
+      displayName: 'Hộ Sửa',
+      goals: ['family_food'],
+    });
+    const garden = await seedGarden(a.householdId);
+    const waterSiteId = uuidv7();
+    const waterUnitId = uuidv7();
+    await prisma.site.create({
+      data: {
+        id: waterSiteId,
+        farmId: garden.farmId,
+        type: 'LUONG',
+        name: 'Luống rau muống',
+        areaM2: 12,
+      },
+    });
+    await prisma.productionUnit.create({
+      data: {
+        id: waterUnitId,
+        siteId: waterSiteId,
+        speciesId: 'CROP_WATER_SPINACH',
+        speciesLabel: 'Rau muống',
+        catalogStatus: 'VERIFIED',
+        startDate: new Date('2026-12-01T00:00:00Z'),
+        status: 'ACTIVE',
+        areaM2: 12,
+      },
+    });
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Hôm nay tôi tưới luống cải ngọt',
+      modality: 'TEXT',
+    });
+    expect(first.captureSessionId).toBeTruthy();
+    const corrected = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'à không, luống rau muống cơ',
+      modality: 'TEXT',
+    });
+    expect(corrected.conversationId).toBe(first.conversationId);
+    const sessions = await prisma.captureSession.findMany({
+      where: {
+        householdId: a.householdId,
+        state: { in: ['COLLECTING', 'CLARIFYING', 'CONFIRMING'] },
+      },
+    });
+    expect(sessions).toHaveLength(1);
+    const drafts = await prisma.entityDraft.findMany({
+      where: { sessionId: sessions[0]?.id ?? '' },
+    });
+    const events = drafts.filter((draft) => draft.entityType === 'EVENT_LOG');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).toMatchObject({
+      intent: 'log_care_event',
+      unitId: waterUnitId,
+    });
   });
 });
 async function businessCounts(prisma: PrismaService, householdId: string) {

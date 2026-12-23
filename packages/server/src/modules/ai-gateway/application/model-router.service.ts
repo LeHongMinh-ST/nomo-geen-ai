@@ -65,6 +65,10 @@ export class ModelRouterService {
     private readonly routingConfig: AiRoutingConfigService,
   ) {}
 
+  hasRoute(useCase: AiUseCase): boolean {
+    return Boolean(this.routingConfig.routing.routes[useCase]);
+  }
+
   async execute<T>(options: RouterExecutionOptions<T>): Promise<T> {
     const route = this.routingConfig.routing.routes[options.useCase];
     if (!route) {

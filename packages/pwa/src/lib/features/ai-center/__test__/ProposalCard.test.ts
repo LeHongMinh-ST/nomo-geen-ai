@@ -377,6 +377,45 @@ describe('ProposalCard (AI Center household proposal)', () => {
 		expect(secondBody.idempotencyKey).not.toBe(firstBody.idempotencyKey);
 	});
 
+	it('shows all seven garden checklist items grouped by state', async () => {
+		const session = householdSession({
+			gardenChecklist: [
+				{ field: 'location', label: 'Vị trí', state: 'COMPLETED', required: true },
+				{ field: 'areaM2', label: 'Diện tích', state: 'COMPLETED', required: false },
+				{ field: 'crops', label: 'Cây trồng', state: 'MISSING', required: false },
+				{ field: 'soilType', label: 'Đất hiện tại', state: 'MISSING', required: false },
+				{
+					field: 'baselineInputNote',
+					label: 'Phân hoặc thuốc đã dùng',
+					state: 'DEFERRED',
+					required: false,
+				},
+				{ field: 'purpose', label: 'Mục đích', state: 'MISSING', required: false },
+				{ field: 'plannedStart', label: 'Ngày dự kiến trồng', state: 'DEFERRED', required: false },
+			],
+		});
+		const { findByText } = render(ProposalCard, {
+			props: {
+				captureSessionId: 'sess-hh',
+				client: fakeClient({ getCaptureSession: vi.fn().mockResolvedValue(session) }),
+			},
+		});
+		const title = await findByText('Hồ sơ vườn');
+		const section = title.closest('section');
+		const text = (section?.textContent ?? '').replace(/\s+/g, ' ');
+		for (const pair of [
+			'Vị trí: Đã có',
+			'Diện tích: Đã có',
+			'Cây trồng: Còn thiếu',
+			'Đất hiện tại: Còn thiếu',
+			'Mục đích: Còn thiếu',
+			'Phân hoặc thuốc đã dùng: Để sau',
+			'Ngày dự kiến trồng: Để sau',
+		]) {
+			expect(text).toContain(pair);
+		}
+	});
+
 	it('shows the draft as saved once it was confirmed by voice', async () => {
 		const getCaptureSession = vi
 			.fn()

@@ -1087,18 +1087,32 @@ export class CaptureService {
         skipHandled = true;
       }
       if (!skipHandled) {
-        const extraction = guardPlannedCrops(
-          text,
-          turnOptions?.preExtracted ??
-            (await this.ai.extract(text, {
-              householdId: actor.householdId,
-              ...(session.conversationId
-                ? { conversationId: session.conversationId }
-                : {}),
-              policyVersion: 'capture.policy.v1',
-              kbVersion: 'none',
-            })),
-        );
+        let extraction: IntentExtractionResult;
+        try {
+          extraction = guardPlannedCrops(
+            text,
+            turnOptions?.preExtracted ??
+              (await this.ai.extract(text, {
+                householdId: actor.householdId,
+                ...(session.conversationId
+                  ? { conversationId: session.conversationId }
+                  : {}),
+                policyVersion: 'capture.policy.v1',
+                kbVersion: 'none',
+              })),
+          );
+        } catch (error) {
+          // An open draft survives a bad model turn; local rules still fill
+          // short soil/input answers and otherwise the question is asked again.
+          if (nextDrafts.length === 0) throw error;
+          extraction = {
+            mode: 'UNCERTAIN',
+            confidence: 0,
+            items: [],
+            modelVersion: 'local-fallback',
+            promptVersion: 'capture-fallback.v1',
+          };
+        }
         await this.recordAuditVersions(sessionId, {
           policyVersion: turnOptions?.auditVersions?.policyVersion,
           promptVersion:

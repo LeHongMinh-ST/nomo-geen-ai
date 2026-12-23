@@ -472,8 +472,12 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           : typeof payload.productKey === 'string'
             ? payload.productKey
             : 'sản phẩm';
+      const unitLabel =
+        typeof payload.unitLabel === 'string'
+          ? payload.unitLabel
+          : 'nơi đã chọn';
       lines.push(
-        `Ghi nhận ${action} ${productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho nơi đã chọn.`,
+        `Ghi nhận ${action} ${productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho ${unitLabel}.`,
       );
     } else if (draft.entityType === 'CARE_PLAN') {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
@@ -523,8 +527,12 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           `Thu hoạch ${String(payload.unitLabel ?? 'cây/con đã chọn')}${when}: ${facts.join(', ')}.${task}`,
         );
       } else {
+        const unitLabel =
+          typeof payload.unitLabel === 'string'
+            ? payload.unitLabel
+            : 'cây/nơi đã chọn';
         lines.push(
-          `Ghi ${CARE_LABEL[eventType] ?? eventType} cho cây/nơi đã chọn${when}.${task}`,
+          `Ghi ${CARE_LABEL[eventType] ?? eventType} cho ${unitLabel}${when}.${task}`,
         );
       }
     }

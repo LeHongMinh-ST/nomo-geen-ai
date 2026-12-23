@@ -20,7 +20,9 @@ function pastInputsFromText(text: string): string | undefined {
       const plain = normalizeText(part);
       return (
         /\b(?:phan|thuoc|bon|hoa chat)\b/.test(plain) &&
-        /\b(?:truoc day|truoc gio|truoc kia|chua|tung)\b/.test(plain)
+        /\b(?:truoc(?:\s+(?:day|gio|kia))?(?:\s+(?:co|da|tung))?|chua|tung)\b/.test(
+          plain,
+        )
       );
     });
   return told.length > 0 ? told.join(', ').slice(0, 300) : undefined;

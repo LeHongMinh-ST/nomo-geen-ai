@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FocusUnit } from '../conversation-focus.js';
-import { resolveUnit } from '../conversation-focus.js';
+import { readFocus, resolveUnit } from '../conversation-focus.js';
 
 const UNITS: FocusUnit[] = [
   {
@@ -55,11 +55,31 @@ describe('resolveUnit', () => {
     });
   });
 
-  it('câu "kia" chọn luống còn lại khi hộ có đúng hai luống', () => {
+  it('câu "kia" hoặc "còn lại" chọn luống còn lại khi hộ có đúng hai luống', () => {
     expect(resolve('thế luống kia thì sao')).toMatchObject({
       id: 'u2',
       source: 'CONTEXT',
     });
+    expect(resolve('còn lại thế nào')).toMatchObject({
+      id: 'u2',
+      source: 'CONTEXT',
+    });
+  });
+
+  it('bỏ qua luống đã ngừng hoạt động', () => {
+    const inactive = [
+      UNITS[0],
+      { ...UNITS[1], status: 'HARVESTED' as const },
+      {
+        ...UNITS[1],
+        id: 'u3',
+        speciesId: 'CROP_TOMATO',
+        speciesLabel: 'Cà chua',
+        label: 'Cà chua - Luống 3',
+        siteName: 'Luống 3',
+      },
+    ] as FocusUnit[];
+    expect(resolve('tưới rau muống', null, inactive)).toBeNull();
   });
 
   it('chỉ nhận luống LLM gợi ý nếu đang nói tới hoặc có trong lịch sử', () => {
@@ -96,5 +116,48 @@ describe('resolveUnit', () => {
       speciesLabel: 'Cải ngọt',
     }));
     expect(resolve('tưới cải ngọt', null, sameSpecies)).toBeNull();
+  });
+
+  it('đọc focus còn hiệu lực và bỏ sau 6 lượt hoặc 30 phút', () => {
+    const now = new Date('2026-12-23T10:00:00.000Z');
+    const message = (role: 'USER' | 'ASSISTANT', ageMs = 0, focus = true) => ({
+      role,
+      content: role,
+      createdAt: new Date(now.getTime() - ageMs),
+      ...(focus
+        ? {
+            metadata: {
+              focus: {
+                unitId: 'u1',
+                at: new Date(now.getTime() - ageMs).toISOString(),
+              },
+            },
+          }
+        : {}),
+    });
+    expect(
+      readFocus(
+        [
+          { role: 'USER', content: 'hỏi', createdAt: now },
+          message('ASSISTANT', 60_000),
+        ] as never,
+        now,
+      ),
+    ).toEqual({
+      unitId: 'u1',
+      at: new Date(now.getTime() - 60_000).toISOString(),
+    });
+    expect(
+      readFocus([message('ASSISTANT', 31 * 60_000)] as never, now),
+    ).toBeNull();
+    expect(
+      readFocus(
+        [
+          message('ASSISTANT', 60_000),
+          ...Array.from({ length: 6 }, () => message('USER', 1_000, false)),
+        ] as never,
+        now,
+      ),
+    ).toBeNull();
   });
 });
