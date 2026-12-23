@@ -163,6 +163,43 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     });
   });
 
+  it('still announces new work behind hundreds of overdue tasks nobody closed', async () => {
+    const created = await createCarePlan(
+      unitA,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+    );
+    await prisma.careTask.deleteMany({ where: { planId: created.planId } });
+    const task = {
+      planId: created.planId,
+      unitId: unitA,
+      title: 'Tưới nước',
+      taskType: 'watering',
+    };
+    await prisma.careTask.createMany({
+      data: Array.from({ length: 500 }, () => ({
+        ...task,
+        id: uuidv7(),
+        dueDate: new Date('2026-12-10T00:00:00.000Z'),
+      })),
+    });
+    await scheduler.tick();
+
+    const fresh = uuidv7();
+    await prisma.careTask.create({
+      data: {
+        ...task,
+        id: fresh,
+        dueDate: new Date('2026-12-18T00:00:00.000Z'),
+      },
+    });
+    await scheduler.tick();
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: `${fresh}:2026-12-18:due` },
+      }),
+    ).toBe(1);
+  }, 30_000);
+
   it('scheduler emits VN-date reminders once via outbox, honors preferences/quiet hours and dedupes notifications', async () => {
     const created = await createCarePlan(
       unitA,

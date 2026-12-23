@@ -29,8 +29,11 @@ import { KNOWLEDGE_REPOSITORY } from '../src/modules/knowledge/domain/knowledge.
 import { PrismaKnowledgeRepository } from '../src/modules/knowledge/infrastructure/prisma-knowledge.repository.js';
 import { NotificationsConsumer } from '../src/modules/notifications/application/notifications.consumer.js';
 import { NotificationsService } from '../src/modules/notifications/application/notifications.service.js';
+import { PushNotificationService } from '../src/modules/notifications/application/push-notification.service.js';
 import { NOTIFICATION_REPOSITORY } from '../src/modules/notifications/domain/notification.repository.js';
+import { PUSH_SUBSCRIPTION_REPOSITORY } from '../src/modules/notifications/domain/push-subscription.repository.js';
 import { PrismaNotificationRepository } from '../src/modules/notifications/infrastructure/prisma-notification.repository.js';
+import { PrismaPushSubscriptionRepository } from '../src/modules/notifications/infrastructure/prisma-push-subscription.repository.js';
 import { SafetyDecisionService } from '../src/modules/safety-decision/application/safety-decision.service.js';
 import { SAFETY_REPOSITORY } from '../src/modules/safety-decision/domain/safety.repository.js';
 import { PrismaSafetyRepository } from '../src/modules/safety-decision/infrastructure/prisma-safety.repository.js';
@@ -352,6 +355,11 @@ export async function setupCareIntegration() {
         provide: NOTIFICATION_REPOSITORY,
         useClass: PrismaNotificationRepository,
       },
+      {
+        provide: PUSH_SUBSCRIPTION_REPOSITORY,
+        useClass: PrismaPushSubscriptionRepository,
+      },
+      PushNotificationService,
       HouseholdService,
       ProductCatalogService,
       ReferenceCatalogService,
