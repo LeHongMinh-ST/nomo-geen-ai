@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { PrimaryBottomNav, StatusEdge } from '#lib/components';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import { authState } from '#lib/features/auth';
 	import { notificationsQueryOptions } from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
@@ -52,6 +53,8 @@
 	);
 	const careQuery = createQuery(() => careTodayQueryOptions(householdId));
 	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
+	const refresh = () =>
+		Promise.all([weatherQuery.refetch(), careQuery.refetch(), notificationsQuery.refetch()]);
 
 	const weather = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
 	const weatherError = $derived(weatherQuery.error ? apiErrorMessage(weatherQuery.error) : '');
@@ -186,6 +189,7 @@
 	<main
 		style="position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:120px;box-sizing:border-box;background:#F6F9F7;"
 	>
+		<PullToRefresh onRefresh={refresh} />
 		<header style="position:relative;height:240px;">
 			<svg
 				aria-hidden="true"

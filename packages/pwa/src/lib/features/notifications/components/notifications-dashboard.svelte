@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Icon, StatusEdge } from '#lib/components';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
@@ -30,6 +31,7 @@
 	const queryClient = useQueryClient();
 	const householdId = $derived(authState.session?.household.householdId ?? null);
 	const notificationsQuery = createQuery(() => notificationsQueryOptions(householdId));
+	const refresh = () => notificationsQuery.refetch();
 	const markReadMutation = createMutation(() =>
 		markNotificationReadMutationOptions(queryClient, householdId),
 	);
@@ -163,6 +165,7 @@
 		class="ng-scroll"
 		style="position: absolute; left: 0; right: 0; top: 164px; bottom: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 32px; box-sizing: border-box"
 	>
+		<PullToRefresh onRefresh={refresh} />
 		{#if hasItems}
 			<div style="display: flex; justify-content: space-between; align-items: center">
 				<button

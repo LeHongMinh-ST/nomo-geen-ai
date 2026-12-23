@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { NgIcon } from '#lib/components';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { historyItemFromCase } from '#lib/features/diagnosis';
 	import { api, apiErrorMessage, type DiagnosisCaseResponse } from '#lib/kernel/api';
@@ -90,9 +91,9 @@
 		mediaUrls = Object.fromEntries(entries.filter(([, url]) => url));
 	}
 
-	async function loadHistory(): Promise<void> {
+	async function loadHistory(showLoading = true): Promise<void> {
 		const seq = ++loadSeq;
-		loading = true;
+		if (showLoading) loading = true;
 		error = '';
 		try {
 			const response = await api.listDiagnosisCases();
@@ -105,6 +106,8 @@
 			if (!disposed && seq === loadSeq) loading = false;
 		}
 	}
+
+	const refresh = () => loadHistory(false);
 
 	onMount(() => {
 		disposed = false;
@@ -187,6 +190,7 @@
 	<main
 		style="position:absolute;left:0;right:0;top:102px;bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:4px 16px 30px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;"
 	>
+		<PullToRefresh onRefresh={refresh} />
 		<div
 			style="display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px;"
 		>

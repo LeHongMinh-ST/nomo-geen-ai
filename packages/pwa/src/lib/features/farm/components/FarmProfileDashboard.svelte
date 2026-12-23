@@ -10,6 +10,7 @@
 		Skeleton,
 		Toast,
 	} from '#lib/components';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { authState, logout } from '#lib/features/auth';
 	import { resolveLocationLabel } from '#lib/features/home';
@@ -162,6 +163,13 @@
 		} finally {
 			profileLoading = false;
 		}
+	}
+
+	async function refresh(): Promise<void> {
+		await loadProfile(false, true);
+		if (!profileError) return;
+		toastMessage = profileError;
+		toastOpen = true;
 	}
 
 	onMount(() => {
@@ -391,11 +399,12 @@
 	<!-- The sky where GardenScene is cropped: the header is taller once there is a site. -->
 	<StatusEdge color={view ? '#F6F9F7' : !profile ? '#FFFFFF' : site ? '#CFE9F5' : '#D3EBF5'} />
 	<main
-		style="position: relative; padding-bottom: {view
+		style="position: relative; min-height: 100dvh; padding-bottom: {view
 			? 'calc(24px + env(safe-area-inset-bottom, 0px))'
 			: 'calc(120px + env(safe-area-inset-bottom, 0px))'}; box-sizing: border-box"
 		aria-label={copy.title}
 	>
+		<PullToRefresh onRefresh={refresh} />
 		{#if view}
 			<ProfileScreenHeader title={copy.main.viewTitles[view]} onBack={closeView}>
 				{#if profile && view === 'garden'}

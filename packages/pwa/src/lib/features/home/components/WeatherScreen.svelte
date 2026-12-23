@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
@@ -29,6 +30,7 @@
 	const weatherQuery = createQuery(() =>
 		weatherQueryOptions(householdId, weatherLocation, householdId !== null && weatherLocation !== null),
 	);
+	const refresh = () => weatherQuery.refetch();
 	const weather = $derived(weatherQuery.data ? weatherViewModel(weatherQuery.data) : null);
 	const weatherError = $derived(weatherQuery.error ? apiErrorMessage(weatherQuery.error) : '');
 	const loading = $derived(weatherQuery.isPending);
@@ -112,6 +114,7 @@
 	<main
 		style="position:absolute;left:0;right:0;top:102px;bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:6px 16px 30px;box-sizing:border-box;"
 	>
+		<PullToRefresh onRefresh={refresh} />
 		{#if locationPresentation.failureNote && !positionQuery.isFetching}
 			<div
 				style="margin-bottom:12px;padding:10px 12px;border-radius:14px;background:#FFF6DF;display:flex;align-items:center;gap:8px;font-size:14px;line-height:19px;color:#7A4A00;"
