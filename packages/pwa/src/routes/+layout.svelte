@@ -3,6 +3,7 @@
 	import { type Component, onMount } from 'svelte';
 	import { authState } from '#lib/features/auth';
 	import { markOnboardingSeen } from '#lib/features/onboarding';
+	import { unlockSpeechPlayer } from '#lib/kernel/audio/speech-player';
 	import { trackNavigation } from '#lib/kernel/navigation/history-stack';
 	import {
 		animateScreen,
@@ -19,6 +20,8 @@
 	let OfflineShell = $state<Component | null>(null);
 	let screenElement: HTMLDivElement | undefined = $state();
 	let screenDirection: RouteDirection | null = null;
+
+	onMount(unlockSpeechPlayer);
 
 	// Lazy shell chunk keeps the offline banner/queue sheet out of every route's first-load budget.
 	onMount(() => {

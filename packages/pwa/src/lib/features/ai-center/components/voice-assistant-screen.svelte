@@ -884,6 +884,9 @@
 								? (value) => submitFeedback(turn, value)
 								: undefined}
 						/>
+						{#if readAloud.error && turn.id === controller.turns.at(-1)?.id}
+							<p role="status" style="margin:0;font-size:14px;color:#B42318;">{readAloud.error}</p>
+						{/if}
 						{#if !turn.partial}
 						<div style="display:flex;gap:10px;">
 							<button

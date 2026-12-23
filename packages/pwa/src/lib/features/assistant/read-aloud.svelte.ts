@@ -1,5 +1,6 @@
 import type { SpeechTtsStatusResponse } from '#lib/kernel/api';
 import type { ApiClient } from '#lib/kernel/api/client';
+import { isPlaybackBlocked, speechPlayer } from '#lib/kernel/audio/speech-player';
 import type { VoiceRegion } from '#lib/kernel/settings/app-settings';
 import { loadAppSettings } from '#lib/kernel/settings/app-settings';
 import { API_BASE_URL } from '$app/env/public';
@@ -58,27 +59,44 @@ export function selectVietnameseVoice(
 }
 
 const PLAYBACK_ERROR = 'Chưa phát được âm thanh đọc câu trả lời. Vui lòng thử lại.';
+const BLOCKED_ERROR = 'Điện thoại đang chặn tự phát tiếng. Bạn chạm “Nghe lại” để nghe nhé.';
 const EMPTY_ERROR = 'Không có nội dung để đọc.';
 
-const SPEECH_CHUNK_CHARS = 200;
+const SPEECH_CHUNK_CHARS = 160;
+/** Máy đọc cần khoảng 1 giây cho chừng này chữ; dài hơn là phải chờ lâu mới có tiếng. */
+const FIRST_CHUNK_CHARS = 80;
 
 /**
- * Tách bài dài thành đoạn theo câu để có tiếng sớm: đoạn đầu là câu đầu, các đoạn
- * sau gộp tới ~200 ký tự. Số thập phân và ngày tháng không bị cắt.
+ * Tách bài dài thành đoạn theo câu. `first`: đoạn mở đầu thật ngắn để có tiếng sớm,
+ * câu mở đầu dài thì ngắt ở dấu phẩy. Số thập phân và ngày tháng không bị cắt.
  */
-export function speechChunks(text: string): string[] {
-	if (text.length <= SPEECH_CHUNK_CHARS) return [text];
+export function speechChunks(text: string, first = true): string[] {
+	if (text.length <= (first ? FIRST_CHUNK_CHARS : SPEECH_CHUNK_CHARS)) return [text];
+	const sentences = text.split(/(?<=[.!?;:])\s+|\n+/).filter((sentence) => sentence.trim());
 	const chunks: string[] = [];
-	for (const sentence of text.split(/(?<=[.!?;:])\s+|\n+/)) {
-		if (!sentence.trim()) continue;
+	if (first && sentences[0]) {
+		const [opening, rest] = splitOpening(sentences[0]);
+		chunks.push(opening);
+		if (rest) sentences[0] = rest;
+		else sentences.shift();
+	}
+	const fixed = chunks.length;
+	for (const sentence of sentences) {
 		const last = chunks.length - 1;
-		if (last > 0 && chunks[last].length + sentence.length < SPEECH_CHUNK_CHARS) {
+		if (last >= fixed && chunks[last].length + sentence.length < SPEECH_CHUNK_CHARS) {
 			chunks[last] += ` ${sentence}`;
 		} else {
 			chunks.push(sentence);
 		}
 	}
 	return chunks;
+}
+
+/** Ngắt câu mở đầu ở dấu phẩy xa nhất còn trong giới hạn; quá ngắn thì để nguyên. */
+function splitOpening(sentence: string): [string, string] {
+	if (sentence.length <= FIRST_CHUNK_CHARS) return [sentence, ''];
+	const comma = sentence.slice(0, FIRST_CHUNK_CHARS).search(/,\s(?!.*,\s)/s);
+	return comma < 20 ? [sentence, ''] : [sentence.slice(0, comma + 1), sentence.slice(comma + 2)];
 }
 
 /** Resolve the signed media URL returned by `/speech/tts` against the API origin. */
@@ -154,7 +172,8 @@ export function createReadAloud(
 			/** Số ký tự của `content` đã chia thành đoạn. */
 			queued: 0,
 			chunks: [] as string[],
-			clips: [] as Array<ReturnType<ApiClient['synthesizeSpeech']>>,
+			/** Địa chỉ tiếng của từng đoạn; đoạn sau được tải sẵn về máy. */
+			clips: [] as Array<Promise<string>>,
 			current: 0,
 			/** Đã đọc hết phần có sẵn, chờ chữ mới. */
 			waiting: false,
@@ -171,6 +190,11 @@ export function createReadAloud(
 		current.onended = null;
 		current.onerror = null;
 		current.pause();
+		discard(current.src);
+	}
+
+	function discard(url: string): void {
+		if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 	}
 
 	function stopBrowserSpeech(): void {
@@ -185,6 +209,8 @@ export function createReadAloud(
 
 	function finish(): void {
 		releaseAudio();
+		for (const unplayed of reading.clips.slice(reading.current))
+			void unplayed.then(discard, () => {});
 		stopBrowserSpeech();
 		activeId = null;
 		status = 'idle';
@@ -313,15 +339,29 @@ export function createReadAloud(
 		return true;
 	}
 
-	function clip(index: number): ReturnType<ApiClient['synthesizeSpeech']> | undefined {
+	function clip(index: number): Promise<string> | undefined {
 		const chunk = reading.chunks[index];
-		if (!chunk || !reading.synthesize) return undefined;
+		const { synthesize } = reading;
+		if (!chunk || !synthesize) return undefined;
 		if (!reading.clips[index]) {
-			reading.clips[index] = reading.synthesize(chunk);
+			// Máy đọc bận hay rớt mạng thoáng qua thì thử lại một lần, đừng im cả bài.
+			const spoken = synthesize(chunk).catch(() => synthesize(chunk));
+			const url = spoken.then((result) => resolveSpeechAudioUrl(result.audio.url));
+			reading.clips[index] = index === 0 ? url : url.then(download);
 			// Lỗi của đoạn tải sẵn được báo khi tới lượt nó.
 			reading.clips[index].catch(() => {});
 		}
 		return reading.clips[index];
+	}
+
+	/** Tải hẳn đoạn kế về máy để nối tiếp không hụt; không tải được thì phát thẳng từ mạng. */
+	async function download(url: string): Promise<string> {
+		try {
+			const response = await fetch(url);
+			return response.ok ? URL.createObjectURL(await response.blob()) : url;
+		} catch {
+			return url;
+		}
 	}
 
 	/** Chia phần chữ mới thành đoạn rồi đọc tiếp nếu đang chờ. */
@@ -329,7 +369,9 @@ export function createReadAloud(
 		// Bỏ dấu câu nối giữa phần đã đọc và phần mới.
 		const fresh = reading.content.slice(reading.queued).replace(/^[\s.]+/, '');
 		reading.queued = reading.content.length;
-		if (fresh) reading.chunks.push(...speechChunks(fresh));
+		if (fresh) {
+			reading.chunks.push(...speechChunks(fresh, reading.chunks.length === 0));
+		}
 		if (reading.waiting && reading.current < reading.chunks.length) {
 			reading.waiting = false;
 			void playChunk(reading.current, requestSeq);
@@ -343,14 +385,20 @@ export function createReadAloud(
 		const fail = (cause?: unknown): void => {
 			if (requestId !== requestSeq) return;
 			finish();
-			error = cause instanceof Error && cause.message ? cause.message : PLAYBACK_ERROR;
+			// Chưa đọc được chữ nào thì bản đầy đủ tới sau được đọc lại từ đầu.
+			if (index === 0) followed = '';
+			error = isPlaybackBlocked(cause)
+				? BLOCKED_ERROR
+				: cause instanceof Error && cause.message
+					? cause.message
+					: PLAYBACK_ERROR;
 		};
 		reading.current = index;
 		const synthesis = clip(index);
 		if (!synthesis) return;
 		let url: string;
 		try {
-			url = resolveSpeechAudioUrl((await synthesis).audio.url);
+			url = await synthesis;
 		} catch (cause) {
 			fail(cause);
 			return;
@@ -359,10 +407,10 @@ export function createReadAloud(
 		// Tải sẵn đoạn kế trong lúc phát đoạn này.
 		void clip(index + 1);
 		releaseAudio();
-		const player = new Audio(url);
+		const player = speechPlayer();
 		audio = player;
 		player.onended = () => {
-			if (audio !== player) return;
+			if (requestId !== requestSeq) return;
 			if (index + 1 < reading.chunks.length) void playChunk(index + 1, requestId);
 			else if (reading.done) finish();
 			else {
@@ -372,13 +420,14 @@ export function createReadAloud(
 			}
 		};
 		player.onerror = () => {
-			if (audio === player) fail();
+			if (requestId === requestSeq) fail();
 		};
+		player.src = url;
 		status = 'playing';
 		try {
 			await player.play();
-		} catch {
-			fail();
+		} catch (cause) {
+			fail(isPlaybackBlocked(cause) ? cause : undefined);
 		}
 	}
 

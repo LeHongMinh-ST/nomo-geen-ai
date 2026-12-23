@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '#lib/kernel/api/client';
 import {
 	createReadAloud,
@@ -7,32 +7,24 @@ import {
 	speechChunks,
 } from '../read-aloud.svelte';
 
-interface FakeAudioInstance {
-	src: string;
-	onended: (() => void) | null;
-	onerror: (() => void) | null;
-	play: Mock;
-	pause: Mock;
-}
-
-let audioInstances: FakeAudioInstance[] = [];
+/** Trình phát dùng chung; `plays` ghi lại từng đoạn đã phát. */
+const player = {
+	src: '',
+	onended: null as (() => void) | null,
+	onerror: null as (() => void) | null,
+	play: vi.fn(() => {
+		plays.push(player.src);
+		return playImpl();
+	}),
+	pause: vi.fn(),
+};
+const plays: string[] = [];
 let playImpl: () => Promise<void> = async () => {};
-let pauseSpy: Mock;
 
-class FakeAudio implements FakeAudioInstance {
-	src: string;
-	onended: (() => void) | null = null;
-	onerror: (() => void) | null = null;
-	play: Mock;
-	pause: Mock;
-
-	constructor(src: string) {
-		this.src = src;
-		this.play = vi.fn(() => playImpl());
-		this.pause = pauseSpy;
-		audioInstances.push(this);
-	}
-}
+vi.mock('#lib/kernel/audio/speech-player', async (original) => ({
+	...(await original<typeof import('#lib/kernel/audio/speech-player')>()),
+	speechPlayer: () => player,
+}));
 
 function speechResponse(url = '/api/v1/media-assets/media-1/content?expires=1&token=t') {
 	return {
@@ -55,10 +47,11 @@ function fakeClient(synthesizeSpeech = vi.fn()): ApiClient {
 
 describe('read aloud controller', () => {
 	beforeEach(() => {
-		audioInstances = [];
+		plays.length = 0;
 		playImpl = async () => {};
-		pauseSpy = vi.fn();
-		vi.stubGlobal('Audio', FakeAudio);
+		player.onended = null;
+		player.onerror = null;
+		player.pause.mockClear();
 	});
 
 	afterEach(() => {
@@ -100,17 +93,16 @@ describe('read aloud controller', () => {
 		expect(synthesizeSpeech).toHaveBeenCalledWith({ text: 'Xin chào' });
 		expect(reader.status).toBe('playing');
 		expect(reader.speaking('ans-1')).toBe(true);
-		expect(audioInstances).toHaveLength(1);
-		expect(audioInstances[0]?.src).toContain('/api/v1/media-assets/media-1/content');
-		expect(audioInstances[0]?.play).toHaveBeenCalledOnce();
+		expect(plays).toHaveLength(1);
+		expect(plays[0]).toContain('/api/v1/media-assets/media-1/content');
 
 		await reader.toggle('ans-1', 'Xin chào');
-		expect(pauseSpy).toHaveBeenCalledOnce();
+		expect(player.pause).toHaveBeenCalledOnce();
 		expect(reader.status).toBe('idle');
 		expect(reader.speaking('ans-1')).toBe(false);
 
 		await reader.toggle('ans-1', 'Xin chào');
-		audioInstances[1]?.onended?.();
+		player.onended?.();
 		expect(reader.status).toBe('idle');
 		expect(reader.activeId).toBeNull();
 	});
@@ -125,23 +117,23 @@ describe('read aloud controller', () => {
 		const readAloud = createReadAloud(() => fakeClient(synthesizeSpeech));
 
 		await readAloud.say('a', long);
-		expect(audioInstances).toHaveLength(1);
+		expect(plays).toHaveLength(1);
 		expect(synthesizeSpeech.mock.calls.map(([body]) => body.text)).toEqual(chunks.slice(0, 2));
 
 		for (let index = 1; index < chunks.length; index += 1) {
-			audioInstances[index - 1].onended?.();
-			await vi.waitFor(() => expect(audioInstances).toHaveLength(index + 1));
+			player.onended?.();
+			await vi.waitFor(() => expect(plays).toHaveLength(index + 1));
 			expect(readAloud.speaking('a')).toBe(true);
 		}
-		audioInstances[chunks.length - 1].onended?.();
+		player.onended?.();
 		expect(readAloud.status).toBe('idle');
 
 		await readAloud.say('b', long);
-		const count = audioInstances.length;
+		const count = plays.length;
 		readAloud.stop();
-		audioInstances[count - 1].onended?.();
+		player.onended?.();
 		await Promise.resolve();
-		expect(audioInstances).toHaveLength(count);
+		expect(plays).toHaveLength(count);
 	});
 
 	it('ignores a stale synthesis response after stop or a newer answer', async () => {
@@ -156,14 +148,14 @@ describe('read aloud controller', () => {
 		await vi.waitFor(() => expect(synthesizeSpeech).toHaveBeenCalledOnce());
 		await reader.toggle('ans-2', 'Câu hai');
 		expect(reader.activeId).toBe('ans-2');
-		expect(audioInstances).toHaveLength(1);
+		expect(plays).toHaveLength(1);
 
 		firstResponse.resolve(speechResponse());
 		await first;
 		expect(reader.activeId).toBe('ans-2');
 		expect(reader.status).toBe('playing');
-		expect(audioInstances).toHaveLength(1);
-		expect(audioInstances[0]?.src).toContain('/media-2/');
+		expect(plays).toHaveLength(1);
+		expect(plays[0]).toContain('/media-2/');
 	});
 
 	it('uses Vietnamese browser speech when server TTS is the local stub', async () => {
@@ -209,10 +201,12 @@ describe('read aloud controller', () => {
 		const synthesizeSpeech = vi
 			.fn()
 			.mockRejectedValueOnce(new Error('Dịch vụ TTS lỗi'))
+			.mockRejectedValueOnce(new Error('Dịch vụ TTS lỗi'))
 			.mockResolvedValue(speechResponse());
 		const reader = createReadAloud(() => fakeClient(synthesizeSpeech));
 
 		await reader.toggle('ans-1', 'Câu hỏi');
+		expect(synthesizeSpeech).toHaveBeenCalledTimes(2);
 		expect(reader.status).toBe('idle');
 		expect(reader.error).toBe('Dịch vụ TTS lỗi');
 
@@ -226,13 +220,43 @@ describe('read aloud controller', () => {
 		playImpl = async () => {};
 		await reader.toggle('ans-1', 'Câu hỏi');
 		expect(reader.error).toBe('');
-		audioInstances.at(-1)?.onerror?.();
+		player.onerror?.();
 		expect(reader.status).toBe('idle');
 		expect(reader.error).toMatch(/Chưa phát được âm thanh/);
 
 		reader.stop();
 		expect(reader.error).toBe('');
 		expect(reader.activeId).toBeNull();
+	});
+
+	it('máy đọc lỗi thoáng qua thì thử lại, không im cả bài', async () => {
+		const synthesizeSpeech = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('TTS bận'))
+			.mockResolvedValue(speechResponse());
+		const reader = createReadAloud(() => fakeClient(synthesizeSpeech));
+		await reader.say('a', 'Câu một.');
+		expect(plays).toHaveLength(1);
+		expect(reader.error).toBe('');
+	});
+
+	it('bị chặn tự phát thì chỉ người dùng cách nghe', async () => {
+		playImpl = async () => {
+			throw new DOMException('blocked', 'NotAllowedError');
+		};
+		const reader = createReadAloud(() => fakeClient(vi.fn().mockResolvedValue(speechResponse())));
+		await reader.say('a', 'Câu một.');
+		expect(reader.error).toMatch(/chạm “Nghe lại”/);
+	});
+
+	it('đoạn mở đầu luôn ngắn, câu dài thì ngắt ở dấu phẩy, không mất chữ', () => {
+		const long =
+			'Lúa bị đạo ôn thì bạn nên kiểm tra ruộng vào sáng sớm, ngắt bỏ lá bệnh nặng, thu gom tàn dư và giữ ruộng thông thoáng để bệnh không lây sang ruộng bên cạnh. Bón 1,5 kg mỗi sào.';
+		const chunks = speechChunks(long);
+		expect(chunks[0]).toBe(
+			'Lúa bị đạo ôn thì bạn nên kiểm tra ruộng vào sáng sớm, ngắt bỏ lá bệnh nặng,',
+		);
+		expect(chunks.join(' ')).toBe(long);
 	});
 
 	describe('đọc bài còn đang được viết', () => {
@@ -242,7 +266,7 @@ describe('read aloud controller', () => {
 			const said = () => synthesizeSpeech.mock.calls.map(([body]) => body.text);
 			return { reader, said };
 		};
-		const endClip = () => audioInstances.at(-1)?.onended?.();
+		const endClip = () => player.onended?.();
 
 		it('đọc ngay câu đầu, có thêm chữ thì đọc tiếp, không lặp lại', async () => {
 			const { reader, said } = setup();
@@ -251,13 +275,13 @@ describe('read aloud controller', () => {
 			await reader.follow('a', 'Câu một. Câu hai.');
 			expect(said()).toEqual(['Câu một.', 'Câu hai.']);
 			endClip();
-			await vi.waitFor(() => expect(audioInstances).toHaveLength(2));
+			await vi.waitFor(() => expect(plays).toHaveLength(2));
 
 			// Đọc kịp chữ thì chờ, vẫn là đang đọc.
 			endClip();
 			expect(reader.speaking('a')).toBe(true);
 			await reader.follow('a', 'Câu một. Câu hai. Câu ba.', true);
-			await vi.waitFor(() => expect(audioInstances).toHaveLength(3));
+			await vi.waitFor(() => expect(plays).toHaveLength(3));
 			expect(said()).toEqual(['Câu một.', 'Câu hai.', 'Câu ba.']);
 			endClip();
 			expect(reader.status).toBe('idle');
@@ -278,6 +302,20 @@ describe('read aloud controller', () => {
 			await reader.follow('a', 'Câu một. Câu hai.', true);
 			expect(said()).toEqual(['Câu một.']);
 			expect(reader.status).toBe('idle');
+		});
+
+		it('chưa kêu được câu nào thì đọc lại khi có bản đầy đủ', async () => {
+			const synthesizeSpeech = vi
+				.fn()
+				.mockRejectedValueOnce(new Error('TTS bận'))
+				.mockRejectedValueOnce(new Error('TTS bận'))
+				.mockResolvedValue(speechResponse());
+			const reader = createReadAloud(() => fakeClient(synthesizeSpeech));
+			await reader.follow('a', 'Câu một.');
+			expect(plays).toHaveLength(0);
+			await reader.follow('a', 'Câu một. Câu hai.', true);
+			expect(plays).toHaveLength(1);
+			expect(reader.error).toBe('');
 		});
 
 		it('đọc bản mới khi câu trả lời bị thay hẳn', async () => {
