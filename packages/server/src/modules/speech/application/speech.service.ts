@@ -10,6 +10,7 @@ import { AiRoutingConfigService } from '../../ai-gateway/infrastructure/config/a
 import { MediaService } from '../../media-assets/application/media.service.js';
 import {
   assertAudioPurpose,
+  assertVietnameseTranscript,
   normalizeTtsRequest,
   ttsCacheKey,
 } from '../domain/speech-policy.js';
@@ -258,6 +259,7 @@ export class SpeechService {
       promptVersion: result.promptVersion,
       latencyMs: Date.now() - startedAt,
     });
+    assertVietnameseTranscript(result.transcript);
     return {
       transcript: result.transcript,
       confidence: result.confidence,

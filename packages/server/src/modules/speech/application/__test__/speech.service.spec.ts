@@ -237,6 +237,27 @@ describe('SpeechService ASR', () => {
     expect(asr).not.toHaveBeenCalled();
   });
 
+  it('rejects a transcript the ASR wrote in another script', async () => {
+    const say = (transcript: string) =>
+      makeHarness({ asrResult: { transcript } }).service.transcribeUpload(
+        { householdId: 'household-1' },
+        { data: WEBM_AUDIO, mime: 'audio/webm' },
+      );
+    for (const heard of ['對滿海。', '안녕하세요', 'สวัสดี', 'Tôi muốn 雞']) {
+      await expect(say(heard)).rejects.toMatchObject({
+        code: 'SPEECH_NOT_RECOGNIZED',
+        httpStatus: 422,
+      });
+    }
+    for (const heard of [
+      'Tôi muốn mua một đàn gà.',
+      'Tưới đường ruộng 20 m², 30°C'.normalize('NFD'),
+      '20',
+    ]) {
+      expect((await say(heard)).transcript).toBe(heard);
+    }
+  });
+
   it('does not log raw audio or transcript', async () => {
     const logs: string[] = [];
     vi.spyOn(Logger.prototype, 'log').mockImplementation((message) => {

@@ -414,6 +414,7 @@ describe('AssistantService mode routing', () => {
       expect(
         response.clarification?.options.map((option) => option.value),
       ).toEqual(['ask_question', 'capture']);
+      expect(response.clarification?.question).toContain('vật nuôi');
       expect(h.capture.createSession).not.toHaveBeenCalled();
       expect(h.capture.submitTurn).not.toHaveBeenCalled();
       expect(h.appendTurn.mock.calls[0]?.[0]).toMatchObject({

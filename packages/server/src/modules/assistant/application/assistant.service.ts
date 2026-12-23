@@ -1204,7 +1204,7 @@ export class AssistantService {
         policyVersion: ASSISTANT_POLICY_VERSION,
         clarification: {
           question:
-            'Bạn muốn hỏi thông tin về cây trồng hay ghi nhận việc chăm sóc?',
+            'Bạn muốn hỏi thông tin hay ghi nhận việc chăm sóc cây trồng, vật nuôi?',
           options: [
             { value: 'ask_question', label: 'Hỏi thông tin' },
             { value: 'capture', label: 'Ghi nhận việc chăm sóc' },
