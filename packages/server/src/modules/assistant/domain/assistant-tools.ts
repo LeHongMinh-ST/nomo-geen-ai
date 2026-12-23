@@ -2,8 +2,7 @@ import { z } from 'zod';
 import { unprocessable } from '../../../shared/errors/domain-error.js';
 import {
   actionForItem,
-  saidNotDone,
-  splitActionClauses,
+  reportedNotDone,
 } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import type {
@@ -82,7 +81,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'read_garden',
     kind: 'READ',
     description:
-      'Đọc diện tích, cây trồng, mục đích trồng trọt của vườn, đất, nước hoặc hồ sơ vườn của hộ. Không dùng khi hỏi bệnh, kê liều, xem lịch hay hỏi mục tiêu của hộ.',
+      'Đọc diện tích, cây trồng, vật nuôi, mục đích trồng trọt của vườn, đất, nước hoặc hồ sơ vườn của hộ. Không dùng khi hỏi bệnh, kê liều, xem lịch hay hỏi mục tiêu của hộ.',
     args: { field: nullText },
   }),
   tool({
@@ -103,7 +102,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'check_harvest_safety',
     kind: 'READ',
     description:
-      'Kiểm tra theo dữ liệu đã ghi xem đã được thu hoạch an toàn chưa, còn thời gian cách ly không. Không dùng để tự kết luận an toàn.',
+      'Kiểm tra theo dữ liệu đã ghi xem đã được thu hoạch, xuất chuồng, lấy trứng hay lấy sữa an toàn chưa, còn thời gian cách ly không. Không dùng để tự kết luận an toàn.',
     args: unitArg,
     needs: 'UNIT',
   }),
@@ -111,7 +110,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'check_product',
     kind: 'READ',
     description:
-      'Kiểm tra một phân bón, thuốc hoặc sản phẩm có trong danh mục đã duyệt không, có phù hợp với luống không.',
+      'Kiểm tra một phân bón, thuốc hoặc sản phẩm có trong danh mục đã duyệt không, có phù hợp với cây hoặc con đang nuôi không.',
     args: unitArg,
     needs: 'UNIT',
   }),
@@ -151,7 +150,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'propose_input_application',
     kind: 'PROPOSE',
     description:
-      'Đề xuất ghi lần ĐÃ bón phân, phun thuốc hoặc tiêm phòng. Không dùng cho dự định hoặc câu hỏi về liều thuốc.',
+      'Đề xuất ghi lần ĐÃ bón phân, phun thuốc, cho vật nuôi dùng thuốc hoặc tiêm phòng. Không dùng cho dự định hoặc câu hỏi về liều thuốc.',
     args: unitArg,
     records: true,
   }),
@@ -159,7 +158,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'propose_harvest',
     kind: 'PROPOSE',
     description:
-      'Đề xuất ghi lần ĐÃ thu hoạch (sản lượng, chất lượng). Không dùng cho câu hỏi "hái được chưa".',
+      'Đề xuất ghi lần ĐÃ thu hoạch: hái, cắt, xuất chuồng, nhặt trứng, vắt sữa, kéo lưới. Không dùng cho câu hỏi "hái được chưa", "xuất chuồng được chưa".',
     args: unitArg,
     records: true,
   }),
@@ -183,7 +182,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'propose_care_plan',
     kind: 'PROPOSE',
     description:
-      'Đề xuất tạo kế hoạch chăm sóc theo mẫu đã duyệt cho một luống. Không dùng khi chỉ muốn xem lịch.',
+      'Đề xuất tạo kế hoạch chăm sóc theo mẫu đã duyệt cho một luống, ao hoặc chuồng. Không dùng khi chỉ muốn xem lịch.',
     args: unitArg,
     needs: 'UNIT',
   }),
@@ -304,18 +303,6 @@ function actionForProposal(
   return undefined;
 }
 
-function clauseNotDone(
-  transcript: string,
-  heard: string,
-  action: string | undefined,
-): boolean {
-  const clauses = splitActionClauses(transcript.normalize('NFC'));
-  const key = normalized(heard);
-  const scoped = clauses.filter((clause) => normalized(clause).includes(key));
-  const candidates = scoped.length > 0 ? scoped : [heard];
-  return candidates.some((clause) => saidNotDone(clause, action));
-}
-
 /**
  * Validates raw model calls into read work and existing capture intents.
  * Unknown tools or extra arguments are a schema error (the caller falls back
@@ -393,7 +380,7 @@ export function toTurnWork(
     const action = actionForProposal(tool.name, slots);
     if (
       tool.records &&
-      (check.notDone || clauseNotDone(transcript, heard, action))
+      (check.notDone || reportedNotDone(transcript, heard, action))
     ) {
       audit.push({
         tool: tool.name,

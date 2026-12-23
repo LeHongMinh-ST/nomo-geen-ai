@@ -1,8 +1,5 @@
 import { drugNames } from '../../../shared/safety/ai-output-safety.js';
-import {
-  saidNotDone,
-  splitActionClauses,
-} from '../../../shared/text/not-done.js';
+import { reportedNotDone } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
 /**
@@ -147,15 +144,11 @@ export function checkHeard(
   for (const correction of corrections) {
     understood = replaceFirst(understood, correction.from, correction.to);
   }
-  const clauses = splitActionClauses(transcript.normalize('NFC'));
-  const heardKey = comparable(claim.heard);
-  const clause =
-    clauses.find((item) => comparable(item).includes(heardKey)) ?? claim.heard;
   return {
     ok: true,
     corrections,
     understood,
-    notDone: saidNotDone(clause),
+    notDone: reportedNotDone(transcript, claim.heard),
   };
 }
 

@@ -6,6 +6,32 @@ import { hasQuestionCue, normalizeText } from './text.util.js';
  * Verbs that report care/input/harvest work. Kept in one place so a negated
  * action is recognised the same way in every clause.
  */
+/**
+ * Other ways to say the same recorded action, so a flock or a pond is checked
+ * like a garden bed. "…" stands for up to three words: "cho … ăn" is also
+ * "cho gà ăn".
+ */
+const SAME_ACTION: Record<string, readonly string[]> = {
+  'thu hoạch': [
+    'hái',
+    'gặt',
+    'xuất chuồng',
+    'xuất bán',
+    'bán đàn',
+    'bán lứa',
+    'nhặt … trứng',
+    'lấy trứng',
+    'vắt sữa',
+    'kéo lưới',
+    'đánh bắt',
+  ],
+  phun: ['xịt', 'cho … uống', 'trộn thuốc'],
+  tiêm: ['chích'],
+  'cho ăn': ['cho … ăn'],
+  'đo nước': ['thử nước', 'thay nước'],
+  'kiểm tra': ['quan sát', 'theo dõi', 'dọn chuồng'],
+};
+
 const ACTION_VERBS = [
   'tưới',
   'bón',
@@ -35,7 +61,8 @@ const ACTION_VERBS = [
   'trồng',
   'gieo',
   'cấy',
-] as const;
+  ...Object.values(SAME_ACTION).flat(),
+];
 
 const NEGATION = ['không', 'chưa', 'chẳng', 'đừng', 'ko', 'k'];
 const INTENTION = ['định', 'sẽ', 'sắp', 'chuẩn bị'];
@@ -46,7 +73,7 @@ const ABSOLUTE_DATE =
   /\b(?:ngày|mùng|mong)\s+\d{1,2}(?:\s+tháng\s+\d{1,2})?\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/iu;
 
 /** Split a sentence into clauses, keeping the words that negate each action. */
-export function splitActionClauses(text: string): string[] {
+function splitActionClauses(text: string): string[] {
   return text
     .normalize('NFC')
     .split(/[.!?;,\n]+|\b(?:nhưng|chứ|mà|song)\b/iu)
@@ -58,28 +85,26 @@ function verbPattern(verb: string): RegExp {
   const escaped = verb
     .split(/\s+/)
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('\\s+');
+    .join('\\s+')
+    .replace('\\s+…', '(?:\\s+\\p{L}+){0,3}');
   return new RegExp(`(?<!\\p{L})${escaped}(?!\\p{L})`, 'iu');
 }
 
+function verbsFor(action?: string): readonly string[] {
+  return action ? [action, ...(SAME_ACTION[action] ?? [])] : ACTION_VERBS;
+}
+
 function hasAction(clause: string, action?: string): boolean {
-  const pattern = action ? verbPattern(action) : null;
-  if (pattern) return pattern.test(clause);
-  return ACTION_VERBS.some((verb) => verbPattern(verb).test(clause));
+  return verbsFor(action).some((verb) => verbPattern(verb).test(clause));
 }
 
 function prefixBefore(clause: string, action?: string): string {
-  if (!action) {
-    // Without a specific action, look before the first action verb.
-    let earliest = clause.length;
-    for (const verb of ACTION_VERBS) {
-      const match = verbPattern(verb).exec(clause);
-      if (match && match.index < earliest) earliest = match.index;
-    }
-    return clause.slice(0, earliest);
+  let earliest = clause.length;
+  for (const verb of verbsFor(action)) {
+    const match = verbPattern(verb).exec(clause);
+    if (match && match.index < earliest) earliest = match.index;
   }
-  const match = verbPattern(action).exec(clause);
-  return match ? clause.slice(0, match.index) : clause;
+  return clause.slice(0, earliest);
 }
 
 function hasWord(words: readonly string[], text: string): boolean {
@@ -96,7 +121,7 @@ function hasWord(words: readonly string[], text: string): boolean {
  *
  * Vietnamese diacritics are kept: "đừng", "đúng" and "dùng" differ.
  */
-export function saidNotDone(clause: string, action?: string): boolean {
+function saidNotDone(clause: string, action?: string): boolean {
   const value = clause.normalize('NFC').trim();
   if (!value) return false;
   if (/(?:^|\s)chưa\s*[?.!]*$/iu.test(value)) return false;
@@ -118,10 +143,43 @@ export function saidNotDone(clause: string, action?: string): boolean {
   return true;
 }
 
+function comparable(value: string): string {
+  return value
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * True when the quoted part of a sentence is about work that has not happened.
+ * A clause that reports the same work done wins: "hái 5 kg, còn lại chưa hái"
+ * still reports the 5 kg. A question reports nothing.
+ */
+export function reportedNotDone(
+  text: string,
+  quote: string,
+  action?: string,
+): boolean {
+  const key = comparable(quote);
+  const clauses = splitActionClauses(text);
+  const quoted = clauses.filter((clause) => {
+    const part = comparable(clause);
+    return part !== '' && (key.includes(part) || part.includes(key));
+  });
+  const about = (quoted.length > 0 ? quoted : clauses).filter((clause) =>
+    hasAction(clause, action),
+  );
+  return (
+    about.some((clause) => saidNotDone(clause, action)) &&
+    !about.some(
+      (clause) => !saidNotDone(clause, action) && !hasQuestionCue(clause),
+    )
+  );
+}
+
 /** Action name used by care events/input applications for one event type. */
-export function actionVerbForEvent(
-  eventType: string | undefined,
-): string | undefined {
+function actionVerbForEvent(eventType: string | undefined): string | undefined {
   switch (normalizeText(eventType ?? '')) {
     case 'watering':
       return 'tưới';

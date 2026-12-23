@@ -110,6 +110,16 @@ const SINGLE: Array<[string, string[]]> = [
     ['check_product'],
   ],
   ['Tôi muốn trồng cà chua ở luống mới', ['propose_planting']],
+  ['Tôi muốn khai báo thu hoạch một đàn gà', ['propose_harvest']],
+  ['Hôm nay tôi xuất chuồng 20 con gà', ['propose_harvest']],
+  ['Sáng nay nhặt được 30 quả trứng', ['propose_harvest']],
+  ['Hôm qua kéo lưới được 50 cân cá', ['propose_harvest']],
+  ['Sáng nay tôi cho gà ăn rồi', ['propose_care_log']],
+  ['Hôm qua tôi tiêm phòng cho đàn gà', ['propose_input_application']],
+  ['Tôi chưa xuất chuồng đàn gà', ['ask_user']],
+  ['Tôi muốn nuôi thêm một đàn vịt', ['propose_planting']],
+  ['Gà bị tiêu chảy thì xử lý sao?', ['search_knowledge']],
+  ['Mai tôi cho cá ăn thuốc', ['ask_user']],
 ];
 
 const MULTI_PAIRS: Array<{

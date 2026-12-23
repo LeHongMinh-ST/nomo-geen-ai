@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { saidNotDone } from '../not-done.js';
+import { reportedNotDone } from '../not-done.js';
 
-describe('saidNotDone', () => {
+describe('reportedNotDone', () => {
   it.each([
     'hôm nay tôi không tưới luống rau muống',
     'chiều nay tôi sẽ bón phân cho rau muống',
@@ -10,8 +10,18 @@ describe('saidNotDone', () => {
     'chưa làm cỏ luống một',
     'tuần sau tôi phun thuốc',
     'mốt tôi bón phân',
+    'tôi chưa xuất chuồng đàn gà',
+    'mai tôi xuất chuồng đàn lợn',
+    'tôi định bán đàn gà',
+    'hôm nay không nhặt trứng',
+    'tôi chưa vắt sữa bò',
+    'tôi chưa kéo lưới ao cá',
+    'tôi chưa cho gà ăn',
+    'tôi chưa cho gà uống thuốc',
+    'mai tôi trộn thuốc vào cám cho lợn',
+    'tôi chưa thay nước ao',
   ])('bỏ việc chưa xảy ra: %s', (text) => {
-    expect(saidNotDone(text)).toBe(true);
+    expect(reportedNotDone(text, text)).toBe(true);
   });
 
   it.each([
@@ -23,13 +33,17 @@ describe('saidNotDone', () => {
     'hôm qua tôi đã tưới nước',
     'hôm kia tôi làm cỏ luống cải ngọt',
     'hôm kia tôi hái năm cân rau muống',
+    'tôi muốn khai báo thu hoạch một đàn gà',
+    'tôi vừa xuất chuồng 20 con gà',
+    'sáng nay cho gà ăn rồi',
+    'nhặt 30 quả trứng',
   ])('giữ việc đã làm hoặc câu hỏi: %s', (text) => {
-    expect(saidNotDone(text)).toBe(false);
+    expect(reportedNotDone(text, text)).toBe(false);
   });
 
   it('xét theo hành động trong cùng câu nhiều mệnh đề', () => {
     const text = 'chỉ làm cỏ chứ không tưới';
-    expect(saidNotDone(text, 'làm cỏ')).toBe(false);
-    expect(saidNotDone(text, 'tưới')).toBe(true);
+    expect(reportedNotDone(text, text, 'làm cỏ')).toBe(false);
+    expect(reportedNotDone(text, text, 'tưới')).toBe(true);
   });
 });

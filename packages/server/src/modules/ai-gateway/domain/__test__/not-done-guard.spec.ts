@@ -52,6 +52,25 @@ describe('guardNotDone', () => {
     ]);
   });
 
+  it('xét đàn, ao như luống rau', () => {
+    const harvest = (text: string) =>
+      guardNotDone(text, extraction('record_harvest')).items[0]?.intent;
+    expect(harvest('tôi chưa xuất chuồng đàn gà')).toBe('uncertain');
+    expect(harvest('hôm nay không nhặt trứng')).toBe('uncertain');
+    expect(harvest('tôi chưa hái rau')).toBe('uncertain');
+    expect(harvest('xuất chuồng 20 con, còn lại chưa xuất chuồng')).toBe(
+      'record_harvest',
+    );
+  });
+
+  it('hỏi thêm sau câu "chưa làm" không thành đã làm', () => {
+    const result = guardNotDone(
+      'tôi chưa tưới, nên tưới lúc nào?',
+      extraction('log_care_event', { eventType: 'watering' }),
+    );
+    expect(result.items[0]?.intent).toBe('uncertain');
+  });
+
   it('không bỏ trồng mới, dời lịch và ngày dự kiến', () => {
     const text = 'tuần sau tôi trồng cà chua';
     for (const intent of ['create_crop_planting', 'reschedule_care_task']) {
