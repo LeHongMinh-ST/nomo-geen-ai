@@ -160,13 +160,14 @@ export function weatherLocationPresentation(
 	household: Pick<HouseholdRecord, 'provinceCode' | 'communeCode'> | null | undefined,
 	state: WeatherPositionState | null | undefined,
 	pending = false,
+	placeName: string | null = null,
 ): WeatherLocationPresentation {
 	const householdLabel = householdLocationLabel(household);
 	if (state?.position) {
 		const prefix =
 			state.source === 'cached' ? homeCopy.weatherLastKnownLocation : homeCopy.weatherGpsLocation;
 		return {
-			label: `${prefix} (${formatPosition(state.position)})`,
+			label: placeName ?? `${prefix} (${formatPosition(state.position)})`,
 			usingDevicePosition: true,
 			failureNote: state.failure ? homeCopy.weatherGpsUsingLastKnown : null,
 		};

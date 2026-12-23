@@ -3,8 +3,11 @@ import { api, type WeatherCurrentQuery } from '#lib/kernel/api';
 import { createOfflineCachedQueryFn } from '#lib/query/offline-cache.svelte';
 import {
 	currentWeatherPosition,
+	fetchPlaceName,
+	readCachedPlaceName,
 	readCachedWeatherPosition,
 	WEATHER_POSITION_STALE_MS,
+	type WeatherPosition,
 	type WeatherPositionState,
 } from './weather-location';
 
@@ -91,6 +94,24 @@ export function weatherPositionQueryOptions() {
 		retry: false,
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
+	});
+}
+
+/** Name of the ward at the device position; the coordinates stay on screen until it arrives. */
+export function placeNameQueryOptions(position: WeatherPosition | null | undefined) {
+	return queryOptions({
+		queryKey: [
+			'weather',
+			'place',
+			position?.latitude ?? null,
+			position?.longitude ?? null,
+		] as const,
+		queryFn: ({ signal }) => (position ? fetchPlaceName(position, signal) : null),
+		initialData: () => (position ? (readCachedPlaceName(position) ?? undefined) : undefined),
+		enabled: Boolean(position),
+		staleTime: Number.POSITIVE_INFINITY,
+		gcTime: 30 * 60_000,
+		retry: 1,
 	});
 }
 

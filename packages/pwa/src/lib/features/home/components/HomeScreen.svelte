@@ -17,6 +17,7 @@
 	} from '../model';
 	import {
 		careTodayQueryOptions,
+		placeNameQueryOptions,
 		weatherPositionQueryOptions,
 		weatherQueryLocation,
 		weatherQueryOptions,
@@ -36,11 +37,13 @@
 
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
 	const weatherLocation = $derived(weatherQueryLocation(household, positionQuery.data));
+	const placeQuery = createQuery(() => placeNameQueryOptions(positionQuery.data?.position));
 	const locationPresentation = $derived(
 		weatherLocationPresentation(
 			household,
 			positionQuery.data,
 			positionQuery.isPending && weatherLocation === null,
+			placeQuery.data,
 		),
 	);
 	const locationLabel = $derived(locationPresentation.label);

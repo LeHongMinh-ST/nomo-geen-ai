@@ -5,17 +5,19 @@
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { homeCopy } from '../constants';
 	import { weatherLocationPresentation, weatherViewModel, weatherWarning } from '../model';
-	import { weatherPositionQueryOptions, weatherQueryLocation, weatherQueryOptions } from '../queries';
+	import { placeNameQueryOptions, weatherPositionQueryOptions, weatherQueryLocation, weatherQueryOptions } from '../queries';
 
 	const household = $derived(authState.session?.household);
 	const householdId = $derived(household?.householdId ?? null);
 	const positionQuery = createQuery(() => weatherPositionQueryOptions());
 	const weatherLocation = $derived(weatherQueryLocation(household, positionQuery.data));
+	const placeQuery = createQuery(() => placeNameQueryOptions(positionQuery.data?.position));
 	const locationPresentation = $derived(
 		weatherLocationPresentation(
 			household,
 			positionQuery.data,
 			positionQuery.isPending && weatherLocation === null,
+			placeQuery.data,
 		),
 	);
 	const weatherQuery = createQuery(() =>

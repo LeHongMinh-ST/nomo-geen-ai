@@ -143,3 +143,63 @@ export function currentWeatherPosition(
 	}
 	return promise;
 }
+
+const PLACE_NAME_CACHE_KEY = 'nomogreen.weather-place-v1';
+const PLACE_NAME_URL = 'https://nominatim.openstreetmap.org/reverse';
+const WARD_PREFIX = /^(Phường|Xã|Đặc khu|Thị trấn)\s/;
+
+/** "Phường Đại Mỗ, Hà Nội" from an OpenStreetMap address, or null when it names no place. */
+export function placeNameOf(body: unknown): string | null {
+	const address = (body as { address?: Record<string, unknown> } | null)?.address;
+	if (!address || typeof address !== 'object') return null;
+	const text = (key: string) => (typeof address[key] === 'string' ? (address[key] as string) : '');
+	const province = text('state') || text('city');
+	const ward =
+		Object.values(address).find(
+			(value): value is string => typeof value === 'string' && WARD_PREFIX.test(value),
+		) ??
+		(text('suburb') || text('village') || text('town') || text('city'));
+	const parts = [ward, province.replace(/^(Tỉnh|Thành phố)\s/, '')].filter(Boolean);
+	return [...new Set(parts)].join(', ') || null;
+}
+
+/** Saved name of this ~1 km cell, so reopening the app does not look it up again. */
+export function readCachedPlaceName(position: WeatherPosition): string | null {
+	try {
+		const saved = JSON.parse(localStorage.getItem(PLACE_NAME_CACHE_KEY) ?? 'null') as
+			| (WeatherPosition & { name?: unknown })
+			| null;
+		return saved?.latitude === position.latitude &&
+			saved.longitude === position.longitude &&
+			typeof saved.name === 'string'
+			? saved.name
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/** Ward and province at a position; only the rounded (~1 km) point leaves the phone. */
+export async function fetchPlaceName(
+	position: WeatherPosition,
+	signal?: AbortSignal,
+): Promise<string | null> {
+	const query = new URLSearchParams({
+		format: 'jsonv2',
+		zoom: '14',
+		'accept-language': 'vi',
+		lat: String(roundWeatherCoordinate(position.latitude)),
+		lon: String(roundWeatherCoordinate(position.longitude)),
+	});
+	const response = await fetch(`${PLACE_NAME_URL}?${query}`, { signal });
+	if (!response.ok) throw new Error(`place name ${response.status}`);
+	const name = placeNameOf(await response.json());
+	if (name) {
+		try {
+			localStorage.setItem(PLACE_NAME_CACHE_KEY, JSON.stringify({ ...position, name }));
+		} catch {
+			// Storage blocked: the name is looked up again next time.
+		}
+	}
+	return name;
+}

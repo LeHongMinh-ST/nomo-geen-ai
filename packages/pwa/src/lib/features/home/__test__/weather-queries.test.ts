@@ -18,6 +18,9 @@ import {
 } from '../queries';
 import {
 	currentWeatherPosition,
+	fetchPlaceName,
+	placeNameOf,
+	readCachedPlaceName,
 	readCachedWeatherPosition,
 	roundWeatherCoordinate,
 	type WeatherPosition,
@@ -105,6 +108,43 @@ describe('weather position lookup', () => {
 			source: null,
 			failure: 'unsupported',
 		});
+	});
+});
+
+describe('place name lookup', () => {
+	it('names the ward and province from an OpenStreetMap address', () => {
+		expect(
+			placeNameOf({
+				address: {
+					neighbourhood: 'Khu phố 17',
+					suburb: 'Phường Bến Thành',
+					city: 'Thành phố Hồ Chí Minh',
+				},
+			}),
+		).toBe('Phường Bến Thành, Hồ Chí Minh');
+		expect(
+			placeNameOf({
+				address: { suburb: 'Hàm Rồng', city: 'Phường Sa Pa', state: 'Tỉnh Lào Cai' },
+			}),
+		).toBe('Phường Sa Pa, Lào Cai');
+		expect(placeNameOf({ address: { city: 'Đà Lạt', state: 'Tỉnh Lâm Đồng' } })).toBe(
+			'Đà Lạt, Lâm Đồng',
+		);
+		expect(placeNameOf({ error: 'Unable to geocode' })).toBeNull();
+		expect(placeNameOf(null)).toBeNull();
+	});
+
+	it('sends only the rounded point and remembers the name for that cell', async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(Response.json({ address: { suburb: 'Phường Đại Mỗ', city: 'Hà Nội' } }));
+		const position = { latitude: 20.99, longitude: 105.78 };
+		await expect(fetchPlaceName(position)).resolves.toBe('Phường Đại Mỗ, Hà Nội');
+		const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+		expect([url.searchParams.get('lat'), url.searchParams.get('lon')]).toEqual(['20.99', '105.78']);
+		expect(readCachedPlaceName(position)).toBe('Phường Đại Mỗ, Hà Nội');
+		expect(readCachedPlaceName({ latitude: 21.03, longitude: 105.85 })).toBeNull();
+		fetchMock.mockRestore();
 	});
 });
 

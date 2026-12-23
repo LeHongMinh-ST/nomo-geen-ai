@@ -74,6 +74,15 @@ describe('home model', () => {
 			failureNote: null,
 		});
 
+		expect(
+			weatherLocationPresentation(
+				household,
+				{ position: { latitude: 20.99, longitude: 105.78 }, source: 'device', failure: null },
+				false,
+				'Phường Đại Mỗ, Hà Nội',
+			).label,
+		).toBe('Phường Đại Mỗ, Hà Nội');
+
 		const cached = weatherLocationPresentation(household, {
 			position: { latitude: 21.03, longitude: 105.8 },
 			source: 'cached',
