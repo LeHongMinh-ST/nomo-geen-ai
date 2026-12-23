@@ -1,9 +1,10 @@
 import {
   BadRequestException,
-  type INestApplication,
+  UnsupportedMediaTypeException,
   type ValidationError,
   ValidationPipe,
 } from '@nestjs/common';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { HttpExceptionFilter } from '../errors/http-exception.filter.js';
 
@@ -38,7 +39,27 @@ function validationExceptionFactory(
   });
 }
 
-export function configureApp(app: INestApplication): void {
+/**
+ * Proxies (Cloudflare Tunnel) forward a bodyless POST as an empty chunked
+ * request without a Content-Type, which Fastify rejects with 415. That broke
+ * /auth/refresh in production. Treat it as no body; other types stay 415.
+ */
+function acceptEmptyBodies(app: NestFastifyApplication): void {
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addContentTypeParser(
+      '*',
+      { parseAs: 'buffer' },
+      (_request, body, done) => {
+        if (body.length === 0) done(null, undefined);
+        else done(new UnsupportedMediaTypeException());
+      },
+    );
+}
+
+export function configureApp(app: NestFastifyApplication): void {
+  acceptEmptyBodies(app);
   app.setGlobalPrefix('api/v1', {
     exclude: ['health', 'health/ready'],
   });

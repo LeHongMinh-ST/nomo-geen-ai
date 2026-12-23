@@ -248,6 +248,32 @@ describe('AuthController cookies + CSRF', () => {
     expect(auth.refresh).not.toHaveBeenCalled();
   });
 
+  it('refresh accepts the empty chunked body a tunnel sends, but no unknown content', async () => {
+    auth.refresh.mockResolvedValue(tokens('access-2', 'refresh-2'));
+    const headers = {
+      cookie: `${REFRESH_COOKIE_NAME}=refresh-1; ${CSRF_COOKIE_NAME}=csrf-1`,
+      'x-csrf-token': 'csrf-1',
+      'transfer-encoding': 'chunked',
+    };
+
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      headers,
+    });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().accessToken).toBe('access-2');
+
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      headers: { ...headers, 'content-type': 'application/xml' },
+      payload: '<a/>',
+    });
+    expect(unknown.statusCode).toBe(415);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('refresh reads cookie, rotates tokens/cookies and returns only public tokens', async () => {
     auth.refresh.mockResolvedValue(tokens('access-2', 'refresh-2'));
 
