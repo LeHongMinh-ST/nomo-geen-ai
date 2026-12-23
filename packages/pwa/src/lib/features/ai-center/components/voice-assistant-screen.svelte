@@ -1066,27 +1066,27 @@
 			</main>
 
 			<footer
-				style="flex:0 0 auto;z-index:5;padding:10px 14px max(28px, calc(env(safe-area-inset-bottom, 0px) + 12px));background:#FFFFFF;box-shadow:0 -1px 0 #EEF3EF;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
+				style="position:relative;flex:0 0 auto;z-index:5;padding:10px 14px max(28px, calc(env(safe-area-inset-bottom, 0px) + 12px));background:#FFFFFF;box-shadow:0 -1px 0 #EEF3EF;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 			>
-				{#if voiceInput.status === 'recording'}
+				{#if voiceInput.status !== 'idle'}
 					<div
-						style="position:absolute;left:14px;right:14px;bottom:100%;margin-bottom:8px;display:flex;align-items:center;gap:8px;border-radius:999px;background:#FFFFFF;padding:8px 16px;font-size:13px;color:#5F6F66;box-shadow:0 2px 8px rgba(16,38,26,0.08);"
-						role="status"
-						aria-live="polite"
+						class="voice-status"
+						class:voice-status--listening={voiceInput.status === 'recording'}
 					>
-						<VoiceWaveform animated compact />
-						{aiCenterCopy.mic.recording}
-					</div>
-				{:else if voiceInput.status === 'transcribing' || voiceInput.status === 'requesting'}
-					<div
-						style="position:absolute;left:14px;right:14px;bottom:100%;margin-bottom:8px;display:flex;align-items:center;gap:8px;border-radius:999px;background:#FFFFFF;padding:8px 16px;font-size:13px;color:#5F6F66;box-shadow:0 2px 8px rgba(16,38,26,0.08);"
-						role="status"
-						aria-live="polite"
-					>
-						<VoiceWaveform animated compact />
-						{voiceInput.status === 'transcribing'
-							? aiCenterCopy.mic.transcribing
-							: aiCenterCopy.mic.requesting}
+						<VoiceWaveform animated={voiceInput.status === 'recording'} compact />
+						<span role="status" aria-live="polite" style="flex:1;min-width:0;">
+							{voiceInput.status === 'recording'
+								? aiCenterCopy.mic.recording
+								: voiceInput.status === 'transcribing'
+									? aiCenterCopy.mic.transcribing
+									: aiCenterCopy.mic.requesting}
+							{#if voiceInput.status === 'recording'}
+								<span class="voice-status-hint">{question || screenCopy.followUpStopHint}</span>
+							{/if}
+						</span>
+						{#if voiceInput.status === 'recording'}
+							<span aria-hidden="true" style="font-variant-numeric:tabular-nums;">{listenTimeLabel}</span>
+						{/if}
 					</div>
 				{/if}
 				<form onsubmit={submitFollowUp} style="margin:0;display:flex;flex:1;align-items:center;gap:8px;">
@@ -1114,11 +1114,18 @@
 					<button
 						type="submit"
 						class="ng-btn"
-						aria-label={followUp.trim() ? screenCopy.sendQuestion : screenCopy.followUpVoiceAria}
-						style="width:54px;height:54px;flex-shrink:0;border-radius:999px;background:#1E8B3C;box-shadow:0 4px 12px rgba(30,139,60,0.3);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
+						aria-label={followUp.trim()
+							? screenCopy.sendQuestion
+							: recording
+								? screenCopy.stopAndSend
+								: screenCopy.followUpVoiceAria}
+						style="position:relative;width:54px;height:54px;flex-shrink:0;border-radius:999px;background:#1E8B3C;box-shadow:0 4px 12px rgba(30,139,60,0.3);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
 						{#if followUp.trim()}
 							<NgIcon name="chevron-right" size={24} stroke="#FFFFFF" strokeWidth={2.2} />
+						{:else if recording}
+							<span class="voice-mic-ring animate-pulse-ring" aria-hidden="true"></span>
+							<span class="voice-mic-stop" aria-hidden="true"></span>
 						{:else}
 							<NgIcon name="mic" size={24} stroke="#FFFFFF" strokeWidth={2} />
 						{/if}
@@ -1215,6 +1222,54 @@
 </BottomSheet>
 
 <style>
+	.voice-status {
+		position: absolute;
+		left: 14px;
+		right: 14px;
+		bottom: 100%;
+		margin-bottom: 8px;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		border-radius: 22px;
+		background: #ffffff;
+		padding: 10px 16px;
+		font-size: 15px;
+		line-height: 20px;
+		font-weight: 600;
+		color: #10261a;
+		box-shadow: 0 4px 16px rgba(16, 38, 26, 0.16);
+	}
+
+	.voice-status--listening {
+		background: #e4f5e8;
+		color: #1b7a34;
+	}
+
+	.voice-status-hint {
+		display: block;
+		font-size: 13px;
+		line-height: 18px;
+		font-weight: 400;
+		color: #33432f;
+	}
+
+	.voice-mic-ring {
+		position: absolute;
+		inset: 0;
+		border-radius: 999px;
+		background: #1e8b3c;
+		pointer-events: none;
+	}
+
+	.voice-mic-stop {
+		position: relative;
+		width: 18px;
+		height: 18px;
+		border-radius: 4px;
+		background: #ffffff;
+	}
+
 	.voice-listen-shell {
 		display: flex;
 		flex-direction: column;

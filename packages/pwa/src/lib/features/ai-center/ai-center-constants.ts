@@ -96,7 +96,7 @@ export const aiCenterCopy = {
 	},
 	proposal: {
 		unsaved: 'Chưa lưu',
-		unsavedHint: 'Chỉ lưu khi bạn bấm “Đúng, lưu” hoặc nói “lưu”.',
+		unsavedHint: 'Bấm “Đúng, lưu” hoặc nói “lưu” để lưu.',
 		saved: 'Đã lưu',
 		savedHint: 'Dữ liệu đã được lưu sau khi bạn xác nhận.',
 		savedSpeech: 'Đã lưu vào hồ sơ.',
@@ -237,6 +237,7 @@ export const aiCenterCopy = {
 		followUpAria: 'Hỏi thêm',
 		followUpPlaceholder: 'Hỏi thêm…',
 		followUpVoiceAria: 'Nói bằng giọng nói',
+		followUpStopHint: 'Nói xong bấm nút vuông để gửi',
 		photoDomain: {
 			LIVESTOCK: {
 				title: 'Chẩn đoán ảnh vật nuôi',

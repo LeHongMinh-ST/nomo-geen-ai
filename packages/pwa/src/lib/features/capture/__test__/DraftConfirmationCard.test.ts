@@ -70,6 +70,12 @@ describe('DraftConfirmationCard', () => {
 		expect(getByText('Tưới nước')).toBeTruthy();
 	});
 
+	it('giá trị không có nhãn nhìn thấy vẫn có nhãn cho trình đọc màn hình', () => {
+		const { container } = render(DraftConfirmationCard, { props: { draft } });
+		expect(container.textContent).toContain('Tên: Luống cải ngọt 1');
+		expect(container.textContent).toContain('Diện tích: ~10 m²');
+	});
+
 	it('gọi onEdit theo đúng bundle index khi chạm một dòng', async () => {
 		const onEdit = vi.fn();
 		const { getByRole } = render(DraftConfirmationCard, {

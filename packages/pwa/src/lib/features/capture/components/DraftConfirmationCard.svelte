@@ -66,6 +66,18 @@
 	}: Props = $props();
 
 	const rows = $derived(formatDraftRows(draft, { previous }));
+	// How the user gave the information, said once for the whole card.
+	const sources = $derived([
+		...new Set(
+			rows.flatMap((row) =>
+				row.fieldLines.flatMap(({ provenance }) =>
+					provenance && !['default', 'context', 'user_skip'].includes(provenance.source)
+						? [captureCopy.provenance.sources[provenance.source] ?? '']
+						: []
+				)
+			)
+		)
+	].filter(Boolean));
 	const unverified = $derived(draft.species_status === 'UNVERIFIED');
 	const warnings = $derived(draft.warnings ?? []);
 	const busy = $derived(loading || disabled);
@@ -113,11 +125,18 @@
 	class={`overflow-hidden rounded-card border-[1.5px] border-card-border bg-white text-ink ${className}`}
 	aria-busy={loading || undefined}
 >
-	<header class="flex items-center gap-3 border-b border-line-soft bg-mint-50 px-4 py-3.5">
-		<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+	<header class="flex items-center gap-3 border-b border-line-soft bg-mint-50 px-4 py-2.5">
+		<div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
 			<h2 class="type-card-title m-0 text-ink">{title}</h2>
-			{#if badge}
-				<Badge compact tone="warn">{badge}</Badge>
+			{#if badge || sources.length}
+				<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-caption text-ink-2">
+					{#if badge}
+						<Badge compact tone="warn" icon={null}>{badge}</Badge>
+					{/if}
+					{#each sources as source (source)}
+						<span>{source}</span>
+					{/each}
+				</div>
 			{/if}
 			{#if contextLabel}
 				<p class="m-0 type-caption text-ink-2">{contextLabel}</p>
@@ -140,7 +159,7 @@
 		{/if}
 	</header>
 
-	<div class="flex flex-col gap-3 px-4 pb-4 pt-1">
+	<div class="flex flex-col gap-3 px-4 pb-3">
 		{#if loading}
 			<p class="m-0 type-caption text-ink-2" role="status">{captureCopy.draft.savingDraft}</p>
 		{/if}
@@ -207,26 +226,38 @@
 			<InlineBanner tone="danger" title={captureCopy.draft.errorTitle} description={error} />
 		{/if}
 
-		<div class="flex flex-col gap-2.5 pt-1">
+		<div class="flex flex-col gap-2.5 border-t border-line-soft pt-3">
 			{#if saveHint}
 				<p class="m-0 text-center type-caption text-ink-2">{saveHint}</p>
 			{/if}
-			<Button
-				variant="primary"
-				size="l"
-				full
-				loading={loading}
-				disabled={busy || stale}
-				onclick={onConfirm}
-			>
-				{loading ? captureCopy.draft.saving : confirmLabel}
-			</Button>
-			<div class="grid grid-cols-2 gap-2.5">
-				<Button variant="tonal-green" size="m" full disabled={busy || stale} onclick={() => onEdit?.(0)}>
+			<div class="flex flex-wrap gap-2">
+				<Button
+					variant="tonal-green"
+					size="dialog"
+					class="border-transparent bg-transparent px-4 text-ink-2"
+					disabled={busy}
+					onclick={onCancel}
+				>
+					{cancelLabel}
+				</Button>
+				<Button
+					variant="tonal-green"
+					size="dialog"
+					class="px-4"
+					disabled={busy || stale}
+					onclick={() => onEdit?.(0)}
+				>
 					{editLabel}
 				</Button>
-				<Button variant="tonal-green" size="m" full disabled={busy} onclick={onCancel}>
-					{cancelLabel}
+				<Button
+					variant="primary"
+					size="dialog"
+					class="flex-1 px-4"
+					{loading}
+					disabled={busy || stale}
+					onclick={onConfirm}
+				>
+					{loading ? captureCopy.draft.saving : confirmLabel}
 				</Button>
 			</div>
 		</div>
