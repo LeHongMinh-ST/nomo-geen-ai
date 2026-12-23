@@ -471,18 +471,18 @@ model KnowledgeItem {
 }
 
 model KnowledgeIngestionState {
-  id                  String                    @id @default(uuid(7)) @db.Uuid
-  knowledgeItemId     String                    @db.Uuid
+  id                  String                   @id @default(uuid(7)) @db.Uuid
+  knowledgeItemId     String                   @db.Uuid
   knowledgeVersion    Int
-  status              KnowledgeIngestionStatus  @default(PENDING)
-  attempts            Int                       @default(0)
-  lastError           String?                   @db.VarChar(1000)
-  chunkerVersion      String?                   @db.VarChar(80)
+  status              KnowledgeIngestionStatus @default(PENDING)
+  attempts            Int                      @default(0)
+  lastError           String?                  @db.VarChar(1000)
+  chunkerVersion      String?                  @db.VarChar(80)
   embeddingDescriptor Json?
   embeddedAt          DateTime?
   lockedUntil         DateTime?
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
 
   knowledgeItem KnowledgeItem @relation(fields: [knowledgeItemId], references: [id], onDelete: Cascade)
 
@@ -504,27 +504,27 @@ model KnowledgeAuditLog {
 }
 
 model PestDiseaseProfile {
-  id               String          @id @default(uuid(7)) @db.Uuid
-  knowledgeItemId  String?         @db.Uuid
+  id               String           @id @default(uuid(7)) @db.Uuid
+  knowledgeItemId  String?          @db.Uuid
   knowledgeVersion Int?
-  speciesIds       Json            @default("[]")
+  speciesIds       Json             @default("[]")
   domain           ProductionDomain @default(CROP)
-  commonName       String          @db.VarChar(200)
-  scientificName   String?         @db.VarChar(200)
-  symptomTags      Json            @default("[]")
-  severity         String          @db.VarChar(40)
-  spreadRisk       String          @db.VarChar(40)
-  ipmSteps         Json            @default("[]")
-  sources          Json            @default("[]")
-  scope            Json            @default("{}")
-  status           KnowledgeStatus @default(DRAFT)
-  version          Int             @default(1)
-  supersedesId     String?         @db.Uuid
-  authorId         String          @db.Uuid
-  approvedBy       String?         @db.Uuid
+  commonName       String           @db.VarChar(200)
+  scientificName   String?          @db.VarChar(200)
+  symptomTags      Json             @default("[]")
+  severity         String           @db.VarChar(40)
+  spreadRisk       String           @db.VarChar(40)
+  ipmSteps         Json             @default("[]")
+  sources          Json             @default("[]")
+  scope            Json             @default("{}")
+  status           KnowledgeStatus  @default(DRAFT)
+  version          Int              @default(1)
+  supersedesId     String?          @db.Uuid
+  authorId         String           @db.Uuid
+  approvedBy       String?          @db.Uuid
   approvedAt       DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   @@index([status, commonName])
   @@index([knowledgeItemId])
@@ -578,12 +578,12 @@ model KnowledgeChunk {
   isActive            Boolean                      @default(true)
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
+  // Partial unique active index (WHERE isActive=true) is added by migration
+  // 20261221110000_knowledge_ingestion_state.
 
   @@unique([knowledgeItemId, knowledgeVersion, chunkIndex, contentHash])
   @@index([knowledgeItemId, knowledgeVersion, isActive])
   @@index([isActive])
-  // Partial unique active index (WHERE isActive=true) is added by migration
-  // 20261221110000_knowledge_ingestion_state.
 }
 
 // ---------------------------------------------------------------------------
@@ -613,19 +613,19 @@ model Product {
 }
 
 model ProductTargetUse {
-  id               String     @id @default(uuid(7)) @db.Uuid
-  productId        String     @db.Uuid
-  speciesId        String?    @db.VarChar(80)
-  targetLabel      String     @db.VarChar(200)
-  targetPest       String?    @db.VarChar(240)
-  outputType       OutputType
-  dosageGuidance   String?    @db.Text
+  id              String     @id @default(uuid(7)) @db.Uuid
+  productId       String     @db.Uuid
+  speciesId       String?    @db.VarChar(80)
+  targetLabel     String     @db.VarChar(200)
+  targetPest      String?    @db.VarChar(240)
+  outputType      OutputType
+  dosageGuidance  String?    @db.Text
   // null = chưa có dữ liệu thời gian cách ly, KHÔNG phải 0.
-  withholdDays     Int?
-  contraindicated  Boolean    @default(false)
-  note             String?    @db.Text
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  withholdDays    Int?
+  contraindicated Boolean    @default(false)
+  note            String?    @db.Text
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -723,12 +723,12 @@ model ConversationMessage {
   conversationId  String          @db.Uuid
   clientMessageId String?         @db.VarChar(120)
   role            MessageRole
-  content        String          @db.Text
-  modality       MessageModality @default(TEXT)
-  citations      Json            @default("[]")
-  metadata       Json?
-  answerLogId    String?         @db.Uuid
-  createdAt      DateTime        @default(now())
+  content         String          @db.Text
+  modality        MessageModality @default(TEXT)
+  citations       Json            @default("[]")
+  metadata        Json?
+  answerLogId     String?         @db.Uuid
+  createdAt       DateTime        @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -1163,19 +1163,19 @@ model PushSubscription {
 // ---------------------------------------------------------------------------
 
 model CareTemplate {
-  id          String             @id @default(uuid(7)) @db.Uuid
-  code        String             @unique @db.VarChar(80)
-  name        String             @db.VarChar(200)
-  status      CareTemplateStatus @default(DRAFT)
-  version     Int                @default(1)
-  domain      ProductionDomain   @default(CROP)
-  scope       Json               @default("{}")
-  stages      Json               @default("[]")
-  approvedBy  String?            @db.Uuid
-  approvedAt  DateTime?
-  retiredAt   DateTime?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  id         String             @id @default(uuid(7)) @db.Uuid
+  code       String             @unique @db.VarChar(80)
+  name       String             @db.VarChar(200)
+  status     CareTemplateStatus @default(DRAFT)
+  version    Int                @default(1)
+  domain     ProductionDomain   @default(CROP)
+  scope      Json               @default("{}")
+  stages     Json               @default("[]")
+  approvedBy String?            @db.Uuid
+  approvedAt DateTime?
+  retiredAt  DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
 
   @@index([status, version])
   @@index([status, domain])
@@ -1211,6 +1211,8 @@ model CareTask {
   instructions     String?        @db.Text
   dueDate          DateTime       @db.Date
   dueTime          String?        @db.VarChar(5)
+  /// Routine work only: the day its next turn replaces it.
+  expiresOn        DateTime?      @db.Date
   status           CareTaskStatus @default(PENDING)
   safetyRequired   Boolean        @default(false)
   completedEventId String?        @db.Uuid
@@ -1226,6 +1228,7 @@ model CareTask {
   @@index([planId, status, dueDate])
   @@index([unitId, status, dueDate])
   @@index([dueDate, status])
+  @@index([expiresOn, status])
 }
 
 // ---------------------------------------------------------------------------

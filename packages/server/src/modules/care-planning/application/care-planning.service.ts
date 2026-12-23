@@ -45,6 +45,7 @@ import {
   eventTypeForCareTask,
   gardenNoteOf,
   generateCareTasksForTemplate,
+  isBasicCareTemplate,
   isPreHarvestCareTaskType,
   parseCareTemplate,
 } from '../domain/care-planning.js';
@@ -103,10 +104,13 @@ interface CareDraftTaskPayload {
   safetyRequired: boolean;
   instructions?: string;
   stage?: string;
+  expiresOn?: string;
 }
 
-/** ponytail: enough for the page and the assistant; page the list if plans grow. */
-const UPCOMING_TASK_LIMIT = 50;
+/** "Tuần sau" reaches 13 days ahead; later on only the next turn of each work. */
+const FULL_SCHEDULE_DAYS = 14;
+/** Weather is forecast a week ahead, so later tasks need no advice yet. */
+const WEATHER_ADVICE_DAYS = 7;
 const PLAN_CONFIRMED_EVENT_TYPE = 'care.plan.confirmed';
 
 @Injectable()
@@ -222,6 +226,7 @@ export class CarePlanningService {
       existingPlantingOnStart: existingPlanting,
       forecast,
       gardenNote: await this.gardenNote(this.prisma, unit.site.farmId),
+      today: toVietnamDateString(now),
     });
     const tasks: CareDraftTaskPayload[] = generated.tasks;
     const missingRequired = tasks.length === 0 ? ['template'] : [];
@@ -445,6 +450,7 @@ export class CarePlanningService {
       existingPlantingOnStart: plantingExists,
       forecast,
       gardenNote: await this.gardenNote(tx, unit.site.farmId),
+      today: toVietnamDateString(confirmedAt),
     });
     if (generated.tasks.length === 0) {
       throw conflict(
@@ -514,26 +520,22 @@ export class CarePlanningService {
       }
       throw error;
     }
-    const taskIds: string[] = [];
-    for (const task of generated.tasks) {
-      const taskId = uuidv7();
-      await tx.careTask.create({
-        data: {
-          id: taskId,
-          planId: plan.id,
-          unitId: unit.id,
-          title: task.title,
-          taskType: task.taskType,
-          stage: task.stage?.slice(0, 80) ?? null,
-          instructions: task.instructions ?? null,
-          dueDate: dateStringToUtcDate(task.dueDate),
-          dueTime: task.dueTime ?? null,
-          status: 'PENDING',
-          safetyRequired: task.safetyRequired,
-        },
-      });
-      taskIds.push(taskId);
-    }
+    const rows = generated.tasks.map((task) => ({
+      id: uuidv7(),
+      planId: plan.id,
+      unitId: unit.id,
+      title: task.title,
+      taskType: task.taskType,
+      stage: task.stage?.slice(0, 80) ?? null,
+      instructions: task.instructions ?? null,
+      dueDate: dateStringToUtcDate(task.dueDate),
+      dueTime: task.dueTime ?? null,
+      expiresOn: task.expiresOn ? dateStringToUtcDate(task.expiresOn) : null,
+      status: 'PENDING' as const,
+      safetyRequired: task.safetyRequired,
+    }));
+    await tx.careTask.createMany({ data: rows });
+    const taskIds = rows.map((row) => row.id);
     await this.outbox.add(tx, {
       type: PLAN_CONFIRMED_EVENT_TYPE,
       aggregateId: plan.id,
@@ -629,6 +631,7 @@ export class CarePlanningService {
         ...(isValidTimeString(payload.dueTime)
           ? { dueTime: payload.dueTime }
           : {}),
+        expiresOn: null,
         status: 'PENDING',
         version: { increment: 1 },
       },
@@ -668,7 +671,7 @@ export class CarePlanningService {
         proposal: {
           summary: missing.includes('target')
             ? 'Cần chọn nơi trồng, nuôi hoặc cây/con để lập kế hoạch chăm sóc.'
-            : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Vui lòng bổ sung thông tin để tiếp tục.',
+            : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loài này. Vui lòng bổ sung thông tin để tiếp tục.',
           tasks: [],
         },
         draft: { drafts: [draft] },
@@ -682,7 +685,7 @@ export class CarePlanningService {
     return {
       available: true as const,
       proposal: {
-        summary: `Kế hoạch chăm sóc ${speciesLabel}: ${tasks.length} việc, bắt đầu ngày ${displayDate(String(payload.startDate ?? ''))}.`,
+        summary: `Kế hoạch chăm sóc ${speciesLabel}: ${tasks.length} lượt việc, bắt đầu ngày ${displayDate(String(payload.startDate ?? ''))}, đến ngày ${displayDate(String(asRecord(tasks.at(-1)).dueDate ?? ''))}.`,
         tasks: tasks.map((task) => {
           const item = asRecord(task);
           return {
@@ -721,14 +724,31 @@ export class CarePlanningService {
       orderBy: { confirmedAt: 'desc' },
     });
     // Every crop has its own plan; the nearest work of all of them comes first.
-    const tasks = await this.prisma.careTask.findMany({
-      where: {
-        planId: { in: plans.map((plan) => plan.id) },
-        status: { in: ['PENDING', 'OVERDUE'] },
-      },
-      orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
-      take: UPCOMING_TASK_LIMIT,
-    });
+    // Further on, daily feeding must not hide the vaccine or the harvest.
+    const horizon = dateStringToUtcDate(
+      addDaysToDateString(this.todayDate(), FULL_SCHEDULE_DAYS),
+    );
+    const open = {
+      planId: { in: plans.map((plan) => plan.id) },
+      status: { in: ['PENDING', 'OVERDUE'] },
+    } satisfies Prisma.CareTaskWhereInput;
+    const orderBy = [
+      { dueDate: 'asc' },
+      { dueTime: 'asc' },
+      { createdAt: 'asc' },
+    ] satisfies Prisma.CareTaskOrderByWithRelationInput[];
+    const [near, later] = await Promise.all([
+      this.prisma.careTask.findMany({
+        where: { ...open, dueDate: { lte: horizon } },
+        orderBy,
+      }),
+      this.prisma.careTask.findMany({
+        where: { ...open, dueDate: { gt: horizon } },
+        orderBy,
+        distinct: ['planId', 'title'],
+      }),
+    ]);
+    const tasks = [...near, ...later];
     const activePlans = plans.map((plan) => ({
       id: plan.id,
       unitId: plan.unitId,
@@ -811,21 +831,23 @@ export class CarePlanningService {
         startDate,
         ageDays: daysBetweenDateStrings(startDate, today),
         hasPlan: Boolean(plan),
-        canPlan: !plan && Boolean(matching),
-        growth: template
-          ? growthOf({
-              stages: parseCareTemplate(template).stages,
-              startDate,
-              today,
-              ...(harvestTask
-                ? {
-                    plannedHarvestDate: utcDateToDateString(
-                      harvestTask.dueDate,
-                    ),
-                  }
-                : {}),
-            })
-          : null,
+        // A plan that ran out, as the 60-day basic one does, can be made again.
+        canPlan: !plan?.tasks.length && Boolean(matching),
+        growth:
+          template && !isBasicCareTemplate(template)
+            ? growthOf({
+                stages: parseCareTemplate(template).stages,
+                startDate,
+                today,
+                ...(harvestTask
+                  ? {
+                      plannedHarvestDate: utcDateToDateString(
+                        harvestTask.dueDate,
+                      ),
+                    }
+                  : {}),
+              })
+            : null,
       };
     });
   }
@@ -842,6 +864,11 @@ export class CarePlanningService {
         where: {
           plan: { householdId, status: 'ACTIVE' },
           status: { in: ['PENDING', 'OVERDUE'] },
+          dueDate: {
+            lte: dateStringToUtcDate(
+              addDaysToDateString(today, WEATHER_ADVICE_DAYS),
+            ),
+          },
         },
         orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
         take: 100,
@@ -918,6 +945,7 @@ export class CarePlanningService {
       where: {
         plan: { householdId, status: 'ACTIVE' },
         status: { in: ['PENDING', 'OVERDUE'] },
+        dueDate: { lte: dateStringToUtcDate(tomorrow) },
       },
       include: { plan: true },
       orderBy: [{ dueDate: 'asc' }, { dueTime: 'asc' }, { createdAt: 'asc' }],
@@ -1516,6 +1544,7 @@ export class CarePlanningService {
       data: {
         dueDate: dateStringToUtcDate(input.dueDate),
         dueTime,
+        expiresOn: null,
         status:
           task.status === 'OVERDUE' && input.dueDate >= today
             ? 'PENDING'
@@ -1698,9 +1727,14 @@ export class CarePlanningService {
       orderBy: [{ version: 'desc' }, { code: 'asc' }],
     });
     const month = Number(toVietnamDateString(now).slice(5, 7));
-    return templates.filter((template) =>
+    const matching = templates.filter((template) =>
       careTemplateMatches(template, { provinceCode, month }),
     );
+    // Callers take the first match: a schedule for the species beats the basic one.
+    return [
+      ...matching.filter((template) => !isBasicCareTemplate(template)),
+      ...matching.filter(isBasicCareTemplate),
+    ];
   }
 
   private async loadWeatherContext(

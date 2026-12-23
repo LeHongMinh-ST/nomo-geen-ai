@@ -277,6 +277,7 @@ export async function createEvalWorld(
       id: template.id,
       code: template.code,
       name: template.name,
+      domain: template.domain,
       status: template.status,
       version: template.version,
       scope: template.scope,

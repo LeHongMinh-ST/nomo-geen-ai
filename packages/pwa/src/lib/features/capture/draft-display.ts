@@ -206,11 +206,36 @@ function spokenUnit(raw: unknown): string {
 	return /\d\s*(?:sào|công|mẫu|ha|hecta|héc ta)(?!\p{L})/iu.test(raw) ? ` (${raw.trim()})` : '';
 }
 
+/**
+ * A plan writes "Tưới nước" once per day. The card shows one entry for the run,
+ * "Tưới nước (mỗi ngày đến 14/01)", in the place of its first day.
+ */
+export function collapseRepeats(tasks: unknown): Array<Record<string, unknown>> {
+	if (!Array.isArray(tasks)) return [];
+	const runs = new Map<string, Array<Record<string, unknown>>>();
+	for (const task of tasks as Array<Record<string, unknown> | null>) {
+		if (!task || typeof task !== 'object') continue;
+		const key = `${String(task.stage ?? '')}|${String(task.title ?? '')}`;
+		runs.set(key, [...(runs.get(key) ?? []), task]);
+	}
+	return [...runs.values()].map((run) => {
+		const first = run[0] ?? {};
+		const last = run.at(-1)?.dueDate;
+		if (run.length < 2 || typeof last !== 'string') return first;
+		const days = (Date.parse(last) - Date.parse(String(first.dueDate))) / 86_400_000;
+		const every = Math.round(days / (run.length - 1));
+		const until = formatDate(last, true).slice(0, 5);
+		return {
+			...first,
+			title: `${String(first.title)} (${captureCopy.draftDisplay.planEvery(every)} đến ${until})`,
+		};
+	});
+}
+
 /** "Nảy mầm: 26/12 Tưới nước; 30/12 Kiểm tra nảy mầm": the plan by stage. */
 function planStageLines(tasks: unknown): DraftDisplayLine[] {
-	if (!Array.isArray(tasks)) return [];
 	const stages = new Map<string, string[]>();
-	for (const task of tasks as Array<Record<string, unknown>>) {
+	for (const task of collapseRepeats(tasks)) {
 		const stage = typeof task.stage === 'string' ? task.stage : captureCopy.draftDisplay.planTasks;
 		const day = typeof task.dueDate === 'string' ? formatDate(task.dueDate, true).slice(0, 5) : '';
 		stages.set(stage, [...(stages.get(stage) ?? []), `${day} ${String(task.title ?? '')}`.trim()]);

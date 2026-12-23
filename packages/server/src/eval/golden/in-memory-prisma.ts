@@ -941,10 +941,11 @@ function matchOperator(actual: unknown, op: string, value: unknown): boolean {
       return compareValues(actual, value) >= 0;
     case 'gt':
       return compareValues(actual, value) > 0;
+    // SQL: an empty column is never before a date.
     case 'lte':
-      return compareValues(actual, value) <= 0;
+      return actual != null && compareValues(actual, value) <= 0;
     case 'lt':
-      return compareValues(actual, value) < 0;
+      return actual != null && compareValues(actual, value) < 0;
     case 'contains':
       return typeof actual === 'string' && actual.includes(String(value));
     case 'startsWith':

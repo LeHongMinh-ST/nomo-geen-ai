@@ -103,6 +103,19 @@ export class CareReminderScheduler
     let emitted = 0;
     let skipped = 0;
 
+    // Yesterday's feeding is not owed today: the next turn takes its place.
+    await this.prisma.careTask.updateMany({
+      where: {
+        status: { in: ['PENDING', 'OVERDUE'] },
+        expiresOn: { lte: dateStringToUtcDate(today) },
+      },
+      data: {
+        status: 'SKIPPED',
+        skippedReason: 'Đã đến lượt sau',
+        version: { increment: 1 },
+      },
+    });
+
     for await (const { task, announced } of this.dueTasks(today)) {
       scanned += 1;
       const { dueDate, isOverdue, aggregateId } = reminderOf(task, today);

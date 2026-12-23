@@ -467,8 +467,8 @@ export async function resetCareIntegration() {
     'Cải ngọt',
     '2026-12-10T00:00:00.000Z',
   );
-  await createWeather(provinceA, communeA, fakeNow, ['2026-12-10']);
-  await createWeather(provinceB, communeB, fakeNow, ['2026-12-10']);
+  await createWeather(provinceA, communeA, fakeNow, ['2026-12-18']);
+  await createWeather(provinceB, communeB, fakeNow, ['2026-12-18']);
 }
 
 export async function cleanupCareIntegration() {

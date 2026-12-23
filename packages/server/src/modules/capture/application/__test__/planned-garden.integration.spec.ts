@@ -250,7 +250,7 @@ const url = integrationDatabaseUrl();
       where: { unitId: cabbage?.id },
       orderBy: { dueDate: 'asc' },
     });
-    expect(stored).toHaveLength(12);
+    expect(stored).toHaveLength(32);
     expect(stored[0]).toMatchObject({
       stage: 'Gieo trồng',
       dueDate: dateStringToUtcDate(day(5)),

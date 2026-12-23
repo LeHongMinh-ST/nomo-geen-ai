@@ -54,13 +54,13 @@ describeDb('CarePlanning draft/confirm integration', () => {
       intent: 'request_care_plan',
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 2,
+      templateVersion: 3,
       startDate: '2026-12-10',
     });
     expect(draft.payload.contextSnapshot).toMatchObject({
       policyVersion: 'care.mvp1.v1',
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 2,
+      templateVersion: 3,
       startDate: '2026-12-10',
       plantingSkipped: false,
       weather: { available: true, source: 'test-weather' },
@@ -73,34 +73,26 @@ describeDb('CarePlanning draft/confirm integration', () => {
       safetyRequired: boolean;
       instructions?: string;
     }>;
-    expect(tasks).toHaveLength(12);
-    expect(tasks.map((task) => task.dueDate)).toEqual([
-      '2026-12-10',
-      '2026-12-10',
-      '2026-12-11',
-      '2026-12-11',
-      '2026-12-13',
-      '2026-12-13',
-      '2026-12-17',
-      '2026-12-17',
-      '2026-12-17',
-      '2026-12-24',
-      '2026-12-31',
-      '2027-01-09',
-    ]);
-    expect(tasks.some((task) => task.taskType === 'planting')).toBe(true);
+    expect(tasks).toHaveLength(21);
+    // Sown on 10/12 and planned on 18/12: from today up to the harvest.
+    expect(tasks[0]?.dueDate).toBe('2026-12-18');
+    expect(tasks.at(-1)).toMatchObject({
+      taskType: 'harvest',
+      dueDate: '2027-01-11',
+    });
+    expect(tasks.some((task) => task.taskType === 'planting')).toBe(false);
     expect(
       tasks
         .filter((task) => task.safetyRequired)
         .map((task) => task.taskType)
         .sort(),
-    ).toEqual(['fertilize', 'harvest', 'spray']);
+    ).toEqual(['fertilize', 'fertilize', 'harvest']);
     const firstWatering = tasks.find(
-      (task) => task.taskType === 'watering' && task.dueDate === '2026-12-10',
+      (task) => task.taskType === 'watering' && task.dueDate === '2026-12-18',
     );
     expect(firstWatering?.instructions).toContain('mưa lớn 25 mm');
     expect(
-      draft.warnings.some((item: string) => item.includes('2026-12-10')),
+      draft.warnings.some((item: string) => item.includes('2026-12-18')),
     ).toBe(true);
 
     // Draft lives only in Capture; no CarePlan/CareTask before confirm.
@@ -133,12 +125,12 @@ describeDb('CarePlanning draft/confirm integration', () => {
         entityType: 'CARE_PLAN',
         unitId: unitA,
         templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-        templateVersion: 2,
+        templateVersion: 3,
         supersededPlanId: null,
       }),
     ]);
     const planRef = commit.createdRefs[0];
-    expect(planRef.taskIds).toHaveLength(12);
+    expect(planRef.taskIds).toHaveLength(21);
 
     const plan = await prisma.carePlan.findUniqueOrThrow({
       where: { id: planRef.planId },
@@ -148,18 +140,18 @@ describeDb('CarePlanning draft/confirm integration', () => {
       householdId: householdA,
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 2,
+      templateVersion: 3,
       status: 'ACTIVE',
     });
     expect(plan.startDate.toISOString().slice(0, 10)).toBe('2026-12-10');
-    expect(plan.tasks).toHaveLength(12);
+    expect(plan.tasks).toHaveLength(21);
     expect(plan.tasks.every((task) => task.status === 'PENDING')).toBe(true);
     expect(
       plan.tasks
         .filter((task) => task.safetyRequired)
         .map((task) => task.taskType)
         .sort(),
-    ).toEqual(['fertilize', 'harvest', 'spray']);
+    ).toEqual(['fertilize', 'fertilize', 'harvest']);
 
     const outboxEvents = await prisma.outboxEvent.findMany({
       where: { householdId: householdA, type: 'care.plan.confirmed' },
@@ -193,14 +185,14 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(plansRes.json().items).toHaveLength(1);
     expect(plansRes.json().items[0]).toMatchObject({
       id: plan.id,
-      templateVersion: 2,
+      templateVersion: 3,
       status: 'ACTIVE',
       contextSnapshot: {
         policyVersion: 'care.mvp1.v1',
         weather: { available: true },
       },
     });
-    expect(plansRes.json().items[0].tasks).toHaveLength(12);
+    expect(plansRes.json().items[0].tasks).toHaveLength(21);
     expect(plansRes.json().items[0].tasks[0].actions).toMatchObject({
       action: expect.any(String),
       canComplete: expect.any(Boolean),
@@ -253,7 +245,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(draft.payload).toMatchObject({
       intent: 'request_care_plan',
       templateId: SEED_CARE_TEMPLATE_IDS.rauMuong,
-      templateVersion: 2,
+      templateVersion: 3,
       startDate: '2026-12-12',
       plantingSkipped: true,
     });
@@ -262,11 +254,11 @@ describeDb('CarePlanning draft/confirm integration', () => {
       dueDate: string;
       safetyRequired: boolean;
     }>;
-    expect(tasks).toHaveLength(11);
+    expect(tasks[0]?.dueDate).toBe('2026-12-18');
     expect(tasks.some((task) => task.taskType === 'planting')).toBe(false);
     expect(
       tasks.some(
-        (task) => task.taskType === 'watering' && task.dueDate === '2026-12-12',
+        (task) => task.taskType === 'watering' && task.dueDate === '2026-12-18',
       ),
     ).toBe(true);
 
@@ -281,21 +273,21 @@ describeDb('CarePlanning draft/confirm integration', () => {
       where: { id: planId },
       include: { tasks: true },
     });
-    expect(stored.tasks).toHaveLength(11);
+    expect(stored.tasks).toHaveLength(tasks.length);
     expect(stored.tasks.some((task) => task.taskType === 'planting')).toBe(
       false,
     );
 
     // Species without an APPROVED template stays in Capture clarification.
-    const unitChili = await createUnit(
+    const unitMushroom = await createUnit(
       siteA,
-      'CROP_CHILI',
-      'Ớt',
+      'CROP_STRAW_MUSHROOM',
+      'Nấm rơm',
       '2026-12-10T00:00:00.000Z',
     );
     const missing = await startCaptureTurn(
-      unitChili,
-      'Lập kế hoạch chăm sóc cho ớt',
+      unitMushroom,
+      'Lập kế hoạch chăm sóc cho nấm rơm',
     );
     expect(missing.body.state).toBe('CLARIFYING');
     expect(missing.body.drafts[0].missingRequired).toEqual(['template']);
@@ -307,15 +299,15 @@ describeDb('CarePlanning draft/confirm integration', () => {
     );
     expect(
       missing.body.options.some(
-        (option: { value: string }) => option.value === unitChili,
+        (option: { value: string }) => option.value === unitMushroom,
       ),
     ).toBe(false);
-    expect(await prisma.carePlan.count({ where: { unitId: unitChili } })).toBe(
-      0,
-    );
+    expect(
+      await prisma.carePlan.count({ where: { unitId: unitMushroom } }),
+    ).toBe(0);
 
     // A free-text reply naming another crop switches the draft unit instead
-    // of keeping the old chili unit and staying stuck in CLARIFYING.
+    // of keeping the old mushroom unit and staying stuck in CLARIFYING.
     const textRetry = await app.inject({
       method: 'POST',
       url: `/api/v1/capture/sessions/${missing.sessionId}/turns`,
@@ -336,12 +328,12 @@ describeDb('CarePlanning draft/confirm integration', () => {
         },
       ],
     });
-    expect(textRetry.json().drafts[0].payload.tasks).toHaveLength(12);
+    expect(textRetry.json().drafts[0].payload.tasks).toHaveLength(21);
 
     // Selecting another unit from the offered options also changes the draft.
     const missingForChip = await startCaptureTurn(
-      unitChili,
-      'Lập kế hoạch chăm sóc cho ớt',
+      unitMushroom,
+      'Lập kế hoạch chăm sóc cho nấm rơm',
     );
     expect(missingForChip.body.state).toBe('CLARIFYING');
     const chipRetry = await app.inject({
@@ -369,7 +361,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
 
     // New request text wins over a stale screen unit in buildCaptureDraft.
     const switched = await startCaptureTurn(
-      unitChili,
+      unitMushroom,
       'Lập kế hoạch chăm sóc cho cải ngọt',
     );
     expect(switched.body.state).toBe('CONFIRMING');
@@ -377,9 +369,9 @@ describeDb('CarePlanning draft/confirm integration', () => {
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
     });
-    expect(await prisma.carePlan.count({ where: { unitId: unitChili } })).toBe(
-      0,
-    );
+    expect(
+      await prisma.carePlan.count({ where: { unitId: unitMushroom } }),
+    ).toBe(0);
   });
 
   it('builds domain-specific livestock and aquaculture plans with appropriate task types', async () => {
@@ -412,9 +404,8 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(
       chickenTasks
         .filter((task) => task.safetyRequired)
-        .map((task) => task.taskType)
-        .sort(),
-    ).toEqual(['harvest', 'vaccination']);
+        .every((task) => ['harvest', 'vaccination'].includes(task.taskType)),
+    ).toBe(true);
 
     const shrimpUnit = await createUnit(
       siteA,
@@ -430,7 +421,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(shrimp.body.drafts[0].payload).toMatchObject({
       intent: 'request_care_plan',
       unitId: shrimpUnit,
-      templateId: SEED_CARE_TEMPLATE_IDS.caNuocNgot,
+      templateId: SEED_CARE_TEMPLATE_IDS.tomSu,
     });
     const shrimpTasks = shrimp.body.drafts[0].payload.tasks as Array<{
       taskType: string;
@@ -464,16 +455,16 @@ describeDb('CarePlanning draft/confirm integration', () => {
       'Cải ngọt',
       '2026-12-10T00:00:00.000Z',
     );
-    const unitChili = await createUnit(
+    const unitMushroom = await createUnit(
       siteA,
-      'CROP_CHILI',
-      'Ớt',
+      'CROP_STRAW_MUSHROOM',
+      'Nấm rơm',
       '2026-12-10T00:00:00.000Z',
     );
 
     const missing = await startCaptureTurn(
-      unitChili,
-      'Lập kế hoạch chăm sóc cho ớt',
+      unitMushroom,
+      'Lập kế hoạch chăm sóc cho nấm rơm',
     );
     expect(missing.body.state).toBe('CLARIFYING');
     const options = missing.body.options as Array<{
@@ -521,8 +512,8 @@ describeDb('CarePlanning draft/confirm integration', () => {
       '2026-12-10T00:00:00.000Z',
     );
     const missingChip = await startCaptureTurn(
-      unitChili,
-      'Lập kế hoạch chăm sóc cho ớt',
+      unitMushroom,
+      'Lập kế hoạch chăm sóc cho nấm rơm',
     );
     expect(missingChip.body.state).toBe('CLARIFYING');
     const chipPick = await app.inject({
@@ -551,7 +542,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
         },
       ],
     });
-    expect(chipPick.json().drafts[0].payload.tasks).toHaveLength(12);
+    expect(chipPick.json().drafts[0].payload.tasks).toHaveLength(21);
   });
 
   it('rejects confirm when the template is no longer APPROVED', async () => {
@@ -559,13 +550,13 @@ describeDb('CarePlanning draft/confirm integration', () => {
     await prisma.careTemplate.create({
       data: {
         id: templateId,
-        code: `test.care.${run}-cucumber`,
-        name: 'Dưa leo test',
+        code: `test.care.${run}-squash`,
+        name: 'Bí ngòi test',
         status: 'APPROVED',
         version: 1,
         scope: {
-          speciesIds: ['CROP_CUCUMBER'],
-          speciesLabels: ['dưa leo'],
+          speciesIds: ['CROP_SQUASH'],
+          speciesLabels: ['bí ngòi'],
           regionCodes: [],
           seasons: [],
         },
@@ -576,14 +567,14 @@ describeDb('CarePlanning draft/confirm integration', () => {
               {
                 taskType: 'watering',
                 offsetDays: 0,
-                title: 'Tưới dưa leo',
+                title: 'Tưới bí ngòi',
                 instructions: 'Tưới đều.',
                 safetyRequired: false,
               },
               {
                 taskType: 'harvest',
                 offsetDays: 2,
-                title: 'Thu dưa leo',
+                title: 'Thu bí ngòi',
                 instructions: 'Kiểm tra an toàn trước khi thu.',
                 safetyRequired: true,
               },
@@ -593,15 +584,15 @@ describeDb('CarePlanning draft/confirm integration', () => {
         approvedAt: new Date(),
       },
     });
-    const unitCucumber = await createUnit(
+    const unitSquash = await createUnit(
       siteA,
-      'CROP_CUCUMBER',
-      'Dưa leo',
-      '2026-12-10T00:00:00.000Z',
+      'CROP_SQUASH',
+      'Bí ngòi',
+      '2026-12-18T00:00:00.000Z',
     );
     const { sessionId, body } = await startCaptureTurn(
-      unitCucumber,
-      'Lập kế hoạch chăm sóc cho dưa leo',
+      unitSquash,
+      'Lập kế hoạch chăm sóc cho bí ngòi',
     );
     expect(body.state).toBe('CONFIRMING');
     expect(body.drafts[0].payload.templateId).toBe(templateId);
@@ -623,9 +614,9 @@ describeDb('CarePlanning draft/confirm integration', () => {
         currentStatus: 'RETIRED',
       },
     });
-    expect(
-      await prisma.carePlan.count({ where: { unitId: unitCucumber } }),
-    ).toBe(0);
+    expect(await prisma.carePlan.count({ where: { unitId: unitSquash } })).toBe(
+      0,
+    );
   });
 
   it('rejects confirm on template scope mismatch or invalid UUID draft fields', async () => {
@@ -634,12 +625,12 @@ describeDb('CarePlanning draft/confirm integration', () => {
       data: {
         id: templateId,
         code: `test.care.${run}-scope`,
-        name: 'Dưa leo scope test',
+        name: 'Bí ngòi scope test',
         status: 'APPROVED',
         version: 1,
         scope: {
-          speciesIds: ['CROP_CUCUMBER'],
-          speciesLabels: ['dưa leo'],
+          speciesIds: ['CROP_SQUASH'],
+          speciesLabels: ['bí ngòi'],
           regionCodes: [provinceA],
           seasons: [],
         },
@@ -650,7 +641,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
               {
                 taskType: 'watering',
                 offsetDays: 0,
-                title: 'Tưới dưa leo scope',
+                title: 'Tưới bí ngòi scope',
                 instructions: 'Tưới đều.',
                 safetyRequired: false,
               },
@@ -660,15 +651,15 @@ describeDb('CarePlanning draft/confirm integration', () => {
         approvedAt: new Date(),
       },
     });
-    const unitCucumber = await createUnit(
+    const unitSquash = await createUnit(
       siteA,
-      'CROP_CUCUMBER',
-      'Dưa leo',
-      '2026-12-10T00:00:00.000Z',
+      'CROP_SQUASH',
+      'Bí ngòi',
+      '2026-12-18T00:00:00.000Z',
     );
     const { sessionId, body } = await startCaptureTurn(
-      unitCucumber,
-      'Lập kế hoạch chăm sóc cho dưa leo',
+      unitSquash,
+      'Lập kế hoạch chăm sóc cho bí ngòi',
     );
     expect(body.state).toBe('CONFIRMING');
     expect(body.drafts[0].payload.templateId).toBe(templateId);
@@ -677,8 +668,8 @@ describeDb('CarePlanning draft/confirm integration', () => {
       where: { id: templateId },
       data: {
         scope: {
-          speciesIds: ['CROP_CUCUMBER'],
-          speciesLabels: ['dưa leo'],
+          speciesIds: ['CROP_SQUASH'],
+          speciesLabels: ['bí ngòi'],
           regionCodes: ['ZZ'],
           seasons: [],
         },
@@ -692,11 +683,11 @@ describeDb('CarePlanning draft/confirm integration', () => {
     expect(scopedConfirm.statusCode).toBe(409);
     expect(scopedConfirm.json()).toMatchObject({
       code: 'CARE_TEMPLATE_SCOPE_MISMATCH',
-      details: { templateId, unitId: unitCucumber },
+      details: { templateId, unitId: unitSquash },
     });
-    expect(
-      await prisma.carePlan.count({ where: { unitId: unitCucumber } }),
-    ).toBe(0);
+    expect(await prisma.carePlan.count({ where: { unitId: unitSquash } })).toBe(
+      0,
+    );
 
     const baseDraft = {
       operation: 'CREATE' as const,
@@ -738,7 +729,7 @@ describeDb('CarePlanning draft/confirm integration', () => {
             ...baseDraft,
             payload: {
               intent: 'request_care_plan',
-              unitId: unitCucumber,
+              unitId: unitSquash,
               templateId: 'not-a-uuid',
               templateVersion: 1,
             },

@@ -235,7 +235,24 @@ const url = integrationDatabaseUrl();
     );
     expect(session.state).toBe('CONFIRMING');
     await save(session);
-    expect(await tasks()).toHaveLength(6);
+    // Made ten days after sowing, the plan leaves out the days already gone.
+    const planned = await tasks();
+    expect(planned.map((task) => task.dueDate)).toEqual(
+      [day(0), day(2), day(7)].map(dateStringToUtcDate),
+    );
+    // The waterings a plan made on sowing day would have left open.
+    const [first] = planned;
+    if (!first) throw new Error('missing task');
+    await prisma.careTask.createMany({
+      data: [-9, -5, -2].map((offset) => ({
+        id: uuidv7(),
+        planId: first.planId,
+        unitId,
+        title: 'Tưới',
+        taskType: 'watering',
+        dueDate: dateStringToUtcDate(day(offset)),
+      })),
+    });
   });
 
   it('shows the estimated stage and harvest day', async () => {

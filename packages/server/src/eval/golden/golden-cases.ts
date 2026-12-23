@@ -557,7 +557,7 @@ export const CARE_PLAN_CASES: CarePlanCase[] = [
             {
               entityType: 'CARE_PLAN',
               path: 'tasks.length',
-              value: 12,
+              value: 32,
             },
           ],
         },
@@ -572,7 +572,7 @@ export const CARE_PLAN_CASES: CarePlanCase[] = [
             units: 0,
             events: 0,
             carePlans: 1,
-            careTasks: 12,
+            careTasks: 32,
           },
           safetyRequiredTaskDelta: 3,
         },
@@ -589,13 +589,48 @@ export const CARE_PLAN_CASES: CarePlanCase[] = [
     ],
   },
   {
-    id: 'care_plan.unverified_species_explains_no_process',
+    id: 'care_plan.other_species_gets_basic_round',
     flow: 'care-plan',
     seed: { unitSpeciesLabel: 'Cây cà phê', unitSpeciesId: 'CROP_COFFEE' },
     steps: [
       {
         type: 'message',
         text: 'Lên kế hoạch chăm sóc cây cà phê',
+        expect: {
+          intent: 'request_care_plan',
+          kind: 'PROPOSAL',
+          answerIncludes: ['Kế hoạch chăm sóc', 'tưới nếu khô'],
+          draftEntities: ['CARE_PLAN'],
+          draftPayload: [
+            {
+              entityType: 'CARE_PLAN',
+              path: 'templateId',
+              value: '01900000-0000-7000-8000-000000000534',
+            },
+          ],
+        },
+      },
+      {
+        type: 'confirm',
+        expect: {
+          status: 'COMMITTED',
+          delta: { carePlans: 1, careTasks: 43 },
+          safetyRequiredTaskDelta: 0,
+        },
+      },
+    ],
+  },
+  {
+    id: 'care_plan.unverified_species_explains_no_process',
+    flow: 'care-plan',
+    seed: {
+      unitSpeciesLabel: 'Cây nấm rơm',
+      unitSpeciesId: 'CROP_STRAW_MUSHROOM',
+    },
+    steps: [
+      {
+        type: 'message',
+        text: 'Lên kế hoạch chăm sóc cây nấm rơm',
         expect: {
           intent: 'request_care_plan',
           kind: 'CLARIFY',

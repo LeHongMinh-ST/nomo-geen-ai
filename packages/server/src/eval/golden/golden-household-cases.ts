@@ -286,7 +286,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
     steps: [
       {
         type: 'message',
-        text: 'Khai báo sản xuất: tôi trồng cây lạ ở Hà Nội, Ba Đình, diện tích 20 m2',
+        text: 'Khai báo sản xuất: tôi trồng cây nấm lạ ở Hà Nội, Ba Đình, diện tích 20 m2',
         expect: {
           intent: 'onboarding_conversation',
           kind: 'PROPOSAL',
@@ -300,7 +300,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
             {
               entityType: 'PRODUCTION_UNIT',
               path: 'speciesLabel',
-              value: 'cây lạ',
+              value: 'cây nấm lạ',
             },
             {
               entityType: 'PRODUCTION_UNIT',
@@ -327,21 +327,25 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
             safetyWindows: 0,
           },
           unitCheck: {
-            speciesLabel: 'cây lạ',
+            speciesLabel: 'cây nấm lạ',
             catalogStatus: 'UNVERIFIED',
           },
         },
       },
       {
         type: 'message',
-        text: 'Lập kế hoạch chăm sóc cho cây lạ',
+        text: 'Lập kế hoạch chăm sóc cho cây nấm lạ',
         expect: {
           intent: 'request_care_plan',
           kind: 'CLARIFY',
           clarificationIncludes: ['Chưa có mẫu kế hoạch'],
           draftEntities: ['CARE_PLAN'],
           draftPayload: [
-            { entityType: 'CARE_PLAN', path: 'speciesLabel', value: 'cây lạ' },
+            {
+              entityType: 'CARE_PLAN',
+              path: 'speciesLabel',
+              value: 'cây nấm lạ',
+            },
           ],
         },
       },
@@ -360,7 +364,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
       },
       {
         type: 'message',
-        text: 'Hôm nay tôi phun thuốc cho cây lạ',
+        text: 'Hôm nay tôi phun thuốc cho cây nấm lạ',
         expect: {
           intent: 'record_input_application',
           kind: 'CLARIFY',

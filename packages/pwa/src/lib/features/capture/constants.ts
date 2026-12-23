@@ -252,6 +252,7 @@ export const captureCopy = {
 		yes: 'Có',
 		no: 'Không',
 		planTasks: 'Việc cần làm',
+		planEvery: (days: number) => (days > 1 ? `cứ ${days} ngày` : 'mỗi ngày'),
 		emptyRow: 'Chưa có thông tin',
 		notProvided: 'Chưa có',
 		previous: (text: string) => `Cũ: ${text}`,

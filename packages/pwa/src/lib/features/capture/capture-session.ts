@@ -4,6 +4,7 @@ import type {
 	CaptureFieldProvenance,
 	CaptureSessionResponse,
 } from '#lib/kernel/api/types';
+import { collapseRepeats } from './draft-display';
 import type {
 	DraftOperation,
 	DraftSlotError,
@@ -58,11 +59,8 @@ export function mapCaptureSessionToDraft(
 				? 'VERIFIED'
 				: undefined;
 	const careDraft = session.drafts.find((draft) => draft.entityType === 'CARE_PLAN');
-	const rawTasks = Array.isArray(careDraft?.payload.tasks) ? careDraft.payload.tasks : [];
-	const schedulePreview = rawTasks
-		.map((task) => {
-			if (!task || typeof task !== 'object') return null;
-			const record = task as Record<string, unknown>;
+	const schedulePreview = collapseRepeats(careDraft?.payload.tasks)
+		.map((record) => {
 			const label = typeof record.title === 'string' ? record.title.trim() : '';
 			if (!label) return null;
 			const date = typeof record.dueDate === 'string' ? record.dueDate : undefined;

@@ -192,7 +192,7 @@ export function askForMissingSlot(
   if (slot === 'template') {
     return {
       question:
-        'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loại cây này. Bạn muốn chọn loại cây khác không?',
+        'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loài này. Bạn muốn chọn loài khác không?',
       options,
     };
   }

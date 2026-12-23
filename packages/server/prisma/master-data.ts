@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient, ReferenceKind } from '@prisma/client';
-import { SEED_CARE_TEMPLATES } from '../src/modules/care-planning/domain/care-template-seed.js';
+import {
+  RETIRED_CARE_TEMPLATE_IDS,
+  SEED_CARE_TEMPLATES,
+} from '../src/modules/care-planning/domain/care-template-seed.js';
 import {
   buildAdminUnitReferenceEntries,
   LEGACY_ADMIN_UNIT_CODES,
@@ -137,6 +140,13 @@ async function seedCareTemplates(
       },
     });
   }
+  await prisma.careTemplate.updateMany({
+    where: {
+      id: { in: RETIRED_CARE_TEMPLATE_IDS },
+      status: { not: 'RETIRED' },
+    },
+    data: { status: 'RETIRED', retiredAt: new Date() },
+  });
   return SEED_CARE_TEMPLATES.length;
 }
 

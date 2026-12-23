@@ -264,7 +264,12 @@ describe('capture session adapter', () => {
 						speciesLabel: 'Cải ngọt',
 						startDate: '2026-12-18',
 						contextSnapshot: { secret: true },
-						tasks: [{ title: 'Tưới nước', dueDate: '2026-12-18', dueTime: '07:00' }],
+						tasks: [
+							{ title: 'Tưới nước', dueDate: '2026-12-18', dueTime: '07:00' },
+							{ title: 'Bón thúc', dueDate: '2026-12-19' },
+							{ title: 'Tưới nước', dueDate: '2026-12-19', dueTime: '07:00' },
+							{ title: 'Tưới nước', dueDate: '2026-12-20', dueTime: '07:00' },
+						],
 					},
 					fieldProvenance: [
 						{ path: 'startDate', value: '2026-12-18', source: 'context', status: 'auto' },
@@ -279,7 +284,8 @@ describe('capture session adapter', () => {
 		const draft = mapCaptureSessionToDraft(careSession);
 		if (!draft) throw new Error('Expected draft');
 		expect(draft.schedule_preview).toEqual([
-			{ label: 'Tưới nước', date: '2026-12-18', note: '07:00' },
+			{ label: 'Tưới nước (mỗi ngày đến 20/12)', date: '2026-12-18', note: '07:00' },
+			{ label: 'Bón thúc', date: '2026-12-19' },
 		]);
 		const rows = formatDraftRows(draft);
 		expect(rows[0]?.entityLabel).toBe('Kế hoạch chăm sóc');

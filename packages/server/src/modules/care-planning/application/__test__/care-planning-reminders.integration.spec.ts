@@ -66,7 +66,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     }
     await prisma.careTask.updateMany({
       where: { planId: created.planId },
-      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z'), expiresOn: null },
     });
     await prisma.careTask.update({
       where: { id: overdueTask.id },
@@ -119,7 +119,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
         safetyFlowIntent: 'record_input_application',
       },
       unit: { id: unitA, speciesLabel: 'Cải ngọt', siteId: siteA },
-      plan: { id: created.planId, status: 'ACTIVE', templateVersion: 2 },
+      plan: { id: created.planId, status: 'ACTIVE', templateVersion: 3 },
     });
     const todayNormal = body.today.find(
       (task: { id: string }) => task.id === todayTask.id,
@@ -220,7 +220,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     }
     await prisma.careTask.updateMany({
       where: { planId: created.planId },
-      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z'), expiresOn: null },
     });
     await prisma.careTask.update({
       where: { id: dueTask.id },
@@ -430,7 +430,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     if (!dueB) throw new Error('missing task B');
     await prisma.careTask.updateMany({
       where: { planId: planB.planId },
-      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z'), expiresOn: null },
     });
     await prisma.careTask.update({
       where: { id: dueB.id },
@@ -500,6 +500,24 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     });
   });
 
+  it('lets the next turn replace routine work nobody ticked', async () => {
+    const created = await createCarePlan(
+      unitA,
+      'Lập kế hoạch chăm sóc cho cải ngọt',
+    );
+    setFakeNow(new Date('2026-12-19T03:00:00.000Z'));
+    await scheduler.tick();
+    const waterings = await prisma.careTask.findMany({
+      where: { planId: created.planId, title: 'Tưới nước' },
+      orderBy: { dueDate: 'asc' },
+      take: 2,
+    });
+    expect(waterings).toMatchObject([
+      { status: 'SKIPPED', skippedReason: 'Đã đến lượt sau' },
+      { status: 'PENDING' },
+    ]);
+  });
+
   it('emits care.task.overdue after an earlier care.task.due reminder', async () => {
     const created = await createCarePlan(
       unitA,
@@ -509,11 +527,13 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       where: { planId: created.planId },
       orderBy: { createdAt: 'asc' },
     });
-    const target = tasks.find((task) => !task.safetyRequired);
+    const target = tasks.find(
+      (task) => !task.safetyRequired && !task.expiresOn,
+    );
     if (!target) throw new Error('missing normal task');
     await prisma.careTask.updateMany({
       where: { planId: created.planId },
-      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z'), expiresOn: null },
     });
     await prisma.careTask.update({
       where: { id: target.id },
@@ -598,7 +618,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     }
     await prisma.careTask.updateMany({
       where: { planId: created.planId },
-      data: { dueDate: new Date('2027-02-01T00:00:00.000Z') },
+      data: { dueDate: new Date('2027-02-01T00:00:00.000Z'), expiresOn: null },
     });
     await prisma.careTask.update({
       where: { id: normal.id },
@@ -672,10 +692,10 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     });
     expect(proposal.available).toBe(true);
     if (!proposal.available) throw new Error('expected plan proposal');
-    expect(proposal.proposal.tasks).toHaveLength(12);
+    expect(proposal.proposal.tasks).toHaveLength(21);
     expect(proposal.proposal.templateRef).toEqual({
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      version: 2,
+      version: 3,
     });
     expect(proposal.draft.drafts[0]?.entityType).toBe('CARE_PLAN');
     expect(extractionCalls).toEqual([]);
@@ -767,10 +787,10 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       context: adapterContext,
     });
     expect(adapterWithPlan.available).toBe(true);
-    expect(adapterWithPlan.proposal?.tasks).toHaveLength(12);
+    expect(adapterWithPlan.proposal?.tasks).toHaveLength(21);
     expect(adapterWithPlan.proposal?.templateRef).toEqual({
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      version: 2,
+      version: 3,
     });
     expect(adapterWithPlan.draft?.drafts[0]?.entityType).toBe('CARE_PLAN');
     const adapterBeforePlan = await careAdapter.getActivePlanContext(
@@ -789,10 +809,11 @@ describeDb('CarePlanning reminders and plan context integration', () => {
     expect(context.activePlan).toMatchObject({
       unitId: unitA,
       templateId: SEED_CARE_TEMPLATE_IDS.rauCai,
-      templateVersion: 2,
+      templateVersion: 3,
       status: 'ACTIVE',
     });
-    expect(context.upcomingTasks).toHaveLength(12);
+    // Every task of the next two weeks, then the next turn of each later one.
+    expect(context.upcomingTasks).toHaveLength(18);
     expect(context.upcomingTasks[0]).toMatchObject({
       unitId: unitA,
       status: 'PENDING',
@@ -805,6 +826,6 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       available: true,
       activePlan: { unitId: unitA, status: 'ACTIVE' },
     });
-    expect(adapterActive.upcomingTasks).toHaveLength(12);
+    expect(adapterActive.upcomingTasks).toHaveLength(18);
   });
 });

@@ -432,18 +432,33 @@ export function withTasksSummary(
   summary: string,
   tasks: Array<{ title: string; dueDate?: string; stage?: string }> = [],
 ): string {
-  const stages = new Map<string, string[]>();
+  // Stage, then title: "Tưới nước" for ten days in a row is one line, not ten.
+  const stages = new Map<string, Map<string, string[]>>();
   for (const task of tasks) {
     const stage = task.stage ?? 'Việc cần làm';
-    const when = task.dueDate
-      ? `${displayDate(task.dueDate).slice(0, 5)} `
-      : '';
-    stages.set(stage, [...(stages.get(stage) ?? []), `${when}${task.title}`]);
+    const titles = stages.get(stage) ?? new Map<string, string[]>();
+    const days = titles.get(task.title) ?? [];
+    if (task.dueDate) days.push(task.dueDate);
+    stages.set(stage, titles.set(task.title, days));
   }
   const lines = [...stages].map(
-    ([stage, titles]) => `• ${stage}: ${titles.join('; ')}.`,
+    ([stage, titles]) =>
+      `• ${stage}: ${[...titles]
+        .map(([title, days]) => `${daysLabel(days)}${title}`)
+        .join('; ')}.`,
   );
   return [summary, ...lines].join('\n');
+}
+
+function daysLabel(days: string[]): string {
+  const [first, last] = [days[0], days.at(-1)];
+  if (!first || !last) return '';
+  const short = (day: string) => displayDate(day).slice(0, 5);
+  if (first === last) return `${short(first)} `;
+  const every = Math.round(
+    (Date.parse(last) - Date.parse(first)) / 86_400_000 / (days.length - 1),
+  );
+  return `${short(first)}–${short(last)} ${every > 1 ? `cứ ${every} ngày` : 'mỗi ngày'} `;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {

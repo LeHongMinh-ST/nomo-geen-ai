@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import type { ProductionDomain } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { matchCareUnitByText } from '../../../../shared/text/unit-match.js';
 import {
@@ -8,6 +10,7 @@ import {
   toVietnamDateString,
   utcDateToDateString,
 } from '../../../../shared/time/vietnam-time.js';
+import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
 import {
   defaultPriority,
   shouldCreateNotification,
@@ -20,14 +23,32 @@ import {
 } from '../../application/care-reminder-time.js';
 import {
   careTaskActions,
+  careTemplateMatchesUnit,
   eventTypeForCareTask,
   generateCareTasks,
+  generateCareTasksForTemplate,
+  isBasicCareTemplate,
   parseCareTemplateScope,
   parseCareTemplateStages,
   templateScopeMatchesLocation,
   templateScopeMatchesUnit,
 } from '../care-planning.js';
 import { SEED_CARE_TEMPLATES } from '../care-template-seed.js';
+
+const NORTH_SPECIES: Array<{
+  code: string;
+  name: string;
+  aliases: string[];
+  domain: ProductionDomain;
+}> = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../../../prisma/seed-data/north-vietnam/species.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+).species;
 
 describe('Vietnam time helpers', () => {
   it('formats business dates and times in Asia/Ho_Chi_Minh', () => {
@@ -66,22 +87,19 @@ describe('Vietnam time helpers', () => {
 
 describe('CarePlanning domain', () => {
   it('seeds APPROVED templates for all three domains with safety-required tasks', () => {
-    expect(SEED_CARE_TEMPLATES).toHaveLength(4);
-    const codes = SEED_CARE_TEMPLATES.map((template) => template.code).sort();
-    expect(codes).toEqual([
-      'care.ca-nuoc-ngot.v1',
-      'care.ga-thit.v1',
-      'care.rau-cai.v1',
-      'care.rau-muong.v1',
-    ]);
     for (const template of SEED_CARE_TEMPLATES) {
       expect(template.status).toBe('APPROVED');
       expect(['CROP', 'LIVESTOCK', 'AQUA']).toContain(template.domain);
       const tasks = template.stages.flatMap((stage) => stage.tasks);
       expect(tasks.length).toBeGreaterThan(0);
-      expect(tasks.some((task) => task.safetyRequired)).toBe(true);
+      // The basic round names nothing that needs a dose or a waiting time.
+      expect(tasks.some((task) => task.safetyRequired)).toBe(
+        !isBasicCareTemplate(template),
+      );
       if (template.domain === 'CROP') {
-        expect(tasks.some((task) => task.taskType === 'planting')).toBe(true);
+        expect(tasks.some((task) => task.taskType === 'planting')).toBe(
+          !isBasicCareTemplate(template),
+        );
         expect(tasks.some((task) => task.taskType === 'watering')).toBe(true);
         expect(tasks.some((task) => task.taskType === 'check')).toBe(true);
         expect(
@@ -152,7 +170,7 @@ describe('CarePlanning domain', () => {
       forecast,
     });
     expect(first).toEqual(second);
-    expect(first.tasks).toHaveLength(12);
+    expect(first.tasks).toHaveLength(32);
     expect(
       first.tasks.map(({ title, stage, dueDate }) => ({
         title,
@@ -178,7 +196,7 @@ describe('CarePlanning domain', () => {
         .filter((task) => task.safetyRequired)
         .map((t) => t.taskType)
         .sort(),
-    ).toEqual(['fertilize', 'harvest', 'spray']);
+    ).toEqual(['fertilize', 'fertilize', 'harvest']);
     const planting = first.tasks.find((task) => task.taskType === 'planting');
     expect(planting?.dueDate).toBe('2026-12-10');
     const wateringDay0 = first.tasks.find(
@@ -194,7 +212,7 @@ describe('CarePlanning domain', () => {
       existingPlantingOnStart: true,
       forecast,
     });
-    expect(withoutPlanting.tasks).toHaveLength(11);
+    expect(withoutPlanting.tasks).toHaveLength(31);
     expect(
       withoutPlanting.tasks.some((task) => task.taskType === 'planting'),
     ).toBe(false);
@@ -203,6 +221,151 @@ describe('CarePlanning domain', () => {
         (task) => task.taskType === 'watering' && task.dueDate === '2026-12-10',
       ),
     ).toBe(true);
+  });
+
+  /** What the service would pick: the basic round only when nothing else fits. */
+  const templateFor = (
+    speciesId: string | null,
+    speciesLabel: string,
+    domain: ProductionDomain,
+  ) => {
+    const matching = SEED_CARE_TEMPLATES.filter((template) =>
+      careTemplateMatchesUnit(template, { speciesId, speciesLabel, domain }),
+    );
+    const own = matching.filter((template) => !isBasicCareTemplate(template));
+    expect(own.length, speciesLabel).toBeLessThanOrEqual(1);
+    const [template] = own.length > 0 ? own : matching;
+    if (!template) return 'none';
+    return isBasicCareTemplate(template) ? 'basic' : template.name;
+  };
+
+  it('gives every species of the catalog its own schedule', () => {
+    for (const { code, name, domain } of SPECIES_SEED) {
+      for (const id of [code, null]) {
+        expect(['basic', 'none'], name).not.toContain(
+          templateFor(id, name, domain),
+        );
+      }
+    }
+  });
+
+  it('covers every species raised in the north, by code and by spoken name', () => {
+    const covered = { own: 0, basic: 0, none: [] as string[] };
+    for (const { code, name, aliases, domain } of NORTH_SPECIES) {
+      const picked = templateFor(code, name, domain);
+      expect(templateFor(null, name, domain), name).toBe(picked);
+      for (const alias of aliases) {
+        // "Tôm" alone or a breed name may only reach the basic round.
+        expect([picked, 'basic'], `${name}: ${alias}`).toContain(
+          templateFor(null, alias, domain),
+        );
+      }
+      if (picked === 'none') covered.none.push(name);
+      else covered[picked === 'basic' ? 'basic' : 'own'] += 1;
+    }
+    expect(covered).toMatchInlineSnapshot(`
+      {
+        "basic": 37,
+        "none": [
+          "Ong mật",
+          "Tằm",
+          "Dế",
+          "Trùn quế",
+          "Ruồi lính đen",
+          "Chim yến",
+          "Hàu Thái Bình Dương",
+        ],
+        "own": 33,
+      }
+    `);
+  });
+
+  it('keeps every schedule doable, without gaps, and sourced', () => {
+    for (const template of SEED_CARE_TEMPLATES) {
+      expect(template.scope.sources.length, template.name).toBeGreaterThan(0);
+      const { tasks } = generateCareTasksForTemplate({
+        template,
+        startDate: '2026-01-01',
+        existingPlantingOnStart: false,
+      });
+      const perDay = new Map<string, number>();
+      for (const { dueDate } of tasks) {
+        perDay.set(dueDate, (perDay.get(dueDate) ?? 0) + 1);
+      }
+      // No day is overloaded and no week goes by without care.
+      expect(Math.max(...perDay.values()), template.name).toBeLessThanOrEqual(
+        3,
+      );
+      const days = [...perDay.keys()].map(
+        (day) => Date.parse(day) / 86_400_000,
+      );
+      const gaps = days.slice(1).map((day, i) => day - (days[i] ?? day));
+      expect(Math.max(...gaps), template.name).toBeLessThanOrEqual(3);
+      expect(tasks.at(-1)?.taskType === 'harvest', template.name).toBe(
+        !isBasicCareTemplate(template),
+      );
+    }
+  });
+
+  it('never borrows the schedule of another animal or purpose', () => {
+    for (const [id, label, domain, expected] of [
+      [null, 'Ngan', 'LIVESTOCK', 'Ngan thịt'],
+      ['LIVESTOCK_MUSCOVY_DUCK', 'Vịt xiêm', 'LIVESTOCK', 'Ngan thịt'],
+      [null, 'Vịt xiêm', 'LIVESTOCK', 'Ngan thịt'],
+      ['LIVESTOCK_CHICKEN', 'Gà đẻ', 'LIVESTOCK', 'basic'],
+      [null, 'Gà tây', 'LIVESTOCK', 'basic'],
+      ['LIVESTOCK_CATTLE', 'Bò sữa', 'LIVESTOCK', 'basic'],
+      ['AQUA_SHRIMP', 'Tôm thẻ', 'AQUA', 'Tôm thẻ chân trắng'],
+      ['AQUA_SHRIMP', 'Tôm sú', 'AQUA', 'Tôm sú'],
+      [null, 'Cải bắp', 'CROP', 'Cải bắp'],
+      [null, 'Xà lách xoong', 'CROP', 'basic'],
+      [null, 'Cà phê', 'CROP', 'basic'],
+      [null, 'Nấm rơm', 'CROP', 'none'],
+      [null, 'Ong mật', 'LIVESTOCK', 'none'],
+    ] as const) {
+      expect(templateFor(id, label, domain), label).toBe(expected);
+    }
+  });
+
+  it('plans the basic round from today whatever the age', () => {
+    const template = SEED_CARE_TEMPLATES.find(
+      (item) => isBasicCareTemplate(item) && item.domain === 'LIVESTOCK',
+    );
+    if (!template) throw new Error('missing template');
+    const { tasks, warnings } = generateCareTasksForTemplate({
+      template,
+      startDate: '2024-01-01',
+      existingPlantingOnStart: false,
+      today: '2026-11-10',
+    });
+    expect(tasks[0]?.dueDate).toBe('2026-11-10');
+    expect(tasks.at(-1)?.dueDate).toBe('2027-01-08');
+    expect(warnings[0]).toContain('lịch cơ bản');
+  });
+
+  it('starts from today for a flock already growing and names missed vaccines', () => {
+    const template = SEED_CARE_TEMPLATES.find((item) =>
+      item.name.includes('Gà'),
+    );
+    if (!template) throw new Error('missing template');
+    const plan = (today: string) =>
+      generateCareTasksForTemplate({
+        template,
+        startDate: '2026-10-01',
+        existingPlantingOnStart: false,
+        today,
+      });
+    const { tasks, warnings } = plan('2026-11-10');
+    expect(tasks[0]).toMatchObject({
+      taskType: 'feeding',
+      dueDate: '2026-11-10',
+      expiresOn: '2026-11-11',
+    });
+    expect(warnings[0]).toContain('ngày tuổi');
+    expect(warnings[1]).toContain('Vắc-xin Marek');
+    expect(warnings[1]).not.toContain('cúm gia cầm');
+    // Long past the selling day only the sale is left, not an empty plan.
+    expect(plan('2027-06-01').tasks).toMatchObject([{ taskType: 'harvest' }]);
   });
 
   it('maps care task actions and EventLog types', () => {

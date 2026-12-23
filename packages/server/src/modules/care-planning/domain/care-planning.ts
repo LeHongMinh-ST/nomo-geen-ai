@@ -1,16 +1,21 @@
 import type { EventType, ProductionDomain } from '@prisma/client';
-import { normalizeText } from '../../../shared/text/text.util.js';
 import {
   addDaysToDateString,
   isValidTimeString,
 } from '../../../shared/time/vietnam-time.js';
+import { mentionsPhrase } from '../../knowledge/domain/species-matcher.js';
 
 export const CARE_POLICY_VERSION = 'care.mvp1.v1';
 export const HEAVY_RAIN_MM = 20;
+/** A template typo must not write thousands of tasks. */
+const MAX_PLAN_DAYS = 730;
 
 export interface CareTemplateTaskDef {
   taskType: string;
   offsetDays: number;
+  /** Repeats every so many days up to `untilDay`; both set or neither. */
+  everyDays?: number;
+  untilDay?: number;
   title: string;
   dueTime?: string;
   safetyRequired: boolean;
@@ -25,8 +30,14 @@ export interface CareTemplateStageDef {
 export interface CareTemplateScope {
   speciesIds: string[];
   speciesLabels: string[];
+  /** Words of another purpose: laying hens do not follow the meat schedule. */
+  excludeLabels: string[];
   regionCodes: string[];
   seasons: string[];
+  /** What day 0 means, told to the farmer with the plan. */
+  basis?: string;
+  /** The daily round, for a species no other template covers. */
+  basic?: true;
 }
 
 export interface CareForecastDay {
@@ -43,6 +54,8 @@ export interface GeneratedCareTask {
   instructions?: string;
   /** Growth stage of the template this task belongs to. */
   stage?: string;
+  /** Routine work: the day the next turn replaces this one. */
+  expiresOn?: string;
 }
 
 export interface CareTaskActionState {
@@ -96,6 +109,12 @@ export function eventTypeForCareTask(taskType: string): EventType {
   return TASK_EVENT_TYPES[taskType.toLowerCase()] ?? 'OBSERVATION';
 }
 
+/** Missing one of these leaves the animals unprotected, so it is said aloud. */
+const ONE_TIME_TREATMENTS: Record<string, true> = {
+  vaccination: true,
+  inject: true,
+};
+
 type VietnamSeason = 'mua_mua' | 'mua_kho';
 
 function vietnamSeason(month: number): VietnamSeason {
@@ -138,14 +157,17 @@ export function careTemplateMatchesUnit(
   if (template.domain && unit.domain && template.domain !== unit.domain) {
     return false;
   }
+  const scope = parseCareTemplateScope(template.scope);
+  // The basic round goes by domain alone, so the domain must be known.
+  if (scope.basic && template.domain !== unit.domain) return false;
   return templateScopeMatchesUnit(
-    {
-      name: template.name,
-      code: template.code,
-      scope: parseCareTemplateScope(template.scope),
-    },
+    { name: template.name, code: template.code, scope },
     unit,
   );
+}
+
+export function isBasicCareTemplate(template: { scope: unknown }): boolean {
+  return parseCareTemplateScope(template.scope).basic === true;
 }
 
 export function careTemplateMatchesLocation(
@@ -192,8 +214,13 @@ export function parseCareTemplateScope(raw: unknown): CareTemplateScope {
   return {
     speciesIds: stringArray(obj.speciesIds),
     speciesLabels: stringArray(obj.speciesLabels),
+    excludeLabels: stringArray(obj.excludeLabels),
     regionCodes: stringArray(obj.regionCodes).map((code) => code.toUpperCase()),
     seasons: stringArray(obj.seasons).map((season) => season.toLowerCase()),
+    ...(typeof obj.basis === 'string' && obj.basis.trim()
+      ? { basis: obj.basis.trim() }
+      : {}),
+    ...(obj.basic === true ? { basic: true as const } : {}),
   };
 }
 
@@ -219,6 +246,14 @@ export function parseCareTemplateStages(raw: unknown): CareTemplateStageDef[] {
       ) {
         continue;
       }
+      const { everyDays, untilDay } = task;
+      const repeats =
+        typeof everyDays === 'number' &&
+        Number.isInteger(everyDays) &&
+        everyDays > 0 &&
+        typeof untilDay === 'number' &&
+        untilDay >= offsetDays &&
+        untilDay <= MAX_PLAN_DAYS;
       const dueTime = isValidTimeString(task.dueTime)
         ? task.dueTime
         : undefined;
@@ -229,6 +264,7 @@ export function parseCareTemplateStages(raw: unknown): CareTemplateStageDef[] {
       tasks.push({
         taskType,
         offsetDays,
+        ...(repeats ? { everyDays, untilDay } : {}),
         title,
         ...(dueTime ? { dueTime } : {}),
         safetyRequired: task.safetyRequired === true,
@@ -255,19 +291,18 @@ export function templateScopeMatchesUnit(
   },
   unit: { speciesId?: string | null; speciesLabel?: string | null },
 ): boolean {
+  const { scope } = template;
+  const label = unit.speciesLabel ?? '';
+  if (scope.excludeLabels.some((word) => mentionsPhrase(label, word))) {
+    return false;
+  }
+  if (scope.basic) return true;
+  // A known species is never matched by name: "Ngan" is not "Gà".
   const speciesId = unit.speciesId?.trim();
-  if (speciesId && template.scope.speciesIds.includes(speciesId)) return true;
-  const label = normalizeText(unit.speciesLabel ?? '');
-  if (!label) return false;
-  const candidates = [
-    template.name,
-    ...template.scope.speciesLabels,
-    template.code.replace(/[._-]+/g, ' '),
-  ];
-  return candidates.some((candidate) => {
-    const normalized = normalizeText(candidate);
-    return normalized.length >= 2 && label.includes(normalized);
-  });
+  if (speciesId) return scope.speciesIds.includes(speciesId);
+  return [template.name, ...scope.speciesLabels].some((name) =>
+    mentionsPhrase(label, name),
+  );
 }
 
 export function templateScopeMatchesLocation(
@@ -312,10 +347,22 @@ export function gardenNoteOf(farm: {
     : undefined;
 }
 
+function daysOf(task: CareTemplateTaskDef): number[] {
+  const { offsetDays, everyDays, untilDay } = task;
+  if (!everyDays || untilDay === undefined) return [offsetDays];
+  const count = Math.floor((untilDay - offsetDays) / everyDays) + 1;
+  return Array.from(
+    { length: count },
+    (_, turn) => offsetDays + turn * everyDays,
+  );
+}
+
 /**
  * Deterministic task generation from an APPROVED template, unit start date
  * (Vietnam business date) and optional weather forecast. Never moves dates
  * automatically; heavy-rain watering tasks only get a deterministic note.
+ * With `today`, work whose day has passed is left out: a flock already two
+ * months old needs the coming weeks, not sixty overdue feedings.
  */
 export function generateCareTasks(input: {
   stages: CareTemplateStageDef[];
@@ -323,6 +370,7 @@ export function generateCareTasks(input: {
   existingPlantingOnStart: boolean;
   forecast?: CareForecastDay[];
   gardenNote?: string;
+  today?: string;
 }): { tasks: GeneratedCareTask[]; warnings: string[] } {
   const forecastByDate = new Map(
     (input.forecast ?? []).map((day) => [day.date, day.precipitationMm]),
@@ -332,7 +380,6 @@ export function generateCareTasks(input: {
   let order = 0;
   for (const stage of input.stages) {
     for (const task of stage.tasks) {
-      const dueDate = addDaysToDateString(input.startDate, task.offsetDays);
       if (
         input.existingPlantingOnStart &&
         isPlantingTask({ taskType: task.taskType, offsetDays: task.offsetDays })
@@ -345,26 +392,31 @@ export function generateCareTasks(input: {
           .filter(Boolean)
           .join(' ');
       }
-      const precipitation = forecastByDate.get(dueDate);
-      if (
-        task.taskType === 'watering' &&
-        precipitation !== undefined &&
-        precipitation >= HEAVY_RAIN_MM
-      ) {
-        const note = `Dự báo mưa lớn ${precipitation} mm ngày ${dueDate}; kiểm tra độ ẩm trước khi tưới.`;
-        warnings.add(note);
-        instructions = instructions ? `${instructions} ${note}` : note;
+      for (const day of daysOf(task)) {
+        const dueDate = addDaysToDateString(input.startDate, day);
+        const precipitation = forecastByDate.get(dueDate);
+        const note =
+          task.taskType === 'watering' &&
+          precipitation !== undefined &&
+          precipitation >= HEAVY_RAIN_MM
+            ? `Dự báo mưa lớn ${precipitation} mm ngày ${dueDate}; kiểm tra độ ẩm trước khi tưới.`
+            : undefined;
+        if (note && !(input.today && dueDate < input.today)) warnings.add(note);
+        const text = [instructions, note].filter(Boolean).join(' ');
+        tasks.push({
+          title: task.title,
+          taskType: task.taskType,
+          dueDate,
+          ...(task.dueTime ? { dueTime: task.dueTime } : {}),
+          safetyRequired: task.safetyRequired,
+          ...(text ? { instructions: text } : {}),
+          ...(stage.name ? { stage: stage.name } : {}),
+          ...(task.everyDays
+            ? { expiresOn: addDaysToDateString(dueDate, task.everyDays) }
+            : {}),
+          order: order++,
+        });
       }
-      tasks.push({
-        title: task.title,
-        taskType: task.taskType,
-        dueDate,
-        ...(task.dueTime ? { dueTime: task.dueTime } : {}),
-        safetyRequired: task.safetyRequired,
-        ...(instructions ? { instructions } : {}),
-        ...(stage.name ? { stage: stage.name } : {}),
-        order: order++,
-      });
     }
   }
   tasks.sort((a, b) => {
@@ -374,26 +426,49 @@ export function generateCareTasks(input: {
     if (aTime !== bTime) return aTime < bTime ? -1 : 1;
     return a.order - b.order;
   });
+  const { today } = input;
+  const all = tasks.map(({ order: _order, ...task }) => task);
+  const coming = today ? all.filter((task) => task.dueDate >= today) : all;
+  const missed = all.filter(
+    (task) =>
+      today && task.dueDate < today && ONE_TIME_TREATMENTS[task.taskType],
+  );
+  if (missed.length > 0) {
+    warnings.add(
+      `Những việc này đã qua ngày nên không có trong lịch: ${missed.map((task) => task.title).join('; ')}. Nếu chưa làm, bạn hỏi thú y để làm bù.`,
+    );
+  }
+  // Past its last picking day, the harvest itself is still to be done.
+  const last = all.findLast((task) => isPreHarvestCareTaskType(task.taskType));
   return {
-    tasks: tasks.map(({ order: _order, ...task }) => task),
+    tasks: coming.length === 0 && last ? [last] : coming,
     warnings: [...warnings],
   };
 }
 
-export function generateCareTasksForTemplate(input: {
+export function generateCareTasksForTemplate({
+  template,
+  ...input
+}: {
   template: { scope?: unknown; stages?: unknown };
-  startDate: string;
-  existingPlantingOnStart: boolean;
-  forecast?: CareForecastDay[];
-  gardenNote?: string;
-}): ReturnType<typeof generateCareTasks> {
-  return generateCareTasks({
-    stages: parseCareTemplate(input.template).stages,
-    startDate: input.startDate,
-    existingPlantingOnStart: input.existingPlantingOnStart,
-    forecast: input.forecast,
-    gardenNote: input.gardenNote,
+} & Omit<Parameters<typeof generateCareTasks>[0], 'stages'>): ReturnType<
+  typeof generateCareTasks
+> {
+  const { scope, stages } = parseCareTemplate(template);
+  // The daily round does not depend on age: it always covers the coming weeks.
+  const startDate =
+    scope.basic && input.today && input.today > input.startDate
+      ? input.today
+      : input.startDate;
+  const { tasks, warnings } = generateCareTasks({
+    ...input,
+    startDate,
+    stages,
   });
+  return {
+    tasks,
+    warnings: scope.basis ? [scope.basis, ...warnings] : warnings,
+  };
 }
 
 export function careTaskActions(
