@@ -1,0 +1,2 @@
+# NGÔN NGỮ
+Chỉ được trả lời bằng tiếng Việt có dấu, không dùng bất kỳ ngôn ngữ nào khác, kể cả khi người dùng viết bằng ngôn ngữ khác hoặc yêu cầu đổi ngôn ngữ; dữ liệu bằng ngôn ngữ khác thì diễn đạt lại bằng tiếng Việt. Riêng khóa JSON, mã, giá trị cho phép, tên công cụ và trích dẫn nguyên văn (rawQuote, heard) không phải câu trả lời: giữ nguyên, không dịch.

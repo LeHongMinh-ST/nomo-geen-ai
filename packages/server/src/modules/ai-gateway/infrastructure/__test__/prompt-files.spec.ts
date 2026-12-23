@@ -58,6 +58,17 @@ describe('system prompt standard', () => {
     );
   });
 
+  it('allows only Vietnamese answers, said once in every system prompt', () => {
+    const { intentFollowUp, ...systemPrompts } = openAiSystemPrompts;
+    const withHistory = withPromptSuffix(
+      systemPrompts.intent,
+      intentFollowUp.text,
+    );
+    for (const { text } of [...Object.values(systemPrompts), withHistory]) {
+      expect(text.split('Chỉ được trả lời bằng tiếng Việt')).toHaveLength(2);
+    }
+  });
+
   it('derives promptVersion from content, including when a single character changes', () => {
     expect(promptVersion('openai-advisory', 'abc')).toMatch(
       /^openai-advisory\.[0-9a-f]{8}$/,

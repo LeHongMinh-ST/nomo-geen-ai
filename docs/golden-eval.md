@@ -253,8 +253,10 @@ gate được in mỗi lần chạy (`formatRagReport`).
 
 | Prompt             | Chuỗi cũ              | `promptVersion` hiện tại                  |
 | ------------------ | --------------------- | ----------------------------------------- |
-| `advisory`         | `openai-advisory.v10` | `openai-advisory.58df0052`                |
-| `intent`           | `openai-intent.v12`   | `openai-intent.ae135da5`                  |
-| `intent-follow-up` | `openai-intent.v12`   | `openai-intent.3bd6a0b2` (khi có HISTORY) |
-| `vision`           | `openai-vision.v5`    | `openai-vision.b068f68e`                  |
-| `plan` (mới)       | —                     | `openai-plan.410eb1f4`                    |
+| `advisory`         | `openai-advisory.v10` | `openai-advisory.1cc007c0`                |
+| `intent`           | `openai-intent.v12`   | `openai-intent.7120b915`                  |
+| `intent-follow-up` | `openai-intent.v12`   | `openai-intent.2737c258` (khi có HISTORY) |
+| `vision`           | `openai-vision.v5`    | `openai-vision.d6c3fe8f`                  |
+| `plan` (mới)       | —                     | `openai-plan.42f04964`                    |
+
+Mọi system prompt kết thúc bằng quy tắc chung `prompts/language-rule.txt` (chỉ trả lời bằng tiếng Việt). Số đo voice-tool và chống chèn lệnh ở trên là của bản prompt trước khi thêm quy tắc này; cần đo lại.

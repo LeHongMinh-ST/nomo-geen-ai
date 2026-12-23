@@ -417,6 +417,7 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
       `audio.${extension}`,
     );
     form.append('model', this.asrModelName());
+    form.append('language', 'vi');
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/audio/transcriptions`, {

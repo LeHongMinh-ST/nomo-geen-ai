@@ -13,7 +13,16 @@ export interface SystemPrompt {
   version: string;
 }
 
-function promptFile(name: string, file: string): SystemPrompt {
+/** Every system prompt ends with it, so a new prompt cannot forget it. */
+const LANGUAGE_RULE = readPrompt('language-rule.txt');
+
+function systemPrompt(name: string, file: string): SystemPrompt {
+  const text = `${readPrompt(file)}\n\n${LANGUAGE_RULE}`;
+  return { text, version: promptVersion(name, text) };
+}
+
+/** Text added to a system prompt that already carries the language rule. */
+function promptSuffix(name: string, file: string): SystemPrompt {
   const text = readPrompt(file);
   return { text, version: promptVersion(name, text) };
 }
@@ -35,9 +44,12 @@ export function withPromptSuffix(
 
 /** LLM system prompts kept as plain text so they can be reviewed and changed without touching code. */
 export const openAiSystemPrompts = {
-  advisory: promptFile('openai-advisory', 'advisory-system.txt'),
-  intent: promptFile('openai-intent', 'intent-system.txt'),
-  intentFollowUp: promptFile('openai-intent-follow-up', 'intent-follow-up.txt'),
-  vision: promptFile('openai-vision', 'vision-system.txt'),
-  plan: promptFile('openai-plan', 'plan-system.txt'),
+  advisory: systemPrompt('openai-advisory', 'advisory-system.txt'),
+  intent: systemPrompt('openai-intent', 'intent-system.txt'),
+  intentFollowUp: promptSuffix(
+    'openai-intent-follow-up',
+    'intent-follow-up.txt',
+  ),
+  vision: systemPrompt('openai-vision', 'vision-system.txt'),
+  plan: systemPrompt('openai-plan', 'plan-system.txt'),
 } as const;

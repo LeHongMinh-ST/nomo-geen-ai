@@ -2,6 +2,7 @@ import {
   badRequest,
   unprocessable,
 } from '../../../shared/errors/domain-error.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import type { TtsOptions } from '../../ai-gateway/domain/ai.ports.js';
 
 export const TTS_DEFAULT_SPEED = 1;
@@ -57,17 +58,47 @@ export function normalizeTtsRequest(
   };
 }
 
-/** Chữ cái ngoài hệ Latin (Hán, Hàn, Thái, Kirin...): tiếng Việt không bao giờ dùng. */
-const NON_LATIN_LETTER =
-  /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
+/** On NFD text: a letter or mark Vietnamese never writes (Hán, Hàn, Thái, ç, ü, ñ...). */
+const FOREIGN_LETTER =
+  /(?![a-zđªº])\p{L}|(?![\u0300-\u0303\u0306\u0309\u031b\u0323])\p{M}|n\u0303/iu;
+const VIETNAMESE_MARK = /đ|[\u0300-\u0303\u0306\u0309\u031b\u0323]/iu;
+/** Every Vietnamese word is one syllable: onset + rhyme, written here without marks. */
+const VIETNAMESE_SYLLABLE = new RegExp(
+  '^(?:ngh?|nh|ch|c(?![eiy])|gh|gi|kh|ph|qu|th|tr|[bdghklmnprstvx])?' +
+    '(?:a[iouy]?|e[ou]?|i[au]?|o[aei]?|u[aeiouy]?|y|ieu|yeu|oa[iyo]|oeo|ua[yo]|uoi|uou|uya|uyu' +
+    '|(?:a|e|i|o|u|y|ie|ye|oa|oe|oo|ua|ue|uo|uy|uye)(?:ch?|k|m|ng?|nh|p|t))$',
+);
+/** Loanwords and units farmers say in a Vietnamese sentence. */
+const LOANWORDS = new Set(
+  'ok okay kali ure vietgap globalgap trichoderma biogas kg g mg l ml m cm mm km ha'.split(
+    ' ',
+  ),
+);
 
 /**
- * ASR tự đoán ngôn ngữ và không cho ép tiếng Việt, nên đôi khi trả chữ nước khác.
- * ponytail: không bắt được khi đoán nhầm sang tiếng dùng chữ Latin (Anh, Indonesia);
- * cần ASR có tham số ngôn ngữ nếu gặp nhiều.
+ * DeepSeek ASR guesses the language and takes no language parameter, so it can
+ * answer in English, Indonesian or French as well as in another script.
+ * ponytail: spelling only; a foreign sentence made of Vietnamese-looking
+ * syllables ("to me") still passes. An ASR with a language parameter fixes that.
  */
+function isVietnamese(transcript: string): boolean {
+  const text = transcript.normalize('NFD');
+  if (FOREIGN_LETTER.test(text)) return false;
+  const foreign = (text.match(/[\p{L}\p{M}]+/gu) ?? [])
+    // NPK, DAP, pH: read as letters in every language.
+    .filter((word) => !/^(?:[A-Z]{2,4}|pH)$/.test(word))
+    .map((word) => normalizeText(word))
+    .map((word) => !LOANWORDS.has(word) && !VIETNAMESE_SYLLABLE.test(word));
+  const count = foreign.filter(Boolean).length;
+  // Product and disease names are fine inside a sentence that is Vietnamese.
+  return VIETNAMESE_MARK.test(text)
+    ? count * 2 <= foreign.length &&
+        !foreign.some((_, i) => foreign.slice(i, i + 3).filter(Boolean)[2])
+    : count === 0;
+}
+
 export function assertVietnameseTranscript(transcript: string): void {
-  if (NON_LATIN_LETTER.test(transcript)) {
+  if (!isVietnamese(transcript)) {
     throw unprocessable(
       'SPEECH_NOT_RECOGNIZED',
       'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp em.',

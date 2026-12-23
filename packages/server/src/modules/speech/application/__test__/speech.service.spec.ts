@@ -237,13 +237,25 @@ describe('SpeechService ASR', () => {
     expect(asr).not.toHaveBeenCalled();
   });
 
-  it('rejects a transcript the ASR wrote in another script', async () => {
+  it('rejects a transcript the ASR wrote in another language', async () => {
     const say = (transcript: string) =>
       makeHarness({ asrResult: { transcript } }).service.transcribeUpload(
         { householdId: 'household-1' },
         { data: WEBM_AUDIO, mime: 'audio/webm' },
       );
-    for (const heard of ['對滿海。', '안녕하세요', 'สวัสดี', 'Tôi muốn 雞']) {
+    for (const heard of [
+      '對滿海。',
+      '안녕하세요',
+      'สวัสดี',
+      'Tôi muốn 雞',
+      'Thank you.',
+      'I want to buy a chicken',
+      'Saya mau tanam sayur hari ini',
+      'Où est le marché ?',
+      '¿Cómo estás?',
+      'Bugün domates diktim, çok güzel',
+      'Hôm nay I planted some vegetables',
+    ]) {
       await expect(say(heard)).rejects.toMatchObject({
         code: 'SPEECH_NOT_RECOGNIZED',
         httpStatus: 422,
@@ -253,6 +265,10 @@ describe('SpeechService ASR', () => {
       'Tôi muốn mua một đàn gà.',
       'Tưới đường ruộng 20 m², 30°C'.normalize('NFD'),
       '20',
+      'OK',
+      'cam xanh ra hoa',
+      'Bón NPK và phun Trichoderma cho rau ở Đắk Lắk',
+      'Quả quýt khuya nghiêng, giếng nước xoáy, rượu ướt',
     ]) {
       expect((await say(heard)).transcript).toBe(heard);
     }
