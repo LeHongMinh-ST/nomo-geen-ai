@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
-	import { PrimaryBottomNav, StatusEdge } from '#lib/components';
+	import { HeaderLandscape, PrimaryBottomNav, StatusEdge } from '#lib/components';
 	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 	import { authState } from '#lib/features/auth';
 	import { notificationsQueryOptions } from '#lib/features/notifications';
@@ -191,63 +191,7 @@
 	>
 		<PullToRefresh onRefresh={refresh} />
 		<header style="position:relative;height:240px;">
-			<svg
-				aria-hidden="true"
-				width="390"
-				height="250"
-				viewBox="0 0 390 250"
-				style="position:absolute;left:0;top:0;"
-			>
-				<defs>
-					<linearGradient id="ng-home-sky" x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0" stop-color="#EEF7FC" />
-						<stop offset="1" stop-color="#D3ECF8" />
-					</linearGradient>
-				</defs>
-				<rect width="390" height="250" fill="url(#ng-home-sky)" />
-				<circle cx="262" cy="62" r="34" fill="#FFF8DC" opacity="0.6" />
-				<circle cx="262" cy="62" r="22" fill="#FFEFB8" />
-				<g fill="#FFFFFF">
-					<ellipse cx="62" cy="40" rx="50" ry="13" />
-					<ellipse cx="88" cy="31" rx="26" ry="13" />
-					<ellipse cx="318" cy="30" rx="54" ry="12" />
-					<ellipse cx="342" cy="22" rx="26" ry="12" />
-				</g>
-			</svg>
-			<svg
-				aria-hidden="true"
-				width="390"
-				height="150"
-				viewBox="0 0 390 150"
-				style="position:absolute;left:0;top:100px;"
-			>
-				<path
-					d="M0 52 C50 30 95 26 140 40 C185 20 240 14 290 32 C330 22 365 24 390 30 V150 H0Z"
-					fill="#CFE6D8"
-				/>
-				<path d="M0 74 C70 52 140 56 210 70 C270 58 330 52 390 62 V150 H0Z" fill="#B5D98E" />
-				<g>
-					<rect x="50.5" y="58" width="3" height="12" fill="#8C6A3E" />
-					<circle cx="52" cy="54" r="9" fill="#3F8F3A" />
-					<rect x="68.5" y="58" width="3" height="9" fill="#8C6A3E" />
-					<circle cx="70" cy="55" r="7" fill="#5FAF4E" />
-					<rect x="302.5" y="52" width="3" height="12" fill="#8C6A3E" />
-					<circle cx="304" cy="48" r="9" fill="#3F8F3A" />
-					<rect x="320.5" y="53" width="3" height="9" fill="#8C6A3E" />
-					<circle cx="322" cy="50" r="7" fill="#5FAF4E" />
-				</g>
-				<path d="M0 96 C90 84 200 86 390 92 V150 H0Z" fill="#D3E5A8" />
-				<path
-					d="M0 106 C100 96 220 98 390 103 M0 116 C110 107 230 109 390 114"
-					fill="none"
-					stroke="#BCD48A"
-					stroke-width="2"
-				/>
-				<path
-					d="M0 118 C40 110 80 112 120 117 C170 109 220 110 270 116 C320 110 360 111 390 114 V150 H0Z"
-					fill="#7DBB48"
-				/>
-			</svg>
+			<HeaderLandscape class="absolute top-0 left-0 w-full" />
 
 			<div
 				style="position:absolute;left:16px;right:16px;top:max(52px, calc(env(safe-area-inset-top, 0px) + 12px));display:flex;align-items:center;gap:10px;"

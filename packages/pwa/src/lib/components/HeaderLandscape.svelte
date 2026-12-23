@@ -15,7 +15,7 @@
 	fill="none"
 	class={className}
 	aria-hidden="true"
-	preserveAspectRatio="xMidYMin slice"
+	preserveAspectRatio="xMidYMid slice"
 	focusable="false"
 >
 	<defs>

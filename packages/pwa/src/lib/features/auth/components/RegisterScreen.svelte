@@ -90,7 +90,7 @@
 	<StatusEdge color="#EEF7FC" />
 	<svg
 		aria-hidden="true"
-		width="390"
+		width="100%"
 		height="250"
 		viewBox="0 0 390 250"
 		preserveAspectRatio="xMidYMid slice"
@@ -115,7 +115,7 @@
 
 	<svg
 		aria-hidden="true"
-		width="390"
+		width="100%"
 		height="150"
 		viewBox="0 0 390 150"
 		preserveAspectRatio="xMidYMid slice"
