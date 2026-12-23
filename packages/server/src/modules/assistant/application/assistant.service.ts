@@ -516,6 +516,8 @@ export class AssistantService {
           normalizeText(text),
         );
       const pendingReply = resolvePendingReply(session, text);
+      // Search starts while the model is still reading the question.
+      if (hasQuestionCue(text)) this.advisory.prepare(text);
       let extraction: IntentExtractionResult = pendingReply
         ? askExtraction(text, 'assistant-follow-up.v1')
         : profileEditPrompt

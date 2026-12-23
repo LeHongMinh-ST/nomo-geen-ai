@@ -21,7 +21,8 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
 
   /** Tắt suy luận: trợ lý giọng nói cần trả lời ngay; đọc ảnh vẫn suy luận. */
   protected override textChatOptions(): Record<string, unknown> {
-    return { thinking: { type: 'disabled' } };
+    // Temperature 0: the same question gets the same answer, with fewer mixed-up figures.
+    return { thinking: { type: 'disabled' }, temperature: 0 };
   }
 
   override async transcribe(audio: Buffer, mime: string): Promise<AsrResult> {

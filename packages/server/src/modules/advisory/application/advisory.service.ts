@@ -158,6 +158,11 @@ export class AdvisoryService {
     return this.response(saved, conversation.id, answer);
   }
 
+  /** Call as soon as a question is likely, to answer it sooner. */
+  prepare(question: string): void {
+    this.search.prepare?.(question);
+  }
+
   /**
    * Produces an answer without persisting conversation messages so the
    * Assistant facade can own the single conversation history and idempotency.

@@ -224,7 +224,10 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
       promptVersion: 'test-prompt.v1',
     }),
   );
-  const advisory = { generateAnswer } as unknown as AdvisoryService;
+  const advisory = {
+    generateAnswer,
+    prepare: vi.fn(),
+  } as unknown as AdvisoryService;
 
   const findContinuableSession = vi.fn(
     async (

@@ -58,6 +58,8 @@ export interface KnowledgeSearchResult {
 }
 
 export interface KnowledgeSearchPort {
+  /** Starts the slow part of a search that is likely to follow. */
+  prepare?(question: string): void;
   search(query: KnowledgeSearchQuery): Promise<KnowledgeSearchResult>;
 }
 

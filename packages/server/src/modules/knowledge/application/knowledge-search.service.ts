@@ -40,9 +40,14 @@ interface RankedCandidate {
   chunk: RetrievedKnowledgeChunk;
 }
 
+/** Questions whose embedding is held for a search that may never come. */
+const MAX_PREPARED = 50;
+
 @Injectable()
 export class KnowledgeSearchService implements KnowledgeSearchPort {
   private readonly logger = new Logger(KnowledgeSearchService.name);
+  /** Embeddings started before their search, each used once. */
+  private readonly prepared = new Map<string, Promise<EmbeddingResult>>();
 
   constructor(
     @Inject(KNOWLEDGE_REPOSITORY)
@@ -55,6 +60,23 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     private readonly reranker: RerankerPort,
     @Optional() @Inject(CLOCK) private readonly clock?: Clock,
   ) {}
+
+  prepare(question: string): void {
+    const key = question.trim();
+    if (!key || this.prepared.has(key)) return;
+    const pending = this.embedQuestion(key);
+    // A failure is handled by the search that uses it, if there is one.
+    pending.catch(() => {});
+    this.prepared.set(key, pending);
+    const oldest = this.prepared.keys().next().value;
+    if (this.prepared.size > MAX_PREPARED && oldest !== undefined) {
+      this.prepared.delete(oldest);
+    }
+  }
+
+  private embedQuestion(question: string): Promise<EmbeddingResult> {
+    return this.embedding.embed({ texts: [question], purpose: 'query' });
+  }
 
   async search(query: KnowledgeSearchQuery): Promise<KnowledgeSearchResult> {
     const startedAt = Date.now();
@@ -91,10 +113,10 @@ export class KnowledgeSearchService implements KnowledgeSearchPort {
     let embeddingResult: EmbeddingResult | undefined;
     let fallbackReason: string | undefined;
     try {
-      embeddingResult = await this.embedding.embed({
-        texts: [query.question],
-        purpose: 'query',
-      });
+      const key = query.question.trim();
+      const prepared = this.prepared.get(key);
+      this.prepared.delete(key);
+      embeddingResult = await (prepared ?? this.embedQuestion(query.question));
     } catch (error) {
       fallbackReason =
         typeof error === 'object' &&

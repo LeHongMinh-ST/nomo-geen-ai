@@ -747,4 +747,15 @@ describe('KnowledgeSearchService', () => {
       approvedItem.id,
     ]);
   });
+
+  it('reuses the embedding started while the question was being read', async () => {
+    const embed = vi.fn().mockResolvedValue(embeddingResult());
+    const service = makeSearch({ embedding: { embed } });
+    service.prepare('Lúa bị đạo ôn?');
+    service.prepare('Lúa bị đạo ôn?');
+    await service.search({ question: 'Lúa bị đạo ôn?' });
+    expect(embed).toHaveBeenCalledOnce();
+    await service.search({ question: 'Lúa bị đạo ôn?' });
+    expect(embed).toHaveBeenCalledTimes(2);
+  });
 });

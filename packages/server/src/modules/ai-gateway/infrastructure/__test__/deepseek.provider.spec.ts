@@ -90,7 +90,11 @@ describe('DeepSeekProvider', () => {
     });
     expect(
       JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)),
-    ).toMatchObject({ stream: true, thinking: { type: 'disabled' } });
+    ).toMatchObject({
+      stream: true,
+      thinking: { type: 'disabled' },
+      temperature: 0,
+    });
   });
 
   it('tắt suy luận khi hiểu ý và trả lời, vẫn suy luận khi đọc ảnh', async () => {
