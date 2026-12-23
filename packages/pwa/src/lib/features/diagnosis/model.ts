@@ -144,7 +144,6 @@ export function diagnosisResultFromCase(
 
 export interface RetakeView {
 	title: string;
-	label: string;
 	statusLabel: string;
 	guidance: string;
 	button: string;
@@ -155,31 +154,25 @@ export interface RetakeView {
 export function retakeViewForCase(diagnosisCase: DiagnosisCaseResponse): RetakeView {
 	const copy = diagnosisCopy.retake;
 	const quality = diagnosisCase.quality;
-	const guidance = retakeGuidanceForCase(diagnosisCase);
 	const issue = quality?.issue;
-	if (issue !== 'NOT_SUBJECT' && issue !== 'OUT_OF_CATALOG') {
+	const guidance = quality?.retakeGuidance?.trim();
+	if (issue === 'UNCLEAR' || quality?.acceptable === false) {
 		return {
 			title: copy.title,
-			label: copy.qualityLabel,
 			statusLabel: diagnosisCopy.history.status.NEEDS_RETAKE,
-			guidance,
+			guidance: guidance || copy.guidanceDefault,
 			button: copy.retakeButton,
 		};
 	}
-	const { title, label, status } = copy.issues[issue];
+	// Without a reason, do not blame the photo: it did pass the quality check.
+	const { title, status } = issue ? copy.issues[issue] : copy.unknown;
 	return {
 		title,
-		label,
 		statusLabel: status,
-		guidance,
+		guidance: guidance || copy.unknown.guidance,
 		button: copy.otherPhotoButton,
 		...(quality?.observation ? { observation: quality.observation } : {}),
 	};
-}
-
-function retakeGuidanceForCase(diagnosisCase: DiagnosisCaseResponse): string {
-	const guidance = diagnosisCase.quality?.retakeGuidance?.trim();
-	return guidance ? guidance : diagnosisCopy.retake.guidanceDefault;
 }
 
 export function qualityFlagLabels(quality: DiagnosisQualityApi | null): string[] {

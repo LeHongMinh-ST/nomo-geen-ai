@@ -2,7 +2,7 @@
  * Public gateway for the diagnosis feature (P0.4 real photo diagnosis flow).
  * External code imports only from this file, never from internal paths.
  */
-export { default as DiagnosisObservation } from './components/diagnosis-observation.svelte';
+export { default as DiagnosisRetakeNotice } from './components/diagnosis-retake-notice.svelte';
 export { default as DiagnosisScreen } from './components/diagnosis-screen.svelte';
 export {
 	type DiagnosisField,

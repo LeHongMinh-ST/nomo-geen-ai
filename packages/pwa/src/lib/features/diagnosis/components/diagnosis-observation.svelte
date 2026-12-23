@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Badge } from '#lib/components';
 	import { diagnosisCopy } from '../constants';
 
 	interface Props {
@@ -10,7 +9,7 @@
 	const copy = diagnosisCopy.retake.observation;
 </script>
 
-<section class="flex flex-col items-start gap-2 rounded-block bg-white p-3 text-ink">
+<section class="flex flex-col items-start gap-2 rounded-block bg-surface-tint p-3 text-ink">
 	<h3 class="type-caption m-0 font-semibold text-ink-2">{copy.title}</h3>
 	<p class="type-body m-0">{observation.seen}</p>
 	{#if observation.possibleCauses.length > 0}
@@ -23,5 +22,5 @@
 			</ul>
 		</div>
 	{/if}
-	<Badge tone="warn" compact>{copy.badge}</Badge>
+	<p class="type-caption m-0 text-ink-2">{copy.badge}</p>
 </section>

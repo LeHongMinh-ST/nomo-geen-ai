@@ -36,6 +36,8 @@ export interface AssistantTurn {
 	blockedReason?: string;
 	answerId?: string;
 	diagnosis?: DiagnosisTurnState;
+	/** Ảnh vừa chụp trên máy này; hội thoại mở lại thì tải ảnh từ máy chủ. */
+	photo?: Blob;
 	createdAt?: string;
 	/** Câu trả lời đang được viết, còn dài thêm. */
 	partial?: boolean;

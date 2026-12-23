@@ -1,9 +1,7 @@
 import {
-	candidateSourceLabel,
 	confidencePercent,
 	diagnosisCopy,
 	failureMessageForCase,
-	qualityFlagLabels,
 	type RetakeView,
 	retakeViewForCase,
 	sortedCandidates,
@@ -31,11 +29,9 @@ export interface DiagnosisTurnView {
 	top?: DiagnosisCandidateApi;
 	others: DiagnosisCandidateApi[];
 	topLabel: string;
-	topConfidenceLabel: string;
-	topSource: string;
+	topConfidence: number;
 	disclaimer: string;
 	retake: RetakeView;
-	retakeFlags: string[];
 	failureMessage: string;
 }
 
@@ -91,13 +87,9 @@ export function diagnosisViewFromTurn(turn: DiagnosisTurnState): DiagnosisTurnVi
 		top,
 		others: candidates.slice(1),
 		topLabel: top?.label || aiCenterCopy.diagnosis.unknownLabel,
-		topConfidenceLabel: top
-			? aiCenterCopy.diagnosis.confidence(confidencePercent(top.confidence))
-			: '',
-		topSource: top ? candidateSourceLabel(top) : '',
+		topConfidence: top ? confidencePercent(top.confidence) : 0,
 		disclaimer: diagnosisCase.disclaimer.trim() || aiCenterCopy.diagnosis.disclaimerFallback,
 		retake: retakeViewForCase(diagnosisCase),
-		retakeFlags: qualityFlagLabels(diagnosisCase.quality),
 		failureMessage: failureMessageForCase(diagnosisCase),
 	};
 }

@@ -156,8 +156,7 @@ describe('AI Center in-conversation diagnosis model', () => {
 		};
 		const view = diagnosisViewFromTurn(state);
 		expect(view?.topLabel).toBe('Sâu tơ');
-		expect(view?.topConfidenceLabel).toBe('Tin cậy 86%');
-		expect(view?.topSource).toBe('Nguồn: hồ sơ đã duyệt · phiên bản 2');
+		expect(view?.topConfidence).toBe(86);
 		expect(view?.others.map((item) => item.label)).toEqual(['Đốm vòng']);
 		expect(view?.disclaimer).toContain('Kết quả từ AI mang tính tham khảo');
 	});
@@ -179,7 +178,6 @@ describe('AI Center in-conversation diagnosis model', () => {
 			title: 'Cần chụp lại ảnh',
 			guidance: 'Ảnh quá nhỏ hoặc mờ.',
 		});
-		expect(retake?.retakeFlags).toEqual(['Ảnh quá nhỏ hoặc mờ']);
 
 		const failed = diagnosisViewFromTurn({
 			phase: 'FAILED',
@@ -310,7 +308,9 @@ describe('AI Center controller photo diagnosis', () => {
 		expect(controller.conversationId).toBe('conv-1');
 		const diagnosisTurn = controller.turns.find((turn) => turn.diagnosis);
 		expect(diagnosisTurn?.diagnosis?.case?.candidates[0]?.label).toBe('Sâu tơ');
-		expect(controller.turns.map((turn) => turn.role)).toEqual(['user', 'assistant']);
+		// The turn carries its own photo, shown as the user's bubble above the answer.
+		expect(controller.turns).toHaveLength(1);
+		expect(diagnosisTurn?.photo).toBe(photoFile);
 		controller.dispose();
 	});
 
@@ -484,7 +484,7 @@ describe('AI Center controller photo diagnosis', () => {
 			expect(diagnosisTurns).toHaveLength(2);
 			expect(diagnosisTurns.every((turn) => turn.diagnosis?.phase === 'COMPLETED')).toBe(true);
 		});
-		expect(controller.turns).toHaveLength(6);
+		expect(controller.turns).toHaveLength(4);
 		expect(controller.turns.some((turn) => turn.id.startsWith('diagnosis-outbox-'))).toBe(false);
 		outbox.dispose();
 		controller.dispose();
@@ -668,13 +668,13 @@ describe('AI Center controller photo diagnosis', () => {
 		expect(controller.scanningPhoto).toBe(true);
 		const second = controller.scanPhoto({ file: photoFile, filename: 'second.png' });
 		await Promise.resolve();
-		expect(controller.turns).toHaveLength(2);
+		expect(controller.turns).toHaveLength(1);
 
 		uploadGate.resolve();
 		await Promise.all([first, second]);
 
 		expect(controller.scanningPhoto).toBe(false);
-		expect(controller.turns).toHaveLength(4);
+		expect(controller.turns).toHaveLength(2);
 		expect(controller.turns.filter((turn) => turn.diagnosis)).toHaveLength(2);
 		expect(uploadMediaAsset).toHaveBeenCalledTimes(2);
 		expect(createDiagnosisCase).toHaveBeenCalledTimes(2);

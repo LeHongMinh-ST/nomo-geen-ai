@@ -172,8 +172,8 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
-		await expect(page.getByText(/Nguồn: hồ sơ /).first()).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
+		await expect(page.getByText(/Nguồn: hồ sơ /)).toHaveCount(0);
 		await expect(
 			page.getByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeVisible();
@@ -205,7 +205,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		await expect(page.getByRole('heading', { level: 1, name: 'Sâu tơ' })).toBeVisible();
 	});
 
-	test('chọn unit trong hội thoại → ca gắn unitId/originConversationId, health hồ sơ phản ánh, reload/lịch sử vẫn thấy kết quả', async ({
+	test('ảnh trong hội thoại → không hỏi đơn vị, ca gắn originConversationId, health hồ sơ phản ánh, reload/lịch sử vẫn thấy kết quả', async ({
 		page,
 		request,
 		authSession,
@@ -220,18 +220,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
 		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible({ timeout: 15_000 });
 
-		const farmProfile = await apiList<{
-			sites: Array<{ units?: Array<{ id: string; speciesLabel: string }> }>;
-		}>(request, authSession.accessToken, '/farm-records/profile');
-		const unit = farmProfile.sites.flatMap((site) => site.units ?? [])[0];
-		expect(unit).toBeTruthy();
-
 		await openAssistantPhotoSheet(page);
-		const unitCombobox = page.getByRole('dialog').getByRole('button', {
-			name: /Gắn đơn vị sản xuất/,
-		});
-		await unitCombobox.click();
-		await page.getByRole('option', { name: /Cải ngọt/ }).click();
 		await chooseGalleryPhoto(page, 'leaf-unit.png', largePhoto);
 
 		const createPromise = page.waitForResponse((response) =>
@@ -241,11 +230,11 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		const createResponse = await createPromise;
 		expect(createResponse.status()).toBe(201);
 		const created = (await createResponse.json()) as DiagnosisCaseJson;
-		expect(created.unitId).toBe(unit?.id);
+		expect(created.unitId).toBeNull();
 		expect(created.originConversationId).toBe(conversationId);
 
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 
 		const profile = await apiList<{
@@ -262,7 +251,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		expect(profile.health.summary.latestCaseId).toBe(created.caseId);
 		expect(profile.health.cases[0]).toMatchObject({
 			caseId: created.caseId,
-			unitId: unit?.id,
+			unitId: null,
 			originConversationId: conversationId,
 		});
 
@@ -270,7 +259,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Mở chi tiết ca' })).toBeVisible();
 	});
@@ -314,7 +303,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		expect(retakeCase.originConversationId).toBe(firstCase.originConversationId);
 
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 
 		const cases = await apiList<DiagnosisCaseJson[]>(
@@ -371,7 +360,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		expect(retryCase.mediaIds).toEqual(firstCase.mediaIds);
 
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 
 		const cases = await apiList<DiagnosisCaseJson[]>(
@@ -423,7 +412,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 
 		await context.setOffline(false);
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 20_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible({ timeout: 20_000 });
+		await expect(page.getByText('86%', { exact: true })).toBeVisible({ timeout: 20_000 });
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 		expect(createRequests).toHaveLength(1);
 		expect(createRequests[0]).toMatchObject({
@@ -447,7 +436,7 @@ test.describe('Trợ lý AI /voice — chẩn đoán ảnh trong hội thoại (
 		await expect(page).toHaveTitle('NomoGreen AI - Trợ lý AI');
 		await openHistoryConversation(page);
 		await expect(page.getByText('Kết quả chẩn đoán')).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('Tin cậy 86%')).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
 	});
 });

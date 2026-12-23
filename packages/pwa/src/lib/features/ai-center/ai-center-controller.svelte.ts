@@ -413,6 +413,7 @@ export function createAiCenterController(
 					id: turnId,
 					role: 'assistant',
 					text: '',
+					photo: payload.file,
 					diagnosis: diagnosisTurnFromOutboxItem(item),
 					createdAt: new Date(item.createdAt).toISOString(),
 				},
@@ -460,6 +461,7 @@ export function createAiCenterController(
 				id: turnId,
 				role: 'assistant',
 				text: '',
+				photo: payload.file,
 				diagnosis: { phase: 'ANALYZING', caseId },
 				createdAt: new Date().toISOString(),
 			};
@@ -603,17 +605,11 @@ export function createAiCenterController(
 			...(conversationId ? { originConversationId: conversationId } : {}),
 		};
 		diagnosisAttempts.set(turnId, attempt);
-		const userTurn: AssistantTurn = {
-			id: `diagnosis-user-${photoId}`,
-			role: 'user',
-			text: aiCenterCopy.diagnosis.photoMessage,
-			modality: 'IMAGE',
-			createdAt: new Date().toISOString(),
-		};
 		const diagnosisTurn: AssistantTurn = {
 			id: turnId,
 			role: 'assistant',
 			text: '',
+			photo: input.file,
 			diagnosis: isOnline()
 				? { phase: 'UPLOADING', retryable: true }
 				: {
@@ -624,7 +620,7 @@ export function createAiCenterController(
 					},
 			createdAt: new Date().toISOString(),
 		};
-		turns = [...turns, userTurn, diagnosisTurn];
+		turns = [...turns, diagnosisTurn];
 		if (!isOnline()) {
 			await queueDiagnosisTurn(turnId, attempt);
 			return;

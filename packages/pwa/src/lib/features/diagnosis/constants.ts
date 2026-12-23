@@ -168,20 +168,22 @@ export const diagnosisCopy = {
 	},
 	retake: {
 		title: 'Cần chụp lại ảnh',
-		qualityLabel: 'Ảnh chưa đạt yêu cầu',
-		guidanceDefault:
-			'Ảnh chưa đủ rõ hoặc chưa đủ tin cậy. Hãy chụp lại gần hơn, đủ sáng và giữ chắc tay.',
+		guidanceDefault: 'Ảnh chưa đủ rõ. Hãy chụp lại gần hơn, đủ sáng và giữ chắc tay.',
 		retakeButton: 'Chụp lại ảnh',
 		otherPhotoButton: 'Chụp ảnh khác',
+		unknown: {
+			title: 'Chưa nhận diện được ảnh',
+			status: 'Chưa nhận diện được',
+			guidance:
+				'NomoGreen chỉ nhận diện bệnh trên cây trồng, vật nuôi. Ảnh này có thể nằm ngoài phạm vi đó hoặc chưa đủ rõ.',
+		},
 		issues: {
 			NOT_SUBJECT: {
-				title: 'Chưa thấy cây trồng, vật nuôi',
-				label: 'Ảnh không có cây, con vật',
+				title: 'Ảnh ngoài phạm vi nhận diện',
 				status: 'Không có cây, con vật',
 			},
 			OUT_OF_CATALOG: {
 				title: 'Chưa khớp bệnh nào đã duyệt',
-				label: 'Ngoài danh mục',
 				status: 'Ngoài danh mục',
 			},
 		},

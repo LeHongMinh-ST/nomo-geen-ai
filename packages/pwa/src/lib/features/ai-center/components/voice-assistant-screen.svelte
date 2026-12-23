@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, SelectCombobox, StatusEdge, Toast } from '#lib/components';
+	import { BasicInput, BottomSheet, Button, Icon, InlineBanner, Logo, NgIcon, StatusEdge, Toast } from '#lib/components';
 	import { AiAnswerCard, ChatHistoryList, createReadAloud } from '#lib/features/assistant';
 	import { authState, refreshHousehold } from '#lib/features/auth';
 	import { OptionChipGroup, takeCapturedPhoto } from '#lib/features/capture';
@@ -30,6 +30,7 @@
 	import { initialQuestionFromSearch } from '../initial-question';
 	import { turnSpeechText } from '../turn-speech';
 	import { createVoiceInput } from '../voice-input.svelte';
+	import DiagnosisPhotoBubble from './DiagnosisPhotoBubble.svelte';
 	import DiagnosisTurnCard from './DiagnosisTurnCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
@@ -75,9 +76,6 @@
 	let photoFile = $state<File | null>(null);
 	let photoFilename = $state('');
 	let photoPreviewUrl = $state('');
-	let photoUnitId = $state('');
-	let photoUnits = $state<Array<{ value: string; label: string }>>([]);
-	let photoUnitsLoading = $state(false);
 	const photoDomain = (() => {
 		const field = (page.url.searchParams.get('field') ?? '').trim().toLowerCase();
 		if (field === 'livestock' || field === 'chan-nuoi') return 'LIVESTOCK' as const;
@@ -440,7 +438,6 @@
 		photoPreviewUrl = '';
 		photoFile = null;
 		photoFilename = '';
-		photoUnitId = '';
 	}
 
 	function openPhotoSheet(): void {
@@ -452,26 +449,6 @@
 			photoPreviewUrl = previewUrlForBlob(captured.file);
 		}
 		photoOpen = true;
-		void loadPhotoUnits();
-	}
-
-	async function loadPhotoUnits(): Promise<void> {
-		photoUnitsLoading = true;
-		try {
-			const profile = await apiClient.getFarmProfile();
-			photoUnits = profile.sites.flatMap((site) =>
-				(site.units ?? [])
-					.filter((unit) => !photoDomain || unit.domain === photoDomain)
-					.map((unit) => ({
-						value: unit.id,
-						label: site.name ? `${unit.speciesLabel} · ${site.name}` : unit.speciesLabel,
-					})),
-			);
-		} catch {
-			photoUnits = [];
-		} finally {
-			photoUnitsLoading = false;
-		}
 	}
 
 	async function choosePhotoSource(source: 'camera' | 'gallery'): Promise<void> {
@@ -497,7 +474,6 @@
 	async function submitPhoto(): Promise<void> {
 		const file = photoFile;
 		if (!file) return;
-		const unitId = photoUnitId || undefined;
 		const filename = photoFilename || diagnosisCopy.camera.photoFilename;
 		photoOpen = false;
 		resetPhotoDraft();
@@ -505,7 +481,6 @@
 		await controller.scanPhoto({
 			file,
 			filename,
-			...(unitId ? { unitId } : {}),
 			...(photoDomain ? { domain: photoDomain } : {}),
 		});
 	}
@@ -836,6 +811,7 @@
 					{#if turn.role === 'user'}
 						{@render userBubble(turn.text, turn.modality)}
 					{:else if turn.diagnosis}
+						<DiagnosisPhotoBubble {turn} />
 						<DiagnosisTurnCard
 							turn={turn}
 							onRetake={openPhotoSheet}
@@ -1172,14 +1148,6 @@
 				</Button>
 			</div>
 		{/if}
-		<SelectCombobox
-			label={photoCopy.unitLabel}
-			options={[{ value: '', label: photoCopy.unitPlaceholder }, ...photoUnits]}
-			bind:value={photoUnitId}
-			placeholder={photoCopy.unitPlaceholder}
-			loading={photoUnitsLoading}
-			searchable
-		/>
 	</div>
 </BottomSheet>
 

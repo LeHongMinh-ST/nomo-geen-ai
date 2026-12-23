@@ -61,7 +61,6 @@
 		historyItemFromCase,
 		isTerminalDiagnosisStatus,
 		normalizeDiagnosisField,
-		qualityFlagLabels,
 		retakeViewForCase,
 		shouldPollDiagnosisCase,
 	} from '../model';
@@ -71,7 +70,7 @@
 		diagnosisQueryKeys,
 	} from '../queries';
 	import DiagnosisFeedbackCard from './diagnosis-feedback-card.svelte';
-	import DiagnosisObservation from './diagnosis-observation.svelte';
+	import DiagnosisRetakeNotice from './diagnosis-retake-notice.svelte';
 	import DiagnosisSources from './diagnosis-sources.svelte';
 
 	type DiagnosisTab = 'capture' | 'history';
@@ -184,7 +183,6 @@
 	const currentStatus = $derived((currentCase?.status ?? '').toUpperCase());
 	const resultVm = $derived(currentCase ? diagnosisResultFromCase(currentCase) : null);
 	const statusLabel = $derived(diagnosisCaseStatusLabel(currentStatus));
-	const retakeFlags = $derived(currentCase ? qualityFlagLabels(currentCase.quality) : []);
 	const failedDetail = $derived(currentCase ? failureMessageForCase(currentCase) : '');
 	const showCaseError = $derived(
 		caseQuery.isError && (!currentCase || shouldPollDiagnosisCase(currentStatus)),
@@ -1046,44 +1044,16 @@
 						{/if}
 					{:else if currentStatus === 'NEEDS_RETAKE'}
 						{@const retake = retakeViewForCase(currentCase)}
-						<article
-							class="flex flex-col gap-3 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4 text-ink"
-						>
-							<header class="flex items-start gap-3">
-								<span
-									class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-orange-ink shadow-lift-sm"
-									aria-hidden="true"
-								>
-									<Icon name="alert-dot" size={22} strokeWidth={2} />
-								</span>
-								<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-									<h2 class="type-card-title m-0 text-ink">{retake.title}</h2>
-									<Badge tone="warn" compact>{retake.label}</Badge>
-								</div>
-							</header>
-							<InlineBanner tone="warn" description={retake.guidance} />
-							{#if retake.observation}
-								<DiagnosisObservation observation={retake.observation} />
-							{/if}
-							{#if retakeFlags.length > 0}
-								<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-									{#each retakeFlags as flag (flag)}
-										<li
-											class="inline-flex items-center gap-1.5 rounded-pill bg-yellow-50 px-3 py-1.5 text-13 font-medium text-yellow-ink"
-										>
-											<Icon name="alert-dot" size={15} strokeWidth={2.25} class="shrink-0" />
-											{flag}
-										</li>
-									{/each}
-								</ul>
-							{/if}
-							<Button variant="primary" size="l" full onclick={startNewPhoto}>
-								{retake.button}
-							</Button>
-							{#if currentCase.disclaimer}
-								<p class="m-0 type-caption text-ink-2">{currentCase.disclaimer}</p>
-							{/if}
-						</article>
+						<DiagnosisRetakeNotice {retake}>
+							{#snippet actions()}
+								<Button variant="primary" size="l" full onclick={startNewPhoto}>
+									{retake.button}
+								</Button>
+								{#if currentCase.disclaimer}
+									<p class="m-0 type-caption text-ink-2">{currentCase.disclaimer}</p>
+								{/if}
+							{/snippet}
+						</DiagnosisRetakeNotice>
 					{:else if currentStatus === 'FAILED'}
 						<ErrorState
 							title={diagnosisCopy.failed.title}

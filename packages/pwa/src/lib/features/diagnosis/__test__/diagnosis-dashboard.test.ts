@@ -365,7 +365,6 @@ describe('DiagnosisScreen real backend flow', () => {
 				'Ảnh quá nhỏ hoặc mờ. Hãy chụp lại gần cây, đủ sáng và giữ máy ổn định.',
 			),
 		).toBeTruthy();
-		expect(await view.findByText('Ảnh quá nhỏ hoặc mờ')).toBeTruthy();
 
 		await fireEvent.click(view.getByRole('button', { name: 'Chụp lại ảnh' }));
 		expect(await view.findByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeTruthy();
@@ -494,7 +493,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		]);
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 		expect(await view.findByText('Tin cậy 86%')).toBeTruthy();
-		expect(await view.findByText('Cần chụp lại')).toBeTruthy();
+		expect(await view.findByText('Chưa nhận diện được')).toBeTruthy();
 
 		apiMock.getDiagnosisCase.mockResolvedValue(completed);
 		await fireEvent.click(view.getByRole('button', { name: /Sâu tơ/ }));

@@ -166,6 +166,20 @@ describe('diagnosis model', () => {
 			'Chưa khớp bệnh nào đã duyệt. Bạn không cần chụp lại. Nhận xét sơ bộ của AI, tham khảo, chưa được chuyên gia duyệt: Lá cháy mép nâu. Nguyên nhân có thể: Thiếu nước, Cháy nắng',
 		);
 
+		const notSubject = makeCase({
+			status: 'NEEDS_RETAKE',
+			candidates: [],
+			quality: { acceptable: true, flags: [], issue: 'NOT_SUBJECT' },
+		});
+		expect(historyItemFromCase(notSubject, now).title).toBe('Ảnh ngoài phạm vi nhận diện');
+		// No reason given and the photo passed the quality check: do not call it blurry.
+		const unknown = makeCase({
+			status: 'NEEDS_RETAKE',
+			candidates: [],
+			quality: { acceptable: true, flags: [] },
+		});
+		expect(historyItemFromCase(unknown, now).title).toBe('Chưa nhận diện được ảnh');
+
 		const analyzing = historyItemFromCase(makeCase({ status: 'ANALYZING', candidates: [] }), now);
 		expect(analyzing).toMatchObject({
 			title: 'Đang phân tích',

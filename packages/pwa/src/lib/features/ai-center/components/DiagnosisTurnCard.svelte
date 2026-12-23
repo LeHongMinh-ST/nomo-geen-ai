@@ -1,13 +1,9 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
-	import { Badge, Button, Icon, InlineBanner } from '#lib/components';
-	import { authState } from '#lib/features/auth';
+	import { Button, Icon, InlineBanner, ProgressBar } from '#lib/components';
 	import {
-		candidateSourceLabel,
 		confidencePercent,
-		DiagnosisObservation,
+		DiagnosisRetakeNotice,
 		diagnosisCopy,
-		diagnosisMediaSignedUrlQueryOptions,
 	} from '#lib/features/diagnosis';
 	import { aiCenterCopy } from '../ai-center-constants';
 	import type { AssistantTurn } from '../assistant-conversation';
@@ -26,31 +22,7 @@
 	const copy = aiCenterCopy.diagnosis;
 	const state = $derived(turn.diagnosis);
 	const view = $derived(state ? diagnosisViewFromTurn(state) : null);
-	const mediaId = $derived(state?.case?.mediaIds[0] ?? '');
-	const mediaQuery = createQuery(() =>
-		diagnosisMediaSignedUrlQueryOptions(
-			authState.session?.household.householdId ?? null,
-			mediaId,
-		),
-	);
-	const mediaUrl = $derived(mediaQuery.data?.url ?? '');
 </script>
-
-{#snippet uploadedPhoto()}
-	{#if mediaUrl}
-		<img
-			src={mediaUrl}
-			alt={copy.uploadedPhotoAlt}
-			class="h-40 w-full rounded-block object-cover"
-		/>
-	{:else if mediaId}
-		<div
-			role="img"
-			aria-label={mediaQuery.isError ? copy.mediaLoadError : copy.mediaLoading}
-			class="h-40 w-full rounded-block bg-surface-tint"
-		></div>
-	{/if}
-{/snippet}
 
 {#if state}
 	{#if state.phase === 'UPLOADING' || state.phase === 'ANALYZING'}
@@ -59,7 +31,6 @@
 			role="status"
 			aria-live="polite"
 		>
-			{@render uploadedPhoto()}
 			<div class="flex items-center gap-3">
 				<span
 					class="flex size-10 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
@@ -99,48 +70,18 @@
 			</div>
 		</article>
 	{:else if state.phase === 'NEEDS_RETAKE' && view}
-		{@const retake = view.retake}
-		<article
-			class="flex flex-col gap-3 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4 text-ink"
-		>
-			{@render uploadedPhoto()}
-			<header class="flex items-start gap-3">
-				<span
-					class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-white text-orange-ink shadow-lift-sm"
-					aria-hidden="true"
-				>
-					<Icon name="alert-dot" size={22} strokeWidth={2} />
-				</span>
-				<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-					<h3 class="type-card-title m-0 text-ink">{retake.title}</h3>
-					<Badge tone="warn" compact>{retake.label}</Badge>
+		<DiagnosisRetakeNotice retake={view.retake}>
+			{#snippet actions()}
+				<div class="flex flex-wrap gap-2">
+					<Button variant="primary" size="m" onclick={onRetake}>
+						{view.retake.button}
+					</Button>
+					<Button variant="tonal-green" size="m" onclick={() => onOpenCase(state.caseId ?? '')}>
+						{copy.openCase}
+					</Button>
 				</div>
-			</header>
-			<InlineBanner tone="warn" description={retake.guidance} />
-			{#if retake.observation}
-				<DiagnosisObservation observation={retake.observation} />
-			{/if}
-			{#if view.retakeFlags.length > 0}
-				<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-					{#each view.retakeFlags as flag (flag)}
-						<li
-							class="inline-flex items-center gap-1.5 rounded-pill bg-yellow-50 px-3 py-1.5 text-13 font-medium text-yellow-ink"
-						>
-							<Icon name="alert-dot" size={15} strokeWidth={2.25} class="shrink-0" />
-							{flag}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			<div class="flex flex-wrap gap-2">
-				<Button variant="primary" size="m" onclick={onRetake}>
-					{retake.button}
-				</Button>
-				<Button variant="tonal-green" size="m" onclick={() => onOpenCase(state.caseId ?? '')}>
-					{copy.openCase}
-				</Button>
-			</div>
-		</article>
+			{/snippet}
+		</DiagnosisRetakeNotice>
 	{:else if state.phase === 'FAILED'}
 		<article
 			class="flex flex-col gap-2 rounded-card border-[1.5px] border-red-border bg-white p-4"
@@ -171,7 +112,6 @@
 		<article
 			class="flex flex-col gap-3 rounded-card border-[1.5px] border-card-border bg-white p-4 text-ink"
 		>
-			{@render uploadedPhoto()}
 			<header class="flex items-start gap-3">
 				<span
 					class="flex size-11 shrink-0 items-center justify-center rounded-pill bg-mint-100 text-green-700"
@@ -182,49 +122,43 @@
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<span class="type-caption text-ink-2">{copy.resultTitle}</span>
 					<h3 class="type-card-title m-0 text-ink">{view.topLabel}</h3>
-					<div class="flex flex-wrap items-center gap-2">
-						<Badge tone="info" compact>{view.topConfidenceLabel}</Badge>
-						<span class="type-caption text-ink-2">{view.topSource}</span>
-					</div>
 				</div>
 			</header>
 
+			<ProgressBar
+				label={copy.confidenceLabel}
+				value={view.topConfidence}
+				showValue
+				size="sm"
+				tone={view.topConfidence >= 75 ? 'green' : 'yellow'}
+			/>
+
 			{#if view.top.observedSymptoms.length > 0}
-				<p class="m-0 type-caption text-ink-2">
-					<span class="font-semibold text-ink">{copy.observedSymptomsLabel}</span>
-					{view.top.observedSymptoms.join(' · ')}
-				</p>
+				<section class="flex flex-col gap-1">
+					<h4 class="type-caption m-0 font-semibold text-ink-2">{copy.observedSymptomsLabel}</h4>
+					<ul class="type-body m-0 list-disc pl-5 marker:text-green-700">
+						{#each view.top.observedSymptoms as symptom, index (index)}
+							<li class="first-letter:uppercase">{symptom}</li>
+						{/each}
+					</ul>
+				</section>
 			{/if}
 
 			{#if view.others.length > 0}
-				<div class="flex flex-col gap-2 rounded-block bg-surface-tint p-3">
-					<span class="type-caption font-semibold text-ink-2">
-						{diagnosisCopy.result.sourceTitle}
-					</span>
-					<ul class="m-0 flex list-none flex-col gap-2 p-0">
+				<section class="flex flex-col gap-1">
+					<h4 class="type-caption m-0 font-semibold text-ink-2">{copy.othersLabel}</h4>
+					<ul class="type-body m-0 flex list-none flex-col gap-1 p-0">
 						{#each view.others as candidate (candidate.candidateId)}
-							<li class="flex flex-col gap-0.5">
-								<div class="flex items-center justify-between gap-2">
-									<span class="text-14 font-medium text-ink">
-										#{candidate.rank} {candidate.label || copy.unknownLabel}
-									</span>
-									<Badge tone="info" compact>
-										{copy.confidence(confidencePercent(candidate.confidence))}
-									</Badge>
-								</div>
-								<span class="type-caption text-ink-2">{candidateSourceLabel(candidate)}</span>
+							<li class="flex items-baseline justify-between gap-3">
+								<span class="min-w-0">{candidate.label || copy.unknownLabel}</span>
+								<span class="shrink-0 text-ink-2">{confidencePercent(candidate.confidence)}%</span>
 							</li>
 						{/each}
 					</ul>
-				</div>
+				</section>
 			{/if}
 
-			<div class="flex flex-col gap-1 rounded-block bg-surface-tint p-3">
-				<span class="type-caption font-semibold text-ink-2">
-					{diagnosisCopy.result.disclaimerTitle}
-				</span>
-				<p class="m-0 type-body text-ink">{view.disclaimer}</p>
-			</div>
+			<p class="type-caption m-0 border-t border-card-border pt-3 text-ink-2">{view.disclaimer}</p>
 
 			<div class="flex flex-wrap gap-2">
 				<Button variant="tonal-green" size="m" onclick={() => onOpenCase(state.caseId ?? '')}>

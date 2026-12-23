@@ -100,10 +100,7 @@ async function apiRequest<T>(
 	return { status: response.status(), body: body as T };
 }
 
-async function seedHouseholdUnit(
-	request: APIRequestContext,
-	token: string,
-): Promise<{ unitId: string }> {
+async function seedHouseholdUnit(request: APIRequestContext, token: string): Promise<void> {
 	const farm = await apiRequest<{ id: string }>(request, token, 'POST', '/farm-records/farms', {
 		displayName: 'Vườn E2E Chẩn đoán',
 		provinceCode: '01',
@@ -176,7 +173,6 @@ async function seedHouseholdUnit(
 	expect(units.status).toBe(200);
 	const unit = units.body.find((item) => item.speciesLabel === 'Cải ngọt');
 	if (!unit) throw new Error('Seeded unit not found');
-	return { unitId: unit.id };
 }
 
 async function chooseGalleryPhoto(page: Page, name: string, buffer: Buffer): Promise<void> {
@@ -194,7 +190,7 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 		authSession,
 	}) => {
 		const token = authSession.accessToken;
-		const { unitId } = await seedHouseholdUnit(request, token);
+		await seedHouseholdUnit(request, token);
 
 		await page.goto('/home');
 		await page.getByRole('button', { name: 'Chụp ảnh' }).click();
@@ -212,8 +208,7 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 		await expect(dialog.getByRole('heading', { name: 'Chẩn đoán ảnh' })).toBeVisible();
 		await expect(dialog.locator('img')).toBeVisible();
 
-		await dialog.getByRole('button', { name: /Gắn đơn vị sản xuất/ }).click();
-		await page.getByRole('option', { name: /Cải ngọt/ }).click();
+		await expect(dialog.getByRole('button', { name: /Gắn đơn vị sản xuất/ })).toHaveCount(0);
 
 		const createRequests: Array<Record<string, unknown>> = [];
 		await page.route('**/api/v1/diagnosis/cases', async (route) => {
@@ -242,19 +237,19 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 		const createResponse = await createResponsePromise;
 		expect(createResponse.status()).toBe(201);
 		const created = (await createResponse.json()) as DiagnosisCaseJson;
-		expect(created.unitId).toBe(unitId);
+		expect(created.unitId).toBeNull();
 		expect(created.mediaIds).toEqual([uploaded.mediaId]);
 		expect(createRequests).toHaveLength(1);
 		expect(createRequests[0]).toMatchObject({
 			mediaIds: [uploaded.mediaId],
-			unitId,
 		});
+		expect(createRequests[0]).not.toHaveProperty('unitId');
 
 		await expect(page.getByText('Kết quả chẩn đoán', { exact: true })).toBeVisible({
 			timeout: 20_000,
 		});
 		await expect(page.getByText('Sâu tơ').first()).toBeVisible();
-		await expect(page.getByText('Tin cậy 86%').first()).toBeVisible();
+		await expect(page.getByText('86%', { exact: true })).toBeVisible();
 		await expect(
 			page.getByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeVisible();
@@ -281,7 +276,7 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 						health: { cases: Array<{ caseId: string; unitId: string | null }> };
 					};
 					return body.health.cases.some(
-						(item) => item.caseId === created.caseId && item.unitId === unitId,
+						(item) => item.caseId === created.caseId && item.unitId === null,
 					);
 				},
 				{ timeout: 15_000 },
@@ -333,8 +328,7 @@ test.describe('Chẩn đoán ảnh giao diện cũ (mobile 430×900)', () => {
 		});
 
 		await page.getByRole('button', { name: 'Xem Hồ sơ sản xuất' }).click();
-		await expect(page).toHaveURL(new RegExp(`/farm\\?unitId=${unitId}`));
-		await expect(page.getByRole('heading', { level: 1, name: 'Sức khỏe cây, con' })).toBeVisible();
+		await expect(page).toHaveURL(/\/farm$/);
 	});
 
 	test('nút Tải ảnh lên trên /capture mở thư viện và đưa ảnh đã chọn sang /voice', async ({
