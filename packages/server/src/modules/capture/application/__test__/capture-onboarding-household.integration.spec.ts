@@ -167,7 +167,7 @@ describeDb('Capture household onboarding integration', () => {
       text: 'Khai báo sản xuất: tôi trồng cải ngọt',
     });
     expect(first.state).toBe('CLARIFYING');
-    expect(first.assistantQuestion).toMatch(/quy mô/i);
+    expect(first.assistantQuestion).toMatch(/bao nhiêu mét vuông/i);
     const scaleDeferred = await capture.submitTurn(actor, session.sessionId, {
       modality: 'TEXT',
       text: 'Để sau',

@@ -76,4 +76,4 @@ export const SAFETY_BLOCK_PATTERN = new RegExp(
 
 /** Fixed answer while an input application draft is still unconfirmed. */
 export const UNSAVED_SPRAY_ANSWER =
-  'Mình chưa thể kết luận thu hoạch vì còn lần bón hoặc phun chưa lưu. Bạn lưu lần phun này xong mình mới tính được ngày hái.';
+  'Còn lần bón phân hoặc dùng thuốc chưa lưu nên mình chưa nói được bao giờ thu hoạch được. Bạn lưu lần đó trước nhé.';

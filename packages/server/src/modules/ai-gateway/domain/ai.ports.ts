@@ -125,6 +125,8 @@ export type VisionPhotoIssue = (typeof VISION_PHOTO_ISSUES)[number];
 
 /** What the model sees when no approved profile matches; never a treatment. */
 export interface VisionObservation {
+  /** What is in the photo, whatever the case was opened for. */
+  subject?: 'CROP' | 'LIVESTOCK' | 'AQUA';
   seen: string;
   possibleCauses: string[];
 }

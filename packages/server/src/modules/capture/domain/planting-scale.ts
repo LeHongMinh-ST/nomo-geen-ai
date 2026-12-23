@@ -4,6 +4,7 @@ import {
   careTaskTypesFromText,
   detectEditIntent,
 } from '../../../shared/text/edit-command.js';
+import { word } from '../../../shared/text/harvest-text.js';
 import {
   parseAreaFromText,
   parseCountFromText,
@@ -90,6 +91,11 @@ function plantingFor(
   );
 }
 
+/** Bees are counted in colonies, other animals one by one. */
+export function countedAnimal(name: string): string {
+  return `${word('ong').test(name) ? 'đàn' : 'con'} ${name}`;
+}
+
 /** The next question about size, or null when there is nothing left to ask. */
 export function plantingScaleQuestion(
   drafts: CaptureDraftInput[],
@@ -102,7 +108,7 @@ export function plantingScaleQuestion(
   const planting = plantingFor(drafts);
   if (!planting || planting.missing.length === 0) return null;
   const { site, unit, missing } = planting;
-  const count = `Bạn nuôi bao nhiêu con ${String(unit.payload.speciesLabel ?? '').toLowerCase()}`;
+  const count = `Bạn nuôi bao nhiêu ${countedAnimal(String(unit.payload.speciesLabel ?? '').toLowerCase())}`;
   const area = `${String(site?.payload.name ?? '')} rộng khoảng bao nhiêu mét vuông`;
   if (!missing.includes('areaM2'))
     return { question: `${count}?`, options: [] };
@@ -138,7 +144,7 @@ const FILLER =
   /\b(?:da|vang|a|u|toi|minh|em|nha|co|la|thi|va|voi|con|nuoi|trong|tha|dien tich|so luong|quy mo|dan|chuong|ao|luong|ruong|vuon|gian|cho nay|cho do|no|do|nay|rong|khoang|chung|tam|uoc|gan|hon|tat ca|tong cong|tong|duoc|thoi|nhe|chac)\b/g;
 /** "Gà chết 3 con" is news about the herd, not its size. */
 const OTHER_NEWS = /\b(?:chet|om|benh|da ban|vua ban)\b/;
-const BARE_NUMBER = new RegExp(
+export const BARE_NUMBER = new RegExp(
   `^(?:(?:da|vang|khoang|chung|tam|co|chac|la|do) )*${VI_NUMBER_TOKEN_SOURCE}(?: (?:thoi|a|nhe|nha))*$`,
 );
 

@@ -458,8 +458,7 @@ export class SafetyDecisionService {
     }
     const outputType =
       input.outputType ??
-      inferOutputTypeFromDomain(matchedUnit?.domain) ??
-      inferOutputTypeFromText(input.question);
+      inferOutputTypeFromText(input.question, matchedUnit?.domain);
     const status = await this.computeStatus(
       householdId,
       {
@@ -1261,8 +1260,8 @@ export class SafetyDecisionService {
         REASON.ACTIVE_WITHHOLD_WINDOW,
       );
       const lines = [
-        'Mình chưa thể kết luận an toàn để thu hoạch từ dữ liệu đã ghi: có lần sử dụng thuốc/phân chưa đủ dữ liệu an toàn bắt buộc (ví dụ thiếu thời gian cách ly hoặc sản phẩm chưa được duyệt).',
-        'Vui lòng bổ sung sản phẩm đã duyệt và thời gian cách ly trên nhãn, hoặc hỏi cán bộ khuyến nông; mình sẽ không tự đặt ngày an toàn.',
+        'Mình chưa thể nói là thu hoạch được: có lần dùng thuốc hoặc phân chưa rõ tên sản phẩm hay thời gian cách ly.',
+        'Bạn xem tên và thời gian cách ly trên nhãn rồi báo mình, hoặc hỏi cán bộ khuyến nông, thú y.',
       ];
       if (hasActive && status.safeFrom) {
         lines.push(
@@ -1286,7 +1285,7 @@ export class SafetyDecisionService {
     }
     if (status.reasonCodes.includes(REASON.NO_SAFETY_DATA)) {
       return {
-        answerText: `Mình chưa có ghi nhận phun thuốc/bón phân nào cho ${unitId ? 'đơn vị sản xuất này' : 'hộ của bạn'}. Bạn cho biết sản phẩm đã dùng, ngày dùng và cây/con/ao để mình kiểm tra thời gian cách ly.`,
+        answerText: `Mình chưa thấy ghi lần dùng thuốc hay bón phân nào${unitId ? ' ở đây' : ''}. Nếu bạn đã dùng, hãy cho mình biết tên sản phẩm, ngày dùng và dùng cho cây hay con nào.`,
         answerKind: 'ESCALATE',
         status: 'CLARIFY',
         reasonCodes: status.reasonCodes,
@@ -1329,7 +1328,7 @@ export class SafetyDecisionService {
     }
     return {
       answerText:
-        'Mình chưa đủ dữ liệu an toàn để kết luận thời điểm thu hoạch. Vui lòng bổ sung sản phẩm đã dùng và ngày dùng.',
+        'Mình chưa đủ thông tin để nói bao giờ thu hoạch được. Bạn cho mình biết tên sản phẩm đã dùng và ngày dùng nhé.',
       answerKind: 'ESCALATE',
       status: 'CLARIFY',
       reasonCodes: status.reasonCodes,

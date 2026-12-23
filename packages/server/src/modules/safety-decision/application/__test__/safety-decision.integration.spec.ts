@@ -1124,7 +1124,9 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(noRecordAsk.statusCode).toBe(201);
     const noRecordBody = noRecordAsk.json();
     expect(noRecordBody.answer.answerKind).toBe('FALLBACK');
-    expect(noRecordBody.answer.text).toContain('chưa thể kết luận');
+    expect(noRecordBody.answer.text).toContain(
+      'chưa thể nói là thu hoạch được',
+    );
     expect(noRecordBody.answer.text).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
 
     const noPhiStatus = await app.inject({
@@ -1153,7 +1155,7 @@ describeDb('SafetyDecision API + Capture + Advisory integration', () => {
     expect(ask.statusCode).toBe(201);
     const body = ask.json();
     expect(body.answer.answerKind).toBe('FALLBACK');
-    expect(body.answer.text).toContain('chưa có ghi nhận phun thuốc');
+    expect(body.answer.text).toContain('chưa thấy ghi lần dùng thuốc');
     expect(body.answer.text).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
   });
 

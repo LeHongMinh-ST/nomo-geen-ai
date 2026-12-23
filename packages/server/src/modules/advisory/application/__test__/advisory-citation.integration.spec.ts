@@ -488,7 +488,7 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
     );
     expect(missingAnswer.answerKind).toBe('FALLBACK');
     expect(missingAnswer.citations).toEqual([]);
-    expect(missingAnswer.text).toContain('chưa có dữ liệu đã được duyệt');
+    expect(missingAnswer.text).toContain('chưa có thông tin chắc chắn');
     expect(missingAnswer.text).not.toMatch(/an toàn/i);
     const unanswered = await prisma.unansweredQuestion.findFirst({
       where: { question: missingQuestion },
@@ -563,7 +563,7 @@ describeDb('Advisory citation + region scope integration (#65)', () => {
 
     expect(answer.answerKind).toBe('FALLBACK');
     expect(answer.citations).toEqual([]);
-    expect(answer.text).toContain('chưa có dữ liệu đã được duyệt');
+    expect(answer.text).toContain('chưa có thông tin chắc chắn');
     expect(answer.text).toContain('trùng ở nhiều tỉnh/thành');
     expect(answer.text).not.toMatch(/an toàn/i);
     expect(llmInputs).toHaveLength(0);

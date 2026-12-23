@@ -291,7 +291,9 @@ describeDb('CarePlanning draft/confirm integration', () => {
     );
     expect(missing.body.state).toBe('CLARIFYING');
     expect(missing.body.drafts[0].missingRequired).toEqual(['template']);
-    expect(missing.body.assistantQuestion).toMatch(/mẫu kế hoạch/i);
+    expect(missing.body.assistantQuestion).toMatch(
+      /chưa có lịch chăm sóc cho nấm rơm/i,
+    );
     expect(missing.body.options).toEqual(
       expect.arrayContaining([
         { value: unitA, label: 'Cải ngọt - Luống Hộ A' },

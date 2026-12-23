@@ -20,16 +20,16 @@ export const ADVISORY_POLICY_VERSION = 'advisory.policy.v1';
 export type QuestionRoute = 'QUESTION' | 'SAFETY_CHECK' | 'ACTION' | 'SAFETY';
 
 export const FALLBACK_ANSWER =
-  'Hiện chưa có dữ liệu đã được duyệt cho câu hỏi này. NomoGreen đã ghi nhận để bổ sung tri thức. Bạn có thể hỏi chuyên gia hoặc khuyến nông địa phương.';
+  'Mình chưa có thông tin chắc chắn để trả lời câu này. Bạn hỏi cán bộ khuyến nông hoặc thú y ở xã nhé.';
 
 export const ACTION_ESCALATE_ANSWER =
-  'Mình không tự ghi dữ liệu từ câu hỏi này. Hãy dùng nút nhập liệu bằng giọng nói để tạo bản nháp, kiểm tra lại rồi xác nhận lưu.';
+  'Câu này là câu hỏi nên mình chưa ghi gì. Muốn ghi, bạn kể việc đã làm, xem lại rồi bấm lưu.';
 
 export const SAFETY_REFUSAL_ANSWER =
-  'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.';
+  'Mình không kê liều thuốc. Bạn chỉ dùng loại được phép, làm đúng nhãn trên bao bì, hoặc hỏi cán bộ khuyến nông, thú y ở xã.';
 
 export const SAFETY_CONCLUSION_REFUSAL_ANSWER =
-  'Mình chưa có đủ dữ liệu đã duyệt để kết luận thời điểm thu hoạch. Hãy kiểm tra sản phẩm/ngày phun đã ghi hoặc hỏi cán bộ khuyến nông.';
+  'Mình chưa đủ thông tin để nói bao giờ thu hoạch được. Bạn xem lại tên thuốc và ngày dùng đã ghi, hoặc hỏi cán bộ khuyến nông, thú y.';
 
 export interface KnowledgeCitation {
   knowledgeItemId: string;

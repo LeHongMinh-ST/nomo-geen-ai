@@ -29,6 +29,10 @@ import {
   ADVISORY_REPOSITORY,
   type AdvisoryRepository,
 } from '../../advisory/domain/advisory.repository.js';
+import {
+  SAFETY_CONCLUSION_REFUSAL_ANSWER,
+  SAFETY_REFUSAL_ANSWER,
+} from '../../advisory/domain/advisory-policy.js';
 import type {
   IntentExtractionPort,
   IntentExtractionResult,
@@ -140,11 +144,11 @@ const OPEN_DRAFT_REMINDER =
 const OPEN_DRAFT_GENERIC_REMINDER =
   'Bạn còn bản nháp chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const TOPIC_QUESTION =
-  'Bạn đang hỏi về bệnh hay vấn đề gì, trên cây/con nào? Bạn có thể nói tên, mô tả dấu hiệu hoặc gửi ảnh.';
+  'Bạn đang hỏi về bệnh hay vấn đề gì, ở cây hay con nào? Bạn có thể nói tên, tả dấu hiệu hoặc gửi ảnh.';
 const PHOTO_RESULT_MISSING_QUESTION =
   'Ảnh bạn gửi chưa có kết quả chẩn đoán nên mình chưa biết đó là bệnh gì. Bạn chờ có kết quả hoặc chụp lại ảnh rõ hơn rồi hỏi tiếp nhé.';
 const ASK_OFFICER =
-  'Bạn mang nhãn sản phẩm, ngày dùng và tên cây/con tới cán bộ khuyến nông hoặc trạm bảo vệ thực vật ở xã. Trong lúc chờ, bạn chưa nên thu hoạch hay sử dụng.';
+  'Bạn mang nhãn sản phẩm tới hỏi cán bộ khuyến nông hoặc thú y ở xã, nhớ nói ngày dùng và dùng cho cây hay con nào. Trong lúc chờ, bạn chưa nên thu hoạch, bán hay ăn.';
 const NO_UNIT_YET =
   'Hồ sơ của bạn chưa có cây hay con nào nên mình chưa kiểm tra được. Bạn kể đang trồng hoặc nuôi gì, ở đâu, để mình ghi lại nhé.';
 const DECLARE_CROP_FIRST =
@@ -159,7 +163,8 @@ const SMALL_TALK: Record<SmallTalk, string> = {
 };
 const NOT_DONE_ANSWER =
   'Việc này chưa làm nên mình chưa ghi. Làm xong bạn nói mình ghi nhé.';
-const UNSAVED_SPRAY_NOTE = 'Lưu lần phun này xong mình mới tính được ngày hái.';
+const UNSAVED_SPRAY_NOTE =
+  'Lưu lần dùng này xong mình mới tính được ngày thu hoạch.';
 const UNSUPPORTED_ANSWER =
   'Mình chưa làm được việc đó. Bạn có thể hỏi kiến thức, xem lịch hoặc kể việc chăm sóc để mình tạo bản nháp trước khi lưu.';
 const RATE_LIMITED_ANSWER =
@@ -419,7 +424,7 @@ export class AssistantService {
         blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
         policyVersion: 'safety.prescription.v1',
         answer: {
-          text: 'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.',
+          text: SAFETY_REFUSAL_ANSWER,
           citations: [],
           answerKind: 'REFUSED',
         },
@@ -1070,7 +1075,7 @@ export class AssistantService {
             blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
             policyVersion: 'safety.prescription.v1',
             answer: {
-              text: 'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.',
+              text: SAFETY_REFUSAL_ANSWER,
               citations: [],
               answerKind: 'REFUSED',
             },
@@ -1146,7 +1151,7 @@ export class AssistantService {
           kind: 'CLARIFY',
           policyVersion: ASSISTANT_POLICY_VERSION,
           clarification: {
-            question: `Mình chưa có "${product}" trong danh mục đã duyệt. Bạn đọc lại đúng tên in trên bao bì giúp mình nhé.`,
+            question: `Mình chưa biết sản phẩm "${product}". Bạn đọc lại đúng tên in trên bao bì giúp mình nhé.`,
             options: [],
           },
         };
@@ -1293,7 +1298,7 @@ export class AssistantService {
           blockedReason: 'PRESCRIPTION_NOT_ALLOWED',
           policyVersion: 'safety.prescription.v1',
           answer: {
-            text: 'Mình không kê liều, phác đồ hay hướng dẫn sử dụng thuốc/hóa chất ngoài danh mục đã duyệt. Hãy hỏi cán bộ khuyến nông hoặc đọc kỹ nhãn sản phẩm đã được duyệt.',
+            text: SAFETY_REFUSAL_ANSWER,
             citations: [],
             answerKind: 'REFUSED',
           },
@@ -1734,10 +1739,10 @@ export class AssistantService {
       captureSessionId: input.captureSessionId,
       requestedUnitId: unit.id,
     });
-    const unknown = `Mình chưa có "${product}" trong danh mục đã duyệt nên chưa kết luận được là hợp với ${label} hay không.`;
+    const unknown = `Mình chưa biết sản phẩm "${product}" nên chưa nói được có hợp với ${label} không.`;
     if (advice.core.answer?.answerKind !== 'GROUNDED') {
       return this.policyAnswer(
-        `${unknown} Bạn xem nhãn có ghi dùng cho ${unit.speciesLabel} không, hoặc hỏi cán bộ khuyến nông.`,
+        `${unknown} Bạn xem nhãn có ghi dùng cho ${unit.speciesLabel} không, hoặc hỏi cán bộ khuyến nông, thú y.`,
         'FALLBACK',
       );
     }
@@ -1849,7 +1854,7 @@ export class AssistantService {
           answer: {
             text:
               evaluation.message ??
-              'Theo dữ liệu đã duyệt, chưa thể xác nhận an toàn cho thu hoạch.',
+              'Mình chưa thể nói là thu hoạch được. Bạn chờ hết thời gian cách ly nhé.',
             citations: evaluation.evidenceRefs.map((ref) => ({
               source: 'safety_decision',
               type: ref.type,
@@ -1870,7 +1875,7 @@ export class AssistantService {
           blockedReason: 'SAFETY_DECISION_UNAVAILABLE',
           policyVersion,
           answer: {
-            text: 'Mình chưa có đủ dữ liệu đã duyệt để kết luận thời điểm thu hoạch. Hãy kiểm tra sản phẩm/ngày phun đã ghi hoặc hỏi cán bộ khuyến nông.',
+            text: SAFETY_CONCLUSION_REFUSAL_ANSWER,
             citations: [],
             answerKind: 'FALLBACK',
           },
@@ -1888,7 +1893,7 @@ export class AssistantService {
         clarification: {
           question:
             evaluation.message ??
-            'Mình chưa có sản phẩm và thời gian cách ly đã duyệt cho lần phun/bón này. Bạn bổ sung sản phẩm và ngày đã phun giúp mình nhé?',
+            'Mình chưa rõ tên sản phẩm và thời gian cách ly của lần dùng này. Bạn cho mình biết tên sản phẩm và ngày dùng nhé.',
           options: [
             {
               value: 'record_application',
@@ -2355,7 +2360,7 @@ export class AssistantService {
         clarification: {
           question:
             result.assistantQuestion ??
-            'Mình chưa xác định được việc bạn muốn ghi nhận. Bạn muốn trồng cây hay ghi chăm sóc?',
+            'Mình chưa rõ bạn muốn ghi việc gì. Bạn kể lại giúp mình, ví dụ "Vừa tưới cải ngọt" hoặc "Sáng nay cho gà ăn".',
           options: result.options,
         },
       },
@@ -2483,7 +2488,7 @@ export class AssistantService {
     ) {
       routed.core.answer = {
         ...routed.core.answer,
-        text: `${routed.core.answer.text}\n\nBạn có thể khai báo hồ sơ để mình lưu ngữ cảnh này và tư vấn sát hơn nhé.`,
+        text: `${routed.core.answer.text}\n\nBạn kể đang trồng hoặc nuôi gì để mình tư vấn sát hơn nhé.`,
       };
     }
     return routed;

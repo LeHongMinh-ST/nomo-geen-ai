@@ -88,7 +88,7 @@ export class SafetyDecisionAdapter implements SafetyDecisionPort {
     const passed = items.filter((item) => item.status === 'Đạt').length;
     const text =
       items.length === 0
-        ? `Mình chưa có bộ tiêu chí đã duyệt để rà soát ${input.unitLabel}.`
+        ? `Mình chưa có tiêu chí VietGAP để kiểm tra ${input.unitLabel}.`
         : [
             `${input.unitLabel}: hồ sơ đã ghi đạt ${passed}/${items.length} tiêu chí trong bộ rà soát VietGAP nội bộ.`,
             passed > 0 ? `Đã có: ${titles(true)}.` : '',
@@ -122,10 +122,10 @@ export class SafetyDecisionAdapter implements SafetyDecisionPort {
     );
     const use = decision.targetUse;
     const text = decision.contraindicated
-      ? `${product.name} không phù hợp cho ${input.unitLabel}: nhãn đã duyệt chống chỉ định.${use?.note ? ` ${use.note}` : ''}`
+      ? `${product.name} không phù hợp cho ${input.unitLabel}: trên nhãn ghi không được dùng.${use?.note ? ` ${use.note}` : ''}`
       : use && !use.reasonCode
-        ? `${product.name} dùng được cho ${input.unitLabel} theo danh mục đã duyệt.${use.withholdDays === null ? ' Chưa có thời gian cách ly, bạn xem trên nhãn trước khi dùng.' : ` Sau khi dùng cần cách ly ${use.withholdDays} ngày trước khi thu hoạch.`}`
-        : `${product.name} có trong danh mục đã duyệt nhưng chưa có quy định cho ${input.unitLabel}, nên mình chưa thể nói là phù hợp. Bạn xem nhãn có ghi loại cây/con này không.`;
+        ? `${product.name} dùng được cho ${input.unitLabel}.${use.withholdDays === null ? ' Chưa có thời gian cách ly, bạn xem trên nhãn trước khi dùng.' : ` Sau khi dùng cần cách ly ${use.withholdDays} ngày trước khi thu hoạch.`}`
+        : `Mình chưa rõ ${product.name} có dùng được cho ${input.unitLabel} không. Bạn xem trên nhãn có ghi loại này không.`;
     return {
       text: `${text} Bạn dùng đúng theo nhãn và báo mình ghi lại ngày dùng nhé.`,
       citations: [

@@ -1403,7 +1403,7 @@ describe('AssistantService tool plan orchestration', () => {
       text: 'Hôm qua phun thuốc cho cải ngọt, bao giờ thì hái được?',
       modality: 'VOICE',
     });
-    expect(response.answer?.text).toContain('lần phun');
+    expect(response.answer?.text).toContain('lần dùng');
     expect(response.answer?.text).not.toContain('hái được rồi');
     expect(h.assistant).toBeTruthy();
     const metadata = h.appendTurn.mock.calls[0]?.[0]?.metadata as {

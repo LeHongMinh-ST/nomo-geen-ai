@@ -158,12 +158,12 @@ describe('diagnosis model', () => {
 			},
 		});
 		expect(historyItemFromCase(outside, now)).toMatchObject({
-			title: 'Chưa khớp bệnh nào đã duyệt',
-			statusLabel: 'Ngoài danh mục',
+			title: 'Chưa rõ bệnh',
+			statusLabel: 'Đã xem ảnh',
 			subtitle: 'Lá cháy mép nâu.',
 		});
 		expect(diagnosisSpeechText(outside)).toBe(
-			'Chưa khớp bệnh nào đã duyệt. Bạn không cần chụp lại. Nhận xét sơ bộ của AI, tham khảo, chưa được chuyên gia duyệt: Lá cháy mép nâu. Nguyên nhân có thể: Thiếu nước, Cháy nắng',
+			'Chưa rõ bệnh. Bạn không cần chụp lại. Dấu hiệu trong ảnh, AI nhận xét, chỉ để tham khảo: Lá cháy mép nâu. Nguyên nhân có thể: Thiếu nước, Cháy nắng',
 		);
 
 		const notSubject = makeCase({
@@ -171,7 +171,7 @@ describe('diagnosis model', () => {
 			candidates: [],
 			quality: { acceptable: true, flags: [], issue: 'NOT_SUBJECT' },
 		});
-		expect(historyItemFromCase(notSubject, now).title).toBe('Ảnh ngoài phạm vi nhận diện');
+		expect(historyItemFromCase(notSubject, now).title).toBe('Chưa thấy cây hay con vật');
 		// No reason given and the photo passed the quality check: do not call it blurry.
 		const unknown = makeCase({
 			status: 'NEEDS_RETAKE',
@@ -207,7 +207,7 @@ describe('diagnosis model', () => {
 		);
 		expect(completedEmpty).toMatchObject({
 			statusLabel: 'Đã có kết quả',
-			subtitle: 'Đã phân tích xong nhưng chưa có ứng viên phù hợp.',
+			subtitle: 'Đã xem ảnh nhưng chưa biết là bệnh gì.',
 			tone: 'info',
 		});
 	});

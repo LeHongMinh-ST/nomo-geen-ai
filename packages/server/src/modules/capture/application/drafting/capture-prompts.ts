@@ -1,6 +1,10 @@
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../../shared/household/household-profile.js';
 import type { GardenField } from '../../domain/garden-checklist.js';
+import { countedAnimal } from '../../domain/planting-scale.js';
+import type { CaptureUnitContext } from './capture-build-context.js';
+import { type AskedAbout, harvestWords } from './capture-harvest-draft.js';
+import { CARE_LABEL } from './capture-support.js';
 
 /** Asks for the day (single question; garden fields have their own prompts). */
 export function plannedStartQuestion(_drafts?: CaptureDraftInput[]): string {
@@ -40,7 +44,7 @@ const GARDEN_QUESTION: Record<
     options: [],
   },
   purpose: {
-    question: 'Bạn trồng trọt chủ yếu cho mục đích gì?',
+    question: 'Bạn trồng, nuôi chủ yếu để làm gì?',
     options: [],
   },
 };
@@ -62,12 +66,53 @@ export function gardenFieldQuestion(field: GardenField): {
   };
 }
 
+/** Only the work that exists for this kind of plant or animal. */
+const CARE_BY_DOMAIN: Record<string, string[]> = {
+  CROP: ['watering', 'weeding', 'pruning', 'manual_pest_removal'],
+  LIVESTOCK: ['feeding', 'weighing'],
+  AQUA: ['feeding', 'water_quality_check', 'weighing'],
+};
+const OUTPUT_OPTIONS = [
+  { value: 'PRODUCE', label: 'Rau, quả' },
+  { value: 'MEAT', label: 'Thịt' },
+  { value: 'EGG', label: 'Trứng' },
+  { value: 'MILK', label: 'Sữa' },
+  { value: 'AQUA', label: 'Thủy sản' },
+];
+
+/** The plant or animal the next question is about, so it uses its words. */
+export async function askedAbout(
+  drafts: CaptureDraftInput[],
+  slot: string,
+  loadUnits: () => Promise<CaptureUnitContext[]>,
+): Promise<AskedAbout> {
+  const draft =
+    drafts.find((item) => item.missingRequired.includes(slot)) ??
+    drafts.find((item) => item.entityType === 'PRODUCTION_UNIT');
+  if (!draft) return {};
+  const { outputType, speciesLabel, domain } = draft.payload;
+  const unitId = draft.payload.unitId ?? draft.targetId;
+  const unit = unitId
+    ? (await loadUnits()).find((item) => item.id === unitId)
+    : undefined;
+  if (!unit && typeof speciesLabel !== 'string') return {};
+  return {
+    domain: unit?.domain ?? String(domain ?? ''),
+    speciesLabel: unit?.speciesLabel ?? String(speciesLabel),
+    ...(typeof outputType === 'string' ? { outputType } : {}),
+  };
+}
+
 /** Presentation helper for capture prompts; flow state lives in the domain. */
 export function askForMissingSlot(
   missing: string[],
   options: Array<{ value: string; label: string }> = [],
+  about: AskedAbout = {},
 ): { question: string; options: Array<{ value: string; label: string }> } {
   const slot = missing[0];
+  const label = about.speciesLabel?.trim() ?? '';
+  const name = label.charAt(0).toLowerCase() + label.slice(1);
+  const animal = about.domain === 'LIVESTOCK' || about.domain === 'AQUA';
   const template = (
     key: keyof typeof HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
   ) => ({
@@ -84,6 +129,23 @@ export function askForMissingSlot(
     return {
       question: HOUSEHOLD_PROFILE_QUESTION_TEMPLATES.species.question,
       options,
+    };
+  }
+  if (slot === 'productionScale' && name) {
+    return animal
+      ? {
+          question: `Bạn nuôi khoảng bao nhiêu ${countedAnimal(name)}?`,
+          options: [],
+        }
+      : {
+          ...template(slot),
+          question: `Bạn trồng ${name} trên khoảng bao nhiêu mét vuông?`,
+        };
+  }
+  if (slot === 'productionStart' && name) {
+    return {
+      ...template(slot),
+      question: `Bạn ${animal ? 'nuôi' : 'trồng'} ${name} từ lúc nào?`,
     };
   }
   if (
@@ -113,14 +175,16 @@ export function askForMissingSlot(
     };
   }
   if (slot === 'harvestQuantity') {
-    return {
-      question: 'Bạn thu được bao nhiêu? Ví dụ 5 kg hoặc 10 bó.',
-      options: [{ value: 'unknown', label: 'Chưa cân' }],
-    };
+    const { question, notYet } = harvestWords(about);
+    return { question, options: [{ value: 'unknown', label: notYet }] };
   }
   if (slot === 'harvestQuality') {
     return {
-      question: 'Chất lượng đợt này thế nào?',
+      question:
+        `Chất lượng ${harvestWords(about).product} đợt này thế nào?`.replace(
+          /\s+/g,
+          ' ',
+        ),
       options: [
         { value: 'excellent', label: 'Rất tốt' },
         { value: 'good', label: 'Tốt' },
@@ -152,23 +216,23 @@ export function askForMissingSlot(
   }
   if (slot === 'unitUpdate') {
     return {
-      question: 'Bạn muốn sửa diện tích hay số lượng thành bao nhiêu?',
+      question: `Bạn muốn sửa diện tích hay ${
+        !about.domain ? 'số lượng' : animal ? 'số con' : 'số cây'
+      } thành bao nhiêu?`,
       options: [],
     };
   }
   if (slot === 'eventType') {
     return {
-      question: 'Bạn muốn ghi hoạt động chăm sóc nào?',
+      question: `Bạn đã làm việc gì${name ? ` cho ${name}` : ''}?`,
       options: [
-        { value: 'watering', label: 'Tưới nước' },
-        { value: 'weeding', label: 'Làm cỏ' },
-        { value: 'pruning', label: 'Tỉa cành/lá' },
-        { value: 'manual_pest_removal', label: 'Bắt sâu thủ công' },
-        { value: 'observation', label: 'Ghi quan sát' },
-        { value: 'feeding', label: 'Cho ăn' },
-        { value: 'weighing', label: 'Cân mẫu' },
-        { value: 'water_quality_check', label: 'Đo nước' },
-      ],
+        ...(CARE_BY_DOMAIN[about.domain ?? ''] ??
+          new Set(Object.values(CARE_BY_DOMAIN).flat())),
+        'observation',
+      ].map((value) => {
+        const care = CARE_LABEL[value] ?? value;
+        return { value, label: care.charAt(0).toUpperCase() + care.slice(1) };
+      }),
     };
   }
   if (slot === 'farmName') {
@@ -191,8 +255,7 @@ export function askForMissingSlot(
   }
   if (slot === 'template') {
     return {
-      question:
-        'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loài này. Bạn muốn chọn loài khác không?',
+      question: `Mình chưa có lịch chăm sóc cho ${name || 'loài này'}. Bạn muốn lập lịch cho cây, con khác không?`,
       options,
     };
   }
@@ -216,27 +279,28 @@ export function askForMissingSlot(
   }
   if (slot === 'product') {
     return {
-      question: 'Bạn đã dùng sản phẩm nào (tên/nhãn đã có trong danh mục)?',
+      question:
+        'Bạn đã dùng sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
       options,
     };
   }
   if (slot === 'appliedAt') {
     return {
-      question: 'Bạn đã bón/phun vào ngày hoặc lúc nào?',
+      question: animal
+        ? 'Bạn đã dùng vào ngày nào?'
+        : 'Bạn đã bón hoặc phun vào ngày nào?',
       options: [],
     };
   }
   if (slot === 'outputType') {
-    return {
-      question: 'Bạn cần kiểm tra an toàn cho sản phẩm thu hoạch nào?',
-      options: [
-        { value: 'PRODUCE', label: 'Rau/quả (PRODUCE)' },
-        { value: 'MEAT', label: 'Thịt (MEAT)' },
-        { value: 'EGG', label: 'Trứng (EGG)' },
-        { value: 'MILK', label: 'Sữa (MILK)' },
-        { value: 'AQUA', label: 'Thủy sản (AQUA)' },
-      ],
-    };
+    return about.domain === 'LIVESTOCK'
+      ? {
+          question: `Bạn nuôi ${name} lấy thịt, trứng hay sữa?`,
+          options: OUTPUT_OPTIONS.filter(({ value }) =>
+            ['MEAT', 'EGG', 'MILK'].includes(value),
+          ),
+        }
+      : { question: 'Bạn sẽ thu hoạch thứ gì?', options: OUTPUT_OPTIONS };
   }
   return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
 }

@@ -335,7 +335,7 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   species: {
-    question: 'Bạn muốn trồng loại cây nào?',
+    question: 'Bạn muốn trồng cây gì hoặc nuôi con gì?',
     chip_source: 'species_catalog',
     chips: [],
     max_chips: HOUSEHOLD_PROFILE_MAX_CHIPS,

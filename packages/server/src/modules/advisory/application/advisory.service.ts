@@ -367,7 +367,7 @@ export class AdvisoryService {
       });
       return {
         text: location.crossRegion
-          ? `${FALLBACK_ANSWER} Khu vực bạn hỏi (mã tỉnh ${location.provinceCode}) chưa có dữ liệu đã được duyệt riêng.`
+          ? `${FALLBACK_ANSWER} Mình cũng chưa có hướng dẫn riêng cho tỉnh bạn hỏi.`
           : `${FALLBACK_ANSWER}${speciesHint}`,
         answerKind: 'FALLBACK',
         citations: [],

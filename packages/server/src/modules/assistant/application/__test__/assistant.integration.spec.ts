@@ -765,7 +765,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       text: 'Khai báo sản xuất: tôi muốn bắt đầu trồng rau',
     });
     expect(started.kind).toBe('CLARIFY');
-    expect(started.clarification?.question).toMatch(/loại cây/i);
+    expect(started.clarification?.question).toMatch(
+      /trồng cây gì hoặc nuôi con gì/i,
+    );
     expect(started.clarification?.question).not.toMatch(
       /tỉnh\/thành|xã\/phường/i,
     );
@@ -1249,7 +1251,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     });
     expect(first.kind).toBe('CLARIFY');
     expect(first.captureSessionId).toBeTruthy();
-    expect(first.clarification?.question).toContain('loại cây');
+    expect(first.clarification?.question).toContain(
+      'trồng cây gì hoặc nuôi con gì',
+    );
     const sessionId = first.captureSessionId as string;
     const beforeConfirm = await businessCounts(prisma, a.householdId);
 
@@ -1385,7 +1389,9 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(first.kind).toBe('CLARIFY');
     expect(first.captureSessionId).toBeTruthy();
     expect(first.draftVersion).toBe(1);
-    expect(first.clarification?.question).toContain('loại cây');
+    expect(first.clarification?.question).toContain(
+      'trồng cây gì hoặc nuôi con gì',
+    );
     const session = await prisma.captureSession.findUniqueOrThrow({
       where: { id: first.captureSessionId as string },
     });
@@ -1532,7 +1538,7 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
       modality: 'VOICE',
     });
     expect(response.answer?.text ?? response.clarification?.question).toContain(
-      'phun',
+      'lần dùng',
     );
     expect(
       response.answer?.text ?? response.clarification?.question,

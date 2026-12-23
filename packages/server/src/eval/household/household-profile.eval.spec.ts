@@ -81,7 +81,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(first.kind).toBe('CLARIFY');
     expect(first.captureSessionId).toBeTruthy();
     // Existing household location is merged, so the planner asks species first.
-    expect(responseText(first)).toMatch(/loại cây/i);
+    expect(responseText(first)).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     if (!first.captureSessionId) throw new Error('missing capture session');
     const initialSession = await world.services.capture.getSession(
       seeded.actor,
@@ -116,7 +116,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       captureSessionId: first.captureSessionId,
     });
     expect(location.kind).toBe('CLARIFY');
-    expect(responseText(location)).toMatch(/loại cây/i);
+    expect(responseText(location)).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     const locatedSession = await world.services.capture.getSession(
       seeded.actor,
       first.captureSessionId,
@@ -146,7 +146,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     });
     expect(species.kind).toBe('CLARIFY');
     expect(species.captureSessionId).toBe(first.captureSessionId);
-    expect(responseText(species)).toMatch(/quy mô/i);
+    expect(responseText(species)).toMatch(/bao nhiêu mét vuông/i);
     // Still nothing persisted before confirm.
     const counts = await businessSnapshot(world, seeded.householdId);
     expect(counts.counts.farms).toBe(0);
@@ -290,7 +290,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       modality: 'TEXT',
     });
     expect(started.kind).toBe('CLARIFY');
-    expect(responseText(started)).toMatch(/loại cây/i);
+    expect(responseText(started)).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     const deferred = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Để sau',
       modality: 'TEXT',
@@ -843,7 +843,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       { text: utterance('onb-03'), modality: 'TEXT' },
     );
     expect(incomplete.kind).toBe('CLARIFY');
-    expect(responseText(incomplete)).toMatch(/loại cây/i);
+    expect(responseText(incomplete)).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     expect(responseText(incomplete).trim().split(/\s+/)).not.toHaveLength(0);
     expect(
       responseText(incomplete).trim().split(/\s+/).length,
@@ -1065,7 +1065,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
       modality: 'TEXT',
     });
     expect(first.kind).toBe('CLARIFY');
-    expect(responseText(first)).toMatch(/quy mô/i);
+    expect(responseText(first)).toMatch(/bao nhiêu mét vuông/i);
     const deferred = await world.services.assistant.sendMessage(seeded.actor, {
       text: 'Để sau',
       modality: 'TEXT',

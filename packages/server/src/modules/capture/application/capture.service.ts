@@ -105,6 +105,7 @@ import {
   releasePlannedStart,
 } from './drafting/capture-garden-link.js';
 import {
+  askedAbout,
   askForMissingSlot,
   gardenFieldQuestion,
   plannedStartQuestion,
@@ -221,7 +222,7 @@ export class CaptureService {
       reviewRequested?: boolean;
     },
   ) {
-    const { modality, text, changed, existingHousehold, speciesHints, qAsked } =
+    const { modality, changed, existingHousehold, speciesHints, qAsked } =
       input;
     const missing = [...input.missing];
     const sessionId = session.id;
@@ -250,7 +251,11 @@ export class CaptureService {
           householdProvinceHint(nextDrafts, existingHousehold),
           nextDrafts,
         );
-        const prompt = askForMissingSlot([candidate], options);
+        const prompt = askForMissingSlot(
+          [candidate],
+          options,
+          await this.askedAbout(actor.householdId, nextDrafts, candidate),
+        );
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
         }
@@ -529,7 +534,13 @@ export class CaptureService {
         existingFarm,
       );
     }
-    const missingPrompt = scalePrompt ?? askForMissingSlot(missing, options);
+    const missingPrompt =
+      scalePrompt ??
+      askForMissingSlot(
+        missing,
+        options,
+        await this.askedAbout(actor.householdId, nextDrafts, missing[0]),
+      );
     const slot = scalePrompt ? PLANTING_SCALE_SLOT : missing[0];
     const assistantQuestion =
       missing[0] === 'plannedStart'
@@ -540,7 +551,7 @@ export class CaptureService {
                 .map((hint) => hint.name)
                 .join(', ')
                 .replace(/, ([^,]+)$/, ' hay $1')}?`
-            : `Bạn vừa nói "${text.trim().replace(/\s+/g, ' ').slice(0, 80)}" — có phải bạn muốn trồng ${speciesHints[0].name} không?`
+            : `Có phải bạn muốn nói ${speciesHints[0].name} không?`
           : missingPrompt.question;
     if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
       assertTransition(session.state, 'CLARIFYING');
@@ -656,6 +667,7 @@ export class CaptureService {
           householdProvinceHint(input.drafts, existingHousehold),
           input.drafts,
         ),
+        await this.askedAbout(actor.householdId, input.drafts, slot),
       );
       await this.appendAssistant(
         session.id,
@@ -1304,7 +1316,7 @@ export class CaptureService {
 
     if (blockedOnly && nextDrafts.length === 0) {
       const clarification =
-        'Mình chưa hỗ trợ việc ghi này ở phiên bản hiện tại. Bạn có thể ghi nhật ký chăm sóc hoặc ghi nhận bón/phun với sản phẩm đã có trong danh mục.';
+        'Mình chưa ghi được việc này. Bạn có thể kể việc chăm sóc, lần bón phân, dùng thuốc hoặc lần thu hoạch để mình ghi.';
       if (session.state !== 'CLARIFYING') {
         assertTransition(session.state, 'CLARIFYING');
       }
@@ -1681,6 +1693,7 @@ export class CaptureService {
           householdProvinceHint(inputs, existingHousehold),
           inputs,
         ),
+        await this.askedAbout(actor.householdId, inputs, slot),
       );
       question = prompt.question;
       options = prompt.options;
@@ -1925,9 +1938,6 @@ export class CaptureService {
         label: `${item.speciesLabel} - ${item.site.name}`,
       }));
     }
-    if (missing.includes('eventType')) {
-      return askForMissingSlot(['eventType']).options;
-    }
     if (missing.includes('product')) {
       const products = await this.products.listApprovedProducts();
       const latest = new Map<string, (typeof products)[number]>();
@@ -1940,9 +1950,6 @@ export class CaptureService {
         value: product.productKey,
         label: product.name,
       }));
-    }
-    if (missing.includes('outputType')) {
-      return askForMissingSlot(['outputType']).options;
     }
     return [];
   }
@@ -1978,6 +1985,14 @@ export class CaptureService {
       if (!owned) delete cleaned.farmId;
     }
     return cleaned;
+  }
+
+  private askedAbout(
+    householdId: string,
+    drafts: CaptureDraftInput[],
+    slot = '',
+  ) {
+    return askedAbout(drafts, slot, () => this.loadUnits(householdId));
   }
 
   private async loadUnits(householdId: string) {

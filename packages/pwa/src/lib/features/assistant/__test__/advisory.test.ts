@@ -73,7 +73,7 @@ describe('advisory mapping', () => {
 		expect(data.answerKind).toBe('FALLBACK');
 		expect(data.details).toBeUndefined();
 		expect(data.sources).toBeUndefined();
-		expect(data.disclaimer).toMatch(/không kết luận/);
+		expect(data.disclaimer).toMatch(/chắc chắn/);
 	});
 
 	it('ignores malformed citations and keeps only valid chunk ids', () => {

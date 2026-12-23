@@ -14,6 +14,8 @@ describe('harvest text', () => {
     ['xuất chuồng 1,5 tạ gà', 150, 'kg'],
     ['nhặt được 12 quả trứng', 12, 'trứng'],
     ['5 lạng ớt', 0.5, 'kg'],
+    ['cắt được 3 buồng chuối', 3, 'buồng'],
+    ['hái 50 bông hoa cúc', 50, 'bông'],
     ['hôm qua hái 2 luống được 7 kg', 7, 'kg'],
   ])('reads the amount in "%s"', (text, value, unit) => {
     expect(parseHarvestAmount(text)).toMatchObject({ value, unit });

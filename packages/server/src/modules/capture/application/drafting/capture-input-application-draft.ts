@@ -59,7 +59,7 @@ export async function buildInputApplicationDraft(
   const applied = parseAppliedAtFromText(eventText, new Date());
   const domainOutputType = inferOutputTypeFromDomain(matchedUnit?.domain);
   const productOutputType = inferProductOutputType(product);
-  const textOutputType = inferOutputTypeFromText(ctx.text);
+  const textOutputType = inferOutputTypeFromText(ctx.text, matchedUnit?.domain);
   const outputType = domainOutputType ?? productOutputType ?? textOutputType;
   const quantity = parseQuantityFromText(eventText);
   const careTaskId =

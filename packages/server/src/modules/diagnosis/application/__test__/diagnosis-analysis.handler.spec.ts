@@ -530,7 +530,7 @@ describe('DiagnosisAnalysisHandler', () => {
       quality: {
         score: 0.85,
         issue: 'OUT_OF_CATALOG',
-        retakeGuidance: expect.stringContaining('không cần chụp lại'),
+        retakeGuidance: expect.stringContaining('Ảnh rõ rồi'),
         observation: {
           seen: 'Lá trầu bà cháy mép nâu, viền vàng.',
           possibleCauses: ['Thiếu nước', 'Cháy nắng'],

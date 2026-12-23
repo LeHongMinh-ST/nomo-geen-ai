@@ -391,10 +391,10 @@ describe('DiagnosisScreen real backend flow', () => {
 		await chooseGalleryImage('leaf.jpg');
 		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
 
-		expect(await view.findByRole('heading', { name: 'Chưa khớp bệnh nào đã duyệt' })).toBeTruthy();
+		expect(await view.findByRole('heading', { name: 'Chưa rõ bệnh' })).toBeTruthy();
 		expect(view.getByText('Lá cháy mép nâu.')).toBeTruthy();
 		expect(view.getByText('Thiếu nước')).toBeTruthy();
-		expect(view.getByText('Tham khảo, chưa được chuyên gia duyệt')).toBeTruthy();
+		expect(view.getByText('AI nhận xét, chỉ để tham khảo')).toBeTruthy();
 		expect(view.queryByRole('button', { name: 'Chụp lại ảnh' })).toBeNull();
 		expect(view.getByRole('button', { name: 'Chụp ảnh khác' })).toBeTruthy();
 	});
@@ -685,7 +685,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		const view = render(DiagnosisScreenHarness, { props: { client: createTestClient() } });
 		await chooseGalleryImage();
 		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
-		expect(await view.findByText('Chưa có ứng viên chẩn đoán')).toBeTruthy();
+		expect(await view.findByText('Chưa rõ bệnh')).toBeTruthy();
 		expect(
 			await view.findByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeTruthy();
@@ -732,7 +732,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		const secondCandidateButton = selectButtons[1];
 		if (!secondCandidateButton) throw new Error('Missing second candidate selection button');
 		await fireEvent.click(secondCandidateButton);
-		expect(await view.findByText('Chưa lưu được lựa chọn ứng viên')).toBeTruthy();
+		expect(await view.findByText('Chưa lưu được lựa chọn')).toBeTruthy();
 		expect(await view.findByText('Máy chủ đang bận')).toBeTruthy();
 		await fireEvent.click(view.getByRole('button', { name: 'Thử lại' }));
 		await waitFor(() =>

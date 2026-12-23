@@ -40,6 +40,9 @@ const UNITS: Record<string, { unit: string; factor: number }> = {
   trai: { unit: 'quả', factor: 1 },
   bap: { unit: 'bắp', factor: 1 },
   cu: { unit: 'củ', factor: 1 },
+  bong: { unit: 'bông', factor: 1 },
+  nai: { unit: 'nải', factor: 1 },
+  buong: { unit: 'buồng', factor: 1 },
   con: { unit: 'con', factor: 1 },
   lit: { unit: 'lít', factor: 1 },
 };
@@ -47,19 +50,22 @@ export const HARVEST_UNITS = [
   ...new Set(Object.values(UNITS).map((entry) => entry.unit)),
 ];
 
+/** Only digits may touch the unit ("3kg"); "5 bông" is not "5 bốn" + g. */
 const AMOUNT = new RegExp(
-  `(?<![\\d.,/])\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(${Object.keys(UNITS)
+  `(?<![\\d.,/])\\b(${VI_NUMBER_TOKEN_SOURCE})(?:\\s+|(?<=\\d))(${Object.keys(
+    UNITS,
+  )
     .sort((a, b) => b.length - a.length)
     .join('|')})\\b(?!\\s*/)(\\s+ruoi\\b)?`,
   'g',
 );
 /** Accents matter here: without them "hái" is the number two. */
 const PICK_VERB =
-  /(?<!\p{L})(?:thu hoạch|thu được|thu về|thu|hái|cắt|bẻ|nhổ|đào|vớt|nhặt|xuất chuồng|xuất bán|đánh bắt|kéo lưới)(?!\p{L})/iu;
+  /(?<!\p{L})(?:thu hoạch|thu được|thu về|thu|hái|cắt|bẻ|nhổ|đào|vớt|nhặt|vắt|xuất chuồng|xuất bán|đánh bắt|kéo lưới)(?!\p{L})/iu;
 const PLAIN_VERB = /\b(?:thu hoach|thu duoc|xuat chuong|xuat ban|danh bat)\b/;
 /** Accents again: "cà chua" is not "chưa", "5 cân" is not "cần". */
 const NOT_DONE =
-  /(?<!\p{L})(?:chưa|không|đừng|sắp|sẽ|định|dự kiến|dự tính|nếu|muốn|cần|nên)(?!\p{L})[^,.;]*(?<!\p{L})(?:thu|hái|cắt|bẻ|nhổ|đào|vớt|nhặt|xuất)(?!\p{L})/iu;
+  /(?<!\p{L})(?:chưa|không|đừng|sắp|sẽ|định|dự kiến|dự tính|nếu|muốn|cần|nên)(?!\p{L})[^,.;]*(?<!\p{L})(?:thu|hái|cắt|bẻ|nhổ|đào|vớt|nhặt|vắt|xuất)(?!\p{L})/iu;
 const PLAIN_NOT_DONE =
   /(?:(?<!\bca )\bchua|\b(?:khong|sap|du kien|neu))\b[^,.;]*\b(?:thu|xuat|danh)\b/;
 /** "bắt 20 con sâu", "đào 5 kg đất" are not a harvest. */
@@ -112,7 +118,8 @@ export function isHarvestReport(text: string): boolean {
     });
 }
 
-const word = (source: string) =>
+/** Whole Vietnamese words, accents kept. */
+export const word = (source: string) =>
   new RegExp(`(?<!\\p{L})(?:${source})(?!\\p{L})`, 'iu');
 const QUALITY: Array<[RegExp, HarvestQuality]> = [
   [word('rất tốt|rất đẹp|rất ngon|tuyệt vời'), 'excellent'],

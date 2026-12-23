@@ -306,7 +306,7 @@
 			{:else if !resultVm || candidates.length === 0}
 				<div style="font-size:14px;font-weight:700;color:#1B7A34;">Kết quả chẩn đoán</div>
 				<h1 style="margin:10px 0 0;font-size:24px;line-height:31px;font-weight:600;color:#10261A;">
-					Chưa có ứng viên chẩn đoán
+					{diagnosisCopy.completedEmpty.title}
 				</h1>
 				<p style="margin:10px 0 0;font-size:15px;line-height:1.45;color:#4A5C47;">
 					{diagnosisCopy.completedEmpty.description}

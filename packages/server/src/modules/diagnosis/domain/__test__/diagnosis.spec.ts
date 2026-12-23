@@ -36,7 +36,7 @@ describe('Diagnosis domain policies', () => {
       unmatchedPhotoNote({ photoIssue: 'NOT_SUBJECT', observation }),
     ).toEqual({
       issue: 'NOT_SUBJECT',
-      retakeGuidance: expect.stringContaining('không thấy cây trồng'),
+      retakeGuidance: expect.stringContaining('không thấy cây hay con vật'),
     });
     expect(
       unmatchedPhotoNote({
@@ -44,6 +44,22 @@ describe('Diagnosis domain policies', () => {
         observation: { seen: 'Pha 5 ml thuốc trừ nấm', possibleCauses: [] },
       }),
     ).not.toHaveProperty('observation');
+  });
+
+  it('names the officer for what is in the photo', () => {
+    const guidance = (subject?: 'CROP' | 'LIVESTOCK' | 'AQUA') =>
+      unmatchedPhotoNote({
+        photoIssue: 'OUT_OF_CATALOG',
+        observation: {
+          ...(subject ? { subject } : {}),
+          seen: '',
+          possibleCauses: [],
+        },
+      })?.retakeGuidance;
+    expect(guidance('CROP')).toMatch(/cây .*khuyến nông nhé/);
+    expect(guidance('LIVESTOCK')).toMatch(/con vật .*cán bộ thú y/);
+    expect(guidance('AQUA')).toMatch(/cán bộ thủy sản/);
+    expect(guidance()).toMatch(/khuyến nông hoặc thú y/);
   });
 
   it('drops text that a written note in the photo talked the model into', () => {

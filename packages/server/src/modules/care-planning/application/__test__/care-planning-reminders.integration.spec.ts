@@ -775,7 +775,7 @@ describeDb('CarePlanning reminders and plan context integration', () => {
       throw new Error('expected adapter proposal');
     }
     expect(adapterProposal.proposal?.tasks).toHaveLength(0);
-    expect(adapterProposal.proposal?.summary).toContain('nơi trồng, nuôi');
+    expect(adapterProposal.proposal?.summary).toContain('cây hay con nào');
     expect(adapterProposal.draft?.drafts[0]?.entityType).toBe('CARE_PLAN');
     expect(adapterProposal.draft?.drafts[0]?.missingRequired).toContain(
       'target',

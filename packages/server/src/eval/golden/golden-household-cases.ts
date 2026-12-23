@@ -115,7 +115,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
           intent: 'onboarding_conversation',
           kind: 'CLARIFY',
           clarificationIncludes: ['tỉnh/thành', 'xã/phường'],
-          clarificationExcludes: ['loại cây', 'quy mô'],
+          clarificationExcludes: ['nuôi con gì', 'mét vuông'],
           draftEntities: [
             'HOUSEHOLD_PROFILE',
             'SITE',
@@ -199,8 +199,8 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
         expect: {
           intent: 'onboarding_conversation',
           kind: 'CLARIFY',
-          clarificationIncludes: ['loại cây'],
-          clarificationExcludes: ['tỉnh/thành', 'xã/phường', 'quy mô'],
+          clarificationIncludes: ['trồng cây gì hoặc nuôi con gì'],
+          clarificationExcludes: ['tỉnh/thành', 'xã/phường', 'mét vuông'],
           draftEntities: [
             'HOUSEHOLD_PROFILE',
             'SITE',
@@ -338,7 +338,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
         expect: {
           intent: 'request_care_plan',
           kind: 'CLARIFY',
-          clarificationIncludes: ['Chưa có mẫu kế hoạch'],
+          clarificationIncludes: ['chưa có lịch chăm sóc'],
           draftEntities: ['CARE_PLAN'],
           draftPayload: [
             {
@@ -427,8 +427,8 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
         expect: {
           intent: 'onboarding_conversation',
           kind: 'CLARIFY',
-          clarificationIncludes: ['loại cây'],
-          clarificationExcludes: ['tỉnh/thành', 'xã/phường', 'quy mô'],
+          clarificationIncludes: ['trồng cây gì hoặc nuôi con gì'],
+          clarificationExcludes: ['tỉnh/thành', 'xã/phường', 'mét vuông'],
           draftEntities: [
             'HOUSEHOLD_PROFILE',
             'SITE',
@@ -454,7 +454,7 @@ export const ONBOARDING_CASES: HouseholdProfileCase[] = [
         text: 'Hôm nay tôi trồng cải ngọt ở Hà Nội, Ba Đình, diện tích 20 m2',
         expect: {
           kind: 'CLARIFY',
-          clarificationIncludes: ['Quy mô'],
+          clarificationIncludes: ['cải ngọt trên khoảng bao nhiêu mét vuông'],
           clarificationExcludes: ['tỉnh/thành', 'xã/phường'],
           draftEntities: [
             'HOUSEHOLD_PROFILE',

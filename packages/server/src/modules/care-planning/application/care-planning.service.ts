@@ -670,8 +670,8 @@ export class CarePlanningService {
         available: true as const,
         proposal: {
           summary: missing.includes('target')
-            ? 'Cần chọn nơi trồng, nuôi hoặc cây/con để lập kế hoạch chăm sóc.'
-            : 'Chưa có mẫu kế hoạch chăm sóc đã duyệt cho loài này. Vui lòng bổ sung thông tin để tiếp tục.',
+            ? 'Bạn muốn lập lịch chăm sóc cho cây hay con nào?'
+            : 'Mình chưa có lịch chăm sóc cho loài này.',
           tasks: [],
         },
         draft: { drafts: [draft] },

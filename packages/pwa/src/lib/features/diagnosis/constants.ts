@@ -148,9 +148,8 @@ export const diagnosisCopy = {
 		retry: 'Thử lại',
 	},
 	completedEmpty: {
-		title: 'Chưa có ứng viên chẩn đoán',
-		description:
-			'Hệ thống đã phân tích xong nhưng chưa đối chiếu được ứng viên nào. Bạn có thể chụp lại ảnh rõ hơn.',
+		title: 'Chưa rõ bệnh',
+		description: 'Đã xem ảnh nhưng chưa biết là bệnh gì. Bạn có thể chụp lại rõ hơn.',
 	},
 	result: {
 		sourceTitle: 'Nguồn kết quả',
@@ -162,7 +161,7 @@ export const diagnosisCopy = {
 		selectCandidate: 'Chọn kết quả này',
 		selectedCandidate: 'Đang chọn kết quả này',
 		selectingCandidate: 'Đang lưu lựa chọn…',
-		selectCandidateErrorTitle: 'Chưa lưu được lựa chọn ứng viên',
+		selectCandidateErrorTitle: 'Chưa lưu được lựa chọn',
 		farmCta: 'Xem trong Hồ sơ sản xuất',
 		farmCtaHint: 'Kết quả đã lưu sẽ hiện trong khối Sức khỏe của hồ sơ vườn.',
 	},
@@ -174,22 +173,21 @@ export const diagnosisCopy = {
 		unknown: {
 			title: 'Chưa nhận diện được ảnh',
 			status: 'Chưa nhận diện được',
-			guidance:
-				'NomoGreen chỉ nhận diện bệnh trên cây trồng, vật nuôi. Ảnh này có thể nằm ngoài phạm vi đó hoặc chưa đủ rõ.',
+			guidance: 'Chưa biết trong ảnh là gì. Bạn chụp gần cây hoặc con vật hơn, đủ sáng nhé.',
 		},
 		issues: {
 			NOT_SUBJECT: {
-				title: 'Ảnh ngoài phạm vi nhận diện',
+				title: 'Chưa thấy cây hay con vật',
 				status: 'Không có cây, con vật',
 			},
 			OUT_OF_CATALOG: {
-				title: 'Chưa khớp bệnh nào đã duyệt',
-				status: 'Ngoài danh mục',
+				title: 'Chưa rõ bệnh',
+				status: 'Đã xem ảnh',
 			},
 		},
 		observation: {
-			title: 'Nhận xét sơ bộ của AI',
-			badge: 'Tham khảo, chưa được chuyên gia duyệt',
+			title: 'Dấu hiệu trong ảnh',
+			badge: 'AI nhận xét, chỉ để tham khảo',
 			causes: 'Nguyên nhân có thể:',
 		},
 		flags: {
@@ -199,7 +197,7 @@ export const diagnosisCopy = {
 	},
 	failed: {
 		title: 'Chưa phân tích được ảnh',
-		defaultDetail: 'Hệ thống chưa có kết quả cho ca này. Bạn thử chụp lại ảnh mới nhé.',
+		defaultDetail: 'Chưa có kết quả cho ảnh này. Bạn thử chụp ảnh mới nhé.',
 		newPhoto: 'Chụp ảnh mới',
 	},
 	feedback: {
@@ -239,7 +237,7 @@ export const diagnosisCopy = {
 			analyzing: 'AI đang phân tích ảnh.',
 			failed: 'Chưa có kết quả cho ca này.',
 			retake: 'Ảnh chưa đạt yêu cầu, cần chụp lại.',
-			completedEmpty: 'Đã phân tích xong nhưng chưa có ứng viên phù hợp.',
+			completedEmpty: 'Đã xem ảnh nhưng chưa biết là bệnh gì.',
 		},
 	},
 } as const;

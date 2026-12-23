@@ -40,7 +40,7 @@ export function assessImageQuality(
       score: 0,
       acceptable: false,
       flags: ['NO_IMAGE'],
-      retakeGuidance: 'Cần ảnh cây trồng rõ nét.',
+      retakeGuidance: 'Cần một ảnh rõ nét của cây hoặc con vật.',
     };
   }
   if (image.sizeBytes < 10_000) {
@@ -49,7 +49,7 @@ export function assessImageQuality(
       acceptable: false,
       flags: ['TOO_SMALL'],
       retakeGuidance:
-        'Ảnh quá nhỏ hoặc mờ. Hãy chụp lại gần cây, đủ sáng và giữ máy ổn định.',
+        'Ảnh quá nhỏ hoặc mờ. Bạn chụp lại gần hơn, đủ sáng và giữ chắc tay.',
     };
   }
   return { score: 0.85, acceptable: true, flags: [] };
@@ -61,11 +61,16 @@ export interface UnmatchedPhotoNote {
   observation?: VisionObservation;
 }
 
-const UNMATCHED_GUIDANCE: Partial<Record<VisionPhotoIssue, string>> = {
-  NOT_SUBJECT:
-    'Em không thấy cây trồng, vật nuôi trong ảnh. Bạn chụp thẳng vào cây hoặc con vật cần xem giúp em.',
-  OUT_OF_CATALOG:
-    'Ảnh đủ rõ, nhưng chưa khớp bệnh nào em có hồ sơ đã duyệt. Bạn không cần chụp lại; hãy hỏi cán bộ khuyến nông hoặc thú y để biết chắc.',
+const NOT_SUBJECT_GUIDANCE =
+  'Trong ảnh không thấy cây hay con vật. Bạn chụp thẳng vào cây hoặc con vật cần xem nhé.';
+/** Keyed by what the photo shows: a chat photo is filed as a plant by default. */
+const UNKNOWN_DISEASE_GUIDANCE = {
+  CROP: 'Ảnh rõ rồi nhưng chưa đủ để biết cây bị bệnh gì. Bạn hỏi thêm cán bộ khuyến nông nhé.',
+  LIVESTOCK:
+    'Ảnh rõ rồi nhưng chưa đủ để biết con vật bị bệnh gì. Bạn hỏi thêm cán bộ thú y nhé.',
+  AQUA: 'Ảnh rõ rồi nhưng chưa đủ để biết thủy sản bị bệnh gì. Bạn hỏi thêm cán bộ thủy sản hoặc thú y nhé.',
+  UNSURE:
+    'Ảnh rõ rồi nhưng chưa đủ để biết là bệnh gì. Bạn hỏi thêm cán bộ khuyến nông hoặc thú y nhé.',
 };
 
 /** Model text about a photo is unreviewed: an unsafe line becomes ''. */
@@ -85,7 +90,12 @@ export function unmatchedPhotoNote(vision: {
 }): UnmatchedPhotoNote | null {
   const issue = vision.photoIssue;
   if (!issue) return null;
-  const retakeGuidance = UNMATCHED_GUIDANCE[issue];
+  const retakeGuidance =
+    issue === 'NOT_SUBJECT'
+      ? NOT_SUBJECT_GUIDANCE
+      : issue === 'OUT_OF_CATALOG'
+        ? UNKNOWN_DISEASE_GUIDANCE[vision.observation?.subject ?? 'UNSURE']
+        : undefined;
   const seen =
     issue === 'OUT_OF_CATALOG'
       ? safePhotoLine(vision.observation?.seen ?? '', 400)

@@ -30,7 +30,9 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
         modality: 'TEXT',
       },
     );
-    expect(askSpecies.assistantQuestion).toMatch(/loại cây/i);
+    expect(askSpecies.assistantQuestion).toMatch(
+      /trồng cây gì hoặc nuôi con gì/i,
+    );
     const v1 = askSpecies.draftVersion;
     const speciesChip = await world.services.capture.submitTurn(
       seeded.actor,
@@ -44,7 +46,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
         },
       },
     );
-    expect(speciesChip.assistantQuestion).toMatch(/quy mô/i);
+    expect(speciesChip.assistantQuestion).toMatch(/bao nhiêu mét vuông/i);
     expect(speciesChip.draftVersion).toBe(v1 + 1);
     const afterSpecies = await world.services.capture.getSession(
       seeded.actor,
@@ -107,7 +109,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
         modality: 'VOICE',
       },
     );
-    expect(voiceAsk.assistantQuestion).toMatch(/quy mô/i);
+    expect(voiceAsk.assistantQuestion).toMatch(/bao nhiêu mét vuông/i);
     const voiceScale = await world.services.capture.submitTurn(
       seeded.actor,
       voiceSession.sessionId,
@@ -147,7 +149,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
         modality: 'TEXT',
       },
     );
-    expect(asked.assistantQuestion).toMatch(/loại cây/i);
+    expect(asked.assistantQuestion).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     const deferred = await world.services.capture.submitTurn(
       seeded.actor,
       session.sessionId,
@@ -249,14 +251,14 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
         modality: 'TEXT',
       },
     );
-    expect(turn.assistantQuestion).toMatch(/loại cây/i);
+    expect(turn.assistantQuestion).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     for (let index = 0; index < 2; index += 1) {
       turn = await onboardingWorld.services.capture.submitTurn(
         onboardingSeeded.actor,
         onboardingSession.sessionId,
         { text: 'ừm', modality: 'TEXT' },
       );
-      expect(turn.assistantQuestion).toMatch(/loại cây/i);
+      expect(turn.assistantQuestion).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     }
     const stopped = await onboardingWorld.services.capture.submitTurn(
       onboardingSeeded.actor,
@@ -357,7 +359,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
       modality: 'TEXT',
     });
     expect(started.kind).toBe('CLARIFY');
-    expect(responseText(started)).toMatch(/loại cây/i);
+    expect(responseText(started)).toMatch(/trồng cây gì hoặc nuôi con gì/i);
     expect(responseText(started)).not.toMatch(/tỉnh\/thành|xã\/phường/i);
   });
 
@@ -1086,7 +1088,7 @@ describe('Household profile conversation evaluation — clarification (P1/P2/P3/
       modality: 'TEXT',
     });
     expect(started.kind).toBe('CLARIFY');
-    expect(responseText(started)).toMatch(/quy mô/i);
+    expect(responseText(started)).toMatch(/bao nhiêu mét vuông/i);
     if (!started.captureSessionId) throw new Error('missing session');
     const scaled = await world.services.assistant.sendMessage(seeded.actor, {
       text: '20 m2',

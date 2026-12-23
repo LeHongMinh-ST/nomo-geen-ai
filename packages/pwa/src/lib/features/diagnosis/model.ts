@@ -195,7 +195,7 @@ export function diagnosisSpeechText(diagnosisCase: DiagnosisCaseResponse): strin
 		return [
 			title,
 			guidance,
-			observation ? `${copy.title}, ${copy.badge.toLowerCase()}: ${observation.seen}` : '',
+			observation ? `${copy.title}, ${copy.badge}: ${observation.seen}` : '',
 			observation?.possibleCauses.length
 				? `${copy.causes} ${observation.possibleCauses.join(', ')}`
 				: '',

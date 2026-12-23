@@ -419,4 +419,57 @@ const url = integrationDatabaseUrl();
       ),
     ).rejects.toMatchObject({ code: 'PRODUCTION_UNIT_NOT_FOUND' });
   });
+
+  it('asks about a flock in its own words and still warns about the meat', async () => {
+    const flockId = uuidv7();
+    await prisma.productionUnit.create({
+      data: {
+        id: flockId,
+        siteId,
+        domain: 'LIVESTOCK',
+        speciesLabel: 'Gà',
+        startDate: new Date(`${day(-60)}T00:00:00+07:00`),
+      },
+    });
+    const eventId = uuidv7();
+    await prisma.eventLog.create({
+      data: {
+        id: eventId,
+        householdId: actor.householdId,
+        unitId: flockId,
+        siteId,
+        eventType: 'PESTICIDE_APPLICATION',
+        occurredAt: new Date(NOW.getTime() - 86_400_000),
+        timePrecision: 'EXACT',
+        source: 'MANUAL',
+        payload: { outputType: 'MEAT' },
+        createdBy: actor.accountId,
+      },
+    });
+    await prisma.safetyWindow.create({
+      data: {
+        id: uuidv7(),
+        householdId: actor.householdId,
+        unitId: flockId,
+        sourceEventId: eventId,
+        outputType: 'MEAT',
+        productKey: 'TEST',
+        productVersion: 1,
+        withholdDays: 7,
+        appliedAt: new Date(NOW.getTime() - 86_400_000),
+        safeFrom: new Date(NOW.getTime() + 6 * 86_400_000),
+        policyVersion: 'test',
+      },
+    });
+    const text = 'Tôi muốn khai báo thu hoạch một đàn gà';
+    expect(await say('record_harvest', text)).toMatchObject({
+      assistantQuestion:
+        'Bạn xuất chuồng bao nhiêu con gà? Nói số con hay số kg đều được.',
+      options: [{ value: 'unknown', label: 'Chưa đếm' }],
+    });
+    const done = await say('record_harvest', text, ['20', 'tốt']);
+    expect(done.state).toBe('CONFIRMING');
+    expect(done.assistantQuestion).toContain('20 con');
+    expect(done.assistantQuestion).toContain('Chưa hết thời gian cách ly');
+  });
 });
