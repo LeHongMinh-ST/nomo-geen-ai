@@ -22,6 +22,12 @@ function booleanFromString(defaultValue?: boolean) {
   );
 }
 
+const optionalTrimmedString = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}, z.string().optional());
+
 const baseEnvSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -103,6 +109,13 @@ const baseEnvSchema = z.object({
   OUTBOX_CONCURRENCY: z.coerce.number().int().positive().max(20).default(1),
   RAG_EMBED_MIN_INTERVAL_MS: z.coerce.number().int().nonnegative().default(0),
   RAG_INGEST_LOCK_MS: z.coerce.number().int().positive().default(300_000),
+  PUSH_VAPID_PUBLIC_KEY: optionalTrimmedString,
+  PUSH_VAPID_PRIVATE_KEY: optionalTrimmedString,
+  PUSH_VAPID_SUBJECT: z.preprocess((value) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed === '' ? undefined : trimmed;
+  }, z.string().default('mailto:admin@nomo.vn')),
 });
 
 // Keep unknown keys: AI_ROUTING_JSON references provider env names dynamically
@@ -113,6 +126,26 @@ export const envSchema = baseEnvSchema.passthrough().superRefine((env, ctx) => {
       code: 'custom',
       path: ['QDRANT_URL'],
       message: 'VECTOR_STORE=qdrant cần cấu hình QDRANT_URL.',
+    });
+  }
+  const hasPublicKey = Boolean(env.PUSH_VAPID_PUBLIC_KEY);
+  const hasPrivateKey = Boolean(env.PUSH_VAPID_PRIVATE_KEY);
+  if (hasPublicKey !== hasPrivateKey) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['PUSH_VAPID_PUBLIC_KEY'],
+      message:
+        'Cần cấu hình đủ cả PUSH_VAPID_PUBLIC_KEY và PUSH_VAPID_PRIVATE_KEY để bật Web Push.',
+    });
+  }
+  if (
+    hasPublicKey &&
+    !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/)/.test(env.PUSH_VAPID_SUBJECT)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['PUSH_VAPID_SUBJECT'],
+      message: 'PUSH_VAPID_SUBJECT phải là mailto:... hoặc URL https://...',
     });
   }
 });

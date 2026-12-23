@@ -378,8 +378,9 @@ model Account {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  household Household?
-  sessions  AuthSession[]
+  household         Household?
+  sessions          AuthSession[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Household {
@@ -1138,6 +1139,23 @@ model Notification {
 
   @@unique([householdId, sourceEventId, category])
   @@index([householdId, createdAt])
+}
+
+model PushSubscription {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  accountId   String   @db.Uuid
+  householdId String   @db.Uuid
+  endpoint    String   @unique @db.VarChar(1024)
+  p256dh      String   @db.VarChar(255)
+  auth        String   @db.VarChar(255)
+  userAgent   String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@index([accountId])
 }
 
 // ---------------------------------------------------------------------------

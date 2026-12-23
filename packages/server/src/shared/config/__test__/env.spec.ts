@@ -73,6 +73,26 @@ describe('validateEnv strict booleans (#71)', () => {
     ).toBe(false);
   });
 
+  it('validates Web Push VAPID keys as an optional pair', () => {
+    expect(validateEnv({}).PUSH_VAPID_SUBJECT).toBe('mailto:admin@nomo.vn');
+    expect(() => validateEnv({ PUSH_VAPID_PUBLIC_KEY: 'public-only' })).toThrow(
+      /PUSH_VAPID_PRIVATE_KEY/,
+    );
+    expect(() =>
+      validateEnv({
+        PUSH_VAPID_PUBLIC_KEY: 'public',
+        PUSH_VAPID_PRIVATE_KEY: 'private',
+        PUSH_VAPID_SUBJECT: 'not-a-mailto',
+      }),
+    ).toThrow(/PUSH_VAPID_SUBJECT/);
+    const env = validateEnv({
+      PUSH_VAPID_PUBLIC_KEY: 'public',
+      PUSH_VAPID_PRIVATE_KEY: 'private',
+      PUSH_VAPID_SUBJECT: 'mailto:admin@nomo.vn',
+    });
+    expect(env.PUSH_VAPID_PUBLIC_KEY).toBe('public');
+  });
+
   it('fails fast when VECTOR_STORE=qdrant lacks QDRANT_URL (#76)', () => {
     expect(() => validateEnv({ VECTOR_STORE: 'qdrant' })).toThrow(/QDRANT_URL/);
     const configured = validateEnv({

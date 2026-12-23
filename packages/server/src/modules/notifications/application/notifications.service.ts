@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { NotificationCategory } from '@prisma/client';
 import { notFound } from '../../../shared/errors/domain-error.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -13,13 +13,17 @@ import {
   NOTIFICATION_REPOSITORY,
   type NotificationRepository,
 } from '../domain/notification.repository.js';
+import { PushNotificationService } from './push-notification.service.js';
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     @Inject(NOTIFICATION_REPOSITORY)
     private readonly repo: NotificationRepository,
     private readonly households: HouseholdService,
+    private readonly push: PushNotificationService,
   ) {}
 
   async list(householdId: string) {
@@ -100,6 +104,18 @@ export class NotificationsService {
       payloadRefs: input.payloadRefs,
       sourceEventId: input.sourceEventId,
     });
+    if (result.created) {
+      try {
+        await this.push.sendForNotification({
+          notification: result.notification,
+          household,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Push dispatch skipped: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     return result.notification;
   }
 }

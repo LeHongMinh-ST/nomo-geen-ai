@@ -21,6 +21,7 @@ import { HouseholdService } from '../../../access-household/application/househol
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { NotificationsConsumer } from '../../../notifications/application/notifications.consumer.js';
 import { NotificationsService } from '../../../notifications/application/notifications.service.js';
+import { PushNotificationService } from '../../../notifications/application/push-notification.service.js';
 import { PrismaNotificationRepository } from '../../../notifications/infrastructure/prisma-notification.repository.js';
 import { OpenMeteoWeatherProvider } from '../../infrastructure/open-meteo.provider.js';
 import { PrismaWeatherRepository } from '../../infrastructure/prisma-weather.repository.js';
@@ -223,6 +224,15 @@ describeDb('Weather scheduler/alerts integration', () => {
     const notifications = new NotificationsService(
       new PrismaNotificationRepository(prisma),
       households,
+      new PushNotificationService(
+        {
+          upsert: async () => undefined,
+          deleteByEndpointForAccount: async () => 0,
+          deleteById: async () => undefined,
+          listByHousehold: async () => [],
+        },
+        config,
+      ),
     );
     const handlers = new OutboxHandlers();
     new NotificationsConsumer(

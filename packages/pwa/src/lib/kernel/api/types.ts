@@ -402,6 +402,25 @@ export interface NotificationsResponse {
 	unreadCount: number;
 }
 
+export interface PushConfigResponse {
+	enabled: boolean;
+	publicKey: string | null;
+}
+
+export interface PushSubscribeRequest {
+	endpoint: string;
+	keys: { p256dh: string; auth: string };
+	userAgent?: string;
+}
+
+export interface PushSubscribeResponse {
+	subscribed: boolean;
+}
+
+export interface PushUnsubscribeResponse {
+	unsubscribed: boolean;
+}
+
 export type CareTaskStatus = 'PENDING' | 'OVERDUE' | 'DONE' | 'SKIPPED' | 'CANCELLED' | string;
 
 export interface CareTaskActionState {
@@ -1513,6 +1532,34 @@ export interface paths {
 			};
 			responses: {
 				200: JsonResponse<{ updated: number }>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications/push/config': {
+		get: {
+			responses: {
+				200: JsonResponse<PushConfigResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications/push/subscribe': {
+		post: {
+			requestBody: { content: { 'application/json': PushSubscribeRequest } };
+			responses: {
+				200: JsonResponse<PushSubscribeResponse>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/notifications/push/unsubscribe': {
+		post: {
+			requestBody: { content: { 'application/json': { endpoint: string } } };
+			responses: {
+				200: JsonResponse<PushUnsubscribeResponse>;
 				400: JsonResponse<ApiErrorBody>;
 				401: JsonResponse<ApiErrorBody>;
 			};

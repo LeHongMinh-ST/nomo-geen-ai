@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Card, InlineBanner, PageHeader, Switch } from '#lib/components';
 	import { authState, updatePreferences } from '#lib/features/auth';
 	import {
+		NotificationPermissionPrompt,
 		notificationComponentsCopy,
 		QuietHoursSetting,
 	} from '#lib/features/notifications';
@@ -11,6 +13,12 @@
 		loadAppSettings,
 		saveAppSettings,
 	} from '#lib/kernel/settings/app-settings';
+	import {
+		currentPushPermissionState,
+		enablePushNotifications,
+		type PushPermissionState,
+		syncPushSubscription,
+	} from '#lib/pwa/push';
 	import { profileRoutes, settingsCopy } from '../constants';
 	import type { NotificationPreferences } from '../types';
 	import NotificationSettings from './NotificationSettings.svelte';
@@ -85,8 +93,34 @@
 	let errorMessage = $state('');
 	let savedMessage = $state('');
 	let saving = $state(false);
+	let pushState = $state<PushPermissionState>(currentPushPermissionState());
+	let pushBusy = $state(false);
+	let pushError = $state('');
 	let syncInFlight = false;
 	let pendingSync = false;
+
+	onMount(() => {
+		pushState = currentPushPermissionState();
+		if (!settings.notifications.enabled) return;
+		void syncPushSubscription().then((synced) => {
+			if (synced) pushState = 'granted';
+		});
+	});
+
+	async function enablePush(): Promise<void> {
+		if (pushBusy) return;
+		pushBusy = true;
+		pushError = '';
+		try {
+			const result = await enablePushNotifications();
+			pushState = result.state;
+		} catch (error) {
+			pushError = apiErrorMessage(error);
+			pushState = currentPushPermissionState();
+		} finally {
+			pushBusy = false;
+		}
+	}
 
 	const QUIET_HOURS_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -278,6 +312,14 @@
 			value={settings.notifications}
 			disabled={saving}
 			onchange={updateNotifications}
+		/>
+
+		<NotificationPermissionPrompt
+			state={pushState}
+			loading={pushBusy}
+			disabled={saving || !settings.notifications.enabled}
+			error={pushError || undefined}
+			onEnable={enablePush}
 		/>
 
 		<QuietHoursSetting

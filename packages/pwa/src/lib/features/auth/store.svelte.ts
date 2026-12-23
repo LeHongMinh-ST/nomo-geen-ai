@@ -11,6 +11,7 @@ import {
 } from '#lib/kernel/api';
 // Deep module import avoids a cycle: app-outbox -> auth -> offline/index -> app-outbox.
 import { clearOutboxForSession, resumeOutboxForSession } from '#lib/offline/outbox-session';
+import { detachPushSubscriptionFromServer, syncPushSubscription } from '#lib/pwa/push';
 import { clearQueryCache, registerOfflineCacheHouseholdScope } from '#lib/query/session-cache';
 import { authRoutes } from './routes';
 
@@ -103,6 +104,7 @@ async function adoptSession(session: AuthSession): Promise<void> {
 	needsOnlineRevalidate = false;
 	persist(normalized);
 	resumeOutboxForSession();
+	void syncPushSubscription();
 }
 
 function deviceLabel(): string | undefined {
@@ -235,6 +237,7 @@ export async function register(input: RegisterRequest): Promise<void> {
 export async function logout(): Promise<void> {
 	initAuth();
 	try {
+		await detachPushSubscriptionFromServer().catch(() => undefined);
 		await api.logout();
 	} catch {
 		// Local logout must succeed even when the network/session is already gone.

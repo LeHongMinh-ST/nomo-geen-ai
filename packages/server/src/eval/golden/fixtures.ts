@@ -28,6 +28,7 @@ import { SPECIES_SEED } from '../../modules/knowledge/domain/species-catalog.js'
 import { PrismaKnowledgeRepository } from '../../modules/knowledge/infrastructure/prisma-knowledge.repository.js';
 import { NotificationsConsumer } from '../../modules/notifications/application/notifications.consumer.js';
 import { NotificationsService } from '../../modules/notifications/application/notifications.service.js';
+import { PushNotificationService } from '../../modules/notifications/application/push-notification.service.js';
 import { PrismaNotificationRepository } from '../../modules/notifications/infrastructure/prisma-notification.repository.js';
 import { SafetyDecisionService } from '../../modules/safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../modules/safety-decision/infrastructure/prisma-safety.repository.js';
@@ -404,6 +405,15 @@ export async function createEvalWorld(
   const notifications = new NotificationsService(
     new PrismaNotificationRepository(prisma),
     households,
+    new PushNotificationService(
+      {
+        upsert: async () => undefined,
+        deleteByEndpointForAccount: async () => 0,
+        deleteById: async () => undefined,
+        listByHousehold: async () => [],
+      },
+      config,
+    ),
   );
   const notificationsConsumer = new NotificationsConsumer(
     outboxHandlers,

@@ -44,6 +44,10 @@ import type {
 	PatchFarmProfileRequest,
 	PatchFarmSiteRequest,
 	PatchProductionUnitRequest,
+	PushConfigResponse,
+	PushSubscribeRequest,
+	PushSubscribeResponse,
+	PushUnsubscribeResponse,
 	paths,
 	RecordCareTaskApplicationRequest,
 	RecordCareTaskApplicationResponse,
@@ -126,6 +130,9 @@ export interface ApiClient {
 	markNotificationRead(id: string): Promise<NotificationRecord>;
 	markAllNotificationsRead(tab?: NotificationTabApi): Promise<{ updated: number }>;
 	deleteAllNotifications(tab?: NotificationTabApi): Promise<{ deleted: number }>;
+	getPushConfig(): Promise<PushConfigResponse>;
+	subscribePush(body: PushSubscribeRequest): Promise<PushSubscribeResponse>;
+	unsubscribePush(endpoint: string): Promise<PushUnsubscribeResponse>;
 	getCareToday(): Promise<CareTodayResponse>;
 	completeCareTask(
 		taskId: string,
@@ -583,6 +590,15 @@ export function createApiClient({
 					params: { query: { tab } },
 				}),
 			);
+		},
+		getPushConfig(): Promise<PushConfigResponse> {
+			return unwrap(client.GET('/notifications/push/config'));
+		},
+		subscribePush(body: PushSubscribeRequest): Promise<PushSubscribeResponse> {
+			return unwrap(client.POST('/notifications/push/subscribe', { body }));
+		},
+		unsubscribePush(endpoint: string): Promise<PushUnsubscribeResponse> {
+			return unwrap(client.POST('/notifications/push/unsubscribe', { body: { endpoint } }));
 		},
 		getCareToday(): Promise<CareTodayResponse> {
 			return unwrap(client.GET('/care/today'));

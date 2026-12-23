@@ -20,10 +20,14 @@ export default defineConfig({
 				}),
 				// Root .env is shared with the API and Docker Postgres.
 				env: { dir: '../..' },
+				// PWA service worker is built by VitePWA (buildSW), not SvelteKit.
+				files: { serviceWorker: 'src/sveltekit-service-worker-disabled' },
 			},
 			{
 				registerType: 'autoUpdate',
 				injectRegister: false,
+				strategies: 'buildSW',
+				filename: 'sw.js',
 				kit: {
 					adapterFallback: '200.html',
 					spa: true,
@@ -52,9 +56,11 @@ export default defineConfig({
 						},
 					],
 				},
-				generateSW: {
+				buildSW: {
+					swSrc: 'src/service-worker.ts',
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff2,webmanifest}'],
-					modifyURLPrefix: {},
+					// SPA has no prerendered pages; the SvelteKit adapter still adds the glob.
+					globStrict: false,
 				},
 			},
 		),
