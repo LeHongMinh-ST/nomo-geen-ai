@@ -45,6 +45,25 @@ describe('CaptureDraftBuilder care events', () => {
       expect(event?.payload.occurredAt).toBe('2026-12-21T16:59:00.000Z');
       expect(event?.payload.timePrecision).toBe('DAY');
       expect(describeDrafts(drafts)).toContain('21/12/2026');
+
+      // Asked which open task it was, "không phải, hôm qua" answers both.
+      if (!event) throw new Error('thiếu nhật ký');
+      const today = structuredClone(event);
+      today.payload.occurredAt = '2026-12-22T03:00:00.000Z';
+      today.payload.careTaskOptions = [
+        { id: 'late', title: 'Tưới nước', dueDate: '2026-12-21' },
+        { id: 'due', title: 'Tưới nước', dueDate: '2026-12-22' },
+      ];
+      expect(
+        await builder.applyClarificationReply(
+          [today],
+          'Không phải, hôm qua',
+          'user_voice',
+          [],
+        ),
+      ).toBe(true);
+      expect(today.payload.careTaskIds).toEqual(['late']);
+      expect(describeDrafts([today])).toContain('21/12/2026');
     } finally {
       vi.useRealTimers();
     }

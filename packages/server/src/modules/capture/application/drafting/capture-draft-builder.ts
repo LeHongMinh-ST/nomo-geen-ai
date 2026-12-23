@@ -55,6 +55,7 @@ import {
 import type { BuildContext } from './capture-build-context.js';
 import { buildCropPlantingDrafts } from './capture-crop-planting-draft.js';
 import {
+  applyDateCorrection,
   applyPlannedStart,
   applyScaleToDrafts,
   applySpeciesToDrafts,
@@ -78,11 +79,13 @@ import {
   CARE_LABEL,
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
+  correctedPart,
   farmNameFromReply,
   HARVEST_WARNING,
   inferOutputTypeFromDomain,
   inferProductOutputType,
   isAffirmativeReply,
+  isCorrection,
   parseAppliedAtFromText,
   removeDraftField,
   setProfileDraftField,
@@ -408,7 +411,15 @@ export class CaptureDraftBuilder {
     askedSlot?: string,
   ): Promise<boolean> {
     if (applySiteChoice(drafts, text)) return true;
-    if (applyCareTaskChoice(drafts, text, toVietnamDateString())) return true;
+    if (
+      applyCareTaskChoice(drafts, correctedPart(text), toVietnamDateString())
+    ) {
+      // "Không phải, hôm qua" picks yesterday's task and moves the entry too.
+      if (isCorrection(text)) {
+        applyDateCorrection(drafts, correctedPart(text), source);
+      }
+      return true;
+    }
     if (applyHarvestReply(drafts, text, source, units)) return true;
     const areaRegion = householdId
       ? await this.areaRegion(text, householdId, existingHousehold)
@@ -460,8 +471,8 @@ export class CaptureDraftBuilder {
     const existing = householdId
       ? await this.loadExistingHousehold(householdId, existingHousehold)
       : existingHousehold;
-    const correctionMatch = /\b(?:mà|ma)\s+(?:là|la)\s+(.+)$/i.exec(text);
-    const correctedText = correctionMatch?.[1]?.trim() || text;
+    const correction = isCorrection(text);
+    const correctedText = correctedPart(text);
     if (
       missing.includes('plannedStart') &&
       applyPlannedStart(drafts, plannedStartFromText(text), source, text)
@@ -912,9 +923,7 @@ export class CaptureDraftBuilder {
           }
         }
       }
-      const scaleCue =
-        askedSlot === 'productionScale' ||
-        /\b(?:khong phai|ma la|doi thanh)\b/.test(normalizeText(text));
+      const scaleCue = askedSlot === 'productionScale' || correction;
       if (
         scaleCue &&
         applyScaleToDrafts(
@@ -930,8 +939,7 @@ export class CaptureDraftBuilder {
         changed = true;
       }
     } else if (
-      (askedSlot === 'productionScale' ||
-        /\b(?:khong phai|ma la|doi thanh)\b/.test(normalizeText(text))) &&
+      (askedSlot === 'productionScale' || correction) &&
       applyScaleToDrafts(
         drafts,
         stripOptionPrefix(correctedText !== text ? correctedText : text),
@@ -945,6 +953,13 @@ export class CaptureDraftBuilder {
     if (
       askedSlot === 'productionStart' &&
       applyStartDateFromReply(drafts, stripOptionPrefix(text), source)
+    ) {
+      changed = true;
+    }
+    if (
+      correction &&
+      !changed &&
+      applyDateCorrection(drafts, correctedText, source)
     ) {
       changed = true;
     }

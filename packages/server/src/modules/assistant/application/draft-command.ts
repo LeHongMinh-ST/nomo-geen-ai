@@ -1,0 +1,138 @@
+import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
+import { DomainError } from '../../../shared/errors/domain-error.js';
+import type { CaptureService } from '../../capture/application/capture.service.js';
+import { ASSISTANT_POLICY_VERSION } from '../domain/assistant.types.js';
+import type { SessionContext } from '../domain/follow-up.js';
+import type { DraftCommand } from '../domain/spoken-command.js';
+import { asRecord, type CoreAnswer } from './assistant-reply-support.js';
+
+export interface DraftOnScreen {
+  kind: 'PROPOSAL' | 'CLARIFY';
+  captureSessionId: string;
+  draftVersion?: number;
+  /** The assistant just asked what to change in this draft. */
+  awaitingFix: boolean;
+}
+
+/** The draft the last assistant message was about; only that can be confirmed. */
+export function draftOnScreen(session: SessionContext): DraftOnScreen | null {
+  const last = session.messages.at(-1);
+  if (last?.role !== 'ASSISTANT') return null;
+  const metadata = asRecord(last.metadata);
+  const { kind, captureSessionId, draftVersion } = asRecord(
+    metadata.assistantResponse,
+  );
+  return (kind === 'PROPOSAL' || kind === 'CLARIFY') &&
+    typeof captureSessionId === 'string'
+    ? {
+        kind,
+        captureSessionId,
+        ...(typeof draftVersion === 'number' ? { draftVersion } : {}),
+        awaitingFix: metadata.awaitingFix === true,
+      }
+    : null;
+}
+
+/** Repeating a question must keep what it was waiting for. */
+const PENDING_STATE = ['followUp', 'gardenCheck', 'useNow', 'awaitingFix'];
+
+/** "Nói lại đi": the last reply again, with whatever it was asking for. */
+export function lastReply(
+  session: SessionContext,
+): { core: CoreAnswer; state: Record<string, unknown> } | null {
+  const last = session.messages.at(-1);
+  if (last?.role !== 'ASSISTANT') return null;
+  const metadata = asRecord(last.metadata);
+  const { conversationId: _, ...core } = asRecord(metadata.assistantResponse);
+  if (typeof core.kind !== 'string') return null;
+  return {
+    core: core as unknown as CoreAnswer,
+    state: Object.fromEntries(
+      PENDING_STATE.filter((key) => metadata[key] !== undefined).map((key) => [
+        key,
+        metadata[key],
+      ]),
+    ),
+  };
+}
+
+const FIX_QUESTION =
+  'Bạn muốn sửa chỗ nào? Bạn nói luôn giá trị đúng, ví dụ "ba mươi mét vuông" hoặc "hôm qua", hay nói "hủy" để bỏ bản nháp.';
+
+export function systemAnswer(
+  text: string,
+  citations: unknown[] = [],
+): CoreAnswer {
+  return {
+    kind: 'ANSWER',
+    policyVersion: ASSISTANT_POLICY_VERSION,
+    answer: { text, citations, answerKind: 'GROUNDED' },
+  };
+}
+
+export function askWhatToFix(
+  captureSessionId: string,
+  draftVersion?: number,
+): CoreAnswer {
+  return {
+    kind: 'CLARIFY',
+    policyVersion: ASSISTANT_POLICY_VERSION,
+    captureSessionId,
+    draftVersion,
+    clarification: { question: FIX_QUESTION, options: [] },
+  };
+}
+
+/** Saves, drops or reopens the draft the user has just been shown. */
+export async function runDraftCommand(
+  capture: CaptureService,
+  actor: AuthenticatedActor,
+  draft: DraftOnScreen,
+  command: DraftCommand,
+): Promise<CoreAnswer> {
+  const { captureSessionId } = draft;
+  const settled = (text: string): CoreAnswer => ({
+    ...systemAnswer(text),
+    captureSessionId,
+  });
+  try {
+    const session = await capture.getSession(actor, captureSessionId);
+    if (session.state === 'DONE') {
+      return settled('Bản này đã lưu vào hồ sơ rồi, bạn không cần lưu lại.');
+    }
+    if (session.state === 'DISCARDED') {
+      return settled('Bản nháp này đã hủy nên mình chưa lưu gì.');
+    }
+    if (command === 'CANCEL') {
+      await capture.cancel(actor, captureSessionId);
+      return settled('Mình đã hủy bản nháp, chưa lưu gì vào hồ sơ.');
+    }
+    if (command === 'REJECT') {
+      return askWhatToFix(captureSessionId, session.draftVersion);
+    }
+    const { planSuggestions } = await capture.confirm(actor, captureSessionId, {
+      draftVersion: session.draftVersion,
+      // Saying yes twice must not save twice.
+      idempotencyKey: `voice:${captureSessionId}:${session.draftVersion}`,
+    });
+    const [plan] = planSuggestions;
+    return settled(
+      plan
+        ? `Đã lưu vào hồ sơ. Nếu muốn có lịch chăm sóc, bạn nói "Tạo lịch chăm sóc cho ${plan.speciesLabel} ở ${plan.siteName}".`
+        : 'Đã lưu vào hồ sơ.',
+    );
+  } catch (error) {
+    // A refusal (safety rule, changed draft) must be heard, never sound saved.
+    if (!(error instanceof DomainError)) throw error;
+    return {
+      kind: 'BLOCKED',
+      blockedReason: error.code,
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      answer: {
+        text: `Chưa lưu được. ${error.message}`,
+        citations: [],
+        answerKind: 'REFUSED',
+      },
+    };
+  }
+}

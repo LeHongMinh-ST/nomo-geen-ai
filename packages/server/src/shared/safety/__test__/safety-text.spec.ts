@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isPrescriptionRequest } from '../safety-text.js';
+import {
+  isApplicationConsequenceQuestion,
+  isPrescriptionRequest,
+} from '../safety-text.js';
 
 describe('isPrescriptionRequest', () => {
   it.each([
@@ -29,4 +32,21 @@ describe('isPrescriptionRequest', () => {
   ])('allows consequence or general question: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(false);
   });
+});
+
+describe('isApplicationConsequenceQuestion', () => {
+  it('hỏi lần bón sau không phải hỏi thời gian cách ly', () => {
+    expect(
+      isApplicationConsequenceQuestion(
+        'Tôi vừa bón phân, bao giờ thì bón lại?',
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    'Hôm qua tôi phun thuốc, bao giờ thu hoạch được?',
+    'Phun lại hôm qua thì mấy ngày nữa thu hoạch được?',
+  ])('vẫn kiểm tra an toàn: %s', (text) =>
+    expect(isApplicationConsequenceQuestion(text)).toBe(true),
+  );
 });

@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import { badRequest } from '../../../../shared/errors/domain-error.js';
 import { AssistantService } from '../../application/assistant.service.js';
 import { AssistantController } from '../assistant.controller.js';
 
@@ -77,6 +78,39 @@ describe('AssistantController contract', () => {
         screenContext: { screen: 'home' },
       }),
     );
+
+    const stream = async () =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/assistant/messages',
+          headers: { accept: 'text/event-stream' },
+          payload: { text: 'Sâu tơ xử lý thế nào?' },
+        })
+      ).body
+        .split('\n\n')
+        .filter(Boolean)
+        .map((event) => JSON.parse(event.replace(/^data: /, '')));
+    sendMessage.mockImplementationOnce(async (_actor, _body, onPartial) => {
+      onPartial('Bắt sâu bằng tay.');
+      return { kind: 'ANSWER', conversationId: 'conv-1' };
+    });
+    expect(await stream()).toEqual([
+      { type: 'partial', text: 'Bắt sâu bằng tay.' },
+      {
+        type: 'done',
+        response: { kind: 'ANSWER', conversationId: 'conv-1' },
+      },
+    ]);
+    sendMessage.mockRejectedValueOnce(
+      badRequest('CONVERSATION_CLOSED', 'Cuộc trò chuyện đã đóng.'),
+    );
+    expect(await stream()).toMatchObject([
+      {
+        type: 'error',
+        error: { statusCode: 400, code: 'CONVERSATION_CLOSED' },
+      },
+    ]);
 
     const invalidModality = await app.inject({
       method: 'POST',

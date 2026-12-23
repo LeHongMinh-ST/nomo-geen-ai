@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedActor } from '../../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
+import { badRequest } from '../../../../shared/errors/domain-error.js';
 import type { HouseholdService } from '../../../access-household/application/household.service.js';
 import type { AdvisoryService } from '../../../advisory/application/advisory.service.js';
 import type { AdvisoryRepository } from '../../../advisory/domain/advisory.repository.js';
@@ -259,7 +260,18 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
       options: [] as Array<{ value: string; label: string }>,
     }),
   );
+  const getSession = vi.fn(async () => ({
+    state: 'CONFIRMING',
+    draftVersion: 1,
+  }));
+  const confirm = vi.fn(async () => ({
+    planSuggestions: [] as Array<{ speciesLabel: string; siteName: string }>,
+  }));
+  const cancel = vi.fn(async () => undefined);
   const capture = {
+    getSession,
+    confirm,
+    cancel,
     getConversationIdForSession: vi.fn(async () => null),
     findContinuableSession,
     createSession,
@@ -350,6 +362,9 @@ function createHarness(snapshot: ContextSnapshot = createSnapshot()) {
     },
     findContinuableSession,
     submitTurn,
+    getSession,
+    confirm,
+    cancel,
   };
 }
 
@@ -1159,5 +1174,148 @@ describe('AssistantService remembers the conversation', () => {
     const response = await h.say('Bệnh này phun thuốc gì, liều bao nhiêu?');
     expect(response.kind).toBe('BLOCKED');
     expect(h.generateAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssistantService spoken draft commands', () => {
+  const LOGGED = 'Hôm nay tôi tưới nước cho cải ngọt';
+
+  async function withProposal(state = 'CONFIRMING') {
+    const h = createHarness();
+    h.getSession.mockResolvedValue({ state, draftVersion: 1 });
+    const first = await h.assistant.sendMessage(ACTOR, { text: LOGGED });
+    expect(first.kind).toBe('PROPOSAL');
+    h.extract.mockClear();
+    const say = (text: string) =>
+      h.assistant.sendMessage(ACTOR, {
+        conversationId: first.conversationId,
+        text,
+        modality: 'VOICE',
+      });
+    return { ...h, say };
+  }
+
+  it('saves the draft on screen without asking the model', async () => {
+    const h = await withProposal();
+    h.confirm.mockResolvedValueOnce({
+      planSuggestions: [{ speciesLabel: 'Cải ngọt', siteName: 'Luống cải' }],
+    });
+    const response = await h.say('Đồng ý, lưu đi.');
+    expect(h.confirm).toHaveBeenCalledWith(ACTOR, 'cap-1', {
+      draftVersion: 1,
+      idempotencyKey: 'voice:cap-1:1',
+    });
+    expect(response).toMatchObject({
+      kind: 'ANSWER',
+      captureSessionId: 'cap-1',
+    });
+    expect(response.answer?.text).toContain('Đã lưu vào hồ sơ.');
+    expect(response.answer?.text).toContain('Cải ngọt ở Luống cải');
+    expect(h.extract).not.toHaveBeenCalled();
+  });
+
+  it('never sounds saved when saving is refused', async () => {
+    const h = await withProposal();
+    h.confirm.mockRejectedValueOnce(
+      badRequest('SAFETY_BLOCKED', 'Chưa đủ thời gian cách ly.'),
+    );
+    const response = await h.say('Lưu đi');
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.answer?.text).toBe(
+      'Chưa lưu được. Chưa đủ thời gian cách ly.',
+    );
+  });
+
+  it('cancels, and a later yes saves nothing', async () => {
+    const h = await withProposal();
+    const response = await h.say('Thôi hủy đi');
+    expect(h.cancel).toHaveBeenCalledWith(ACTOR, 'cap-1');
+    expect(response.answer?.text).toContain('chưa lưu gì');
+    await h.say('Đúng rồi');
+    expect(h.confirm).not.toHaveBeenCalled();
+  });
+
+  it('says so when the draft was already saved by tapping', async () => {
+    const h = await withProposal('DONE');
+    const response = await h.say('Lưu');
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(response.answer?.text).toContain('đã lưu');
+  });
+
+  it('asks what to fix, then reads the next sentence as the fix', async () => {
+    const h = await withProposal();
+    h.findContinuableSession.mockResolvedValue({ sessionId: 'cap-1' });
+    const asked = await h.say('Chưa đúng');
+    expect(asked.kind).toBe('CLARIFY');
+    expect(asked.clarification?.question).toContain('sửa chỗ nào');
+
+    h.submitTurn.mockResolvedValueOnce({
+      state: 'CONFIRMING',
+      sessionId: 'cap-1',
+      draftVersion: 2,
+      drafts: [{ id: 'draft-1' }],
+      assistantQuestion: 'Ngày hôm qua, đúng không?',
+      options: [],
+    });
+    const fixed = await h.say('Hôm qua');
+    expect(h.submitTurn.mock.calls.at(-1)?.[2].text).toBe(
+      'Không phải, Hôm qua',
+    );
+    expect(fixed).toMatchObject({ kind: 'PROPOSAL', draftVersion: 2 });
+    expect(h.extract).not.toHaveBeenCalled();
+  });
+
+  it('asks again instead of repeating a card the correction did not change', async () => {
+    const h = await withProposal();
+    h.findContinuableSession.mockResolvedValue({ sessionId: 'cap-1' });
+    h.extract.mockResolvedValueOnce({
+      mode: 'LOG',
+      confidence: 0.95,
+      items: [{ intent: 'log_care_event', slots: {}, confidence: 0.95 }],
+      modelVersion: 'test',
+      promptVersion: 'test.v1',
+    } satisfies IntentExtractionResult);
+    const response = await h.say('Không phải, cái kia cơ');
+    expect(response.kind).toBe('CLARIFY');
+    expect(response.clarification?.question).toContain('sửa chỗ nào');
+  });
+});
+
+describe('AssistantService replies without the model', () => {
+  it('greets, and repeats the last answer word for word', async () => {
+    const h = createHarness();
+    const hello = await h.assistant.sendMessage(ACTOR, { text: 'Xin chào' });
+    expect(hello.answer?.text).toContain('Chào bạn');
+    const again = await h.assistant.sendMessage(ACTOR, {
+      conversationId: hello.conversationId,
+      text: 'Nói lại đi',
+    });
+    expect(again.answer?.text).toBe(hello.answer?.text);
+    expect(h.extract).not.toHaveBeenCalled();
+    expect(h.generateAnswer).not.toHaveBeenCalled();
+  });
+
+  it('reads the day’s work from the care plan', async () => {
+    const h = createHarness();
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Hôm nay tôi phải làm việc gì?',
+    });
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.text).toContain('chưa có việc nào');
+    expect(h.extract).not.toHaveBeenCalled();
+  });
+
+  it('answers when to fertilise again instead of a harvest check', async () => {
+    const h = createHarness();
+    const question = 'Tôi vừa bón phân cho cải ngọt, bao giờ thì bón lại?';
+    h.extract.mockResolvedValueOnce({
+      mode: 'ASK',
+      confidence: 0.95,
+      items: [{ intent: 'ask_question', slots: {}, confidence: 0.95 }],
+      modelVersion: 'test',
+      promptVersion: 'test.v1',
+    } satisfies IntentExtractionResult);
+    await h.assistant.sendMessage(ACTOR, { text: question });
+    expect(h.generateAnswer).toHaveBeenCalled();
   });
 });

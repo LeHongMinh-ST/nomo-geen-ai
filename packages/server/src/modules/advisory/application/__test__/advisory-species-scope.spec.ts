@@ -12,12 +12,19 @@ const unit = (id: string, speciesId: string, status = 'ACTIVE') => ({
 });
 
 function setup(
-  options: { chunkSpecies?: string; cites?: boolean; conclusion?: string } = {},
+  options: {
+    chunkSpecies?: string;
+    cites?: boolean;
+    conclusion?: string;
+    /** Conclusions the model streams before the final answer. */
+    drafts?: string[];
+  } = {},
 ) {
   const {
     chunkSpecies = 'CROP_TOMATO',
     cites = true,
     conclusion = 'Tỉa lá bệnh.',
+    drafts = [],
   } = options;
   const catalog = new ReferenceCatalogService({
     listReferenceEntries: async (kind?: string) =>
@@ -57,13 +64,23 @@ function setup(
     { search },
     catalog,
     {
-      generateAnswer: async () => ({
-        conclusion,
-        steps: [],
-        citedKnowledgeIds: cites ? ['k1'] : [],
-        modelVersion: 'm',
-        promptVersion: 'p',
-      }),
+      generateAnswer: async (
+        _input: unknown,
+        _context: unknown,
+        onDraft?: (draft: unknown) => void,
+      ) => {
+        const citedKnowledgeIds = cites ? ['k1'] : [];
+        for (const text of drafts) {
+          onDraft?.({ conclusion: text, steps: [], citedKnowledgeIds });
+        }
+        return {
+          conclusion,
+          steps: [],
+          citedKnowledgeIds,
+          modelVersion: 'm',
+          promptVersion: 'p',
+        };
+      },
     } as never,
     {} as never,
   );
@@ -74,6 +91,7 @@ function setup(
       unitId?: string;
       speciesId?: string;
       diagnosis?: DiagnosisFocus;
+      onPartial?: (text: string) => void;
     } = {},
   ) => {
     const answer = await service.generateAnswer(
@@ -189,5 +207,49 @@ describe('AdvisoryService species scope', () => {
       { diagnosis: { ...photo, speciesIds: [] } },
     );
     expect(answer.answerKind).toBe('FALLBACK');
+  });
+
+  describe('while the answer is being written', () => {
+    const DOSE = 'Tỉa lá bệnh. Pha 50 ml thuốc mỗi bình.';
+    const question = 'Cà chua bị đốm lá thì làm sao?';
+
+    it('shows checked sentences, never a dose missing from the source', async () => {
+      const onPartial = vi.fn();
+      const { answer } = await setup({
+        drafts: ['Tỉa lá bệnh.', 'Tỉa lá bệnh.', DOSE],
+        conclusion: DOSE,
+      }).ask(question, [], { onPartial });
+      expect(onPartial.mock.calls).toEqual([['Tỉa lá bệnh.']]);
+      expect(answer.answerKind).toBe('FALLBACK');
+    });
+
+    it('shows nothing until an approved source is cited', async () => {
+      const onPartial = vi.fn();
+      await setup({ drafts: ['Tỉa lá bệnh.'], cites: false }).ask(
+        question,
+        [],
+        { onPartial },
+      );
+      expect(onPartial).not.toHaveBeenCalled();
+    });
+
+    it('keeps general photo advice back: it may still be replaced', async () => {
+      const onPartial = vi.fn();
+      const photoAdvice = { drafts: ['Tỉa lá bệnh.'] };
+      await setup(photoAdvice).ask(question, [], {
+        onPartial,
+        diagnosis: { ...photo, speciesIds: [] },
+      });
+      expect(onPartial).not.toHaveBeenCalled();
+      await setup(photoAdvice).ask(question, [], {
+        onPartial,
+        diagnosis: photo,
+      });
+      expect(onPartial.mock.calls).toEqual([
+        [
+          'Theo ảnh vừa chẩn đoán: Bệnh thán thư (độ tin cậy 72%). Tỉa lá bệnh.',
+        ],
+      ]);
+    });
   });
 });

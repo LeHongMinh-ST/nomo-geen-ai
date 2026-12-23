@@ -12,6 +12,7 @@ import {
   hasQuestionCue,
   normalizeText,
 } from '../../../shared/text/text.util.js';
+import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import {
   type AdvisoryAnswer,
@@ -28,6 +29,7 @@ import type {
 import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import type { IntentMode } from '../../ai-gateway/domain/intent.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
+import { isCorrection } from '../../capture/application/drafting/capture-support.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import { guardPlannedCrops } from '../../capture/domain/planned-crop-guard.js';
 import {
@@ -55,6 +57,11 @@ import {
   sessionTurns,
 } from '../domain/follow-up.js';
 import {
+  draftCommand,
+  type SmallTalk,
+  smallTalk,
+} from '../domain/spoken-command.js';
+import {
   type AdvisoryRequest,
   answerHouseholdDataQuestion,
   askExtraction,
@@ -78,6 +85,13 @@ import {
 } from './assistant-reply-support.js';
 import { ContextBuilder } from './context-builder.service.js';
 import {
+  askWhatToFix,
+  draftOnScreen,
+  lastReply,
+  runDraftCommand,
+  systemAnswer,
+} from './draft-command.js';
+import {
   asksForPrescription,
   asksHowToPlant,
   type GardenCheckState,
@@ -88,6 +102,7 @@ import {
   unitAskedAbout,
   unitLabel,
 } from './garden-check.js';
+import { answerScheduleQuestion } from './schedule-question.js';
 import { SessionContextService } from './session-context.service.js';
 
 type AnswerKindEnum = AnswerKind;
@@ -110,6 +125,14 @@ const NO_UNIT_YET =
   'Hồ sơ của bạn chưa có cây hay con nào nên mình chưa kiểm tra được. Bạn kể đang trồng hoặc nuôi gì, ở đâu, để mình ghi lại nhé.';
 const DECLARE_CROP_FIRST =
   'Khi đã chọn được ngày, bạn nói ví dụ "Ngày mai tôi trồng rau cải" để mình ghi vào hồ sơ và lập lịch chăm sóc.';
+const CAPABILITIES =
+  'Bạn có thể hỏi mình về sâu bệnh, cách chăm sóc cây và vật nuôi, hỏi lịch việc hôm nay, hoặc kể việc vừa làm để mình ghi vào hồ sơ.';
+const SMALL_TALK: Record<SmallTalk, string> = {
+  GREETING: `Chào bạn! ${CAPABILITIES}`,
+  HELP: CAPABILITIES,
+  THANKS: 'Không có gì. Cần hỏi hay ghi việc gì, bạn cứ nói với mình nhé.',
+  REPEAT: `Mình chưa nói gì trong cuộc trò chuyện này. ${CAPABILITIES}`,
+};
 const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
 const USE_NOW_INTERRUPT_INTENTS = new Set([
   'safety_check',
@@ -149,6 +172,7 @@ export class AssistantService {
   async sendMessage(
     actor: AuthenticatedActor,
     input: SendAssistantMessageInput,
+    onPartial?: (text: string) => void,
   ): Promise<AssistantResponse> {
     const choiceValue = input.choice?.value?.trim();
     const text = (
@@ -244,6 +268,40 @@ export class AssistantService {
       resumeGardenCheck(session, snapshot, text, choiceValue) ??
       (checkKind ? { kind: checkKind, question: text } : null);
 
+    // Read without the model: it is instant and never mistaken for new work.
+    const draft = input.choice ? null : draftOnScreen(session);
+    const command =
+      draft && draftCommand(text, draft.awaitingFix ? 'PROPOSAL' : draft.kind);
+    const fixing =
+      draft?.awaitingFix && !command && !hasQuestionCue(text)
+        ? await this.capture.findContinuableSession(
+            actor,
+            conversation.id,
+            draft.captureSessionId,
+          )
+        : null;
+    const fixed = fixing
+      ? await this.captureFlow(
+          {
+            actor,
+            conversationId: conversation.id,
+            text: `Không phải, ${text}`,
+            modality,
+            extraction: {
+              ...askExtraction(text, 'assistant-draft-command.v1'),
+              items: [],
+            },
+            screenContext: input.screenContext,
+          },
+          snapshot,
+          fixing.sessionId,
+        )
+      : null;
+    const talk = input.choice ? null : smallTalk(text);
+    const schedule = input.choice
+      ? null
+      : answerScheduleQuestion(text, snapshot, toVietnamDateString());
+
     if (asksForPrescription(text)) {
       primaryMode = 'SAFETY_CHECK';
       core = {
@@ -257,6 +315,49 @@ export class AssistantService {
         },
       };
       promptVersion = 'assistant-prescription.v1';
+    } else if (draft && command) {
+      primaryIntent = 'draft_command';
+      core = await runDraftCommand(this.capture, actor, draft, command);
+      promptVersion = 'assistant-draft-command.v1';
+      extraMetadata = { awaitingFix: core.kind === 'CLARIFY' };
+    } else if (fixed && fixed.core.draftVersion !== draft?.draftVersion) {
+      primaryIntent = 'draft_command';
+      core = fixed.core;
+      promptVersion = 'assistant-draft-command.v1';
+    } else if (talk) {
+      primaryIntent = 'small_talk';
+      const repeated = talk === 'REPEAT' ? lastReply(session) : null;
+      core =
+        repeated?.core ??
+        this.appendOpenDraftReminder(
+          {
+            core: systemAnswer(SMALL_TALK[talk]),
+            modelVersion,
+            promptVersion,
+            kbVersion,
+          },
+          await this.capture.findContinuableSession(
+            actor,
+            conversation.id,
+            input.captureSessionId,
+            { includeDraftEntityTypes: true },
+          ),
+        ).core;
+      promptVersion = 'assistant-small-talk.v1';
+      extraMetadata = repeated?.state ?? {};
+    } else if (schedule) {
+      primaryIntent = 'schedule_question';
+      primaryMode = 'ASK';
+      core = systemAnswer(
+        schedule.text,
+        schedule.planIds.map((id) => ({
+          source: 'care_plan',
+          type: 'CARE_PLAN',
+          id,
+        })),
+      );
+      promptVersion = 'assistant-schedule.v1';
+      kbVersion = 'household:care-plan';
     } else if (gardenCheck) {
       primaryIntent =
         gardenCheck.kind === 'HARVEST' ? 'safety_check' : 'ask_question';
@@ -348,6 +449,7 @@ export class AssistantService {
           primaryIntent,
           session,
           followUp: resolveFollowUp(session, sourceText),
+          onPartial,
           screenContext: input.screenContext,
           captureSessionId: input.captureSessionId,
           requestedUnitId: built.requestedUnitId,
@@ -568,6 +670,7 @@ export class AssistantService {
           primaryIntent,
           session,
           followUp,
+          onPartial,
           screenContext: input.screenContext,
           captureSessionId: input.captureSessionId,
           requestedUnitId: built.requestedUnitId,
@@ -581,6 +684,18 @@ export class AssistantService {
           ...(routed.followUp ? { followUp: routed.followUp } : {}),
           ...(routed.gardenCheck ? { gardenCheck: routed.gardenCheck } : {}),
         };
+      }
+      // "Không phải" that changed nothing: showing the same card again would
+      // sound like the correction was taken.
+      if (
+        draft &&
+        core.kind === 'PROPOSAL' &&
+        core.captureSessionId === draft.captureSessionId &&
+        core.draftVersion === draft.draftVersion &&
+        (draft.awaitingFix || isCorrection(text))
+      ) {
+        core = askWhatToFix(draft.captureSessionId, draft.draftVersion);
+        extraMetadata = { awaitingFix: true };
       }
     }
 
@@ -990,6 +1105,7 @@ export class AssistantService {
 
     if (mode === 'ASK' || primaryIntent === 'ask_question' || hasAskItem) {
       return this.answerInSession(input.session, input.followUp, {
+        onPartial: input.onPartial,
         actor,
         conversationId: input.conversationId,
         question: text,
@@ -1133,7 +1249,8 @@ export class AssistantService {
         message &&
         message.role === 'USER' &&
         typeof message.content === 'string' &&
-        message.content.trim()
+        message.content.trim() &&
+        smallTalk(message.content) !== 'REPEAT'
       ) {
         return message.content.trim();
       }
@@ -1495,6 +1612,7 @@ export class AssistantService {
       unitId: input.requestedUnitId,
       siteId: input.requestedSiteId,
       contextSnapshot: input.snapshot,
+      onPartial: input.onPartial,
       ...(input.diagnosis
         ? { diagnosis: input.diagnosis }
         : {

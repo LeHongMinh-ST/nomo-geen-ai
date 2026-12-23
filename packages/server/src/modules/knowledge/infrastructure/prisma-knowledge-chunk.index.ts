@@ -18,6 +18,7 @@ import type {
   UpsertKnowledgeChunksInput,
 } from '../domain/knowledge-search.port.js';
 import { KNOWLEDGE_VECTOR_DIMENSION } from '../domain/knowledge-search.port.js';
+import { lexicalQuery } from '../domain/lexical-query.js';
 
 interface VectorRow {
   chunkId: string;
@@ -202,7 +203,7 @@ export class PrismaKnowledgeChunkIndex implements KnowledgeChunkIndexPort {
     input: ChunkLexicalSearchInput,
   ): Promise<ChunkIndexHit[]> {
     if (input.knowledgeItemIds.length === 0) return [];
-    const normalizedQuery = normalizeText(input.query);
+    const normalizedQuery = lexicalQuery(input.query);
     if (!normalizedQuery) return [];
     const pattern = `%${normalizedQuery}%`;
     const idList = Prisma.join(

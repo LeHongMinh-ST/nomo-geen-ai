@@ -1,4 +1,12 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Header,
+  Headers,
+  HttpCode,
+  Post,
+  StreamableFile,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -12,6 +20,7 @@ import {
   AssistantMessageResponseDto,
   SendAssistantMessageDto,
 } from './assistant.dto.js';
+import { streamReply } from './assistant-stream.js';
 
 @ApiBearerAuth()
 @ApiTags('assistant')
@@ -19,7 +28,10 @@ import {
 export class AssistantController {
   constructor(private readonly assistant: AssistantService) {}
 
+  /** `Accept: text/event-stream` gets the answer while it is being written. */
   @HttpCode(200)
+  @Header('Cache-Control', 'no-store, no-transform')
+  @Header('X-Accel-Buffering', 'no')
   @Post('messages')
   @ApiOperation({
     summary:
@@ -29,7 +41,17 @@ export class AssistantController {
   send(
     @CurrentAccount() actor: AuthenticatedActor,
     @Body() body: SendAssistantMessageDto,
+    @Headers('accept') accept?: string,
   ) {
-    return this.assistant.sendMessage(actor, body);
+    if (!accept?.includes('text/event-stream')) {
+      return this.assistant.sendMessage(actor, body);
+    }
+    return new StreamableFile(
+      streamReply(
+        (onPartial) => this.assistant.sendMessage(actor, body, onPartial),
+        '/assistant/messages',
+      ),
+      { type: 'text/event-stream; charset=utf-8' },
+    );
   }
 }

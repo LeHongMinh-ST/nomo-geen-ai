@@ -5,6 +5,7 @@ import {
   detectEditIntent,
   parseRescheduleRequest,
   parseUnitUpdateRequest,
+  parseVietnameseDate,
 } from '../edit-command.js';
 import { extractProfileSlots } from '../slot-extraction.js';
 
@@ -149,4 +150,15 @@ describe('sửa hồ sơ vườn', () => {
   ])('%s', (text, expected) => {
     expect(extractProfileSlots(text).slots).toEqual(expected);
   });
+});
+
+describe('ngày đọc bằng chữ', () => {
+  it.each([
+    ['mùng một tháng một', '2027-01-01'],
+    ['ngày mùng hai tháng một', '2027-01-02'],
+    ['ngày hai mươi lăm tháng mười hai', '2026-12-25'],
+    ['ngày 25 tháng 12', '2026-12-25'],
+  ])('%s', (text, expected) =>
+    expect(parseVietnameseDate(`Trồng ${text}`, '2026-12-23')).toBe(expected),
+  );
 });

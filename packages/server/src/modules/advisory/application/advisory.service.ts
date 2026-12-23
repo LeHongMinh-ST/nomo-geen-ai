@@ -51,6 +51,11 @@ export interface AskQuestionInput {
   diagnosis?: DiagnosisFocus;
   /** Approved items about the disease the question names. */
   focusKnowledgeItemIds?: string[];
+  /**
+   * Called with the answer so far while it is being written. Every sentence
+   * has passed the same source and dose checks as the final answer.
+   */
+  onPartial?: (text: string) => void;
 }
 
 export interface DiagnosisFocus {
@@ -348,6 +353,19 @@ export class AdvisoryService {
       ...(item.scope ? { scope: item.scope } : {}),
       ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
     }));
+    const grounding = {
+      retrieved: knowledge,
+      location: {
+        regionCode: location.provinceCode,
+        ...(location.communeCode ? { communeCode: location.communeCode } : {}),
+      },
+    };
+    const lead = (conclusion: string) =>
+      focus
+        ? `Theo ảnh vừa chẩn đoán: ${focus.label} (độ tin cậy ${Math.round(focus.confidence * 100)}%). ${conclusion}`
+        : conclusion;
+    const { onPartial } = input;
+    let shown = '';
     const llmAnswer = await this.llm.generateAnswer(
       {
         question:
@@ -368,14 +386,25 @@ export class AdvisoryService {
         policyVersion: ADVISORY_POLICY_VERSION,
         kbVersion: retrieved.kbVersion,
       },
+      // General advice may still be swapped for the non-chemical steps, so it
+      // is only shown whole.
+      onPartial && !general
+        ? (draft) => {
+            const checked = validateGroundedAnswer({
+              llmAnswer: draft,
+              ...grounding,
+            });
+            if (!checked) return;
+            const text = [
+              lead(checked.conclusion),
+              ...checked.steps.map((step) => `• ${step}`),
+            ].join('\n');
+            if (text === shown) return;
+            shown = text;
+            onPartial(text);
+          }
+        : undefined,
     );
-    const grounding = {
-      retrieved: knowledge,
-      location: {
-        regionCode: location.provinceCode,
-        ...(location.communeCode ? { communeCode: location.communeCode } : {}),
-      },
-    };
     let validated = validateGroundedAnswer({ llmAnswer, ...grounding });
     if (focus && general) {
       if (
@@ -437,9 +466,7 @@ export class AdvisoryService {
         ? await this.citedSpeciesNames(validated.citations)
         : [];
     const answerText = [
-      focus
-        ? `Theo ảnh vừa chẩn đoán: ${focus.label} (độ tin cậy ${Math.round(focus.confidence * 100)}%). ${validated.conclusion}`
-        : validated.conclusion,
+      lead(validated.conclusion),
       ...validated.steps.map((step) => `• ${step}`),
       ...(inferredSpecies.length > 0
         ? [

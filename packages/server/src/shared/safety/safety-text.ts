@@ -47,8 +47,17 @@ export function isPrescriptionRequest(text: string): boolean {
   return PRESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
+/** "Bao giờ bón lại?" asks for the next round, not when it is safe to eat. */
+const NEXT_ROUND =
+  /\b(?:phun|bon|tiem|xit)(?: phan| thuoc)? (?:lai|tiep|them|lan (?:hai|2|nua|sau|tiep))\b/;
+const SAFETY_TERMS =
+  /\b(?:cach ly|thu hoach|an toan|an duoc|hai duoc|ban duoc|duoc (?:an|hai|ban|cat)|con may ngay)\b/;
+
 export function isApplicationConsequenceQuestion(text: string): boolean {
   const normalized = normalizeText(text);
+  if (NEXT_ROUND.test(normalized) && !SAFETY_TERMS.test(normalized)) {
+    return false;
+  }
   return (
     (APPLICATION_TERMS.test(normalized) &&
       CONSEQUENCE_TERMS.test(normalized)) ||

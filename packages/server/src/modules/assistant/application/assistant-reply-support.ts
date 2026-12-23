@@ -235,6 +235,8 @@ export interface RouteInput {
   captureSessionId?: string;
   requestedUnitId?: string;
   requestedSiteId?: string;
+  /** Checked text of an advisory answer while it is being written. */
+  onPartial?: (text: string) => void;
   session: SessionContext;
   followUp: ResolvedFollowUp | null;
 }
@@ -289,6 +291,8 @@ export interface AdvisoryRequest {
   captureSessionId?: string;
   requestedUnitId?: string;
   requestedSiteId?: string;
+  /** Checked text of an advisory answer while it is being written. */
+  onPartial?: (text: string) => void;
 }
 
 export function askExtraction(

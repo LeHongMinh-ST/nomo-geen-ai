@@ -38,6 +38,93 @@ afterEach(() => {
 });
 
 describe('DeepSeekProvider', () => {
+  it('trả dần từng câu đã viết xong và vẫn đủ câu trả lời cuối', async () => {
+    const json = JSON.stringify({
+      citedKnowledgeIds: ['k1'],
+      conclusion: 'Tưới sáng sớm. Tránh tưới trưa.',
+      steps: ['Tưới gốc.'],
+    });
+    const events = [
+      ...(json.match(/[\s\S]{1,7}/g) ?? []).map((content) => ({
+        model: 'deepseek-flash',
+        choices: [{ delta: { content } }],
+      })),
+      { choices: [], usage: { prompt_tokens: 9, completion_tokens: 4 } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`);
+    const bytes = new TextEncoder().encode(
+      `${events.join('')}data: [DONE]\n\n`,
+    );
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            // Cắt giữa dòng và giữa chữ có dấu.
+            for (let at = 0; at < bytes.length; at += 13) {
+              controller.enqueue(bytes.slice(at, at + 13));
+            }
+            controller.close();
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const drafts: string[] = [];
+
+    const answer = await makeProvider().generateAnswer(
+      { question: 'Tưới lúc nào?', knowledge: [] },
+      undefined,
+      (draft) => drafts.push([draft.conclusion, ...draft.steps].join('|')),
+    );
+
+    expect([...new Set(drafts)]).toEqual([
+      'Tưới sáng sớm.',
+      'Tưới sáng sớm. Tránh tưới trưa.',
+      'Tưới sáng sớm. Tránh tưới trưa.|Tưới gốc.',
+    ]);
+    expect(answer).toMatchObject({
+      conclusion: 'Tưới sáng sớm. Tránh tưới trưa.',
+      steps: ['Tưới gốc.'],
+      modelVersion: 'deepseek-flash',
+      usage: { inputTokens: 9, outputTokens: 4 },
+    });
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)),
+    ).toMatchObject({ stream: true, thinking: { type: 'disabled' } });
+  });
+
+  it('tắt suy luận khi hiểu ý và trả lời, vẫn suy luận khi đọc ảnh', async () => {
+    const reply = (value: unknown) =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(value) } }],
+        }),
+        { status: 200 },
+      );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reply({ mode: 'ASK', confidence: 1, items: [] }))
+      .mockResolvedValueOnce(reply({ conclusion: 'Tưới sáng sớm.' }))
+      .mockResolvedValueOnce(reply({ candidates: [], needsRetake: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = makeProvider();
+
+    await provider.extract('Tưới lúc nào?');
+    await provider.generateAnswer({ question: 'Tưới lúc nào?', knowledge: [] });
+    await provider.analyze({
+      images: [{ mediaId: 'm', mime: 'image/png', data: Buffer.from('x') }],
+    });
+
+    const sent = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(String((init as RequestInit).body)).thinking,
+    );
+    expect(sent).toEqual([
+      { type: 'disabled' },
+      { type: 'disabled' },
+      undefined,
+    ]);
+  });
+
   it('transcribes WAV audio through the DeepSeek tools/asr endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

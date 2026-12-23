@@ -50,6 +50,14 @@ export interface LlmAnswer extends ModelMeta {
   answerKind?: AnswerKind;
 }
 
+/** What a streaming answer has said so far. */
+export type LlmAnswerDraft = Pick<
+  LlmAnswer,
+  'conclusion' | 'steps' | 'citedKnowledgeIds' | 'citedChunkIds'
+>;
+
+export type OnAnswerDraft = (draft: LlmAnswerDraft) => void;
+
 export interface SlotProvenance {
   confidence: number;
   rawQuote: string;
@@ -155,6 +163,8 @@ export interface LlmPort {
   generateAnswer(
     input: LlmAnswerInput,
     context?: AiCallContext,
+    /** Called with each longer draft; unchecked text, validate before showing. */
+    onDraft?: OnAnswerDraft,
   ): Promise<LlmAnswer>;
 }
 

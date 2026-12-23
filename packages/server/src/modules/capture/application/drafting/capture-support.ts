@@ -12,6 +12,7 @@ import {
   SENSITIVE_GROUP_LABELS,
 } from '../../../../shared/household/household-profile.js';
 import { displayDate } from '../../../../shared/text/display-date.js';
+import { digitsInSpokenDates } from '../../../../shared/text/edit-command.js';
 import { extractProfileSlots } from '../../../../shared/text/slot-extraction.js';
 import {
   normalizeText,
@@ -547,6 +548,27 @@ export function carePlanUnitId(
   return typeof unitId === 'string' && unitId.trim() ? unitId : undefined;
 }
 
+const CORRECTION_CUE =
+  /(?<!\p{L})(?:không phải|không đúng|chưa đúng|sai rồi|nói nhầm|nhầm rồi|mà là|phải là|đổi thành|sửa thành|sửa lại|khong phai|ma la|doi thanh|sua thanh|sua lai)(?!\p{L})/iu;
+
+/** "Không phải, ba mươi mét": fixes what was just said. */
+export function isCorrection(text: string): boolean {
+  return CORRECTION_CUE.test(text.normalize('NFC'));
+}
+
+/** The new value: after "mà là", else after the comma, else the whole text. */
+export function correctedPart(text: string): string {
+  const value = text.normalize('NFC');
+  const named =
+    /(?<!\p{L})(?:(?:mà|ma|phải|phai)\s+(?:là|la)|(?:đổi|sửa|doi|sua)\s+(?:thành|thanh))\s+(.+)$/iu.exec(
+      value,
+    );
+  if (named?.[1]) return named[1].trim();
+  if (!isCorrection(value)) return text;
+  const comma = /,\s+(.+)$/u.exec(value);
+  return comma?.[1]?.trim() || text;
+}
+
 export function isAffirmativeReply(text: string): boolean {
   const normalized = normalizeText(text);
   if (!normalized) return false;
@@ -885,8 +907,9 @@ export function pastDateFromText(text: string, now: Date): string | null {
     return addDaysToDateString(today, -back.amount * days);
   }
   // "ngày 15 tháng 12" reads the same as "ngày 15/12".
-  const numeric = text.replace(
-    /(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/giu,
+  const digits = digitsInSpokenDates(normalized);
+  const numeric = (digits === normalized ? text : digits).replace(
+    /(\d{1,2})\s+th[áa]ng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?/giu,
     (_, day, month, year) => `${day}/${month}${year ? `/${year}` : ''}`,
   );
   const applied = parseAppliedAtFromText(numeric, now);

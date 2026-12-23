@@ -97,6 +97,7 @@ import {
   describeDrafts,
   draftsToInputs,
   invalidateCropDependents,
+  isCorrection,
   removeDraftField,
   SITE_TYPE_LABEL,
   setNestedValue,
@@ -786,8 +787,10 @@ export class CaptureService {
         // Fill the awaiting draft first when this is a clarification reply.
         // Only start replacing it with a new intent if the reply did not apply.
         // An edit command names its own target; it is not an answer to another draft.
+        // "Không phải, 30 m²" at the card fixes the draft being shown.
         const startsEdit =
           !hasHouseholdDraft &&
+          !(session.state === 'CONFIRMING' && isCorrection(text)) &&
           safe.some(
             (item) =>
               isEditIntent(item.intent) && !existingIntents.has(item.intent),

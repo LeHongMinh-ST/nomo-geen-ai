@@ -6,6 +6,7 @@ import type {
   IntentExtractionResult,
   LlmAnswer,
   LlmAnswerInput,
+  OnAnswerDraft,
   RerankInput,
   RerankResult,
   TtsOptions,
@@ -23,6 +24,7 @@ export interface ProviderAdapter {
   generateAnswer?(
     input: LlmAnswerInput,
     context?: AiCallContext,
+    onDraft?: OnAnswerDraft,
   ): Promise<LlmAnswer>;
   extract?(
     text: string,

@@ -19,6 +19,11 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     super(config, profile);
   }
 
+  /** Tắt suy luận: trợ lý giọng nói cần trả lời ngay; đọc ảnh vẫn suy luận. */
+  protected override textChatOptions(): Record<string, unknown> {
+    return { thinking: { type: 'disabled' } };
+  }
+
   override async transcribe(audio: Buffer, mime: string): Promise<AsrResult> {
     const extension = audioExtension(mime);
     if (!extension) {

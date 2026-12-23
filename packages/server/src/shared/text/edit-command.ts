@@ -246,7 +246,26 @@ function dayOfMonth(today: string, day: number): string | null {
   );
 }
 
-function findDates(normalized: string, today: string): FoundDate[] {
+const DAY_WORDS =
+  '(?:(?:hai |ba )?muoi(?: (?:mot|hai|ba|bon|tu|lam|nam|sau|bay|tam|chin))?|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)';
+const MONTH_WORDS =
+  '(?:muoi (?:mot|hai)|muoi|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)';
+const SPOKEN_DATE = new RegExp(
+  `\\b(ngay|mong|mung) (${DAY_WORDS}|\\d{1,2}) thang (${MONTH_WORDS}|\\d{1,2})\\b`,
+  'g',
+);
+
+/** "mung mot thang mot" → "ngay 1 thang 1"; input is already normalized. */
+export function digitsInSpokenDates(normalized: string): string {
+  return normalized.replace(
+    SPOKEN_DATE,
+    (_, _prefix, day: string, month: string) =>
+      `ngay ${parseVietnameseNumber(day)} thang ${parseVietnameseNumber(month)}`,
+  );
+}
+
+function findDates(source: string, today: string): FoundDate[] {
+  const normalized = digitsInSpokenDates(source);
   const number = VI_NUMBER_TOKEN_SOURCE;
   const addDays = (days: number | null) =>
     days !== null && Number.isInteger(days)

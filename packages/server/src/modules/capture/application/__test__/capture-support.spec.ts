@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  correctedPart,
   describeDrafts,
   detectInputEventType,
+  isCorrection,
   parseAppliedAtFromText,
   parseQuantityFromText,
+  pastDateFromText,
 } from '../drafting/capture-support.js';
 
 describe('Capture support parsing', () => {
@@ -69,5 +72,31 @@ describe('Capture support parsing', () => {
       },
     ]);
     expect(text).toContain('21/12/2026');
+  });
+});
+
+describe('sửa bằng lời', () => {
+  it.each([
+    ['Không phải, ba mươi mét vuông', 'ba mươi mét vuông'],
+    ['Không phải hôm nay mà là hôm qua', 'hôm qua'],
+    ['Đổi thành 30 cây', '30 cây'],
+    ['Sửa lại hôm qua', 'Sửa lại hôm qua'],
+  ])('%s → %s', (text, value) => {
+    expect(isCorrection(text)).toBe(true);
+    expect(correctedPart(text)).toBe(value);
+  });
+
+  it('câu thường thì giữ nguyên', () => {
+    const text = 'Hôm nay tưới nước, bón phân';
+    expect(isCorrection(text)).toBe(false);
+    expect(correctedPart(text)).toBe(text);
+  });
+
+  it('hiểu ngày trồng đọc bằng chữ', () => {
+    const now = new Date('2026-12-23T03:00:00.000Z');
+    expect(pastDateFromText('ngày mười lăm tháng mười hai', now)).toBe(
+      '2026-12-15',
+    );
+    expect(pastDateFromText('mùng một tháng mười hai', now)).toBe('2026-12-01');
   });
 });

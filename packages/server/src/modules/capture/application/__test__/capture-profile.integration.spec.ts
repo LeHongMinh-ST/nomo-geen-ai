@@ -226,6 +226,48 @@ describeDb('Capture farm profile + memory integration', () => {
     ).toBe(0);
   });
 
+  it('takes a spoken correction at the card into the draft being shown', async () => {
+    const actor = await createHousehold();
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: { displayName: 'Vườn Test', areaM2: 20, soilType: 'đất thịt' },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const shown = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'VOICE',
+      text: 'Khai báo hồ sơ vườn ở Hà Nội, Ba Đình, hai mươi mét vuông',
+    });
+    expect(shown.state).toBe('CONFIRMING');
+    // The model reads the bare number as an edit of some other plot.
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'update_production_unit',
+          slots: { areaM2: 30 },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const fixed = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'VOICE',
+      text: 'Không phải, ba mươi mét vuông',
+    });
+    expect(fixed.state).toBe('CONFIRMING');
+    expect(fixed.draftVersion).toBe(shown.draftVersion + 1);
+    expect(fixed.drafts).toHaveLength(1);
+    expect(fixed.drafts[0]?.payload).toMatchObject({
+      displayName: 'Vườn Test',
+      areaM2: 30,
+    });
+  });
+
   it('asks for missing fields, edits fields with provenance, and commits profile only after confirmation', async () => {
     const h = await createHousehold();
     const actor = { householdId: h.householdId, accountId: h.accountId };

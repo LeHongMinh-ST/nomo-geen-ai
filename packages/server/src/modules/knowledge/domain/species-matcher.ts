@@ -112,6 +112,15 @@ export function mentionsPhrase(text: string, phrase: string): boolean {
   );
 }
 
+/** Like `mentionsPhrase`, but the words may be apart and in any order. */
+export function mentionsEveryWord(text: string, phrase: string): boolean {
+  const words = wordsOf(text);
+  const accented = hasDiacritics(words);
+  return wordsOf(phrase).every((word) =>
+    words.includes(accented ? word : normalizeText(word)),
+  );
+}
+
 /**
  * Species named in free text. Overlapping names keep the longest one ("gà tây"
  * over "gà"); separate names are all returned so callers can see ambiguity.

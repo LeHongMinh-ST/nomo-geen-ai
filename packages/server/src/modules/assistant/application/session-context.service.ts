@@ -11,7 +11,10 @@ import {
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { IpmStep } from '../../knowledge/domain/knowledge.js';
-import { mentionsPhrase } from '../../knowledge/domain/species-matcher.js';
+import {
+  mentionsEveryWord,
+  mentionsPhrase,
+} from '../../knowledge/domain/species-matcher.js';
 import type {
   ResolvedFollowUp,
   SessionContext,
@@ -44,9 +47,16 @@ export class SessionContextService {
   /** Approved items about a disease the question names, longest name first. */
   async knowledgeNamedIn(question: string): Promise<string[]> {
     return (await this.profiles.listApprovedProfiles())
-      .filter((profile) =>
-        mentionsPhrase(question, profile.commonName.replace(/^bệnh\s+/iu, '')),
-      )
+      .filter((profile) => {
+        const name = profile.commonName.replace(/^bệnh\s+/iu, '');
+        return (
+          mentionsPhrase(question, name) ||
+          // "Lúa bị đạo ôn" is "Đạo ôn lúa"; two words are too few to reorder
+          // ("cây hồng bị nấm" is not "nấm hồng").
+          (name.trim().split(/\s+/).length > 2 &&
+            mentionsEveryWord(question, name))
+        );
+      })
       .sort((left, right) => right.commonName.length - left.commonName.length)
       .flatMap((profile) => profile.knowledgeItemId ?? []);
   }

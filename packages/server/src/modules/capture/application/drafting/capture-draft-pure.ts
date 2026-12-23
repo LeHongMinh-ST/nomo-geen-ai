@@ -6,6 +6,7 @@ import {
   extractProfileSlots,
   parseAreaFromText,
   parseCountFromText,
+  parsePlantCountFromText,
   saidApprox,
   usesRegionalAreaUnit,
 } from '../../../../shared/text/slot-extraction.js';
@@ -13,6 +14,7 @@ import type { ExtractedIntent } from '../../../ai-gateway/domain/ai.ports.js';
 import type { SpeciesCandidate } from '../../../knowledge/application/reference-catalog.service.js';
 import {
   invalidateCropDependents,
+  parseAppliedAtFromText,
   pastDateFromText,
   SITE_TYPE_LABEL,
   setProfileDraftField,
@@ -170,7 +172,8 @@ export function applyScaleToDrafts(
     const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
     const target =
       siteDraft ??
-      drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
+      drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT') ??
+      drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
     if (!target) return false;
     if (target.payload.areaM2 === areaM2) return false;
     invalidateCropDependents(drafts, target, 'scale');
@@ -180,6 +183,24 @@ export function applyScaleToDrafts(
       areaM2,
       source,
       saidApprox(rawText, area.quote) ? 'approx' : 'confirmed',
+      { confidence: 1, rawValue: rawQuote ?? rawText },
+    );
+    return true;
+  }
+  const plants = parsePlantCountFromText(rawText);
+  const planted = drafts.find(
+    (draft) =>
+      draft.entityType === 'PRODUCTION_UNIT' &&
+      typeof draft.payload.plantCount === 'number',
+  );
+  if (plants && planted) {
+    if (planted.payload.plantCount === plants.value) return false;
+    setProfileDraftField(
+      planted,
+      'plantCount',
+      plants.value,
+      source,
+      saidApprox(rawText, plants.quote) ? 'approx' : 'confirmed',
       { confidence: 1, rawValue: rawQuote ?? rawText },
     );
     return true;
@@ -229,6 +250,35 @@ export function applyStartDateFromReply(
     confidence: 1,
     rawValue: rawText.trim(),
   });
+  return true;
+}
+
+/** "Không phải hôm nay, hôm qua": when the recorded work really happened. */
+export function applyDateCorrection(
+  drafts: CaptureDraftInput[],
+  text: string,
+  source: 'user_voice' | 'user_text' | 'user_chip',
+): boolean {
+  if (applyStartDateFromReply(drafts, text, source)) return true;
+  if (drafts.some((draft) => draft.entityType === 'PRODUCTION_UNIT')) {
+    return false;
+  }
+  const event = drafts.find((draft) => draft.entityType === 'EVENT_LOG');
+  const said = event && parseAppliedAtFromText(text, new Date());
+  if (!event || !said) return false;
+  const values: Record<string, unknown> = {
+    occurredAt: said.at.toISOString(),
+    timePrecision: said.timePrecision,
+    ...(event.payload.intent === 'record_input_application'
+      ? { appliedAt: said.value }
+      : {}),
+  };
+  for (const [path, value] of Object.entries(values)) {
+    setProfileDraftField(event, path, value, source, 'confirmed', {
+      confidence: 1,
+      rawValue: text,
+    });
+  }
   return true;
 }
 

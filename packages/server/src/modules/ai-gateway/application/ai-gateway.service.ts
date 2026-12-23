@@ -12,6 +12,7 @@ import type {
   LlmAnswer,
   LlmAnswerInput,
   LlmPort,
+  OnAnswerDraft,
   RerankerPort,
   RerankInput,
   RerankResult,
@@ -43,6 +44,7 @@ export class AiGatewayService
   generateAnswer(
     input: LlmAnswerInput,
     context?: AiCallContext,
+    onDraft?: OnAnswerDraft,
   ): Promise<LlmAnswer> {
     return this.router.execute({
       useCase: 'assistant.answer',
@@ -54,7 +56,7 @@ export class AiGatewayService
             'Provider không hỗ trợ llm.answer.',
           );
         }
-        return adapter.generateAnswer(input, context);
+        return adapter.generateAnswer(input, context, onDraft);
       },
       metaOf: (result) => ({
         modelVersion: result.modelVersion,

@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { DomainError } from './domain-error.js';
 
+const logger = new Logger('HttpExceptionFilter');
+
 interface RequestLike {
   method: string;
   url: string;
@@ -69,48 +71,51 @@ function detailsOf(exception: HttpException): unknown {
   return response.details;
 }
 
+/** The error envelope every endpoint returns; unexpected faults stay vague. */
+export function toErrorBody(
+  exception: unknown,
+  path: string,
+  method = 'POST',
+): ErrorBody {
+  let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
+  let message: string | string[] = 'Internal server error';
+  let code: string | undefined;
+  let details: unknown;
+  if (exception instanceof DomainError) {
+    status = exception.httpStatus;
+    message = exception.message;
+    code = exception.code;
+    details = exception.details;
+  } else if (exception instanceof HttpException) {
+    status = exception.getStatus();
+    message = messageOf(exception);
+    code = codeOf(exception);
+    details = detailsOf(exception);
+  } else {
+    logger.error(
+      `${method} ${path} — unhandled exception`,
+      exception instanceof Error ? exception.stack : String(exception),
+    );
+  }
+  return {
+    statusCode: status,
+    error: HttpStatus[status] ?? 'Error',
+    message,
+    ...(code ? { code } : {}),
+    ...(details !== undefined ? { details } : {}),
+    path,
+    timestamp: new Date().toISOString(),
+  };
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(HttpExceptionFilter.name);
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const context = host.switchToHttp();
     const response = context.getResponse<ResponseLike>();
     const request = context.getRequest<RequestLike>();
-
-    let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message: string | string[] = 'Internal server error';
-    let code: string | undefined;
-    let details: unknown;
-
-    if (exception instanceof DomainError) {
-      status = exception.httpStatus;
-      message = exception.message;
-      code = exception.code;
-      details = exception.details;
-    } else if (exception instanceof HttpException) {
-      status = exception.getStatus();
-      message = messageOf(exception);
-      code = codeOf(exception);
-      details = detailsOf(exception);
-    } else {
-      this.logger.error(
-        `${request.method} ${request.url} — unhandled exception`,
-        exception instanceof Error ? exception.stack : String(exception),
-      );
-    }
-
-    const body: ErrorBody = {
-      statusCode: status,
-      error: HttpStatus[status] ?? 'Error',
-      message,
-      ...(code ? { code } : {}),
-      ...(details !== undefined ? { details } : {}),
-      path: request.url,
-      timestamp: new Date().toISOString(),
-    };
-
-    const statusResponse = response.status(status);
+    const body = toErrorBody(exception, request.url, request.method);
+    const statusResponse = response.status(body.statusCode);
     if (typeof statusResponse.json === 'function') {
       statusResponse.json(body);
     } else if (typeof statusResponse.send === 'function') {
