@@ -463,7 +463,7 @@ export const PROFILE_CASES: ProfileCase[] = [
     steps: [
       {
         type: 'message',
-        text: 'Hôm nay tôi trồng 1 luống cây lạ',
+        text: 'Hôm nay tôi trồng 1 luống cây lạ 10 m2',
         expect: {
           intent: 'create_crop_planting',
           kind: 'PROPOSAL',

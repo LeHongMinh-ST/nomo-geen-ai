@@ -104,7 +104,7 @@ test.describe('Offline outbox cho hội thoại /voice', () => {
 		await page.getByRole('button', { name: 'Gõ câu hỏi' }).click();
 		await page
 			.getByRole('textbox', { name: 'Câu hỏi cho trợ lý AI' })
-			.fill('Hôm nay tôi vừa trồng 1 luống rau cải');
+			.fill('Hôm nay tôi vừa trồng 1 luống rau cải 10 m2');
 		await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).first().click();
 
 		await expect(page.getByText('Chưa gửi được')).toBeVisible();

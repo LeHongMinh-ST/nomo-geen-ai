@@ -67,6 +67,7 @@ import {
   RECOMMENDED_GARDEN_FIELDS,
 } from '../domain/garden-checklist.js';
 import {
+  askedSlotFromTurns,
   type ExistingHouseholdProfile,
   type HouseholdProfileFieldFocus,
   isReviewReplyText,
@@ -75,6 +76,12 @@ import {
   sameHouseholdValue,
 } from '../domain/household-planner.js';
 import { guardPlannedCrops } from '../domain/planned-crop-guard.js';
+import {
+  deferPlantingScale,
+  PLANTING_SCALE_SLOT,
+  plantingScaleQuestion,
+  plantingScaleReply,
+} from '../domain/planting-scale.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
 import { careTaskLinkOptions } from './capture-care-task-link.js';
 import { confirmCapture } from './capture-confirm.js';
@@ -477,7 +484,18 @@ export class CaptureService {
             nextDrafts,
           )
         : [];
-    if (missing.length === 0) {
+    const scalePrompt =
+      missing.length === 0
+        ? plantingScaleQuestion(
+            nextDrafts,
+            turns.filter(
+              (turn) =>
+                turn.role === 'ASSISTANT' &&
+                asRecord(turn.extractedSlots).slot === PLANTING_SCALE_SLOT,
+            ).length,
+          )
+        : null;
+    if (missing.length === 0 && !scalePrompt) {
       const prompt = describeDrafts(nextDrafts);
       if (session.state !== 'CONFIRMING') {
         assertTransition(session.state, 'CONFIRMING');
@@ -511,7 +529,8 @@ export class CaptureService {
         existingFarm,
       );
     }
-    const missingPrompt = askForMissingSlot(missing, options);
+    const missingPrompt = scalePrompt ?? askForMissingSlot(missing, options);
+    const slot = scalePrompt ? PLANTING_SCALE_SLOT : missing[0];
     const assistantQuestion =
       missing[0] === 'plannedStart'
         ? plannedStartQuestion(nextDrafts)
@@ -541,7 +560,7 @@ export class CaptureService {
       assistantQuestion,
       missingPrompt.options,
       existingHousehold.displayName,
-      missing[0] ? { slot: missing[0] } : undefined,
+      slot ? { slot } : undefined,
     );
     return this.presentSession(
       actor.householdId,
@@ -838,6 +857,26 @@ export class CaptureService {
     return { sessionId: current.id };
   }
 
+  /** Whether a sentence only gives the size of the planting being declared. */
+  async tellsPlantingScale(
+    actor: { householdId: string },
+    sessionId: string,
+    text: string,
+  ): Promise<boolean> {
+    await this.requireSession(actor, sessionId);
+    const [turns, drafts] = await Promise.all([
+      this.repo.listTurns(sessionId),
+      this.repo.listDrafts(sessionId),
+    ]);
+    return (
+      plantingScaleReply(
+        draftsToInputs(drafts),
+        text,
+        askedSlotFromTurns(turns) === PLANTING_SCALE_SLOT,
+      ) !== null
+    );
+  }
+
   async getSession(actor: { householdId: string }, sessionId: string) {
     const session = await this.requireSession(actor, sessionId);
     const current = await this.expireIfNeeded(session);
@@ -986,7 +1025,11 @@ export class CaptureService {
       ) {
         changed = true;
       }
-      if (markSlotDeferred(nextDrafts, target, rawText)) {
+      if (
+        (target === PLANTING_SCALE_SLOT &&
+          deferPlantingScale(nextDrafts, rawText)) ||
+        markSlotDeferred(nextDrafts, target, rawText)
+      ) {
         changed = true;
       }
       refreshMissingRequired(nextDrafts, existingHousehold);
@@ -1059,7 +1102,12 @@ export class CaptureService {
         reviewRequested = true;
         if (isReviewReplyText(text)) skipHandled = true;
       }
-      if (!skipHandled && askedSlot && isSoftDeferReplyText(text)) {
+      if (
+        !skipHandled &&
+        askedSlot &&
+        (isSoftDeferReplyText(text) ||
+          (askedSlot === PLANTING_SCALE_SLOT && isReviewReplyText(text)))
+      ) {
         deferSlot(askedSlot, text);
         skipHandled = true;
       }
@@ -1144,10 +1192,16 @@ export class CaptureService {
         // Fill the awaiting draft first when this is a clarification reply.
         // Only start replacing it with a new intent if the reply did not apply.
         // An edit command names its own target; it is not an answer to another draft.
-        // "Không phải, 30 m²" at the card fixes the draft being shown.
+        // "Không phải, 30 m²" at the card fixes the draft being shown, and
+        // "20 m², khoảng 30 con" completes the herd being declared.
         const startsEdit =
           !hasHouseholdDraft &&
           !(session.state === 'CONFIRMING' && isCorrection(text)) &&
+          !plantingScaleReply(
+            nextDrafts,
+            text,
+            askedSlot === PLANTING_SCALE_SLOT,
+          ) &&
           safe.some(
             (item) =>
               isEditIntent(item.intent) && !existingIntents.has(item.intent),

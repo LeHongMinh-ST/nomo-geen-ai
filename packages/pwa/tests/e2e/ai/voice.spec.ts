@@ -186,8 +186,10 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 			kind: string;
 			captureSessionId?: string;
 		};
-		expect(assistantBody.kind).toBe('PROPOSAL');
+		expect(assistantBody.kind).toBe('CLARIFY');
 		expect(assistantBody.captureSessionId).toBeTruthy();
+		await expect(page.getByText(/rộng khoảng bao nhiêu mét vuông/).first()).toBeVisible();
+		await page.getByRole('button', { name: '~10 m²' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible({
 			timeout: 15_000,
@@ -232,9 +234,19 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 			.toBe(true);
 	});
 
+	test('bấm mic trong hội thoại hiện rõ đang nghe rồi dừng để gửi', async ({ page }) => {
+		await openVoiceAssistant(page);
+		await sendAssistantMessage(page, 'Hôm nay tôi trồng 1 luống cải ngọt');
+		await page.getByRole('button', { name: 'Nói bằng giọng nói' }).click();
+		const status = page.getByRole('status').filter({ hasText: 'Đang nghe bạn nói…' });
+		await expect(status).toBeInViewport({ ratio: 1 });
+		await page.getByRole('button', { name: 'Dừng và gửi' }).click();
+		await expect(status).toBeHidden();
+	});
+
 	test('chữ + chip tạo đề xuất có nguồn, sửa trường rồi lưu', async ({ page, authSession }) => {
 		await openVoiceAssistant(page);
-		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải');
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải 10 m2');
 		expect(first.response.status()).toBe(200);
 		expect(first.body.kind).toBe('CLARIFY');
 		const options = (first.body.clarification?.options ?? []).map((option) => option.label);
@@ -289,7 +301,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 
 	test('Hủy đề xuất không lưu dữ liệu', async ({ page, authSession }) => {
 		await openVoiceAssistant(page);
-		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải');
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải 10 m2');
 		expect(first.body.kind).toBe('CLARIFY');
 		const proposalPromise = page.waitForResponse((response) =>
 			isApiResponse(response, '/assistant/messages', 'POST'),
@@ -326,7 +338,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		}>(page.request, token, `/capture/sessions/${sessionId}/turns`, {
 			clientTurnId: 'idem-turn-1',
 			modality: 'TEXT',
-			text: 'Hôm nay trồng cải ngọt',
+			text: 'Hôm nay trồng cải ngọt 10 m2',
 		});
 		expect(turn.status).toBe(201);
 		expect(turn.body.state).toBe('CONFIRMING');

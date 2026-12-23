@@ -1253,9 +1253,16 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     const sessionId = first.captureSessionId as string;
     const beforeConfirm = await businessCounts(prisma, a.householdId);
 
-    const second = await harness.assistant.sendMessage(a.actor, {
+    const asked = await harness.assistant.sendMessage(a.actor, {
       conversationId: first.conversationId,
       text: 'cải ngọt',
+    });
+    expect(asked.kind).toBe('CLARIFY');
+    expect(asked.clarification?.question).toContain('bao nhiêu mét vuông');
+    const second = await harness.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'khoảng 10 mét',
+      modality: 'VOICE',
     });
     expect(second.kind).toBe('PROPOSAL');
     expect(second.captureSessionId).toBe(sessionId);
@@ -1277,7 +1284,73 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     const messages = await prisma.conversationMessage.findMany({
       where: { conversationId: first.conversationId },
     });
-    expect(messages).toHaveLength(4);
+    expect(messages).toHaveLength(6);
+  });
+
+  it('completes a new herd by asking, never by guessing a recorded unit', async () => {
+    const a = await seedHousehold({ displayName: 'Hộ gà' });
+    await seedGarden(a.householdId);
+    const plan = vi.fn();
+    const planned = createHarness(prisma, {
+      plan,
+    } as unknown as ToolPlannerPort);
+    planned.extractSpy.mockResolvedValue({
+      mode: 'LOG',
+      confidence: 0.95,
+      items: [
+        {
+          intent: 'create_crop_planting',
+          slots: { speciesLabel: 'gà', domain: 'LIVESTOCK' },
+          confidence: 0.95,
+          rawQuote: 'Tôi muốn khai báo một đàn gà tôi vừa mua hôm nay',
+        },
+      ],
+      modelVersion: 'test',
+      promptVersion: 'test',
+    });
+    plan.mockRejectedValueOnce(
+      serviceUnavailable('AI_TIMEOUT', 'planner quá giờ'),
+    );
+    const first = await planned.assistant.sendMessage(a.actor, {
+      text: 'Tôi muốn khai báo một đàn gà tôi vừa mua hôm nay',
+      modality: 'VOICE',
+    });
+    expect(first.kind).toBe('CLARIFY');
+    expect(first.clarification?.question).toMatch(
+      /bao nhiêu con gà, và Chuồng Gà rộng/,
+    );
+
+    const count = await planned.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'khoảng 30 con',
+      modality: 'VOICE',
+    });
+    expect(count.clarification?.question).toBe(
+      'Chuồng Gà rộng khoảng bao nhiêu mét vuông?',
+    );
+    const later = await planned.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      choice: { value: 'defer', label: 'Để sau' },
+    });
+    expect(later.kind).toBe('PROPOSAL');
+
+    // Said at the card, with nothing asked: still the herd on screen.
+    const told = await planned.assistant.sendMessage(a.actor, {
+      conversationId: first.conversationId,
+      text: 'Diện tích là 20 mét vuông khoảng 35 con',
+      modality: 'VOICE',
+    });
+    expect(told.kind).toBe('PROPOSAL');
+    expect(told.captureSessionId).toBe(first.captureSessionId);
+    expect(plan).toHaveBeenCalledTimes(1);
+    const drafts = await prisma.entityDraft.findMany({
+      where: { sessionId: first.captureSessionId as string },
+    });
+    expect(drafts).toHaveLength(3);
+    const payloadOf = (type: string) =>
+      drafts.find((draft) => draft.entityType === type)?.payload;
+    expect(payloadOf('SITE')).toMatchObject({ areaM2: 20 });
+    expect(payloadOf('PRODUCTION_UNIT')).toMatchObject({ stockCount: 35 });
   });
 
   it('CarePlanning partial draft returns CLARIFY session and resumes with explicit captureSessionId', async () => {
@@ -1324,19 +1397,24 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     expect(drafts.length).toBeGreaterThan(0);
     expect(drafts.every((draft) => draft.status === 'DRAFT')).toBe(true);
 
-    const second = await harness.assistant.sendMessage(a.actor, {
+    const asked = await harness.assistant.sendMessage(a.actor, {
       captureSessionId: first.captureSessionId,
       text: 'cải ngọt',
+    });
+    expect(asked.kind).toBe('CLARIFY');
+    const second = await harness.assistant.sendMessage(a.actor, {
+      captureSessionId: first.captureSessionId,
+      text: 'Để sau',
     });
     expect(second.kind).toBe('PROPOSAL');
     expect(second.conversationId).toBe(first.conversationId);
     expect(second.captureSessionId).toBe(first.captureSessionId);
-    expect(second.draftVersion).toBe(2);
+    expect(second.draftVersion).toBe(3);
     expect(
       await prisma.conversationMessage.count({
         where: { conversationId: first.conversationId },
       }),
-    ).toBe(4);
+    ).toBe(6);
   });
 
   it('keeps /advisory/questions response compatible', async () => {

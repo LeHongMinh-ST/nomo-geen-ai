@@ -166,17 +166,18 @@ export function applyScaleToDrafts(
   rawQuote?: string,
   regionHint?: string,
 ): boolean {
+  let changed = false;
   const area = parseAreaFromText(rawText, regionHint);
-  if (area) {
+  const target =
+    drafts.find((draft) => draft.entityType === 'SITE') ??
+    drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT') ??
+    drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
+  if (area && target && target.payload.areaM2 !== area.value) {
     const areaM2 = area.value;
-    const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
-    const target =
-      siteDraft ??
-      drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT') ??
-      drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
-    if (!target) return false;
-    if (target.payload.areaM2 === areaM2) return false;
-    invalidateCropDependents(drafts, target, 'scale');
+    // A first area adds to "100 cây"; only a changed one makes it stale.
+    if (target.payload.areaM2 !== undefined) {
+      invalidateCropDependents(drafts, target, 'scale');
+    }
     setProfileDraftField(
       target,
       'areaM2',
@@ -185,7 +186,7 @@ export function applyScaleToDrafts(
       saidApprox(rawText, area.quote) ? 'approx' : 'confirmed',
       { confidence: 1, rawValue: rawQuote ?? rawText },
     );
-    return true;
+    changed = true;
   }
   const plants = parsePlantCountFromText(rawText);
   const planted = drafts.find(
@@ -194,7 +195,7 @@ export function applyScaleToDrafts(
       typeof draft.payload.plantCount === 'number',
   );
   if (plants && planted) {
-    if (planted.payload.plantCount === plants.value) return false;
+    if (planted.payload.plantCount === plants.value) return changed;
     setProfileDraftField(
       planted,
       'plantCount',
@@ -211,8 +212,8 @@ export function applyScaleToDrafts(
     const unitDraft = drafts.find(
       (draft) => draft.entityType === 'PRODUCTION_UNIT',
     );
-    if (!unitDraft) return false;
-    if (unitDraft.payload.stockCount === stockCount) return false;
+    if (!unitDraft) return changed;
+    if (unitDraft.payload.stockCount === stockCount) return changed;
     invalidateCropDependents(drafts, unitDraft, 'scale');
     setProfileDraftField(
       unitDraft,
@@ -224,7 +225,7 @@ export function applyScaleToDrafts(
     );
     return true;
   }
-  return false;
+  return changed;
 }
 
 export function applyStartDateFromReply(

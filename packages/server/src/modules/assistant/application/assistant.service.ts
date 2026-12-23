@@ -391,17 +391,25 @@ export class AssistantService {
       );
     }
     const pendingSlot = openCapture?.pendingSlot;
+    const tellsScale =
+      openCapture !== null &&
+      (await this.capture.tellsPlantingScale(
+        actor,
+        openCapture.sessionId,
+        text,
+      ));
     const directCapture = Boolean(
-      openCapture &&
-        pendingSlot &&
-        !input.choice &&
-        !talk &&
-        !schedule &&
-        (isSoftDeferReplyText(text) ||
-          isReviewReplyText(text) ||
-          (GARDEN_PENDING_FIELDS[pendingSlot] &&
-            !hasQuestionCue(text) &&
-            text.trim().split(/\s+/).length <= 14)),
+      tellsScale ||
+        (openCapture &&
+          pendingSlot &&
+          !input.choice &&
+          !talk &&
+          !schedule &&
+          (isSoftDeferReplyText(text) ||
+            isReviewReplyText(text) ||
+            (GARDEN_PENDING_FIELDS[pendingSlot] &&
+              !hasQuestionCue(text) &&
+              text.trim().split(/\s+/).length <= 14))),
     );
 
     if (asksForPrescription(text)) {

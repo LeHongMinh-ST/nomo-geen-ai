@@ -142,7 +142,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		page,
 	}) => {
 		await openVoiceAssistant(page);
-		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng một luống rau cải');
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng một luống rau cải 10 m2');
 		expect(first.body.kind).toBe('CLARIFY');
 		expect(first.body.clarification?.question).toContain('Cải ngọt');
 		expect(first.body.clarification?.options?.map((option) => option.label)).toContain('Cải ngọt');
@@ -244,7 +244,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		await page.getByRole('button', { name: 'Gõ câu hỏi' }).click();
 		await expect(page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý AI' })).toBeEnabled();
 
-		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải');
+		const first = await sendAssistantMessage(page, 'Hôm nay tôi vừa trồng 1 luống rau cải 10 m2');
 		expect(first.response.status()).toBe(200);
 		expect(first.body.kind).toBe('CLARIFY');
 		expect(first.body.captureSessionId).toBeTruthy();

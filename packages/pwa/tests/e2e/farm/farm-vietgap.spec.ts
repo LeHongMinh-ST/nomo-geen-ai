@@ -83,7 +83,7 @@ async function seedPlanting(
 	}>(request, token, `/capture/sessions/${session.body.sessionId}/turns`, {
 		clientTurnId: `vietgap-turn-${randomUUID()}`,
 		modality: 'TEXT',
-		text: 'Hôm nay trồng 1 luống rau cải',
+		text: 'Hôm nay trồng 1 luống rau cải 10 m2',
 	});
 	expect(turn.status).toBe(201);
 	const cabbage = turn.body.options?.find((option) => option.label === 'Cải ngọt');

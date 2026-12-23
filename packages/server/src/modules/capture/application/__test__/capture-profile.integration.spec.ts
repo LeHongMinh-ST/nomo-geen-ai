@@ -900,7 +900,7 @@ describeDb('Capture farm profile + memory integration', () => {
       unknownSession.sessionId,
       {
         modality: 'TEXT',
-        text: 'Trồng cây lạ trong vườn',
+        text: 'Trồng cây lạ trong vườn 10 m2',
       },
     );
     expect(extractMock).toHaveBeenCalledTimes(2);
@@ -999,7 +999,7 @@ describeDb('Capture farm profile + memory integration', () => {
         domain: 'LIVESTOCK',
         stockCount: 12,
         siteType: 'CHUONG',
-        text: 'Nuôi 12 con gà trong chuồng',
+        text: 'Nuôi 12 con gà trong chuồng 20 m2',
       },
       {
         speciesLabel: 'Tôm sú',
@@ -1007,7 +1007,7 @@ describeDb('Capture farm profile + memory integration', () => {
         domain: 'AQUA',
         stockCount: 300,
         siteType: 'AO',
-        text: 'Nuôi 300 con tôm sú trong ao',
+        text: 'Nuôi 300 con tôm sú trong ao 500 m2',
       },
     ] as const;
 

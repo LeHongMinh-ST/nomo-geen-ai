@@ -48,6 +48,10 @@ import {
 } from '../../domain/household-planner.js';
 import { plannedStartFromText } from '../../domain/planned-crop.js';
 import {
+  PLANTING_SCALE_SLOT,
+  plantingScaleReply,
+} from '../../domain/planting-scale.js';
+import {
   applyCareTaskChoice,
   canLinkCareTasks,
   linkCareTasks,
@@ -999,17 +1003,25 @@ export class CaptureDraftBuilder {
       ) {
         changed = true;
       }
-    } else if (
-      (askedSlot === 'productionScale' || correction) &&
-      applyScaleToDrafts(
+    } else {
+      const told = stripOptionPrefix(correctedText);
+      const reply = plantingScaleReply(
         drafts,
-        stripOptionPrefix(correctedText !== text ? correctedText : text),
-        source,
-        text,
-        areaRegion,
-      )
-    ) {
-      changed = true;
+        told,
+        askedSlot === PLANTING_SCALE_SLOT,
+      );
+      if (
+        (reply || correction) &&
+        applyScaleToDrafts(
+          reply?.drafts ?? drafts,
+          reply?.text ?? told,
+          source,
+          text,
+          areaRegion,
+        )
+      ) {
+        changed = true;
+      }
     }
     if (
       askedSlot === 'productionStart' &&

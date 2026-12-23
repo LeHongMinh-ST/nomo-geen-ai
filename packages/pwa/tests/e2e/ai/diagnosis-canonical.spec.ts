@@ -135,7 +135,7 @@ async function seedHouseholdUnit(request: APIRequestContext, token: string): Pro
 	}>(request, token, 'POST', `/capture/sessions/${session.body.sessionId}/turns`, {
 		clientTurnId: `diag-canonical-turn-${randomUUID()}`,
 		modality: 'TEXT',
-		text: 'Hôm nay trồng 1 luống rau cải',
+		text: 'Hôm nay trồng 1 luống rau cải 10 m2',
 	});
 	expect(turn.status).toBe(201);
 	const cabbage = turn.body.options?.find((option) => option.label === 'Cải ngọt');

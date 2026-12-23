@@ -45,7 +45,7 @@ async function seedCarePlanWithTodayTask(
 	}>(request, token, `/capture/sessions/${session.body.sessionId}/turns`, {
 		clientTurnId: `care-e2e-plant-${unique}`,
 		modality: 'TEXT',
-		text: 'Hôm nay tôi vừa trồng 1 luống rau cải',
+		text: 'Hôm nay tôi vừa trồng 1 luống rau cải 10 m2',
 	});
 	expect(plantingTurn.status).toBe(201);
 	const cabbage = plantingTurn.body.options?.find((option) => option.label === 'Cải ngọt');

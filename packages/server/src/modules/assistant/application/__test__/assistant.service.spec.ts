@@ -284,6 +284,7 @@ function createHarness(
     createSession,
     createProposalSession: vi.fn(),
     submitTurn,
+    tellsPlantingScale: vi.fn(async () => false),
   } as unknown as CaptureService;
 
   const contextBuilder = {

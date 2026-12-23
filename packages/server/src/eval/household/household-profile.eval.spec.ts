@@ -719,7 +719,7 @@ describe('Household profile conversation evaluation (P1/P2/P3/P5)', () => {
     expect(speciesProof?.confidence).toBeGreaterThan(0);
 
     const unknown = await world.services.assistant.sendMessage(seeded.actor, {
-      text: 'Hôm nay tôi trồng 1 luống cây lạ',
+      text: 'Hôm nay tôi trồng 1 luống cây lạ 10 m2',
       modality: 'TEXT',
     });
     expect(unknown.kind).toBe('PROPOSAL');
