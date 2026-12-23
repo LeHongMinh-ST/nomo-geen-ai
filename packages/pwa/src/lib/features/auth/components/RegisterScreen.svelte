@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { BasicCheckbox, BasicInput, Logo } from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { goto } from '$app/navigation';
@@ -86,6 +87,7 @@
 	class="ng-frame ng-frame--flow"
 	style="min-height:100dvh;background:#FFFFFF;display:flex;flex-direction:column;"
 >
+	<StatusEdge color="#EEF7FC" />
 	<svg
 		aria-hidden="true"
 		width="390"

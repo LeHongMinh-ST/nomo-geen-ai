@@ -141,9 +141,9 @@ describe('home model', () => {
 					},
 					{
 						time: '2026-12-18',
-						temperature_2m_max: 19,
-						temperature_2m_min: 15,
-						precipitation_sum: 0,
+						temperature_2m_max: 18.6,
+						temperature_2m_min: 15.2,
+						precipitation_sum: 0.7,
 					},
 				],
 			},
@@ -161,7 +161,8 @@ describe('home model', () => {
 				low: '20°',
 				rain: '4 mm',
 				rainProbability: '60%',
-				condition: 'Mưa 4 mm',
+				condition: 'Có mưa',
+				rainDetail: 'Mưa 4 mm · 60%',
 			}),
 			expect.objectContaining({
 				day: 'Thứ Sáu',
@@ -171,6 +172,7 @@ describe('home model', () => {
 				low: '15°',
 				rainProbability: '5%',
 				condition: 'Trời rét',
+				rainDetail: 'Mưa 0.7 mm · 5%',
 			}),
 		]);
 		expect(view.updatedAtLabel).toBe('07:00');

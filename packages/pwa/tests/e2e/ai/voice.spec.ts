@@ -90,7 +90,7 @@ test.describe('Home dashboard', () => {
 			'2026-12-25',
 			'2026-12-26',
 		];
-		await page.route('**/api/v1/weather/current', (route) =>
+		await page.route('**/api/v1/weather/current*', (route) =>
 			route.fulfill({
 				status: 200,
 				contentType: 'application/json',

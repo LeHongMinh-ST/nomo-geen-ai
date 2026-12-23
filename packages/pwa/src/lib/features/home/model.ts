@@ -31,6 +31,8 @@ export interface WeatherDailyForecast {
 	rain: string;
 	rainProbability: string;
 	condition: string;
+	hasRain: boolean;
+	rainDetail: string;
 	kind: 'sun' | 'rain' | 'cold';
 }
 
@@ -402,18 +404,24 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 		const { weekday, date } = dateDisplayParts(time);
 		const probability = rainProbabilityByDate.get(time.slice(0, 10));
 		const rainText = rain !== null ? `${formatNumber(rain)} mm` : '--';
-		const conditions: string[] = [];
-		if (rain !== null && rain > 0) conditions.push(`Mưa ${rainText}`);
-		if (min !== null && min < 18) conditions.push('Trời rét');
+		const hasRain = rain !== null && rain > 0;
+		const isCold = min !== null && min < 18;
+		const rainProbability = probability !== undefined ? `${Math.round(probability)}%` : '--%';
 		dailyForecast.push({
 			day: index === 0 ? 'Hôm nay' : weekday || formatDateLabel(time) || '--',
 			weekday,
 			date,
-			high: max !== null ? `${formatNumber(max)}°` : '--',
-			low: min !== null ? `${formatNumber(min)}°` : '--',
+			high: max !== null ? `${Math.round(max)}°` : '--',
+			low: min !== null ? `${Math.round(min)}°` : '--',
 			rain: rainText,
-			rainProbability: probability !== undefined ? `${Math.round(probability)}%` : '--%',
-			condition: conditions.join(' · ') || 'Khô ráo',
+			rainProbability,
+			condition: isCold ? 'Trời rét' : hasRain ? 'Có mưa' : 'Khô ráo',
+			hasRain,
+			rainDetail: hasRain
+				? `Mưa ${rainText} · ${rainProbability}`
+				: probability === 0
+					? 'Không mưa'
+					: `Khả năng mưa ${rainProbability}`,
 			kind,
 		});
 	}

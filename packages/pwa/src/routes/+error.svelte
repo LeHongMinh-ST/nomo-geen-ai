@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ButtonLink, Card, Icon } from '#lib/components';
+	import { ButtonLink, Card, Icon, StatusEdge } from '#lib/components';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
@@ -17,6 +17,7 @@
 	<meta name="description" content={title} />
 </svelte:head>
 
+<StatusEdge color="#FFFFFF" />
 <div class="app-frame flex min-h-dvh flex-col items-center justify-center bg-surface-board px-4">
 	<main class="w-full max-w-[390px]">
 		<Card

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { NgIcon } from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { historyItemFromCase } from '#lib/features/diagnosis';
 	import { api, apiErrorMessage, type DiagnosisCaseResponse } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
@@ -155,6 +156,7 @@
 </svelte:head>
 
 <div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<StatusEdge color="#F6F9F7" />
 	<header
 		style="position:absolute;left:0;right:0;top:0;z-index:5;padding:48px 12px 10px;background:#F6F9F7;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 	>

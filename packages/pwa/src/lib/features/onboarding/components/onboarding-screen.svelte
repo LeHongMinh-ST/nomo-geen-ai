@@ -2,6 +2,7 @@
 	import { cubicIn, cubicOut } from 'svelte/easing';
 	import type { TransitionConfig } from 'svelte/transition';
 	import { Button, Logo } from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { goto } from '$app/navigation';
 	import { asset, resolve } from '$app/paths';
 	import aiScan from '../assets/ai-scan.webp';
@@ -132,6 +133,7 @@
 	/>
 </svelte:head>
 
+<StatusEdge color="#EEF7FC" />
 <div class="grid min-h-dvh">
 	{#key view}
 		{#if step === 'splash'}

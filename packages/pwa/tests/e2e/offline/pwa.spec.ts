@@ -73,6 +73,41 @@ test.describe('PWA native behaviors', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('màu thanh trạng thái khớp nền mép trên của từng màn', async ({ page }) => {
+		const mismatch = async () => {
+			// Just below the 12px StatusEdge, where the screen's own background starts.
+			const png = await page.screenshot({ clip: { x: 4, y: 14, width: 1, height: 1 } });
+			return page.evaluate(async (data) => {
+				const image = new Image();
+				image.src = `data:image/png;base64,${data}`;
+				await image.decode();
+				const context = document.createElement('canvas').getContext('2d');
+				if (!context) throw new Error('Missing canvas');
+				context.drawImage(image, 0, 0);
+				const theme = document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
+				const channels = [1, 3, 5].map((i) => Number.parseInt(theme?.slice(i, i + 2) ?? '', 16));
+				const pixel = context.getImageData(0, 0, 1, 1).data;
+				return Math.max(...channels.map((value, i) => Math.abs(value - pixel[i])));
+			}, png.toString('base64'));
+		};
+		for (const path of [
+			'/home',
+			'/weather',
+			'/history',
+			'/farm',
+			'/farm?view=care',
+			'/voice',
+			'/notifications',
+			'/profile/info',
+			'/profile/settings',
+			'/profile/support',
+			'/khong-ton-tai',
+		]) {
+			await page.goto(path);
+			await expect.poll(mismatch, { message: path }).toBeLessThanOrEqual(4);
+		}
+	});
+
 	test('trang lỗi 404 dùng +error.svelte tiếng Việt', async ({ page }) => {
 		await page.goto('/khong-ton-tai');
 

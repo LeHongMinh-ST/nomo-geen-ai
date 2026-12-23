@@ -10,6 +10,7 @@
 		Skeleton,
 		Toast,
 	} from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { authState, logout } from '#lib/features/auth';
 	import { resolveLocationLabel } from '#lib/features/home';
 	import { HarvestForm, type HarvestFormValue, type VietGapUnit } from '#lib/features/safety';
@@ -387,6 +388,8 @@
 	class="ng-frame"
 	style="height: auto; min-height: 100dvh; overflow: visible; background: {view ? '#F6F9F7' : '#FFFFFF'};"
 >
+	<!-- The sky where GardenScene is cropped: the header is taller once there is a site. -->
+	<StatusEdge color={view ? '#F6F9F7' : !profile ? '#FFFFFF' : site ? '#CFE9F5' : '#D3EBF5'} />
 	<main
 		style="position: relative; padding-bottom: {view
 			? 'calc(24px + env(safe-area-inset-bottom, 0px))'

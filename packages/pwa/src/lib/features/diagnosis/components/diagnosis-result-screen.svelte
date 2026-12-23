@@ -2,6 +2,7 @@
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { onDestroy, untrack } from 'svelte';
 	import { BasicInput } from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { createReadAloud } from '#lib/features/assistant';
 	import { authState } from '#lib/features/auth';
 	import { api, apiErrorMessage } from '#lib/kernel/api';
@@ -162,6 +163,7 @@
 </svelte:head>
 
 <div class:ng-paused={!speaking} class="ng-frame" style="background:#FFFFFF;">
+	<StatusEdge color="#1C2A20" />
 	<main
 		class="ng-scroll"
 		style="position:absolute;left:0;right:0;top:0;bottom:104px;overflow-y:auto;scrollbar-width:none;box-sizing:border-box;"

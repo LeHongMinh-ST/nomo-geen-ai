@@ -1,10 +1,16 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goBack } from '#lib/kernel/navigation/app-navigation';
 	import { homeCopy } from '../constants';
-	import { weatherLocationPresentation, weatherViewModel, weatherWarning } from '../model';
+	import {
+		type WeatherDailyForecast,
+		weatherLocationPresentation,
+		weatherViewModel,
+		weatherWarning,
+	} from '../model';
 	import { placeNameQueryOptions, weatherPositionQueryOptions, weatherQueryLocation, weatherQueryOptions } from '../queries';
 
 	const household = $derived(authState.session?.household);
@@ -28,6 +34,11 @@
 	const loading = $derived(weatherQuery.isPending);
 	const banner = $derived(weatherWarning(weather));
 	const today = $derived(weather?.daily[0] ?? null);
+	const sourceLine = $derived(
+		[weather?.updatedAtLabel && `Cập nhật ${weather.updatedAtLabel}`, weather?.sourceLabel]
+			.filter(Boolean)
+			.join(' · '),
+	);
 </script>
 
 <svelte:head>
@@ -35,7 +46,42 @@
 	<meta name="description" content="Dự báo thời tiết 7 ngày cho khu vườn của bạn." />
 </svelte:head>
 
+{#snippet dayIcon(day: WeatherDailyForecast)}
+	<svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none">
+		{#if day.hasRain}
+			<path
+				d="M8.5 17.5a5 5 0 0 1 .6-9.9 6.6 6.6 0 0 1 12.6 2 4 4 0 0 1-.5 7.9z"
+				fill="#B9D9EE"
+			/>
+			<path
+				d="M10 20.5l-1 3M14.5 20.5l-1 3M19 20.5l-1 3"
+				stroke="#0A6FC2"
+				stroke-width="1.8"
+				stroke-linecap="round"
+			/>
+		{:else if day.kind === 'cold'}
+			<path
+				d="M11 15.6V6.5a3 3 0 0 1 6 0v9.1a5.2 5.2 0 1 1-6 0z"
+				fill="#E3F0F8"
+				stroke="#4C93BF"
+				stroke-width="1.6"
+			/>
+			<circle cx="14" cy="20" r="2.6" fill="#4C93BF" />
+			<path d="M14 20v-5" stroke="#4C93BF" stroke-width="1.8" stroke-linecap="round" />
+		{:else}
+			<circle cx="14" cy="14" r="5.5" fill="#F5A623" />
+			<path
+				d="M14 3.5v2M14 22.5v2M3.5 14h2M22.5 14h2M6.6 6.6 8 8M20 20l1.4 1.4M6.6 21.4 8 20M20 8l1.4-1.4"
+				stroke="#F5A623"
+				stroke-width="1.8"
+				stroke-linecap="round"
+			/>
+		{/if}
+	</svg>
+{/snippet}
+
 <div class="ng-frame" style="background:#F6F9F7;color:#10261A;">
+	<StatusEdge color="#F6F9F7" />
 	<header
 		style="position:absolute;left:0;right:0;top:0;z-index:5;padding:48px 12px 10px;background:#F6F9F7;display:flex;align-items:center;gap:8px;box-sizing:border-box;"
 	>
@@ -130,7 +176,9 @@
 							d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0 M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
 						/>
 					</svg>
-					{locationPresentation.label}{#if today?.weekday} · {today.weekday} {today.date}{/if}
+					{today?.weekday
+						? `${locationPresentation.label} · ${today.weekday} ${today.date}`
+						: locationPresentation.label}
 				</span>
 				<div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
 					<svg aria-hidden="true" width="64" height="64" viewBox="0 0 40 40" style="flex-shrink:0;">
@@ -143,7 +191,7 @@
 					<span style="display:flex;flex-direction:column;min-width:0;">
 						<b style="font-size:44px;line-height:50px;font-weight:500;">{weather.temp}</b>
 						<span style="font-size:15px;line-height:normal;color:#3F5560;">
-							{weather.summary}{#if today} · cao {today.high} · thấp {today.low}{/if}
+							{today ? `Hôm nay cao ${today.high} · thấp ${today.low}` : weather.summary}
 						</span>
 					</span>
 				</div>
@@ -199,26 +247,31 @@
 					{#each weather.daily as day, index (day.date || day.day)}
 						<div
 							data-testid="forecast-day"
-							style="display:grid;grid-template-columns:78px 46px 70px 1fr;align-items:center;gap:6px;min-height:60px;border-bottom:{index ===
+							style="display:grid;grid-template-columns:68px 28px minmax(0, 1fr) auto;align-items:center;gap:8px;min-height:64px;border-bottom:{index ===
 							weather.daily.length - 1
 								? '0'
 								: '1px solid #EEF3EF'};"
 						>
-							<span style="display:flex;flex-direction:column;">
-								<b style="font-size:15px;line-height:normal;font-weight:600;">{day.day}</b>
-								<span style="font-size:13px;line-height:normal;color:#5F6F66;">{day.date}</span>
+							<span style="display:flex;flex-direction:column;gap:2px;">
+								<b style="font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;"
+									>{day.day}</b
+								>
+								<span style="font-size:13px;line-height:17px;color:#5F6F66;">{day.date}</span>
 							</span>
-							<span style="font-size:14px;line-height:normal;font-weight:600;color:#0A6FC2;">
-								{day.rainProbability}
-							</span>
-							<span style="font-size:16px;line-height:normal;white-space:nowrap;">
-								<b style="font-weight:600;">{day.high}</b>
-								<span style="color:#8A988F;"> {day.low}</span>
+							{@render dayIcon(day)}
+							<span style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+								<span style="font-size:15px;line-height:20px;">{day.condition}</span>
+								<span
+									style="font-size:13px;line-height:17px;color:{day.hasRain ? '#0A6FC2' : '#5F6F66'};"
+								>
+									{day.rainDetail}
+								</span>
 							</span>
 							<span
-								style="font-size:14px;line-height:19px;color:#3F5560;text-align:right;"
+								style="display:flex;gap:6px;font-size:17px;line-height:22px;font-variant-numeric:tabular-nums;white-space:nowrap;"
 							>
-								{day.condition}
+								<b style="min-width:27px;text-align:right;font-weight:600;">{day.high}</b>
+								<span style="min-width:27px;text-align:right;color:#6B7A71;">{day.low}</span>
 							</span>
 						</div>
 					{/each}
@@ -248,8 +301,10 @@
 						d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"
 					/>
 				</svg>
-				AI gợi ý việc vườn theo dự báo{#if weather.updatedAtLabel} · cập nhật {weather.updatedAtLabel}{/if}{#if weather.sourceLabel}
-					· {weather.sourceLabel}{/if}
+				<span style="display:flex;flex-direction:column;gap:2px;">
+					<span>AI gợi ý việc vườn theo dự báo</span>
+					<span>{sourceLine}</span>
+				</span>
 			</p>
 		{/if}
 	</main>

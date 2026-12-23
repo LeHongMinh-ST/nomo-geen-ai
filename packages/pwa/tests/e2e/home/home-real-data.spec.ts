@@ -80,7 +80,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			provinceCode: '01',
 			communeCode: '00004',
 		});
-		await page.route('**/api/v1/weather/current', (route) =>
+		await page.route('**/api/v1/weather/current*', (route) =>
 			route.fulfill({
 				status: 200,
 				contentType: 'application/json',

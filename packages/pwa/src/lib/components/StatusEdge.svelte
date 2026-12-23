@@ -4,6 +4,12 @@
 	}
 
 	let { color }: Props = $props();
+
+	// The installed app draws the status bar as its own strip in the theme color,
+	// so it has to follow the color at the top of the screen on show.
+	$effect(() => {
+		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+	});
 </script>
 
 <div aria-hidden="true" class="ng-status-edge" style="background-color:{color};"></div>

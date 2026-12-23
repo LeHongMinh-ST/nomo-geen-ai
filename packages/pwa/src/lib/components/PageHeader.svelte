@@ -4,6 +4,7 @@
 	import { goBackTo, goBack as navigateBack } from '#lib/kernel/navigation/app-navigation';
 	import { cn } from '#lib/utils/cn';
 	import Icon from './Icon.svelte';
+	import StatusEdge from './StatusEdge.svelte';
 
 	interface Props {
 		title?: string;
@@ -42,6 +43,7 @@
 	const hasAction = $derived(Boolean(actionIcon || actionLabel));
 </script>
 
+<StatusEdge color="#EEF7FC" />
 <header
 	class={cn('sticky top-0 z-30', className)}
 	style="padding:max(48px, env(safe-area-inset-top, 0px)) 12px 10px;background:linear-gradient(180deg, #EEF7FC 0%, #F6F9F7 100%);display:flex;flex-direction:column;gap:8px;"

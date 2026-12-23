@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { BasicInput, Logo } from '#lib/components';
+	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { apiErrorMessage } from '#lib/kernel/api';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -68,6 +69,7 @@
 </svelte:head>
 
 <div class="ng-frame login-screen">
+	<StatusEdge color="#EEF7FC" />
 	<div class="login-hero">
 		<svg
 			aria-hidden="true"
