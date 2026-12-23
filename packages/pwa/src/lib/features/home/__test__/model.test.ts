@@ -175,7 +175,6 @@ describe('home model', () => {
 				rainDetail: 'Mưa 0.7 mm · 5%',
 			}),
 		]);
-		expect(view.updatedAtLabel).toBe('07:00');
 	});
 
 	it('maps weather impacts generic and per-unit groups with fallback labels', () => {

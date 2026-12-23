@@ -148,8 +148,6 @@ test.describe('Home dashboard', () => {
 		await expect(second).toContainText('Trời rét');
 		await expect(page.getByTestId('forecast-day').last()).toContainText('Thứ Bảy');
 		await expect(page.getByTestId('forecast-day').last()).toContainText('26/12');
-		await expect(page.getByText(/07:00/)).toBeVisible();
-		await expect(page.getByText(/Open-Meteo/)).toBeVisible();
 	});
 });
 

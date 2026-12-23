@@ -52,7 +52,6 @@ test.describe('Home giao diện cũ, điều hướng và ai entry', () => {
 		} else {
 			await expect(page.getByText('Chưa có dự báo 7 ngày.')).toBeVisible();
 		}
-		await expect(page.getByText(/theo dự báo/)).toBeVisible();
 
 		await page.goto('/home');
 		await page.getByRole('button', { name: 'Hồ sơ vườn' }).click();

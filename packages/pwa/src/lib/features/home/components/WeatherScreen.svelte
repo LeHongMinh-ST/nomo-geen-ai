@@ -36,11 +36,6 @@
 	const loading = $derived(weatherQuery.isPending);
 	const banner = $derived(weatherWarning(weather));
 	const today = $derived(weather?.daily[0] ?? null);
-	const sourceLine = $derived(
-		[weather?.updatedAtLabel && `Cập nhật ${weather.updatedAtLabel}`, weather?.sourceLabel]
-			.filter(Boolean)
-			.join(' · '),
-	);
 </script>
 
 <svelte:head>
@@ -284,31 +279,6 @@
 					</div>
 				{/if}
 			</section>
-
-			<p
-				style="margin:12px 4px 0;display:flex;gap:6px;align-items:center;font-size:13px;line-height:normal;color:#5F6F66;"
-			>
-				<svg
-					aria-hidden="true"
-					width="14"
-					height="14"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="#5F6F66"
-					stroke-width="1.8"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					style="flex-shrink:0;"
-				>
-					<path
-						d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"
-					/>
-				</svg>
-				<span style="display:flex;flex-direction:column;gap:2px;">
-					<span>AI gợi ý việc vườn theo dự báo</span>
-					<span>{sourceLine}</span>
-				</span>
-			</p>
 		{/if}
 	</main>
 </div>

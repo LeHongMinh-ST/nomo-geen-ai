@@ -84,8 +84,6 @@ export interface WeatherView {
 	unitImpactGroups: WeatherUnitImpactGroup[];
 	affectedUnitCount: number;
 	missingDataNote: string | null;
-	updatedAtLabel: string;
-	sourceLabel: string;
 }
 
 export type CareGroupKey = 'today' | 'tomorrow' | 'overdue';
@@ -224,29 +222,6 @@ function dateDisplayParts(value: string): { weekday: string; date: string } {
 	return { weekday, date: `${match[3]}/${match[2]}` };
 }
 
-function weatherSourceLabel(source: string): string {
-	switch (source.toLowerCase()) {
-		case 'open-meteo':
-			return 'Open-Meteo';
-		case 'local-weather':
-			return 'NomoGreen';
-		default:
-			return source;
-	}
-}
-
-function updateTimeLabel(value: string | undefined): string {
-	if (!value) return '';
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
-	return new Intl.DateTimeFormat('vi-VN', {
-		timeZone: 'Asia/Ho_Chi_Minh',
-		hour: '2-digit',
-		minute: '2-digit',
-		hour12: false,
-	}).format(date);
-}
-
 export function weatherImpactSeverityLabel(severity: string): string {
 	const normalized = severity.trim().toUpperCase();
 	return weatherImpactSeverityLabels[normalized] ?? severity;
@@ -331,8 +306,6 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 			alerts,
 			primaryAlert: alerts[0] ?? null,
 			...impactView,
-			updatedAtLabel: '',
-			sourceLabel: '',
 		};
 	}
 
@@ -439,8 +412,6 @@ export function weatherViewModel(response: WeatherCurrentResponse): WeatherView 
 		alerts,
 		primaryAlert: alerts[0] ?? null,
 		...impactView,
-		updatedAtLabel: updateTimeLabel(snapshot.observedAt || snapshot.fetchedAt),
-		sourceLabel: source ? weatherSourceLabel(source) : '',
 	};
 }
 
