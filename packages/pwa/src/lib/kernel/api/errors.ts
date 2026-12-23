@@ -96,7 +96,14 @@ function uiMessageFor(code: string | undefined, backendMessage: unknown, status 
 			.join(' ');
 		if (joined) return joined;
 	}
-	if (typeof backendMessage === 'string' && backendMessage.trim()) return backendMessage;
+	// The server's catch-all for unexpected faults is English and says nothing useful.
+	if (
+		typeof backendMessage === 'string' &&
+		backendMessage.trim() &&
+		backendMessage !== 'Internal server error'
+	) {
+		return backendMessage;
+	}
 	if (status > 0) return statusMessage(status);
 	return CODE_MESSAGES.VALIDATION_FAILED;
 }

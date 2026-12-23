@@ -104,8 +104,15 @@
 		if (!settings.notifications.enabled) return;
 		void syncPushSubscription().then((synced) => {
 			if (synced) pushState = 'granted';
+			else if (navigator.onLine) pushState = unregisteredPushState();
 		});
 	});
+
+	/** Allowed by the phone but not saved on the server is still off: offer the button again. */
+	function unregisteredPushState(): PushPermissionState {
+		const permission = currentPushPermissionState();
+		return permission === 'granted' ? 'default' : permission;
+	}
 
 	async function enablePush(): Promise<void> {
 		if (pushBusy) return;
@@ -116,7 +123,7 @@
 			pushState = result.state;
 		} catch (error) {
 			pushError = apiErrorMessage(error);
-			pushState = currentPushPermissionState();
+			pushState = unregisteredPushState();
 		} finally {
 			pushBusy = false;
 		}

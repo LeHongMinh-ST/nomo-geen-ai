@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '#lib/features/auth';
 import { api } from '#lib/kernel/api';
+import { apiErrorFromBody } from '#lib/kernel/api/errors';
 import SettingsScreen from '../components/settings-screen.svelte';
 
 const VAPID_PUBLIC_KEY =
@@ -98,5 +99,33 @@ describe('Profile settings Web Push', () => {
 			}),
 		);
 		expect(await findByText('Thông báo đã được bật')).toBeTruthy();
+	});
+
+	it('stays off and offers the button again when the server cannot save the device', async () => {
+		vi.mocked(api.subscribePush).mockRejectedValueOnce(
+			apiErrorFromBody({ message: 'Internal server error' }, 500),
+		);
+		vi.mocked(Notification.requestPermission).mockImplementation(async () => {
+			vi.stubGlobal('Notification', { permission: 'granted' });
+			return 'granted';
+		});
+		const { getByRole, findByText, queryByText } = render(SettingsScreen);
+
+		await fireEvent.click(getByRole('button', { name: 'Bật thông báo' }));
+		expect(await findByText('Máy chủ đang gặp sự cố. Vui lòng thử lại sau.')).toBeTruthy();
+		expect(queryByText('Thông báo đã được bật')).toBeNull();
+
+		await fireEvent.click(getByRole('button', { name: 'Bật thông báo' }));
+		expect(await findByText('Thông báo đã được bật')).toBeTruthy();
+	});
+
+	it('does not claim to be on when reopened with a device the server does not know', async () => {
+		vi.stubGlobal('Notification', { permission: 'granted' });
+		vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+		vi.mocked(api.subscribePush).mockRejectedValue(new Error('down'));
+		const { findByRole, queryByText } = render(SettingsScreen);
+
+		expect(await findByRole('button', { name: 'Bật thông báo' })).toBeTruthy();
+		expect(queryByText('Thông báo đã được bật')).toBeNull();
 	});
 });
