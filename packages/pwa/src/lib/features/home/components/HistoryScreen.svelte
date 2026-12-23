@@ -272,14 +272,14 @@
 								</span>
 							{/if}
 						</span>
-						<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+						<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;">
 							<b style="font-size:16px;line-height:22px;font-weight:600;">{item.title}</b>
 							<span style="font-size:13px;line-height:18px;color:#5F6F66;">{item.desc}</span>
-						</span>
-						<span
-							style="height:26px;padding:0 10px;border-radius:999px;background:{item.statusBg};color:{item.statusColor};font-size:12px;line-height:normal;font-weight:600;display:flex;align-items:center;white-space:nowrap;flex-shrink:0;"
-						>
-							{item.status}
+							<span
+								style="height:26px;padding:0 10px;border-radius:999px;background:{item.statusBg};color:{item.statusColor};font-size:12px;line-height:normal;font-weight:600;display:flex;align-items:center;white-space:nowrap;max-width:100%;"
+							>
+								{item.status}
+							</span>
 						</span>
 					</button>
 				{/each}
@@ -287,3 +287,10 @@
 		{/if}
 	</main>
 </div>
+
+<style>
+	/* Long lists must scroll, not squeeze the filter tabs and cards. */
+	main > * {
+		flex-shrink: 0;
+	}
+</style>
