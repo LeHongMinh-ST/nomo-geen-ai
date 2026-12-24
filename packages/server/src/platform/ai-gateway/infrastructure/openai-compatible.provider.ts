@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import sharp from 'sharp';
 import { z } from 'zod';
 import {
   serviceUnavailable,
@@ -31,6 +32,8 @@ import {
   type VisionAnalysisInput,
   type VisionAnalysisResult,
   type WebCitation,
+  type WebImageSearchInput,
+  type WebImageSearchResult,
 } from '../domain/ai.ports.js';
 import type {
   AiCallContext,
@@ -197,6 +200,11 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
     return null;
   }
 
+  /** Web tools for the separate image-search call; null when unsupported. */
+  protected imageWebSearchOptions(): Record<string, unknown> | null {
+    return null;
+  }
+
   async generateAnswer(
     input: LlmAnswerInput,
     _context?: AiCallContext,
@@ -292,6 +300,81 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
       citedKnowledgeIds: answer.citedKnowledgeIds,
     });
     return answer;
+  }
+
+  async webImageSearch(
+    input: WebImageSearchInput,
+    _context?: AiCallContext,
+  ): Promise<WebImageSearchResult> {
+    const options = this.imageWebSearchOptions();
+    if (!options) {
+      throw serviceUnavailable(
+        'AI_CAPABILITY_UNSUPPORTED',
+        'Provider không hỗ trợ tìm kiếm ảnh trên web.',
+      );
+    }
+    const images = await Promise.all(
+      input.images.slice(0, 4).map(async (image) => {
+        const clean = await sharp(image.data, { failOn: 'error' })
+          .rotate()
+          .resize({
+            width: 1024,
+            height: 1024,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: 82 })
+          .toBuffer();
+        return `data:image/jpeg;base64,${clean.toString('base64')}`;
+      }),
+    );
+    if (images.length === 0) {
+      throw unprocessable(
+        'AI_INPUT_UNSUPPORTED',
+        'Cần ít nhất một ảnh để tìm kiếm trên web.',
+      );
+    }
+    const prompt = openAiSystemPrompts.visionWebSearch;
+    const response = await this.chat({
+      model: this.visionModelName(),
+      ...options,
+      messages: [
+        { role: 'system', content: prompt.text },
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: 'Quan sát ảnh và gợi ý loài cây/con cũng như dấu hiệu bệnh nếu thật sự thấy trong ảnh.',
+            },
+            ...images.map((url) => ({
+              type: 'image_url',
+              image_url: { url },
+            })),
+          ],
+        },
+      ],
+    });
+    const text = readContent(response)
+      .split('\n')
+      .map((line) =>
+        line
+          .replace(/\s+/g, ' ')
+          .replace(/ +([.,!?;:])/g, '$1')
+          .trim(),
+      )
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    return {
+      text,
+      citations: readWebCitations(response, { includeImageResults: true }),
+      modelVersion: response.model ?? this.visionModelName(),
+      promptVersion: prompt.version,
+      provider: this.providerName(),
+      ...(this.profile?.id ? { providerId: this.profile.id } : {}),
+      usage: readUsage(response),
+    };
   }
 
   async extract(
@@ -729,7 +812,7 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
     );
   }
 
-  private visionModelName(): string {
+  protected visionModelName(): string {
     return (
       this.profile?.visionModel ??
       this.profile?.model ??
@@ -942,11 +1025,16 @@ function readContent(response: ChatResponse): string {
   return content;
 }
 
-function readWebCitations(response: ChatResponse): WebCitation[] {
+function readWebCitations(
+  response: ChatResponse,
+  options: { includeImageResults?: boolean } = {},
+): WebCitation[] {
   const byUrl = new Map<string, WebCitation>();
-  const visit = (value: unknown): void => {
+  const visit = (value: unknown, fallbackTitle?: string): void => {
     if (Array.isArray(value)) {
-      value.forEach(visit);
+      value.forEach((item) => {
+        visit(item, fallbackTitle);
+      });
       return;
     }
     if (!value || typeof value !== 'object') return;
@@ -962,7 +1050,8 @@ function readWebCitations(response: ChatResponse): WebCitation[] {
           : undefined;
     if (url && /^https?:\/\//i.test(url)) {
       const title =
-        typeof record.title === 'string' && record.title.trim()
+        fallbackTitle ??
+        (typeof record.title === 'string' && record.title.trim()
           ? record.title.trim()
           : typeof record.url_citation === 'object' &&
               record.url_citation !== null &&
@@ -971,14 +1060,18 @@ function readWebCitations(response: ChatResponse): WebCitation[] {
             ? String(
                 (record.url_citation as Record<string, unknown>).title,
               ).trim()
-            : url;
+            : url);
       byUrl.set(url, { url, title: title || url });
     }
     for (const child of Object.values(record)) {
-      if (child && typeof child === 'object') visit(child);
+      if (child && typeof child === 'object') visit(child, fallbackTitle);
     }
   };
   visit(response.choices?.[0]?.message?.annotations);
+  const message = response.choices?.[0]?.message;
+  if (options.includeImageResults && byUrl.size === 0) {
+    visit(message?.server_tool_calls, 'Trang có ảnh tương tự');
+  }
   return [...byUrl.values()];
 }
 

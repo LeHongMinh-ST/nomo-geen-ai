@@ -27,6 +27,14 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     return { thinking: { type: 'enabled' } };
   }
 
+  /** Ảnh dùng thinking disabled theo tài liệu DeepSeek. */
+  protected override imageWebSearchOptions(): Record<string, unknown> | null {
+    return {
+      thinking: { type: 'disabled' },
+      tools: [{ type: 'deepseek_web_search' }],
+    };
+  }
+
   /**
    * Web search cần thinking enabled để model chắc chắn gọi tool.
    * Keep the flag opt-in so existing deployments do not silently call the web.

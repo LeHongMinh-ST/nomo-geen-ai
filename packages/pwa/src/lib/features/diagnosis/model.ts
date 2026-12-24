@@ -153,6 +153,10 @@ export interface RetakeView {
 	guidance: string;
 	button: string;
 	observation?: { seen: string; possibleCauses: string[] };
+	webSuggestion?: {
+		text: string;
+		citations: Array<{ title: string; url: string }>;
+	};
 }
 
 /** Only a blurry photo asks for a retake; the other reasons say what was wrong instead. */
@@ -187,6 +191,7 @@ export function retakeViewForCase(diagnosisCase: DiagnosisCaseResponse): RetakeV
 		guidance: guidance || fallbackGuidance,
 		button: copy.otherPhotoButton,
 		...(quality?.observation ? { observation: quality.observation } : {}),
+		...(quality?.webSuggestion ? { webSuggestion: quality.webSuggestion } : {}),
 	};
 }
 

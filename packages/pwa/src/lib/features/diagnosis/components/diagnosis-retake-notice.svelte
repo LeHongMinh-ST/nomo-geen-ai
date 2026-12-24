@@ -3,6 +3,7 @@
 	import { Icon } from '#lib/components';
 	import type { RetakeView } from '../model';
 	import DiagnosisObservation from './diagnosis-observation.svelte';
+	import DiagnosisWebSuggestion from './diagnosis-web-suggestion.svelte';
 
 	interface Props {
 		retake: RetakeView;
@@ -29,6 +30,9 @@
 	</div>
 	{#if retake.observation}
 		<DiagnosisObservation observation={retake.observation} />
+	{/if}
+	{#if retake.webSuggestion}
+		<DiagnosisWebSuggestion suggestion={retake.webSuggestion} />
 	{/if}
 	{@render actions()}
 </article>

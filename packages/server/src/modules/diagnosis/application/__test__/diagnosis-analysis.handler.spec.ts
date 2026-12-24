@@ -1,7 +1,12 @@
+import { ConfigService } from '@nestjs/config';
 import type { DiagnosisCase, PestDiseaseProfile } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { VisionAnalyzerPort } from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import type {
+  LlmPort,
+  VisionAnalyzerPort,
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type { MediaService } from '../../../../platform/media-assets/application/media.service.js';
+import type { QuotaService } from '../../../billing/application/quota.service.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
 import { DEFAULT_CONFIDENCE_POLICY } from '../../domain/diagnosis.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
@@ -54,6 +59,9 @@ function makeHarness(
       dataCompleteness: number;
       policyVersion: string;
     };
+    webSearchEnabled?: boolean;
+    llm?: Pick<LlmPort, 'webImageSearch'>;
+    quota?: Pick<QuotaService, 'refund'>;
   } = {},
 ) {
   const caseRecord = options.caseRecord ?? diagnosisCase;
@@ -112,8 +120,21 @@ function makeHarness(
     handlers,
     confidencePolicy,
     safety,
+    options.quota as never,
+    options.llm as never,
+    new ConfigService({
+      DIAGNOSIS_WEB_SEARCH_ENABLED: options.webSearchEnabled ? 'true' : 'false',
+    }),
   );
-  return { handler, repo, vision, safety };
+  return {
+    handler,
+    repo,
+    vision,
+    safety,
+    prisma,
+    quota: options.quota,
+    llm: options.llm,
+  };
 }
 
 describe('DiagnosisAnalysisHandler', () => {
@@ -537,5 +558,273 @@ describe('DiagnosisAnalysisHandler', () => {
         },
       },
     });
+  });
+
+  it('adds a sanitized web suggestion outside the transaction and still refunds the scan', async () => {
+    const webImageSearch = vi.fn(async () => ({
+      text: 'Có thể là cây cà chua. Phun Ridomil 20 ml cho cây. Chắc chắn 90%. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+      citations: [{ title: 'Nguồn tin', url: 'https://example.com/ca-chua' }],
+      modelVersion: 'deepseek-flash',
+      promptVersion: 'vision-web-search.v1',
+    }));
+    const refund = vi.fn(async () => undefined);
+    const { handler, repo, llm, quota, prisma } = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        photoIssue: 'OUT_OF_CATALOG',
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v4',
+      },
+      {
+        webSearchEnabled: true,
+        llm: { webImageSearch },
+        quota: { refund },
+      },
+    );
+
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+
+    expect(llm?.webImageSearch).toHaveBeenCalledWith(
+      {
+        images: [
+          {
+            mediaId: 'media-1',
+            mime: 'image/jpeg',
+            data: expect.any(Buffer),
+          },
+        ],
+      },
+      { householdId: 'household-1', diagnosisCaseId: 'case-1' },
+    );
+    const webOrder = llm?.webImageSearch
+      ? vi.mocked(llm.webImageSearch).mock.invocationCallOrder[0]
+      : undefined;
+    const transactionOrder = vi.mocked(prisma.$transaction).mock
+      .invocationCallOrder[0];
+    expect(webOrder).toBeDefined();
+    expect(transactionOrder).toBeDefined();
+    expect(webOrder ?? 0).toBeLessThan(transactionOrder ?? 0);
+    expect(refund).toHaveBeenCalledWith('SCAN', 'case-1', expect.anything());
+    expect(repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        status: 'NEEDS_RETAKE',
+        candidates: [],
+        quality: expect.objectContaining({
+          issue: 'OUT_OF_CATALOG',
+          webSuggestion: {
+            text: 'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+            citations: [
+              { title: 'Nguồn tin', url: 'https://example.com/ca-chua' },
+            ],
+          },
+        }),
+      }),
+      expect.anything(),
+    );
+    expect(
+      JSON.stringify(vi.mocked(repo.completeCase).mock.calls[0]?.[1]),
+    ).not.toContain('Phun Ridomil');
+    expect(quota?.refund).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['NOT_SUBJECT', 'NOT_SUBJECT', true],
+    ['UNCLEAR', 'UNCLEAR', true],
+    ['COMPLETED', undefined, false],
+  ] as const)(
+    'does not call web search for %s',
+    async (_label, photoIssue, needsRetake) => {
+      const webImageSearch = vi.fn(async () => ({
+        text: 'Không được dùng.',
+        citations: [{ title: 'Nguồn', url: 'https://example.com/a' }],
+        modelVersion: 'deepseek-flash',
+        promptVersion: 'vision-web-search.v1',
+      }));
+      const { handler } = makeHarness(
+        {
+          candidates:
+            _label === 'COMPLETED'
+              ? [
+                  {
+                    profileId: profile.id,
+                    label: profile.commonName,
+                    confidence: 0.9,
+                  },
+                ]
+              : [],
+          providerAvailable: true,
+          needsRetake,
+          ...(photoIssue ? { photoIssue } : {}),
+          modelVersion: 'vision-v1',
+          promptVersion: 'vision.v4',
+        },
+        {
+          webSearchEnabled: true,
+          llm: { webImageSearch },
+        },
+      );
+      await handler.handle({
+        aggregateId: 'case-1',
+        householdId: 'household-1',
+        payload: {},
+      });
+      expect(webImageSearch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      'low confidence',
+      {
+        profileId: profile.id,
+        label: profile.commonName,
+        confidence: 0.2,
+      },
+    ],
+    [
+      'unmatched profileId',
+      {
+        profileId: 'profile-missing',
+        label: 'Bệnh ngoài danh mục',
+        confidence: 0.95,
+      },
+    ],
+  ])(
+    'treats %s as OUT_OF_CATALOG and searches the web',
+    async (_label, candidate) => {
+      const webImageSearch = vi.fn(async () => ({
+        text: 'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+        citations: [{ title: 'Nguồn', url: 'https://example.com/a' }],
+        modelVersion: 'deepseek-flash',
+        promptVersion: 'vision-web-search.v1',
+      }));
+      const { handler, repo } = makeHarness(
+        {
+          candidates: [candidate],
+          providerAvailable: true,
+          needsRetake: false,
+          modelVersion: 'vision-v1',
+          promptVersion: 'vision.v4',
+        },
+        { webSearchEnabled: true, llm: { webImageSearch } },
+      );
+      await handler.handle({
+        aggregateId: 'case-1',
+        householdId: 'household-1',
+        payload: {},
+      });
+      expect(webImageSearch).toHaveBeenCalledOnce();
+      expect(repo.completeCase).toHaveBeenCalledWith(
+        'case-1',
+        expect.objectContaining({
+          status: 'NEEDS_RETAKE',
+          candidates: [],
+          quality: expect.objectContaining({
+            issue: 'OUT_OF_CATALOG',
+            webSuggestion: expect.objectContaining({
+              text: 'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+            }),
+          }),
+        }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it('ignores web errors and missing citations without failing the case', async () => {
+    const errorLlm = {
+      webImageSearch: vi.fn(async () => {
+        throw new Error('web down');
+      }),
+    };
+    const first = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        photoIssue: 'OUT_OF_CATALOG',
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v4',
+      },
+      { webSearchEnabled: true, llm: errorLlm },
+    );
+    await first.handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+    expect(errorLlm.webImageSearch).toHaveBeenCalledOnce();
+    expect(first.repo.setStatus).not.toHaveBeenCalled();
+    expect(first.repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({ status: 'NEEDS_RETAKE', candidates: [] }),
+      expect.anything(),
+    );
+
+    const noCitationLlm = {
+      webImageSearch: vi.fn(async () => ({
+        text: 'Có thể là cây cà chua.',
+        citations: [],
+        modelVersion: 'deepseek-flash',
+        promptVersion: 'vision-web-search.v1',
+      })),
+    };
+    const second = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        photoIssue: 'OUT_OF_CATALOG',
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v4',
+      },
+      { webSearchEnabled: true, llm: noCitationLlm },
+    );
+    await second.handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+    expect(second.repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({ status: 'NEEDS_RETAKE', candidates: [] }),
+      expect.anything(),
+    );
+    expect(
+      vi.mocked(second.repo.completeCase).mock.calls[0]?.[1],
+    ).not.toHaveProperty('quality.webSuggestion');
+  });
+
+  it('does not call web search while the feature flag is off', async () => {
+    const webImageSearch = vi.fn(async () => ({
+      text: 'Không được dùng.',
+      citations: [{ title: 'Nguồn', url: 'https://example.com/a' }],
+      modelVersion: 'deepseek-flash',
+      promptVersion: 'vision-web-search.v1',
+    }));
+    const { handler } = makeHarness(
+      {
+        candidates: [],
+        providerAvailable: true,
+        needsRetake: true,
+        photoIssue: 'OUT_OF_CATALOG',
+        modelVersion: 'vision-v1',
+        promptVersion: 'vision.v4',
+      },
+      { webSearchEnabled: false, llm: { webImageSearch } },
+    );
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+    expect(webImageSearch).not.toHaveBeenCalled();
   });
 });

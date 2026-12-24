@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderProfile } from '../../domain/ai-routing.types.js';
 import { DeepSeekProvider } from '../deepseek.provider.js';
@@ -188,6 +189,232 @@ describe('DeepSeekProvider', () => {
       tools: [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }],
     });
     expect(request.response_format).toBeUndefined();
+  });
+
+  it('tìm web từ ảnh, bỏ EXIF/GPS và không gửi response_format', async () => {
+    const rawWithGps = await sharp({
+      create: {
+        width: 32,
+        height: 32,
+        channels: 3,
+        background: { r: 40, g: 120, b: 60 },
+      },
+    })
+      .jpeg()
+      .withExif({
+        IFD0: { Make: 'SecretPhone', Model: 'GPS-Test' },
+        IFD3: {
+          GPSLatitude: '21/1 0/1 0/1',
+          GPSLatitudeRef: 'N',
+          GPSLongitude: '105/1 0/1 0/1',
+          GPSLongitudeRef: 'E',
+        },
+      })
+      .toBuffer();
+    const before = await sharp(rawWithGps).metadata();
+    expect(before.exif).toBeDefined();
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content:
+                  'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+                annotations: [
+                  {
+                    type: 'url_citation',
+                    url_citation: {
+                      url: 'https://example.com/ca-chua',
+                      title: 'Nguồn cà chua',
+                    },
+                  },
+                ],
+                server_tool_calls: [
+                  {
+                    calls: [
+                      {
+                        kind: 'search',
+                        status: 'completed',
+                        sources: [
+                          {
+                            title: 'Nguồn từ tool',
+                            url: 'https://example.com/ca-chua-tool',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 15, completion_tokens: 8 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new DeepSeekProvider(
+      new ConfigService({
+        AI_BASE_URL: 'https://api.deepseek.com',
+        AI_API_KEY: 'test-key',
+        AI_TIMEOUT_MS: 5_000,
+      }),
+      profile,
+    );
+
+    const answer = await provider.webImageSearch({
+      images: [{ mediaId: 'media-1', mime: 'image/jpeg', data: rawWithGps }],
+    });
+
+    expect(answer).toMatchObject({
+      text: 'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+      citations: [
+        { title: 'Nguồn cà chua', url: 'https://example.com/ca-chua' },
+      ],
+      modelVersion: 'deepseek-flash',
+    });
+    const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      model: string;
+      thinking: { type: string };
+      tools: Array<{ type: string }>;
+      response_format?: unknown;
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(request).toMatchObject({
+      model: 'deepseek-flash',
+      thinking: { type: 'disabled' },
+      tools: [{ type: 'deepseek_web_search' }],
+    });
+    expect(request.response_format).toBeUndefined();
+    const serialized = JSON.stringify(request.messages);
+    expect(serialized).toContain('data:image/jpeg;base64,');
+    expect(serialized).not.toContain('household-1');
+    expect(serialized).not.toContain('SecretPhone');
+    const sentBase64 = /data:image\/jpeg;base64,([^"]+)/.exec(serialized)?.[1];
+    expect(sentBase64).toBeTruthy();
+    if (!sentBase64) return;
+    const sentMeta = await sharp(Buffer.from(sentBase64, 'base64')).metadata();
+    expect(sentMeta.exif).toBeUndefined();
+    expect(sentMeta.orientation).toBeUndefined();
+  });
+
+  it('dùng tiêu đề "Trang có ảnh tương tự" khi ảnh không có annotation', async () => {
+    const image = await sharp({
+      create: {
+        width: 16,
+        height: 16,
+        channels: 3,
+        background: { r: 1, g: 2, b: 3 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            model: 'deepseek-flash',
+            choices: [
+              {
+                message: {
+                  content: 'Có thể là cá koi, thuộc nhóm Sanke hoặc Showa.',
+                  server_tool_calls: [
+                    {
+                      calls: [
+                        {
+                          sources: [
+                            {
+                              title: 'Koi page',
+                              url: 'https://example.com/koi',
+                            },
+                            {
+                              title: 'Koi page 2',
+                              url: 'https://example.com/koi-2',
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    const provider = new DeepSeekProvider(
+      new ConfigService({
+        AI_BASE_URL: 'https://api.deepseek.com',
+        AI_API_KEY: 'test-key',
+        AI_TIMEOUT_MS: 5_000,
+      }),
+      profile,
+    );
+    const result = await provider.webImageSearch({
+      images: [{ mediaId: 'media-1', mime: 'image/jpeg', data: image }],
+    });
+    expect(result.citations).toEqual([
+      { title: 'Trang có ảnh tương tự', url: 'https://example.com/koi' },
+      { title: 'Trang có ảnh tương tự', url: 'https://example.com/koi-2' },
+    ]);
+  });
+
+  it('voice chỉ đọc annotations, không đọc server_tool_calls làm nguồn', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            model: 'deepseek-flash',
+            choices: [
+              {
+                message: {
+                  content: 'Mình chưa có dữ liệu giá heo hơi mới.',
+                  server_tool_calls: [
+                    {
+                      calls: [
+                        {
+                          sources: [
+                            {
+                              title: 'Trang tìm kiếm',
+                              url: 'https://example.com/a',
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    const provider = new DeepSeekProvider(
+      new ConfigService({
+        AI_BASE_URL: 'https://api.deepseek.com',
+        AI_API_KEY: 'test-key',
+        AI_TIMEOUT_MS: 5_000,
+        DEEPSEEK_WEB_SEARCH_ENABLED: 'true',
+      }),
+      profile,
+    );
+    const answer = await provider.generateAnswer({
+      question: 'Giá heo hơi tuần này?',
+      knowledge: [],
+      webSearch: true,
+    });
+    expect(answer.conclusion).toBe('Mình chưa có dữ liệu giá heo hơi mới.');
+    expect(answer.webCitations).toBeUndefined();
   });
 
   it('bật suy luận khi điều phối function và gửi tool_choice required', async () => {

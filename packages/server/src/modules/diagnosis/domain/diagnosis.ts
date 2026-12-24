@@ -8,7 +8,10 @@ import type {
   VisionPhotoIssue,
 } from '../../../platform/ai-gateway/domain/ai.ports.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
-import { unsafeAiTextReason } from '../../../shared/safety/ai-output-safety.js';
+import {
+  recommendsChemicalUse,
+  unsafeAiTextReason,
+} from '../../../shared/safety/ai-output-safety.js';
 import { chemicalUseSignals } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
@@ -63,6 +66,55 @@ export interface UnmatchedPhotoNote {
   issue: VisionPhotoIssue;
   retakeGuidance?: string;
   observation?: VisionObservation;
+}
+
+export interface DiagnosisWebCitation {
+  title: string;
+  url: string;
+}
+
+export interface DiagnosisWebSuggestion {
+  text: string;
+  citations: DiagnosisWebCitation[];
+}
+
+const WEB_DOSE_PATTERN = /\b\d+(?:[.,]\d+)?\s*(?:ml|cc|g|gam|lít|lit|kg)\b/iu;
+const WEB_SENTENCE_SPLIT = /(?<=[.!?])\s+|\n+/u;
+
+export function sanitizeWebSuggestionText(value: string): string {
+  const segments = value
+    .split(WEB_SENTENCE_SPLIT)
+    .map((sentence) => sentence.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .filter((sentence) => {
+      if (sentence.includes('%') || WEB_DOSE_PATTERN.test(sentence)) {
+        return false;
+      }
+      return (
+        !chemicalUseSignals([sentence]).mentions &&
+        !recommendsChemicalUse(sentence) &&
+        !unsafeAiTextReason(sentence)
+      );
+    });
+  return [...new Set(segments)].join(' ').slice(0, 900).trim();
+}
+
+export function buildDiagnosisWebSuggestion(input: {
+  text: string;
+  citations: Array<{ title: string; url: string }>;
+}): DiagnosisWebSuggestion | null {
+  const text = sanitizeWebSuggestionText(input.text);
+  const byUrl = new Map<string, DiagnosisWebCitation>();
+  for (const citation of input.citations) {
+    const url = citation.url?.trim() ?? '';
+    if (!/^https?:\/\//i.test(url) || byUrl.has(url)) continue;
+    const title = citation.title?.trim().slice(0, 160) || url;
+    byUrl.set(url, { title, url });
+    if (byUrl.size >= 5) break;
+  }
+  const citations = [...byUrl.values()];
+  if (!text || citations.length === 0) return null;
+  return { text, citations };
 }
 
 const NOT_SUBJECT_GUIDANCE: Record<DiagnosisDomain | 'UNSURE', string> = {

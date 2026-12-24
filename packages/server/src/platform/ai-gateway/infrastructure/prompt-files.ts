@@ -51,6 +51,10 @@ export const openAiSystemPrompts = {
     'intent-follow-up.txt',
   ),
   vision: systemPrompt('openai-vision', 'vision-system.txt'),
+  visionWebSearch: systemPrompt(
+    'openai-vision-web-search',
+    'vision-web-search-system.txt',
+  ),
   plan: systemPrompt('openai-plan', 'plan-system.txt'),
   webAdvisory: systemPrompt('openai-web-advisory', 'web-advisory-system.txt'),
 } as const;

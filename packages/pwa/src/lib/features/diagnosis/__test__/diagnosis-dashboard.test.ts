@@ -370,6 +370,42 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect(await view.findByRole('heading', { name: 'Chụp ảnh cây trồng' })).toBeTruthy();
 	});
 
+	it('renders an unreviewed web suggestion with disclaimer and source link', async () => {
+		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
+		apiMock.createDiagnosisCase.mockResolvedValue(
+			makeCase({
+				status: 'NEEDS_RETAKE',
+				candidates: [],
+				quality: {
+					acceptable: true,
+					flags: [],
+					issue: 'OUT_OF_CATALOG',
+					retakeGuidance: 'Bạn không cần chụp lại.',
+					webSuggestion: {
+						text: 'Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.',
+						citations: [{ title: 'Nguồn cà chua', url: 'https://example.com/ca-chua' }],
+					},
+				},
+			}),
+		);
+		const view = render(DiagnosisScreenHarness, {
+			props: { client: createTestClient() },
+		});
+		await chooseGalleryImage('leaf.jpg');
+		await fireEvent.click(view.getByRole('button', { name: 'Dùng ảnh này' }));
+
+		expect(await view.findByRole('heading', { name: 'Gợi ý từ trên mạng' })).toBeTruthy();
+		expect(
+			view.getByText('Có thể là cây cà chua. Chưa thấy dấu hiệu bệnh rõ trong ảnh.'),
+		).toBeTruthy();
+		expect(view.getByText('Thông tin tra cứu trên mạng, chưa được kiểm duyệt.')).toBeTruthy();
+		expect(
+			view.getByText('Bạn nên hỏi cán bộ khuyến nông hoặc thú y trước khi xử lý.'),
+		).toBeTruthy();
+		const link = view.getByRole('link', { name: /Nguồn cà chua/ });
+		expect(link.getAttribute('href')).toBe('https://example.com/ca-chua');
+	});
+
 	it('explains a clear photo outside the catalog instead of asking for a retake', async () => {
 		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
 		apiMock.createDiagnosisCase.mockResolvedValue(

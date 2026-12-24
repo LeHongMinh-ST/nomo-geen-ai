@@ -25,6 +25,8 @@ import type {
   VisionAnalysisInput,
   VisionAnalysisResult,
   VisionAnalyzerPort,
+  WebImageSearchInput,
+  WebImageSearchResult,
 } from '../domain/ai.ports.js';
 import type { AiCallContext } from '../domain/ai-routing.types.js';
 import { guardEditCommands } from '../domain/edit-command-guard.js';
@@ -120,6 +122,30 @@ export class AiGatewayService
           );
         }
         return adapter.plan(input, context);
+      },
+      metaOf: (result) => ({
+        modelVersion: result.modelVersion,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      }),
+    });
+  }
+
+  webImageSearch(
+    input: WebImageSearchInput,
+    context?: AiCallContext,
+  ): Promise<WebImageSearchResult> {
+    return this.router.execute({
+      useCase: 'assistant.answer',
+      context,
+      invoke: (adapter) => {
+        if (!adapter.webImageSearch) {
+          throw serviceUnavailable(
+            'AI_CAPABILITY_UNSUPPORTED',
+            'Provider không hỗ trợ tìm kiếm ảnh trên web.',
+          );
+        }
+        return adapter.webImageSearch(input, context);
       },
       metaOf: (result) => ({
         modelVersion: result.modelVersion,

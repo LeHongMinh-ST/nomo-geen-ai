@@ -15,6 +15,8 @@ import type {
   TtsResult,
   VisionAnalysisInput,
   VisionAnalysisResult,
+  WebImageSearchInput,
+  WebImageSearchResult,
 } from './ai.ports.js';
 import type { AiCallContext } from './ai-routing.types.js';
 
@@ -54,4 +56,8 @@ export interface ProviderAdapter {
   ): Promise<EmbeddingResult>;
   rerank?(input: RerankInput, context?: AiCallContext): Promise<RerankResult>;
   plan?(input: ToolPlanInput, context?: AiCallContext): Promise<ToolPlan>;
+  webImageSearch?(
+    input: WebImageSearchInput,
+    context?: AiCallContext,
+  ): Promise<WebImageSearchResult>;
 }

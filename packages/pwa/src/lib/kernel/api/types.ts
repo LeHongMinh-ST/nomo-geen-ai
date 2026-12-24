@@ -615,6 +615,11 @@ export interface DiagnosisQualityApi {
 	issue?: 'UNCLEAR' | 'NOT_SUBJECT' | 'OUT_OF_CATALOG';
 	/** Unreviewed model note for OUT_OF_CATALOG; never contains a treatment. */
 	observation?: { seen: string; possibleCauses: string[] };
+	/** Unreviewed web suggestion for a photo outside the approved catalog. */
+	webSuggestion?: {
+		text: string;
+		citations: Array<{ title: string; url: string }>;
+	};
 }
 
 export interface DiagnosisCaseResponse {

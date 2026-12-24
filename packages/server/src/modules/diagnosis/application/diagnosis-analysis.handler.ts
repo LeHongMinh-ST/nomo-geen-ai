@@ -4,8 +4,16 @@ import {
   type OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import type { VisionAnalyzerPort } from '../../../platform/ai-gateway/domain/ai.ports.js';
-import { VISION_ANALYZER_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
+import { ConfigService } from '@nestjs/config';
+import type { DiagnosisCase } from '@prisma/client';
+import type {
+  LlmPort,
+  VisionAnalyzerPort,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import {
+  LLM_PORT,
+  VISION_ANALYZER_PORT,
+} from '../../../platform/ai-gateway/domain/ai.tokens.js';
 import { MediaService } from '../../../platform/media-assets/application/media.service.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
@@ -18,7 +26,9 @@ import {
   subjectRefWithInferredSpecies,
 } from '../domain/crop-routing.js';
 import {
+  buildDiagnosisWebSuggestion,
   DISCLAIMER_VERSION,
+  type DiagnosisWebSuggestion,
   decideDiagnosisOutcome,
   mapRawCandidates,
   unmatchedPhotoNote,
@@ -57,6 +67,10 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
     @Inject(DIAGNOSIS_SAFETY_READ_PORT)
     private readonly safety: DiagnosisSafetyReadPort,
     @Optional() private readonly quota?: QuotaService,
+    @Optional()
+    @Inject(LLM_PORT)
+    private readonly llm?: LlmPort,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   onModuleInit(): void {
@@ -147,9 +161,23 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
             confidencePolicy: policy,
             harvestWindowKnown: safety?.harvestWindowKnown === true,
           });
+      const inferredOutOfCatalog =
+        outcome.status === 'NEEDS_RETAKE' &&
+        !vision.needsRetake &&
+        !vision.photoIssue;
+      const effectiveIssue =
+        vision.photoIssue ??
+        (inferredOutOfCatalog ? 'OUT_OF_CATALOG' : undefined);
       const note =
-        outcome.status === 'NEEDS_RETAKE'
-          ? unmatchedPhotoNote(vision, diagnosisCase.subjectDomain)
+        outcome.status === 'NEEDS_RETAKE' && effectiveIssue
+          ? unmatchedPhotoNote(
+              { ...vision, photoIssue: effectiveIssue },
+              diagnosisCase.subjectDomain,
+            )
+          : null;
+      const webSuggestion =
+        outcome.status === 'NEEDS_RETAKE' && effectiveIssue === 'OUT_OF_CATALOG'
+          ? await this.searchWebSuggestion(diagnosisCase, images, caseId)
           : null;
       const inferredSpeciesId =
         !speciesId && outcome.status === 'COMPLETED'
@@ -181,8 +209,14 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
           {
             status: outcome.status,
             ...(subjectRefUpdate ? { subjectRef: subjectRefUpdate } : {}),
-            ...(note
-              ? { quality: { ...asRecord(diagnosisCase.quality), ...note } }
+            ...(note || webSuggestion
+              ? {
+                  quality: {
+                    ...asRecord(diagnosisCase.quality),
+                    ...note,
+                    ...(webSuggestion ? { webSuggestion } : {}),
+                  },
+                }
               : {}),
             disclaimerVersion: DISCLAIMER_VERSION,
             modelVersion: vision.modelVersion,
@@ -223,6 +257,39 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
         await this.repo.setStatus(caseId, 'FAILED', code, tx);
         await this.quota?.refund('SCAN', caseId, tx);
       });
+    }
+  }
+
+  private webSearchEnabled(): boolean {
+    const raw =
+      this.config?.get<string | boolean>('DIAGNOSIS_WEB_SEARCH_ENABLED') ??
+      process.env.DIAGNOSIS_WEB_SEARCH_ENABLED;
+    return (
+      raw === true ||
+      (typeof raw === 'string' &&
+        ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase()))
+    );
+  }
+
+  private async searchWebSuggestion(
+    diagnosisCase: DiagnosisCase,
+    images: Array<{ mediaId: string; mime: string; data: Buffer }>,
+    caseId: string,
+  ): Promise<DiagnosisWebSuggestion | null> {
+    if (!this.webSearchEnabled() || !this.llm?.webImageSearch) return null;
+    try {
+      const result = await this.llm.webImageSearch(
+        { images },
+        {
+          householdId: diagnosisCase.householdId,
+          diagnosisCaseId: caseId,
+        },
+      );
+      return buildDiagnosisWebSuggestion(result);
+    } catch {
+      // Web suggestion is optional; an error, timeout or daily cap must not
+      // turn a readable photo into FAILED.
+      return null;
     }
   }
 }

@@ -2,10 +2,12 @@ import type { PestDiseaseProfile } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import {
   assessImageQuality,
+  buildDiagnosisWebSuggestion,
   confidenceLevel,
   DISCLAIMER_TEXT,
   decideDiagnosisOutcome,
   mapRawCandidates,
+  sanitizeWebSuggestionText,
   unmatchedPhotoNote,
 } from '../diagnosis.js';
 
@@ -99,6 +101,45 @@ describe('Diagnosis domain policies', () => {
         [profile],
       )[0]?.observedSymptoms,
     ).toEqual(['Lá thủng lỗ nhỏ']);
+  });
+
+  it('filters drugs, doses, certainty percentages and links from web suggestions', () => {
+    const text = sanitizeWebSuggestionText(
+      'Có thể là cây cà chua. Phun Ridomil liều 20 ml cho cây. Chắc chắn 90%. Xem https://example.com. Dấu hiệu: lá vàng.',
+    );
+    expect(text).toBe('Có thể là cây cà chua. Dấu hiệu: lá vàng.');
+    expect(
+      buildDiagnosisWebSuggestion({
+        text,
+        citations: [{ title: 'Nguồn', url: 'https://example.com/a' }],
+      }),
+    ).toEqual({
+      text,
+      citations: [{ title: 'Nguồn', url: 'https://example.com/a' }],
+    });
+    expect(
+      buildDiagnosisWebSuggestion({
+        text,
+        citations: [{ title: 'Không hợp lệ', url: 'javascript:alert(1)' }],
+      }),
+    ).toBeNull();
+  });
+
+  it('keeps accented species names and cautious wording, but drops raw doses', () => {
+    for (const sentence of [
+      'Có thể là cây thuộc họ Cam.',
+      'Có thể là cây liễu.',
+      'Theo dữ liệu tra cứu, có thể là bệnh gỉ sắt.',
+      'Mình chưa chắc chắn, bạn nên hỏi cán bộ khuyến nông.',
+      'Có thể là cá koi, thuộc nhóm Sanke hoặc Showa.',
+    ]) {
+      expect(sanitizeWebSuggestionText(sentence), sentence).toBe(sentence);
+    }
+    expect(
+      sanitizeWebSuggestionText(
+        'Có thể là cây cà chua. Pha 20ml cho 16 lít nước. Dấu hiệu: lá vàng.',
+      ),
+    ).toBe('Có thể là cây cà chua. Dấu hiệu: lá vàng.');
   });
 
   it('maps labels only to approved profiles', () => {

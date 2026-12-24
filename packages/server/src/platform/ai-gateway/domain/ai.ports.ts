@@ -124,6 +124,16 @@ export interface VisionAnalysisInput {
   catalog?: VisionCatalogEntry[];
 }
 
+export interface WebImageSearchInput {
+  images: VisionImageInput[];
+  domain?: 'CROP' | 'LIVESTOCK' | 'AQUA';
+}
+
+export interface WebImageSearchResult extends ModelMeta {
+  text: string;
+  citations: WebCitation[];
+}
+
 /** Why a photo gave no approved match; only UNCLEAR is worth retaking. */
 export const VISION_PHOTO_ISSUES = [
   'UNCLEAR',
@@ -197,6 +207,11 @@ export interface LlmPort {
   ): Promise<LlmAnswer>;
   /** True when the active answer provider can use server-side web tools. */
   supportsWebSearch?(): boolean;
+  /** Suggest species/signs from an image using provider-side web search. */
+  webImageSearch?(
+    input: WebImageSearchInput,
+    context?: AiCallContext,
+  ): Promise<WebImageSearchResult>;
 }
 
 export interface IntentExtractionPort {

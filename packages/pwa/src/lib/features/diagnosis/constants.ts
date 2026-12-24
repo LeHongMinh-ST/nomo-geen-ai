@@ -219,6 +219,12 @@ export const diagnosisCopy = {
 			badge: 'AI nhận xét, chỉ để tham khảo',
 			causes: 'Nguyên nhân có thể:',
 		},
+		webSuggestion: {
+			title: 'Gợi ý từ trên mạng',
+			disclaimer: 'Thông tin tra cứu trên mạng, chưa được kiểm duyệt.',
+			advice: 'Bạn nên hỏi cán bộ khuyến nông hoặc thú y trước khi xử lý.',
+			sourcesTitle: 'Nguồn tham khảo',
+		},
 		flags: {
 			TOO_SMALL: 'Ảnh quá nhỏ hoặc mờ',
 			NO_IMAGE: 'Chưa có ảnh hợp lệ',

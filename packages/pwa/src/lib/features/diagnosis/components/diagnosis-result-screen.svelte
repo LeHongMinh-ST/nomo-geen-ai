@@ -26,6 +26,7 @@
 		diagnosisQueryKeys,
 	} from '../queries';
 	import DiagnosisObservation from './diagnosis-observation.svelte';
+	import DiagnosisWebSuggestion from './diagnosis-web-suggestion.svelte';
 
 	interface Props {
 		pollIntervalMs?: number;
@@ -267,6 +268,11 @@
 				{#if retake.observation}
 					<div class="mt-3">
 						<DiagnosisObservation observation={retake.observation} />
+					</div>
+				{/if}
+				{#if retake.webSuggestion}
+					<div class="mt-3">
+						<DiagnosisWebSuggestion suggestion={retake.webSuggestion} />
 					</div>
 				{/if}
 				{#if retakeFlags.length > 0}
