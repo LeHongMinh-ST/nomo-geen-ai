@@ -92,10 +92,19 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 const ASR_SAMPLE_RATE = 16_000;
 /** Im lặng chừng này sau khi đã nghe tiếng nói thì coi như nói xong. */
 const SILENCE_STOP_MS = 1200;
+/** Im lặng chừng này thì gửi nhận dạng trước, trong lúc vẫn chờ xem người dùng có nói tiếp không. */
+const EARLY_SEND_MS = 600;
+const SPEECH_LEVEL = 0.02;
+/** Thấp hơn SPEECH_LEVEL: tiếng nhỏ dần cuối câu cũng đủ để bỏ bản gửi sớm. */
+const QUIET_LEVEL = 0.012;
 
 /** decodeAudioData tự đổi về tần số của context; trình duyệt cũ không nhận thì giữ nguyên. */
-function decodingContext(AudioCtx: typeof AudioContext): AudioContext {
+function decodingContext(AudioCtx: typeof AudioContext): BaseAudioContext {
 	try {
+		// Không mở thêm đường ra loa khi mic còn đang ghi.
+		if (typeof OfflineAudioContext !== 'undefined') {
+			return new OfflineAudioContext(1, 1, ASR_SAMPLE_RATE);
+		}
 		return new AudioCtx({ sampleRate: ASR_SAMPLE_RATE });
 	} catch {
 		return new AudioCtx();
@@ -110,7 +119,7 @@ async function toWavBlob(blob: Blob): Promise<Blob> {
 	};
 	const AudioCtx = scope.AudioContext ?? scope.webkitAudioContext;
 	if (!AudioCtx) return blob;
-	let context: AudioContext | undefined;
+	let context: BaseAudioContext | undefined;
 	try {
 		context = decodingContext(AudioCtx);
 		const decoded = await context.decodeAudioData(await blob.arrayBuffer());
@@ -118,7 +127,9 @@ async function toWavBlob(blob: Blob): Promise<Blob> {
 	} catch {
 		return blob;
 	} finally {
-		if (context) void context.close().catch(() => {});
+		if (context && 'close' in context) {
+			void (context as AudioContext).close().catch(() => {});
+		}
 	}
 }
 
@@ -143,6 +154,8 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 	let silenceTimer: ReturnType<typeof setInterval> | undefined;
 	let audioContext: AudioContext | undefined;
 	let chunks: Blob[] = [];
+	/** Bản nhận dạng gửi sớm; null khi hỏng, và chỉ dùng nếu sau đó người dùng im lặng. */
+	let early: Promise<string | null> | undefined;
 	let disposed = false;
 	let generation = 0;
 	const isOnline = options.isOnline ?? isNavigatorOnline;
@@ -178,7 +191,37 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		clearSilenceWatcher();
 		recorder = undefined;
 		chunks = [];
+		early = undefined;
 		stopStream();
+	}
+
+	/** Phần đã ghi tới lúc này, hoặc null nếu trình duyệt không cắt được. */
+	function recordedSoFar(active: MediaRecorder): Promise<Blob | null> {
+		return new Promise((resolve) => {
+			if (typeof active.requestData !== 'function') {
+				resolve(null);
+				return;
+			}
+			active.addEventListener(
+				'dataavailable',
+				() => resolve(new Blob(chunks, { type: active.mimeType || 'audio/webm' })),
+				{ once: true },
+			);
+			active.requestData();
+		});
+	}
+
+	/** Mọi lỗi ở đây đều im lặng: bản ghi đầy đủ vẫn được gửi như thường. */
+	async function transcribeEarly(active: MediaRecorder, run: number): Promise<string | null> {
+		try {
+			const blob = await recordedSoFar(active);
+			if (!blob?.size || !isOnline()) return null;
+			const wav = await toWavBlob(blob);
+			if (wav.type !== 'audio/wav' || disposed || run !== generation) return null;
+			return (await options.transcribe(wav)).transcript?.trim() || null;
+		} catch {
+			return null;
+		}
 	}
 
 	function startSilenceWatcher(media: MediaStream, run: number): void {
@@ -202,6 +245,8 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			const data = new Uint8Array(new ArrayBuffer(analyser.fftSize));
 			let heardSpeech = false;
 			let silentSince = 0;
+			// Mỗi câu chỉ gửi sớm một lần: STT có hạn mức ngày và xử lý lần lượt từng bản.
+			let sentEarly = false;
 			silenceTimer = setInterval(() => {
 				if (disposed || run !== generation || status !== 'recording') {
 					clearSilenceWatcher();
@@ -214,14 +259,21 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 					sum += centered * centered;
 				}
 				const rms = Math.sqrt(sum / data.length);
-				if (rms > 0.02) {
+				if (rms > QUIET_LEVEL) early = undefined;
+				if (rms > SPEECH_LEVEL) {
 					heardSpeech = true;
 					silentSince = 0;
 					return;
 				}
 				if (!heardSpeech) return;
 				if (silentSince === 0) silentSince = Date.now();
-				if (Date.now() - silentSince >= SILENCE_STOP_MS) stopRecorder();
+				const silentFor = Date.now() - silentSince;
+				if (silentFor >= SILENCE_STOP_MS) {
+					stopRecorder();
+				} else if (silentFor >= EARLY_SEND_MS && !sentEarly && recorder) {
+					sentEarly = true;
+					early = transcribeEarly(recorder, run);
+				}
 			}, 100);
 			audioContext = context;
 		} catch {
@@ -246,7 +298,17 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		}
 	}
 
-	async function handleBlob(blob: Blob, run: number): Promise<void> {
+	async function transcribeFull(blob: Blob, run: number): Promise<string> {
+		const uploadBlob = await toWavBlob(blob);
+		if (disposed || run !== generation) return '';
+		return ((await options.transcribe(uploadBlob)).transcript ?? '').trim();
+	}
+
+	async function handleBlob(
+		blob: Blob,
+		run: number,
+		sentEarly?: Promise<string | null>,
+	): Promise<void> {
 		if (disposed || run !== generation) return;
 		if (!blob.size) {
 			error = voiceInputCopy.empty;
@@ -260,11 +322,10 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 		}
 		status = 'transcribing';
 		try {
-			const uploadBlob = await toWavBlob(blob);
+			const heardEarly = await sentEarly;
 			if (disposed || run !== generation) return;
-			const result = await options.transcribe(uploadBlob);
+			const transcript = heardEarly || (await transcribeFull(blob, run));
 			if (disposed || run !== generation) return;
-			const transcript = (result.transcript ?? '').trim();
 			if (!transcript) {
 				error = voiceInputCopy.empty;
 				status = 'idle';
@@ -388,8 +449,9 @@ export function createVoiceInput(options: VoiceInputOptions): VoiceInputControll
 			mediaRecorder.onstop = () => {
 				if (disposed || run !== generation) return;
 				const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+				const sentEarly = early;
 				cleanup();
-				void handleBlob(blob, run);
+				void handleBlob(blob, run, sentEarly);
 			};
 			mediaRecorder.start();
 			status = 'recording';

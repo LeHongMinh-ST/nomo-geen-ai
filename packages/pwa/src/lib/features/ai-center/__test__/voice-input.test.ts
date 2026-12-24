@@ -300,6 +300,119 @@ describe('AI Center voice input', () => {
 		expect(new DataView(await sent.arrayBuffer()).getUint32(24, true)).toBe(16_000);
 	});
 
+	describe('gửi nhận dạng sớm khi vừa ngừng nói', () => {
+		let level = 128;
+
+		class SlicingRecorder extends EventTarget {
+			state = 'inactive';
+			mimeType = 'audio/webm';
+			ondataavailable: ((event: BlobEvent) => void) | null = null;
+			onstop: (() => void) | null = null;
+			start() {
+				this.state = 'recording';
+			}
+			requestData() {
+				this.emit();
+			}
+			stop() {
+				this.state = 'inactive';
+				this.emit();
+				this.onstop?.();
+			}
+			private emit() {
+				const event = Object.assign(new Event('dataavailable'), { data: new Blob(['audio']) });
+				this.ondataavailable?.(event as unknown as BlobEvent);
+				this.dispatchEvent(event);
+			}
+		}
+
+		async function startSpeaking(transcribe: Mock, onTranscript: Mock) {
+			vi.useFakeTimers();
+			vi.stubGlobal(
+				'AudioContext',
+				class {
+					createMediaStreamSource = () => ({ connect: () => {} });
+					createAnalyser = () => ({
+						fftSize: 0,
+						getByteTimeDomainData: (data: Uint8Array) => data.fill(level),
+					});
+					decodeAudioData = async () => ({
+						sampleRate: 16_000,
+						getChannelData: () => new Float32Array(16),
+					});
+					close = async () => {};
+				},
+			);
+			vi.stubGlobal('MediaRecorder', SlicingRecorder);
+			stubUserMedia(
+				vi.fn().mockResolvedValue({
+					getTracks: () => [{ stop: vi.fn() }],
+					getAudioTracks: () => [{}],
+				}),
+			);
+			const voice = createVoiceInput({ transcribe, onTranscript });
+			await voice.start();
+			level = 160;
+			await vi.advanceTimersByTimeAsync(300);
+			level = 128;
+			return voice;
+		}
+
+		afterEach(() => {
+			level = 128;
+			vi.useRealTimers();
+		});
+
+		it('dùng luôn kết quả gửi sớm nếu người dùng im lặng, nhưng không gửi câu trước 1,2 giây', async () => {
+			const transcribe = vi.fn().mockResolvedValue({ transcript: 'Xin chào' });
+			const onTranscript = vi.fn();
+			const voice = await startSpeaking(transcribe, onTranscript);
+
+			await vi.advanceTimersByTimeAsync(800);
+			expect(transcribe).toHaveBeenCalledOnce();
+			expect(voice.status).toBe('recording');
+			expect(onTranscript).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(700);
+			expect(onTranscript).toHaveBeenCalledExactlyOnceWith('Xin chào');
+			expect(transcribe).toHaveBeenCalledOnce();
+			expect(voice.status).toBe('idle');
+		});
+
+		it('bỏ kết quả gửi sớm khi người dùng nói tiếp, và không gửi sớm lần hai', async () => {
+			const transcribe = vi
+				.fn()
+				.mockResolvedValueOnce({ transcript: 'Trồng cải' })
+				.mockResolvedValueOnce({ transcript: 'Trồng cải hai mươi mét vuông' });
+			const onTranscript = vi.fn();
+			await startSpeaking(transcribe, onTranscript);
+
+			await vi.advanceTimersByTimeAsync(800);
+			level = 160;
+			await vi.advanceTimersByTimeAsync(300);
+			level = 128;
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(transcribe).toHaveBeenCalledOnce();
+
+			await vi.advanceTimersByTimeAsync(500);
+			expect(onTranscript).toHaveBeenCalledExactlyOnceWith('Trồng cải hai mươi mét vuông');
+			expect(transcribe).toHaveBeenCalledTimes(2);
+		});
+
+		it('gửi lại cả bản ghi khi lần gửi sớm bị lỗi', async () => {
+			const transcribe = vi
+				.fn()
+				.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+				.mockResolvedValueOnce({ transcript: 'Xin chào' });
+			const onTranscript = vi.fn();
+			const voice = await startSpeaking(transcribe, onTranscript);
+
+			await vi.advanceTimersByTimeAsync(1500);
+			expect(onTranscript).toHaveBeenCalledExactlyOnceWith('Xin chào');
+			expect(voice.error).toBe('');
+		});
+	});
+
 	it('surfaces a clear message for an empty transcript', async () => {
 		vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
 		stubUserMedia(vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }));

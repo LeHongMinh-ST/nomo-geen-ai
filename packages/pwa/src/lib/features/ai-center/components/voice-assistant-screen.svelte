@@ -106,6 +106,12 @@
 	const recording = $derived(
 		voiceInput.status === 'recording' || voiceInput.status === 'requesting',
 	);
+	const transcribing = $derived(voiceInput.status === 'transcribing');
+	const SLOW_TRANSCRIBE_MS = 4000;
+	let transcribeSlow = $state(false);
+	const transcribingText = $derived(
+		transcribeSlow ? aiCenterCopy.mic.transcribingSlow : aiCenterCopy.mic.transcribing,
+	);
 	let elapsedSeconds = $state(0);
 	const listenTimeLabel = $derived(
 		`${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`,
@@ -121,6 +127,17 @@
 			elapsedSeconds += 1;
 		}, 1000);
 		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (!transcribing) return;
+		const timer = setTimeout(() => {
+			transcribeSlow = true;
+		}, SLOW_TRANSCRIBE_MS);
+		return () => {
+			clearTimeout(timer);
+			transcribeSlow = false;
+		};
 	});
 
 	$effect(() => {
@@ -154,6 +171,7 @@
 	$effect(() => {
 		void controller.turns.length;
 		void controller.sending;
+		void transcribing;
 		if (!scrollEl) return;
 		const container = scrollEl;
 		requestAnimationFrame(() => {
@@ -629,10 +647,10 @@
 							? screenCopy.sendQuestion
 							: recording
 								? screenCopy.stopAndSend
-								: voiceInput.status === 'transcribing'
+								: transcribing
 									? screenCopy.transcribing
 									: screenCopy.startSpeaking}
-						disabled={voiceInput.status === 'transcribing'}
+						disabled={transcribing}
 						onclick={primaryAction}
 					>
 						{#if typing}
@@ -649,6 +667,8 @@
 							>
 								<path d="M5 12h14 M13 6l6 6-6 6" />
 							</svg>
+						{:else if transcribing}
+							<span class="voice-spinner voice-spinner--large" aria-hidden="true"></span>
 						{:else}
 							<NgIcon name="mic" size={52} stroke="#FFFFFF" strokeWidth={1.9} />
 						{/if}
@@ -659,15 +679,19 @@
 			<div class="voice-wave" aria-hidden="true">
 				{#each [[10, 0.7], [22, 0.7], [34, 0.7], [18, 0.55], [40, 0.7], [26, 0.85], [14, 0.85], [30, 0.55], [44, 0.85], [20, 0.85], [32, 0.85], [12, 0.55], [24, 0.55], [16, 0.7]] as [height, opacity], index (index)}
 					<span
-						class="animate-voice-wave"
-						style={`display:block;width:5px;height:${height}px;border-radius:3px;background:#2E9E47;opacity:${opacity};animation-delay:${index * 70}ms;`}
+						class:animate-voice-wave={!transcribing}
+						style={`display:block;width:5px;height:${transcribing ? 5 : height}px;border-radius:3px;background:#2E9E47;opacity:${opacity};animation-delay:${index * 70}ms;`}
 					></span>
 				{/each}
 			</div>
 
 			<section class="voice-listen-card">
 				<span style="font-size:14px;color:#5F6F66;">
-					{typing ? screenCopy.typingLabel : screenCopy.listeningLabel(listenTimeLabel)}
+					{typing
+						? screenCopy.typingLabel
+						: transcribing
+							? screenCopy.heardLabel
+							: screenCopy.listeningLabel(listenTimeLabel)}
 				</span>
 				{#if typing}
 					<div style="margin-top:6px;">
@@ -688,12 +712,17 @@
 							<span style="color:#5F6F66">{aiCenterCopy.mic.recording}</span>
 						{:else if voiceInput.status === 'requesting'}
 							<span style="color:#5F6F66">{aiCenterCopy.mic.requesting}</span>
-						{:else if voiceInput.status === 'transcribing'}
-							<span style="color:#5F6F66">{aiCenterCopy.mic.transcribing}</span>
+						{:else if transcribing}
+							<span role="status" style="color:#5F6F66">{transcribingText}</span>
 						{:else}
 							<span style="color:#5F6F66">{screenCopy.promptIdle}</span>
 						{/if}
 					</p>
+				{/if}
+				{#if transcribing}
+					<button type="button" class="ng-btn voice-cancel" onclick={voiceInput.cancel}>
+						{screenCopy.cancelTranscribing}
+					</button>
 				{/if}
 				{#if readAloud.error}
 					<p style="margin:8px 0 0;font-size:13px;color:#B42318;">{readAloud.error}</p>
@@ -714,12 +743,14 @@
 					{screenCopy.hintTyping}
 				{:else if recording}
 					{screenCopy.hintRecording}
+				{:else if transcribing}
+					{screenCopy.hintTranscribing}
 				{:else}
 					{screenCopy.hintIdle}
 				{/if}
 			</p>
 
-			{#if !recording && !typing && !question}
+			{#if !recording && !transcribing && !typing && !question}
 				<div class="voice-suggestions">
 					{#each suggestions as suggestion (suggestion.value)}
 						<button
@@ -757,7 +788,10 @@
 						? screenCopy.sendQuestion
 						: recording
 							? screenCopy.stopAndSend
-							: screenCopy.startSpeaking}
+							: transcribing
+								? screenCopy.transcribing
+								: screenCopy.startSpeaking}
+					disabled={transcribing}
 					onclick={primaryAction}
 					style="display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#1B7A34;background:transparent;border:0;padding:0;"
 				>
@@ -1063,6 +1097,15 @@
 				{#each waiting as item, index (index)}
 					{@render userBubble(item.text, item.modality)}
 				{/each}
+				{#if transcribing}
+					<div data-user-turn class="voice-pending-bubble" aria-hidden="true">
+						<span style="display:flex;align-items:center;gap:4px;font-size:12px;opacity:0.85;">
+							<NgIcon name="mic" size={13} stroke="#FFFFFF" strokeWidth={2} />
+							{screenCopy.userVoice}
+						</span>
+						<span class="voice-dots"><span></span><span></span><span></span></span>
+					</div>
+				{/if}
 			</main>
 
 			<footer
@@ -1073,12 +1116,16 @@
 						class="voice-status"
 						class:voice-status--listening={voiceInput.status === 'recording'}
 					>
-						<VoiceWaveform animated={voiceInput.status === 'recording'} compact />
+						{#if transcribing}
+							<span class="voice-spinner voice-spinner--green" aria-hidden="true"></span>
+						{:else}
+							<VoiceWaveform animated={voiceInput.status === 'recording'} compact />
+						{/if}
 						<span role="status" aria-live="polite" style="flex:1;min-width:0;">
 							{voiceInput.status === 'recording'
 								? aiCenterCopy.mic.recording
-								: voiceInput.status === 'transcribing'
-									? aiCenterCopy.mic.transcribing
+								: transcribing
+									? transcribingText
 									: aiCenterCopy.mic.requesting}
 							{#if voiceInput.status === 'recording'}
 								<span class="voice-status-hint">{question || screenCopy.followUpStopHint}</span>
@@ -1086,6 +1133,15 @@
 						</span>
 						{#if voiceInput.status === 'recording'}
 							<span aria-hidden="true" style="font-variant-numeric:tabular-nums;">{listenTimeLabel}</span>
+						{:else if transcribing}
+							<button
+								type="button"
+								class="ng-btn voice-cancel"
+								aria-label={screenCopy.cancelTranscribing}
+								onclick={voiceInput.cancel}
+							>
+								{screenCopy.cancel}
+							</button>
 						{/if}
 					</div>
 				{/if}
@@ -1118,7 +1174,10 @@
 							? screenCopy.sendQuestion
 							: recording
 								? screenCopy.stopAndSend
-								: screenCopy.followUpVoiceAria}
+								: transcribing
+									? screenCopy.transcribing
+									: screenCopy.followUpVoiceAria}
+						disabled={transcribing && !followUp.trim()}
 						style="position:relative;width:54px;height:54px;flex-shrink:0;border-radius:999px;background:#1E8B3C;box-shadow:0 4px 12px rgba(30,139,60,0.3);display:flex;align-items:center;justify-content:center;border:0;padding:0;"
 					>
 						{#if followUp.trim()}
@@ -1126,6 +1185,8 @@
 						{:else if recording}
 							<span class="voice-mic-ring animate-pulse-ring" aria-hidden="true"></span>
 							<span class="voice-mic-stop" aria-hidden="true"></span>
+						{:else if transcribing}
+							<span class="voice-spinner" aria-hidden="true"></span>
 						{:else}
 							<NgIcon name="mic" size={24} stroke="#FFFFFF" strokeWidth={2} />
 						{/if}
@@ -1268,6 +1329,89 @@
 		height: 18px;
 		border-radius: 4px;
 		background: #ffffff;
+	}
+
+	.voice-spinner {
+		width: 24px;
+		height: 24px;
+		flex-shrink: 0;
+		box-sizing: border-box;
+		border-radius: 999px;
+		border: 3px solid rgba(255, 255, 255, 0.35);
+		border-top-color: #ffffff;
+		animation: voice-spin 0.8s linear infinite;
+	}
+
+	.voice-spinner--large {
+		width: 52px;
+		height: 52px;
+		border-width: 5px;
+	}
+
+	.voice-spinner--green {
+		border-color: #dcebe0;
+		border-top-color: #1e8b3c;
+	}
+
+	.voice-pending-bubble {
+		align-self: flex-end;
+		padding: 10px 15px 12px;
+		border-radius: 20px 20px 6px 20px;
+		background: #1e8b3c;
+		color: #ffffff;
+		box-sizing: border-box;
+	}
+
+	.voice-dots {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 24px;
+	}
+
+	.voice-dots > span {
+		width: 8px;
+		height: 8px;
+		border-radius: 999px;
+		background: #ffffff;
+		animation: voice-dot 1.2s ease-in-out infinite;
+	}
+
+	.voice-dots > span:nth-child(2) {
+		animation-delay: 0.2s;
+	}
+
+	.voice-dots > span:nth-child(3) {
+		animation-delay: 0.4s;
+	}
+
+	.voice-cancel {
+		min-height: 44px;
+		border: 0;
+		background: transparent;
+		padding: 0 8px;
+		font-size: 15px;
+		font-weight: 600;
+		color: #1b7a34;
+	}
+
+	@keyframes voice-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes voice-dot {
+		0%,
+		60%,
+		100% {
+			opacity: 0.4;
+			transform: translateY(0);
+		}
+		30% {
+			opacity: 1;
+			transform: translateY(-4px);
+		}
 	}
 
 	.voice-listen-shell {
