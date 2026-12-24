@@ -15,6 +15,7 @@ import {
   householdIntentOf,
   isCancelReplyText,
   isDeferReplyText,
+  isInfoRefusalText,
   markSlotDeferred,
   nextHouseholdQuestionSlot,
   questionLimitForIntent,
@@ -116,7 +117,9 @@ export function interpretHouseholdReply(input: {
 }): HouseholdReplyOutcome {
   const text = input.text ?? '';
   if (input.classifyOnly || (!input.drafts && !input.choice && !input.defer)) {
-    if (isDeferReplyText(text)) return { kind: 'DEFER', changed: false };
+    if (isDeferReplyText(text) || isInfoRefusalText(text)) {
+      return { kind: 'DEFER', changed: false };
+    }
     if (isCancelReplyText(text)) return { kind: 'CANCEL', changed: false };
     return { kind: 'NONE', changed: false };
   }
@@ -143,7 +146,7 @@ export function interpretHouseholdReply(input: {
   const drafts = input.drafts ?? [];
   if (drafts.length > 0) {
     if (isCancelReplyText(text)) return { kind: 'CANCEL', changed: false };
-    if (isDeferReplyText(text)) {
+    if (isDeferReplyText(text) || isInfoRefusalText(text)) {
       const missing = computeMissingRequired(drafts);
       const target =
         input.askedSlot ??

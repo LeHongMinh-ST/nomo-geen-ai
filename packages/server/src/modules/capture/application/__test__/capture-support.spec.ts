@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
+import {
+  askForMissingSlot,
+  plannedStartQuestion,
+} from '../drafting/capture-prompts.js';
 import {
   correctedPart,
   describeDrafts,
@@ -72,6 +77,40 @@ describe('Capture support parsing', () => {
       },
     ]);
     expect(text).toContain('21/12/2026');
+  });
+});
+
+describe('planned livestock wording', () => {
+  const herd: CaptureDraftInput = {
+    operation: 'CREATE',
+    entityType: 'PRODUCTION_UNIT',
+    payload: {
+      intent: 'create_crop_planting',
+      speciesLabel: 'Gà',
+      domain: 'LIVESTOCK',
+      planned: true,
+    },
+    fieldProvenance: [],
+    missingRequired: ['plannedStart'],
+    missingRecommended: [],
+    warnings: [],
+    status: 'DRAFT',
+  };
+
+  it('asks when the herd starts and describes it as nuôi', () => {
+    expect(plannedStartQuestion([herd])).toBe(
+      'Bạn dự kiến bắt đầu nuôi gà khi nào?',
+    );
+    const herdPrompt = askForMissingSlot(['plannedStart'], [], {
+      domain: 'LIVESTOCK',
+      speciesLabel: 'Gà',
+    });
+    expect(herdPrompt.question).toBe('Bạn dự kiến bắt đầu nuôi gà khi nào?');
+    expect(herdPrompt.options.map((option) => option.value)).not.toContain(
+      'review',
+    );
+    expect(describeDrafts([herd])).toContain('Dự kiến nuôi Gà');
+    expect(describeDrafts([herd])).not.toContain('Dự kiến trồng');
   });
 });
 

@@ -70,6 +70,7 @@ import {
   askedSlotFromTurns,
   type ExistingHouseholdProfile,
   type HouseholdProfileFieldFocus,
+  isInfoRefusalText,
   isReviewReplyText,
   isSoftDeferReplyText,
   markSlotDeferred,
@@ -220,6 +221,7 @@ export class CaptureService {
       pendingField?: HouseholdProfileFieldFocus;
       existingFarm?: Record<string, unknown>;
       reviewRequested?: boolean;
+      infoRefusal?: string;
     },
   ) {
     const { modality, changed, existingHousehold, speciesHints, qAsked } =
@@ -228,6 +230,38 @@ export class CaptureService {
     const sessionId = session.id;
     const existingFarm = input.existingFarm;
     this.applyGardenRecommendations(nextDrafts, existingFarm);
+    if (input.infoRefusal) {
+      if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
+        assertTransition(session.state, 'CLARIFYING');
+      }
+      const saved = await this.persistDrafts(sessionId, nextDrafts, 'DRAFT');
+      const nextVersion = changed
+        ? session.draftVersion + 1
+        : session.draftVersion;
+      const updated = await this.repo.updateSession(sessionId, {
+        state: 'CLARIFYING',
+        draftVersion: nextVersion,
+        lastActivityAt: new Date(),
+      });
+      const question =
+        'Mình hiểu bạn chưa muốn cung cấp thông tin này. Mình sẽ để sau, bạn có thể bổ sung khi nào thấy thoải mái.';
+      await this.appendAssistant(
+        sessionId,
+        turns.length + 1,
+        question,
+        [],
+        existingHousehold.displayName,
+        { slot: input.infoRefusal },
+      );
+      return this.presentSession(
+        actor.householdId,
+        updated,
+        await this.repo.listTurns(sessionId),
+        saved,
+        question,
+        existingFarm,
+      );
+    }
     const summary = summarizeHouseholdDrafts({
       drafts: nextDrafts,
       turns: turns.map((turn) => ({
@@ -999,6 +1033,7 @@ export class CaptureService {
     let skipHandled = false;
     let reviewRequested = false;
     let pendingField: HouseholdProfileFieldFocus | undefined;
+    let infoRefusal: string | undefined;
     const turnSummary = summarizeHouseholdDrafts({
       drafts: nextDrafts,
       turns: turns.map((turn) => ({
@@ -1113,6 +1148,11 @@ export class CaptureService {
       ) {
         reviewRequested = true;
         if (isReviewReplyText(text)) skipHandled = true;
+      }
+      if (!skipHandled && askedSlot && isInfoRefusalText(text)) {
+        deferSlot(askedSlot, text);
+        infoRefusal = askedSlot;
+        skipHandled = true;
       }
       if (
         !skipHandled &&
@@ -1365,6 +1405,7 @@ export class CaptureService {
         pendingField,
         existingFarm,
         reviewRequested,
+        ...(infoRefusal ? { infoRefusal } : {}),
       });
     }
 

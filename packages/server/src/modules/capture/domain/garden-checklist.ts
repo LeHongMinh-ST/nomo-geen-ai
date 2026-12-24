@@ -84,7 +84,16 @@ export function gardenChecklist(
   existingFarm?: Record<string, unknown>,
 ): GardenChecklistItem[] | null {
   const farmDraft = drafts.find((draft) => draft.entityType === 'FARM_PROFILE');
-  const plannedCrops = drafts.some((draft) => draft.payload.planned === true);
+  const plannedCrops = drafts.some((draft) => {
+    if (
+      draft.entityType !== 'PRODUCTION_UNIT' ||
+      draft.payload.planned !== true
+    ) {
+      return false;
+    }
+    const domain = String(draft.payload.domain ?? 'CROP').toUpperCase();
+    return domain !== 'LIVESTOCK' && domain !== 'AQUA';
+  });
   const hasChecklist =
     (farmDraft?.operation === 'CREATE' &&
       farmDraft.payload.intent === 'declare_farm_profile') ||

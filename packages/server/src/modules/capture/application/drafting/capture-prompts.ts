@@ -6,8 +6,23 @@ import type { CaptureUnitContext } from './capture-build-context.js';
 import { type AskedAbout, harvestWords } from './capture-harvest-draft.js';
 import { CARE_LABEL } from './capture-support.js';
 
-/** Asks for the day (single question; garden fields have their own prompts). */
-export function plannedStartQuestion(_drafts?: CaptureDraftInput[]): string {
+/** Asks for the day; planned livestock use its own wording. */
+export function plannedStartQuestion(drafts?: CaptureDraftInput[]): string {
+  const animal = drafts?.find(
+    (draft) =>
+      draft.entityType === 'PRODUCTION_UNIT' &&
+      draft.payload.planned === true &&
+      (draft.payload.domain === 'LIVESTOCK' || draft.payload.domain === 'AQUA'),
+  );
+  if (animal) {
+    const label =
+      typeof animal.payload.speciesLabel === 'string'
+        ? animal.payload.speciesLabel.trim().toLowerCase()
+        : '';
+    return label
+      ? `Bạn dự kiến bắt đầu nuôi ${label} khi nào?`
+      : 'Bạn dự kiến bắt đầu nuôi khi nào?';
+  }
   return 'Bạn dự kiến trồng khi nào?';
 }
 
@@ -260,7 +275,18 @@ export function askForMissingSlot(
     };
   }
   if (slot === 'plannedStart') {
-    return gardenFieldQuestion('plannedStart');
+    const prompt = gardenFieldQuestion('plannedStart');
+    if (about.domain === 'LIVESTOCK' || about.domain === 'AQUA') {
+      const label = about.speciesLabel?.trim().toLowerCase();
+      return {
+        ...prompt,
+        options: prompt.options.filter((option) => option.value !== 'review'),
+        question: label
+          ? `Bạn dự kiến bắt đầu nuôi ${label} khi nào?`
+          : 'Bạn dự kiến bắt đầu nuôi khi nào?',
+      };
+    }
+    return prompt;
   }
   if (
     slot === 'areaM2' ||

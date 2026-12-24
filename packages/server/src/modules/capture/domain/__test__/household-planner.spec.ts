@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
+import { interpretHouseholdReply } from '../capture-flow.js';
 import {
   askedSlotFromTurns,
   countQuestionTurns,
   hasDeferredSlot,
+  isInfoRefusalText,
+  isSoftDeferReplyText,
   markSlotDeferred,
   nextHouseholdQuestionSlot,
   resolveHouseholdProfileFieldSelection,
@@ -110,6 +113,23 @@ describe('household slot planner', () => {
       askedSlotFromTurns([{ role: 'ASSISTANT', extractedSlots: {} }]),
     ).toBeUndefined();
   });
+  it('nhận diện từ chối cung cấp thông tin và hoãn mục đang hỏi', () => {
+    const text = 'tôi không thích cung cấp thông tin.';
+    expect(isInfoRefusalText(text)).toBe(true);
+    expect(isSoftDeferReplyText(text)).toBe(true);
+    expect(isInfoRefusalText('tôi muốn cung cấp thông tin')).toBe(false);
+
+    const farm = draft('FARM_PROFILE', {
+      intent: 'declare_farm_profile',
+    });
+    expect(
+      interpretHouseholdReply({ text, drafts: [farm], askedSlot: 'location' }),
+    ).toMatchObject({ kind: 'DEFER', changed: true });
+    expect(
+      farm.fieldProvenance.find((entry) => entry.path === 'location'),
+    ).toMatchObject({ source: 'user_skip', status: 'deferred' });
+  });
+
   it('maps chip values and labels to the pending update field', () => {
     expect(resolveHouseholdProfileFieldSelection('displayName', 'Họ tên')).toBe(
       'displayName',

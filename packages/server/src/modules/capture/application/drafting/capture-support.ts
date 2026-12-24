@@ -428,8 +428,18 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           start && !Number.isNaN(start.getTime())
             ? ` từ ngày ${displayDate(toVnDateString(start))}`
             : '';
+        const animal =
+          payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA';
+        const action =
+          payload.planned === true
+            ? animal
+              ? 'Dự kiến nuôi'
+              : 'Dự kiến trồng'
+            : animal
+              ? 'Nuôi'
+              : 'Trồng';
         lines.push(
-          `${payload.planned === true ? 'Dự kiến trồng' : payload.domain === 'LIVESTOCK' || payload.domain === 'AQUA' ? 'Nuôi' : 'Trồng'} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}${quantity}.`,
+          `${action} ${String(payload.speciesLabel ?? 'cây')}${place}${since}${areaText}${quantity}.`,
         );
       }
     } else if (draft.entityType === 'HOUSEHOLD_PROFILE') {

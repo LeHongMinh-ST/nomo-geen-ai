@@ -1,3 +1,7 @@
+import {
+  hasQuestionCue,
+  normalizeText,
+} from '../../../shared/text/text.util.js';
 import type {
   ExtractedIntent,
   IntentExtractionResult,
@@ -17,11 +21,109 @@ const PROFILE_INTENTS = [
   'update_household_profile',
 ];
 
+const WANT_ANIMAL = /\b(?:muon|dinh|du dinh|du kien|sap|se|chuan bi)\b/;
+const RAISE_ANIMAL = /\b(?:nuoi|chan nuoi|tha)\b/;
+const ANIMAL_GROUP = /\b(?:dan|bay|con|cap|chuong|ao|be)\b/;
+const PURCHASE_OR_SALE =
+  /\b(?:muon|dinh|du dinh|du kien|can|sap|se|chuan bi)\s+(?:mua|ban)\b/;
+const CONSUMES_ANIMAL = /\b(?:bán|giết|mổ|ăn thịt)\b/iu;
+
+/**
+ * "tôi muốn chống một đàn gà" is a misheard "nuôi" (or another raising verb):
+ * the animal species and group word say what the user means, and it must not
+ * open the garden checklist or a farm-profile question instead.
+ */
+function guardAnimalProduction(
+  text: string,
+  result: IntentExtractionResult,
+): IntentExtractionResult {
+  if (hasQuestionCue(text)) return result;
+  const normalized = normalizeText(text);
+  if (/\b(?:hoi|tu van|noi|biet|xem|tim|chon|dat)\b/.test(normalized)) {
+    return result;
+  }
+  if (PURCHASE_OR_SALE.test(normalized)) return result;
+  if (CONSUMES_ANIMAL.test(text.normalize('NFC'))) return result;
+  const matches = matchSpecies(text, CATALOG).filter(
+    (match) =>
+      !match.uncertain &&
+      (match.species.domain === 'LIVESTOCK' || match.species.domain === 'AQUA'),
+  );
+  if (matches.length === 0) return result;
+  const wants = WANT_ANIMAL.test(normalized);
+  const raises = RAISE_ANIMAL.test(normalized);
+  const group = ANIMAL_GROUP.test(normalized);
+  if (!raises && !(wants && group)) return result;
+  const animals = matches.filter(
+    (match, index, all) =>
+      all.findIndex((other) => other.species.code === match.species.code) ===
+      index,
+  );
+  const hasAnimalItem = result.items.some((item) => {
+    if (item.intent !== 'create_crop_planting') return false;
+    const label = item.slots?.speciesLabel;
+    if (typeof label !== 'string') return false;
+    const normalizedLabel = normalizeText(label);
+    return animals.some((match) =>
+      [match.species.name, ...match.species.aliases]
+        .map((alias) => normalizeText(alias))
+        .includes(normalizedLabel),
+    );
+  });
+  const profileContext =
+    declaresGarden(text) ||
+    /\b(?:ho so vuon|ho so ho|khai bao san xuat|thiet lap ho so|cap nhat ho so|sua thong tin ca nhan|muc tieu|nhom can chu y|dien tich|nguon nuoc|loai dat)\b/.test(
+      normalized,
+    );
+  const baseKept = profileContext
+    ? result.items.filter((item) => item.intent !== 'uncertain')
+    : result.items.filter(
+        (item) =>
+          !PROFILE_INTENTS.includes(item.intent) &&
+          item.intent !== 'uncertain' &&
+          item.intent !== 'ask_question',
+      );
+  const added = hasAnimalItem
+    ? []
+    : animals.map((match) => ({
+        intent: 'create_crop_planting',
+        slots: {
+          speciesLabel: match.species.name,
+          domain: match.species.domain,
+          ...(wants ? { planned: true } : {}),
+        },
+        confidence: 1,
+        rawQuote: text.trim(),
+      }));
+  // A planner may return propose_planting without speciesText; replace that
+  // empty placeholder with the animal the sentence actually names.
+  const kept =
+    added.length > 0 && !profileContext
+      ? baseKept.filter(
+          (item) =>
+            !(
+              item.intent === 'create_crop_planting' &&
+              typeof item.slots?.speciesLabel !== 'string'
+            ),
+        )
+      : baseKept;
+  if (added.length === 0 && kept.length === result.items.length) return result;
+  const profileKept = kept.some((item) =>
+    PROFILE_INTENTS.includes(item.intent),
+  );
+  return {
+    ...result,
+    items: [...added, ...kept],
+    mode: profileKept ? 'PROFILE' : 'LOG',
+    confidence: 1,
+  };
+}
+
 /**
  * "Tôi có mảnh vườn 100 m², muốn trồng rau cải và rau muống" declares a garden
  * AND two crops. Models keep one half or the other, so the sentence decides.
  */
-export function guardPlannedCrops(
+function guardPlannedCropItems(
   text: string,
   result: IntentExtractionResult,
 ): IntentExtractionResult {
@@ -89,4 +191,11 @@ export function guardPlannedCrops(
     mode: garden ? 'PROFILE' : 'LOG',
     confidence: 1,
   };
+}
+
+export function guardPlannedCrops(
+  text: string,
+  result: IntentExtractionResult,
+): IntentExtractionResult {
+  return guardAnimalProduction(text, guardPlannedCropItems(text, result));
 }

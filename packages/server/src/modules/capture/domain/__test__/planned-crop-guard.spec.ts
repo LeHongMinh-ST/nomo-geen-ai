@@ -32,4 +32,64 @@ describe('guardPlannedCrops', () => {
   ])('leaves "%s" to the model', (text) => {
     expect(read(text).items[0]?.intent).toBe('uncertain');
   });
+
+  it('reads a misheard animal-raising verb through the species and group word', () => {
+    const { items, mode } = read(
+      'tôi muốn chống một đàn gà.',
+      'declare_farm_profile',
+    );
+    expect(mode).toBe('LOG');
+    expect(items).toEqual([
+      expect.objectContaining({
+        intent: 'create_crop_planting',
+        slots: {
+          speciesLabel: 'Gà',
+          domain: 'LIVESTOCK',
+          planned: true,
+        },
+        rawQuote: 'tôi muốn chống một đàn gà.',
+      }),
+    ]);
+  });
+
+  it('replaces an empty animal planting placeholder with the named herd', () => {
+    const { items } = guardPlannedCrops('tôi muốn chống một đàn gà.', {
+      mode: 'LOG',
+      confidence: 0.9,
+      items: [
+        {
+          intent: 'create_crop_planting',
+          slots: { planned: true },
+          confidence: 0.9,
+          rawQuote: 'tôi muốn chống một đàn gà.',
+        },
+      ],
+      modelVersion: 'test',
+      promptVersion: 'test',
+    } as unknown as IntentExtractionResult);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.slots).toMatchObject({
+      speciesLabel: 'Gà',
+      domain: 'LIVESTOCK',
+      planned: true,
+    });
+  });
+
+  it('keeps buying an animal as a question', () => {
+    const { items } = read('tôi muốn mua một đàn gà.', 'ask_question');
+    expect(items.map((item) => item.intent)).toEqual(['ask_question']);
+    expect(
+      read('tôi muốn biết về đàn gà.', 'ask_question').items[0]?.intent,
+    ).toBe('ask_question');
+  });
+
+  it('keeps both a crop plan and an animal plan in one sentence', () => {
+    const { items } = read('tôi muốn trồng rau cải và nuôi một đàn gà');
+    expect(items.map((item) => [item.intent, item.slots.speciesLabel])).toEqual(
+      expect.arrayContaining([
+        ['create_crop_planting', 'Rau cải'],
+        ['create_crop_planting', 'Gà'],
+      ]),
+    );
+  });
 });

@@ -98,4 +98,14 @@ describe('gardenChecklist', () => {
       }),
     ).toBeNull();
   });
+
+  it('không mở checklist vườn cho đàn vật nuôi dự kiến', () => {
+    const herd = draft('PRODUCTION_UNIT', {
+      intent: 'create_crop_planting',
+      speciesLabel: 'Gà',
+      domain: 'LIVESTOCK',
+      planned: true,
+    });
+    expect(gardenChecklist([herd], {})).toBeNull();
+  });
 });

@@ -21,6 +21,16 @@ const DEFER_PHRASE_PATTERN =
   /\b(de sau|de lai|nhac sau|luc khac|khong biet|chua biet|khong ro|chua ro)\b/;
 const CANCEL_PATTERN =
   /^(?:huy|huy bo|huy phien|khong muon nua|dung lai)[.!?]*$/;
+const INFO_REFUSAL_PATTERN =
+  /\b(?:khong\s+(?:(?:muon|thich|can|tien|the|san)\s+)*(?:cung cap|chia se|noi|cho biet|tra loi)|mien\s+(?:cung cap|chia se|tra loi)|khong\s+co\s+thong\s+tin)\b/;
+
+export function isInfoRefusalText(text: string): boolean {
+  const normalized = normalizeText(text)
+    .replace(/[.!?,;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return Boolean(normalized) && INFO_REFUSAL_PATTERN.test(normalized);
+}
 
 export function isDeferReplyText(text: string): boolean {
   const normalized = normalizeText(text)
@@ -57,7 +67,11 @@ export function isSoftDeferReplyText(text: string): boolean {
     .trim();
   if (!normalized) return false;
   if (isCancelReplyText(normalized)) return false;
-  return isDeferReplyText(text) || SOFT_DEFER_PATTERN.test(normalized);
+  return (
+    isDeferReplyText(text) ||
+    isInfoRefusalText(text) ||
+    SOFT_DEFER_PATTERN.test(normalized)
+  );
 }
 
 export function householdIntentOf(
