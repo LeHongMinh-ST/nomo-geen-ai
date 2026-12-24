@@ -71,6 +71,39 @@ services:
       start_period: 180s
     logging: *default-logging
 
+  # Self-host PhoWhisper-small cho STT tiếng Việt (CPU, OpenAI-compatible).
+  # Bật riêng bằng:
+  # docker compose --project-directory . -f infra/compose.yml --profile stt up -d --wait
+  phowhisper-stt:
+    container_name: nomo-green-ai-phowhisper-stt
+    build:
+      context: infra/docker/phowhisper-stt
+    profiles: ["stt"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PHO_WHISPER_PORT:-8132}:8000"
+    environment:
+      PHO_WHISPER_MODEL: "${PHO_WHISPER_MODEL:-qbsmlabs/PhoWhisper-small}"
+      PHO_WHISPER_LANGUAGE: "${PHO_WHISPER_LANGUAGE:-vi}"
+      PHO_WHISPER_THREADS: "${PHO_WHISPER_THREADS:-4}"
+      PHO_WHISPER_BEAM_SIZE: "${PHO_WHISPER_BEAM_SIZE:-1}"
+      PHO_WHISPER_API_KEY: "${PHO_WHISPER_LOCAL_API_KEY:-}"
+      HF_TOKEN: "${HF_TOKEN:-}"
+      HF_HOME: /models/huggingface
+      OMP_NUM_THREADS: "${PHO_WHISPER_THREADS:-4}"
+    volumes:
+      - phowhisper_models:/models/huggingface
+    mem_limit: "${PHO_WHISPER_MEM_LIMIT:-4g}"
+    cpus: 4.0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+    logging: *default-logging
+
 volumes:
   postgres_data:
   vieneu_models:
+  phowhisper_models:

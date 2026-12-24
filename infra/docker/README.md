@@ -1,9 +1,10 @@
 # Docker infra — local dev + production
 
 `infra/compose.yml` is the local development stack: **PostgreSQL 16 + pgvector**
-in Docker (with an optional `tts` profile for VieNeu-TTS). The API
-(`packages/server`) and PWA (`packages/pwa`) run directly on the host so their
-native watch/HMR workflows stay unchanged (`pnpm start:dev`, `pnpm dev`).
+in Docker (with optional `tts` and `stt` profiles for local VieNeu-TTS and
+PhoWhisper-small). The API (`packages/server`) and PWA (`packages/pwa`) run
+directly on the host so their native watch/HMR workflows stay unchanged
+(`pnpm start:dev`, `pnpm dev`).
 Every `make` target runs Compose with `--project-directory .`, so `.env` and
 paths resolve from the repo root.
 
@@ -33,14 +34,34 @@ pnpm --dir packages/server start:dev
 pnpm --dir packages/pwa dev
 ```
 
+### Local PhoWhisper-small STT
+
+Start the CPU OpenAI-compatible STT container when the API should use local
+`speech.asr` (default port `8132`, model `qbsmlabs/PhoWhisper-small`, the public
+CTranslate2 conversion of VinAI's `vinai/PhoWhisper-small`). `HF_TOKEN` is
+optional and only needed when overriding to a gated/private model:
+
+```bash
+docker compose --project-directory . -f infra/compose.yml --profile stt up -d --wait
+curl -fsS http://127.0.0.1:8132/health
+```
+
+The first start downloads model weights into the `phowhisper_models` volume.
+Route `speech.asr` to provider `pho-whisper` via `AI_ROUTING_JSON`; the
+OpenAI-compatible adapter sends `language=vi`. Keep `PHO_WHISPER_BASE_URL` on
+`http://127.0.0.1:8132/v1` when the host API runs, or
+`http://phowhisper-stt:8000/v1` inside Compose. Stop with
+`docker compose --project-directory . -f infra/compose.yml --profile stt down`.
+
 Default endpoints:
 
-| Component  | URL / address                              |
-| ---------- | ------------------------------------------ |
-| PWA        | http://localhost:5173                      |
-| API health | http://localhost:3000/health/ready         |
-| Swagger    | http://localhost:3000/api/docs             |
-| PostgreSQL | 127.0.0.1:57433 (`nomo-green-ai-postgres`) |
+| Component                      | URL / address                              |
+| ------------------------------ | ------------------------------------------ |
+| PWA                            | http://localhost:5173                      |
+| API health                     | http://localhost:3000/health/ready         |
+| Swagger                        | http://localhost:3000/api/docs             |
+| PostgreSQL                     | 127.0.0.1:57433 (`nomo-green-ai-postgres`) |
+| PhoWhisper STT (profile `stt`) | http://127.0.0.1:8132/health               |
 
 `.env` at the repo root is shared by all three: Compose reads the `POSTGRES_*`
 and `POSTGRES_PORT` values, the NestJS server loads it via `ConfigModule`,
@@ -96,7 +117,7 @@ Cloudflare Tunnel on the host points at the published loopback ports.
 
 Files:
 
-- `compose.prod.yml` — PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano and NestJS API. Only loopback ports are published (`127.0.0.1:${POSTGRES_PORT}`, `:${VIENEU_TTS_PORT}`, `:${PORT}`).
+- `compose.prod.yml` — PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano, PhoWhisper-small STT and NestJS API. Only loopback ports are published (`127.0.0.1:${POSTGRES_PORT}`, `:${VIENEU_TTS_PORT}`, `:${PHO_WHISPER_PORT}`, `:${PORT}`).
 - `packages/server/Dockerfile` — API runtime image (Prisma CLI + `tsx` included for migrations/seeds/RAG scripts).
 - `ecosystem.config.cjs` — PM2 app `nomogreen-frontend` serving `packages/pwa/build` via `scripts/preview.mjs` on `FRONTEND_HOST:FRONTEND_PORT` (default `127.0.0.1:3005`).
 - `.env.prod.example` — production template; copy to `.env.prod` and replace every `change-me-*` value (`.env.prod` is gitignored).
@@ -164,15 +185,16 @@ Check:
 curl -fsS http://127.0.0.1:8005/health/ready
 curl -fsSI http://127.0.0.1:3005/
 curl -fsS http://127.0.0.1:8131/health
+curl -fsS http://127.0.0.1:8133/health
 ```
 
 Notes:
 
-- The first `vieneu-tts` start downloads model weights into the `vieneu_models_prod` volume and can take several minutes; `make prod-logs SERVICE=vieneu-tts` shows progress.
+- The first `vieneu-tts` and `phowhisper-stt` start downloads model weights into the `vieneu_models_prod` / `phowhisper_models_prod` volumes and can take several minutes; `make prod-logs SERVICE=vieneu-tts` or `SERVICE=phowhisper-stt` shows progress.
 - `API_BASE_URL` is baked into the static PWA at build time on the host. Change it in `.env.prod` and run `make prod-pwa-up` whenever the public API URL changes.
 - `ecosystem.config.cjs` reads `.env.prod`; set `FRONTEND_HOST=127.0.0.1` when Cloudflare Tunnel runs on the same host (use `0.0.0.0` only if the tunnel runs elsewhere).
 - For `store.nomo.vn` (PWA) + `api-store.nomo.vn` (API), set `API_BASE_URL=https://api-store.nomo.vn/api/v1`, `CORS_ORIGIN=https://store.nomo.vn`, `COOKIE_SECURE=true` and `COOKIE_DOMAIN=.nomo.vn`. Route `cloudflared` hostnames to `127.0.0.1:3005` and `127.0.0.1:8005`.
-- `api` uses the Compose service names `postgres:5432` and `vieneu-tts:8000`; `.env.prod` values are overridden inside Compose. `./rag-data` is mounted read-only at `/app/rag-data` for `make prod-rag-ingest`.
+- `api` uses the Compose service names `postgres:5432`, `vieneu-tts:8000` and `phowhisper-stt:8000`; `.env.prod` values are overridden inside Compose. `./rag-data` is mounted read-only at `/app/rag-data` for `make prod-rag-ingest`.
 - Run `make prod-build` after pulling code that adds/changes CLI scripts before `make prod-rag-ingest` or `make prod-rag-reindex`.
-- Postgres data (`postgres_data_prod`), TTS weights (`vieneu_models_prod`) and uploaded media (`media_data_prod`) are named volumes; back them up with `pg_dump`/volume snapshots.
+- Postgres data (`postgres_data_prod`), TTS/STT weights (`vieneu_models_prod`, `phowhisper_models_prod`) and uploaded media (`media_data_prod`) are named volumes; back them up with `pg_dump`/volume snapshots.
 - To stop production backend: `make prod-down` (volumes are kept). Use `make prod-pwa-stop` for the PM2 frontend.

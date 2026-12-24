@@ -95,7 +95,7 @@ prod-down: prod-check ## Stop production stack (volumes and media kept)
 
 prod-down-v: prod-check ## Stop production stack and delete Postgres/TTS/media volumes (CONFIRM=yes)
 	@if [ "$(CONFIRM)" != "yes" ]; then \
-		echo "[make] REFUSING: this deletes postgres_data_prod, vieneu_models_prod and media_data_prod."; \
+		echo "[make] REFUSING: this deletes postgres_data_prod, vieneu_models_prod, phowhisper_models_prod and media_data_prod."; \
 		echo "        Re-run with CONFIRM=yes."; \
 		exit 1; \
 	fi

@@ -1,5 +1,6 @@
-# Production Docker stack: PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano and
-# NestJS API. The static PWA is built on the host and served by PM2
+# Production Docker stack: PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano,
+# PhoWhisper-small STT and NestJS API. The static PWA is built on the host and
+# served by PM2
 # (ecosystem.config.cjs) on 127.0.0.1:3005.
 #
 # Usage:
@@ -75,6 +76,38 @@ services:
       start_period: 300s
     logging: *default-logging
 
+  # OpenAI-compatible Vietnamese STT (PhoWhisper-small, CPU).
+  # First start downloads model weights into phowhisper_models_prod; allow up
+  # to several minutes before the healthcheck becomes ready.
+  phowhisper-stt:
+    container_name: nomo-green-ai-prod-phowhisper-stt
+    image: nomo-green-ai-phowhisper-stt:prod
+    build:
+      context: infra/docker/phowhisper-stt
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PHO_WHISPER_PORT:-8133}:8000"
+    environment:
+      PHO_WHISPER_MODEL: "${PHO_WHISPER_MODEL:-qbsmlabs/PhoWhisper-small}"
+      PHO_WHISPER_LANGUAGE: "${PHO_WHISPER_LANGUAGE:-vi}"
+      PHO_WHISPER_THREADS: "${PHO_WHISPER_THREADS:-4}"
+      PHO_WHISPER_BEAM_SIZE: "${PHO_WHISPER_BEAM_SIZE:-1}"
+      PHO_WHISPER_API_KEY: "${PHO_WHISPER_LOCAL_API_KEY:?set PHO_WHISPER_LOCAL_API_KEY in .env.prod}"
+      HF_TOKEN: "${HF_TOKEN:-}"
+      HF_HOME: /models/huggingface
+      OMP_NUM_THREADS: "${PHO_WHISPER_THREADS:-4}"
+    volumes:
+      - phowhisper_models_prod:/models/huggingface
+    mem_limit: "${PHO_WHISPER_MEM_LIMIT:-4g}"
+    cpus: 4.0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+    logging: *default-logging
+
   api:
     container_name: nomo-green-ai-prod-api
     image: nomo-green-ai-server:prod
@@ -90,6 +123,9 @@ services:
       DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public"
       # Inside Compose the TTS server is reachable by service name on port 8000.
       VIENEU_BASE_URL: "http://vieneu-tts:8000/v1"
+      # Inside Compose PhoWhisper STT is reachable by service name on port 8000.
+      PHO_WHISPER_BASE_URL: "http://phowhisper-stt:8000/v1"
+      PHO_WHISPER_API_KEY: "${PHO_WHISPER_LOCAL_API_KEY:?set PHO_WHISPER_LOCAL_API_KEY in .env.prod}"
       MEDIA_DIR: ./storage/media
     ports:
       - "127.0.0.1:${PORT:-8005}:8005"
@@ -103,6 +139,8 @@ services:
       postgres:
         condition: service_healthy
       vieneu-tts:
+        condition: service_started
+      phowhisper-stt:
         condition: service_started
     healthcheck:
       test:
@@ -119,4 +157,5 @@ services:
 volumes:
   postgres_data_prod:
   vieneu_models_prod:
+  phowhisper_models_prod:
   media_data_prod:
