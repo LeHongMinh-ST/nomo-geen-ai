@@ -501,14 +501,20 @@ export function policyAnswer(
   };
 }
 
-export function clarifyPicker(): RoutedAnswer {
+export function clarifyPicker(interpreted?: string): RoutedAnswer {
+  const heard = interpreted
+    ?.replace(/["\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
   return {
     core: {
       kind: 'CLARIFY',
       policyVersion: ASSISTANT_POLICY_VERSION,
       clarification: {
-        question:
-          'Bạn muốn hỏi thông tin hay ghi nhận việc chăm sóc cây trồng, vật nuôi?',
+        question: heard
+          ? `Mình nghe là "${heard}". Có phải bạn muốn hỏi thông tin hay ghi nhận việc chăm sóc cây trồng, vật nuôi không ạ?`
+          : 'Bạn muốn hỏi thông tin hay ghi nhận việc chăm sóc cây trồng, vật nuôi?',
         options: [
           { value: 'ask_question', label: 'Hỏi thông tin' },
           { value: 'capture', label: 'Ghi nhận việc chăm sóc' },

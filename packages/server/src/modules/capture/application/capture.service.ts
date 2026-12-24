@@ -295,6 +295,12 @@ export class CaptureService {
             candidate,
           ),
         );
+        if (candidate === 'householdLocation') {
+          const reask = await this.promptOptions.locationClarification(
+            input.text,
+          );
+          if (reask) prompt.question = reask;
+        }
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
         }
@@ -476,7 +482,11 @@ export class CaptureService {
       let slot: string | undefined;
       if (askNext && nextField) {
         const prompt = gardenFieldQuestion(nextField);
-        assistantQuestion = prompt.question;
+        assistantQuestion =
+          nextField === 'location'
+            ? ((await this.promptOptions.locationClarification(input.text)) ??
+              prompt.question)
+            : prompt.question;
         options = prompt.options;
         slot = nextField;
       } else {
@@ -584,6 +594,10 @@ export class CaptureService {
           missing[0],
         ),
       );
+    if (!scalePrompt && missing[0] === 'location') {
+      const reask = await this.promptOptions.locationClarification(input.text);
+      if (reask) missingPrompt.question = reask;
+    }
     const slot = scalePrompt ? PLANTING_SCALE_SLOT : missing[0];
     const assistantQuestion =
       missing[0] === 'plannedStart'
@@ -1206,14 +1220,31 @@ export class CaptureService {
           extraction = guardPlannedCrops(
             text,
             turnOptions?.preExtracted ??
-              (await this.ai.extract(text, {
-                householdId: actor.householdId,
-                ...(session.conversationId
-                  ? { conversationId: session.conversationId }
-                  : {}),
-                policyVersion: 'capture.policy.v1',
-                kbVersion: 'none',
-              })),
+              (await this.ai.extract(
+                text,
+                {
+                  householdId: actor.householdId,
+                  ...(session.conversationId
+                    ? { conversationId: session.conversationId }
+                    : {}),
+                  policyVersion: 'capture.policy.v1',
+                  kbVersion: 'none',
+                },
+                turns
+                  .slice(-6)
+                  .map((turn) => ({
+                    role:
+                      turn.role === 'USER'
+                        ? ('USER' as const)
+                        : ('ASSISTANT' as const),
+                    text:
+                      turn.normalizedText ??
+                      turn.transcript ??
+                      turn.assistantQuestion ??
+                      '',
+                  }))
+                  .filter((turn) => turn.text.trim()),
+              )),
           );
         } catch (error) {
           // An open draft survives a bad model turn; local rules still fill
@@ -1343,8 +1374,10 @@ export class CaptureService {
         }
 
         if (!changed && !blockedOnly && nextDrafts.length === 0) {
-          assistantQuestion =
-            'Mình chưa nghe rõ ý bạn. Bạn muốn trồng cây hay ghi việc chăm sóc?';
+          const heard = text.replace(/\s+/g, ' ').trim().slice(0, 120);
+          assistantQuestion = heard
+            ? `Mình nghe là "${heard}" nhưng chưa rõ ý. Có phải bạn muốn trồng cây hay ghi việc chăm sóc không ạ?`
+            : 'Mình chưa nghe rõ ý bạn. Bạn muốn trồng cây hay ghi việc chăm sóc?';
           options = [
             { value: 'trồng cây', label: 'Trồng cây' },
             { value: 'ghi chăm sóc', label: 'Ghi chăm sóc' },

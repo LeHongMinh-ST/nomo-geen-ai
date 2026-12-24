@@ -3,6 +3,7 @@ import {
   HOUSEHOLD_PROFILE_MAX_CHIPS,
   HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
 } from '../../../shared/household/household-profile.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { addDaysToDateString } from '../../../shared/time/vietnam-time.js';
 import type { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import type { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
@@ -48,6 +49,39 @@ export class CapturePromptOptions {
     slot = '',
   ): Promise<AskedAbout> {
     return askedAbout(drafts, slot, () => this.loadUnits(householdId));
+  }
+
+  /**
+   * Natural re-ask when a location answer was unclear. It only restates the
+   * catalog candidate(s) it heard; it never writes a guessed location.
+   */
+  async locationClarification(text: string): Promise<string | null> {
+    const spoken = text.replace(/\s+/g, ' ').trim();
+    if (!spoken) return null;
+    if (
+      /^(?:de sau|khong biet|chua biet|bo qua|khong ro|chua ro)\b/.test(
+        normalizeText(spoken),
+      )
+    ) {
+      return null;
+    }
+    const resolution = await this.catalog.resolveLocationText(spoken);
+    if (resolution.match) {
+      return `Có phải bạn muốn nói ${naturalLocationLabel(resolution.match.label)} không ạ? Bạn nói lại đúng tên tỉnh và xã giúp mình nhé.`;
+    }
+    if (resolution.candidates.length > 1) {
+      const labels = resolution.candidates
+        .slice(0, 4)
+        .map((candidate) => naturalLocationLabel(candidate.label))
+        .join(' hay ');
+      return `Mình nghe có phải bạn muốn nói ${labels} không ạ? Bạn nói rõ tên tỉnh và xã giúp mình nhé.`;
+    }
+    const candidate = resolution.candidates[0];
+    if (candidate) {
+      return `Có phải bạn muốn nói ${naturalLocationLabel(candidate.label)} không ạ? Bạn nói rõ tên tỉnh và xã giúp mình nhé.`;
+    }
+    const heard = spoken.slice(0, 120);
+    return `Mình nghe là "${heard}". Có phải bạn đang nói tỉnh/thành và xã/phường không ạ? Bạn nói rõ tên tỉnh và xã giúp mình nhé.`;
   }
 
   /** A reply about something else keeps suggesting from the first sentence. */
@@ -172,4 +206,17 @@ export class CapturePromptOptions {
     }
     return [];
   }
+}
+
+function naturalLocationLabel(label: string): string {
+  return label
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(Xã|Phường|Thị trấn|Đặc khu|Tỉnh|Thành phố)\s+/u, (prefix) =>
+      prefix.toLowerCase(),
+    )
+    .replace(
+      /,\s*(Tỉnh|Thành phố)\s+/u,
+      (_match, prefix: string) => `, ${prefix.toLowerCase()} `,
+    );
 }

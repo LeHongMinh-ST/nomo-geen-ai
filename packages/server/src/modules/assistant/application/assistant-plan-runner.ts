@@ -4,6 +4,7 @@ import type { ContextSnapshot } from '../../../shared/context/context-snapshot.j
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
 import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
 import type {
@@ -137,7 +138,7 @@ export interface AssistantPlanRunnerDeps {
     unitId?: string,
     siteId?: string,
   ): Promise<RoutedAnswer>;
-  clarifyPicker(): RoutedAnswer;
+  clarifyPicker(interpreted?: string): RoutedAnswer;
   planFlow(input: RouteInput): Promise<RoutedAnswer | null>;
   captureFlow(
     input: CaptureFlowInput,
@@ -626,8 +627,12 @@ export class AssistantPlanRunner {
     }
 
     const hasWork = plan.reads.length > 0 || capturedItems.length > 0;
+    const interpreted =
+      normalizeText(plan.understoodText) !== normalizeText(input.text)
+        ? plan.understoodText
+        : undefined;
     if (!hasWork) {
-      const picker = this.deps.clarifyPicker();
+      const picker = this.deps.clarifyPicker(interpreted);
       return {
         core: picker.core,
         modelVersion: plan.modelVersion,
@@ -815,7 +820,7 @@ export class AssistantPlanRunner {
         'FALLBACK',
       ).core;
     } else {
-      core = this.deps.clarifyPicker().core;
+      core = this.deps.clarifyPicker(interpreted).core;
     }
 
     if (unsavedSpray) {
