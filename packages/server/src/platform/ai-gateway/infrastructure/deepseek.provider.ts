@@ -28,7 +28,7 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
   }
 
   /**
-   * Basic web search uses thinking disabled according to DeepSeek docs.
+   * Web search cần thinking enabled để model chắc chắn gọi tool.
    * Keep the flag opt-in so existing deployments do not silently call the web.
    */
   protected override webSearchOptions(): Record<string, unknown> | null {
@@ -41,7 +41,7 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
         ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase()));
     if (!enabled) return null;
     return {
-      thinking: { type: 'disabled' },
+      thinking: { type: 'enabled' },
       tools: [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }],
     };
   }

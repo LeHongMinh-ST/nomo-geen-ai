@@ -184,7 +184,7 @@ describe('DeepSeekProvider', () => {
     ) as Record<string, unknown>;
     expect(request).toMatchObject({
       model: 'deepseek-flash',
-      thinking: { type: 'disabled' },
+      thinking: { type: 'enabled' },
       tools: [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }],
     });
     expect(request.response_format).toBeUndefined();
