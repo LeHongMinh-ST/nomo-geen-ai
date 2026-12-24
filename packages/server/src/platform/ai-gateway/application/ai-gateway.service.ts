@@ -46,6 +46,10 @@ export class AiGatewayService
 {
   constructor(private readonly router: ModelRouterService) {}
 
+  supportsWebSearch(): boolean {
+    return this.router.supportsWebSearch('assistant.answer');
+  }
+
   generateAnswer(
     input: LlmAnswerInput,
     context?: AiCallContext,

@@ -8,6 +8,7 @@ export interface AiSourceItem {
 	title: string;
 	subtitle?: string;
 	url?: string;
+	source?: string;
 	chunkId?: string;
 	version?: number;
 	knowledgeItemId?: string;

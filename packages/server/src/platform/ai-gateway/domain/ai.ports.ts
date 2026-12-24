@@ -35,11 +35,18 @@ export interface KnowledgeContext {
   chunkId?: string;
 }
 
+export interface WebCitation {
+  url: string;
+  title: string;
+}
+
 export interface LlmAnswerInput {
   question: string;
   knowledge: KnowledgeContext[];
   location?: { provinceCode: string; communeCode: string };
   context?: Record<string, unknown>;
+  /** Authorise the provider to use its server-side web tools for this call. */
+  webSearch?: boolean;
 }
 
 export interface LlmAnswer extends ModelMeta {
@@ -47,6 +54,8 @@ export interface LlmAnswer extends ModelMeta {
   steps: string[];
   citedKnowledgeIds: string[];
   citedChunkIds?: string[];
+  /** URLs returned by the provider's web search tool; separate from approved knowledge. */
+  webCitations?: WebCitation[];
   answerKind?: AnswerKind;
 }
 
@@ -186,6 +195,8 @@ export interface LlmPort {
     /** Called with each longer draft; unchecked text, validate before showing. */
     onDraft?: OnAnswerDraft,
   ): Promise<LlmAnswer>;
+  /** True when the active answer provider can use server-side web tools. */
+  supportsWebSearch?(): boolean;
 }
 
 export interface IntentExtractionPort {

@@ -88,6 +88,9 @@ export function mapAdvisoryCitations(raw: unknown): AiSourceItem[] {
 		const version = typeof record.version === 'number' ? record.version : undefined;
 		const knowledgeItemId =
 			typeof record.knowledgeItemId === 'string' ? record.knowledgeItemId : undefined;
+		const url =
+			typeof record.url === 'string' && /^https?:\/\//i.test(record.url) ? record.url : undefined;
+		const source = typeof record.source === 'string' ? record.source.trim() : undefined;
 		const subtitleParts: string[] = [];
 		if (version !== undefined) subtitleParts.push(`Phiên bản ${version}`);
 		const scope = asRecord(record.scope);
@@ -99,12 +102,24 @@ export function mapAdvisoryCitations(raw: unknown): AiSourceItem[] {
 		sources.push({
 			title: record.title,
 			...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' · ') } : {}),
+			...(url ? { url } : {}),
+			...(source ? { source } : {}),
 			...(version !== undefined ? { version } : {}),
 			...(chunkId ? { chunkId } : {}),
 			...(knowledgeItemId ? { knowledgeItemId } : {}),
 		});
 	}
 	return sources;
+}
+
+export function answerDisclaimer(
+	kind: AdvisoryAnswerKind | undefined,
+	sources: AiSourceItem[],
+): string | undefined {
+	if (kind === 'GROUNDED' && sources.some((source) => source.source === 'web')) {
+		return advisoryCopy.webDisclaimer;
+	}
+	return kind ? advisoryCopy.disclaimers[kind] : undefined;
 }
 
 export function toAiAnswerData(
@@ -115,13 +130,14 @@ export function toAiAnswerData(
 	const { conclusion, details } = parseAnswerText(response.answer.text);
 	const sources = mapAdvisoryCitations(response.answer.citations);
 	const quota = parseQuotaState(response.answer.quota);
+	const disclaimer = answerDisclaimer(kind, sources);
 	return {
 		...(question ? { question } : {}),
 		...(kind ? { answerKind: kind } : {}),
 		conclusion,
 		...(kind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		...(quota ? { quota } : kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
+		...(quota ? { quota } : disclaimer ? { disclaimer } : {}),
 	};
 }
 
@@ -142,13 +158,14 @@ export function toConversationAnswerData(
 	const metadata = asRecord(message.metadata);
 	const storedAnswer = asRecord(asRecord(metadata?.assistantResponse)?.answer);
 	const quota = parseQuotaState(metadata?.quota) ?? parseQuotaState(storedAnswer?.quota);
+	const disclaimer = answerDisclaimer(kind, sources);
 	return {
 		...(question ? { question } : {}),
 		...(kind ? { answerKind: kind } : {}),
 		conclusion,
 		...(kind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		...(quota ? { quota } : kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
+		...(quota ? { quota } : disclaimer ? { disclaimer } : {}),
 	};
 }
 

@@ -9,6 +9,8 @@ import { LocalAiProvider } from '../../../../platform/ai-gateway/infrastructure/
 import type { AuthenticatedActor } from '../../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
 import { badRequest } from '../../../../shared/errors/domain-error.js';
+import { OUT_OF_SCOPE_ANSWER } from '../../../../shared/scope/assistant-scope.js';
+import { toVietnamDateString } from '../../../../shared/time/vietnam-time.js';
 import type { HouseholdService } from '../../../access-household/application/household.service.js';
 import type { AdvisoryService } from '../../../advisory/application/advisory.service.js';
 import type { AdvisoryRepository } from '../../../advisory/domain/advisory.repository.js';
@@ -128,6 +130,9 @@ function createSnapshot(): ContextSnapshot {
 function createHarness(
   snapshot: ContextSnapshot = createSnapshot(),
   planner?: ToolPlannerPort,
+  options: {
+    weather?: { getCurrent: (householdId: string) => Promise<unknown> };
+  } = {},
 ) {
   const conversations = new Map<
     string,
@@ -345,6 +350,9 @@ function createHarness(
       } as unknown as KnowledgeRepository),
     ),
     planner,
+    undefined,
+    undefined,
+    options.weather as never,
   );
 
   /** A photo sent now, after every message so far. */
@@ -374,6 +382,7 @@ function createHarness(
     getSession,
     confirm,
     cancel,
+    weather: options.weather,
   };
 }
 
@@ -1450,6 +1459,139 @@ describe('AssistantService tool plan orchestration', () => {
     expect(planner.plan).toHaveBeenCalled();
     expect(h.extract).toHaveBeenCalled();
     expect(response.captureSessionId).toBeTruthy();
+  });
+
+  it('runs search_knowledge for a weather-related care question without reading weather', async () => {
+    const weather = { getCurrent: vi.fn(async () => ({ available: false })) };
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'search_knowledge',
+            arguments: {
+              heard: 'Thời tiết lạnh thì chăm gà con thế nào?',
+              corrections: [],
+            },
+          },
+        ],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner, { weather });
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Thời tiết lạnh thì chăm gà con thế nào?',
+      modality: 'VOICE',
+    });
+    expect(weather.getCurrent).not.toHaveBeenCalled();
+    expect(h.generateAnswer).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        question: 'Thời tiết lạnh thì chăm gà con thế nào?',
+        skipWeatherDetection: true,
+      }),
+    );
+    expect(response.answer?.text).toContain('Trả lời:');
+  });
+
+  it('reads weather using explicit fromDate/toDate supplied by the planner', async () => {
+    const today = toVietnamDateString();
+    const weather = {
+      getCurrent: vi.fn(async () => ({
+        available: true,
+        snapshot: {
+          current: { temperature_2m: 25 },
+          daily: [
+            {
+              time: today,
+              temperature_2m_min: 20,
+              temperature_2m_max: 28,
+              precipitation_sum: 0,
+            },
+          ],
+        },
+        alerts: [],
+      })),
+    };
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'read_weather',
+            arguments: {
+              heard: 'Thời tiết hôm nay thế nào?',
+              corrections: [],
+              fromDate: today,
+              toDate: today,
+            },
+          },
+        ],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner, { weather });
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Thời tiết hôm nay thế nào?',
+      modality: 'TEXT',
+    });
+    expect(weather.getCurrent).toHaveBeenCalledWith('hh-1');
+    expect(response.kind).toBe('ANSWER');
+    expect(response.answer?.text).toContain('25°C');
+  });
+
+  it('refuses a human medical question with one refusal', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Đau đầu uống thuốc gì?',
+      modality: 'VOICE',
+    });
+    expect(planner.plan).not.toHaveBeenCalled();
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
+    expect(response.answer?.answerKind).toBe('REFUSED');
+    expect(response.answer?.text).toContain('Mình không kê liều thuốc.');
+    expect(response.answer?.text).not.toContain(
+      'Mình chưa làm được yêu cầu này',
+    );
+  });
+
+  it('returns one scope refusal for a planner UNSUPPORTED question', async () => {
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => ({
+        modelVersion: 'plan-model',
+        promptVersion: 'plan.v1',
+        calls: [
+          {
+            name: 'ask_user',
+            arguments: {
+              heard: 'Ai vô địch World Cup?',
+              corrections: [],
+              reason: 'UNSUPPORTED',
+            },
+          },
+        ],
+      })),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'Ai vô địch World Cup?',
+      modality: 'VOICE',
+    });
+    expect(response.kind).toBe('BLOCKED');
+    expect(response.blockedReason).toBe('UNSUPPORTED');
+    expect(response.answer?.answerKind).toBe('REFUSED');
+    expect(response.answer?.text).toBe(OUT_OF_SCOPE_ANSWER);
+    expect(response.answer?.text).not.toContain(
+      'Mình chưa làm được yêu cầu này',
+    );
   });
 
   it('keeps the old flow when the planner has no configured route', async () => {

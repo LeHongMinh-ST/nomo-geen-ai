@@ -39,6 +39,11 @@ const heardBase = {
 };
 
 const nullText = z.string().min(1).max(500).nullable().optional();
+const dateText = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .nullable()
+  .optional();
 
 export interface AssistantTool {
   name: string;
@@ -95,8 +100,15 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'search_knowledge',
     kind: 'READ',
     description:
-      'Tra tri thức đã duyệt về sâu bệnh, cách chăm sóc cây/con, phòng trừ. Không dùng để ghi việc hay xem dữ liệu của hộ.',
+      'Tra tri thức nông nghiệp đã duyệt hoặc thông tin nông nghiệp hiện có: sâu bệnh, chăm sóc, giá nông sản, thị trường, tin tức, hội chợ, sự kiện. Không dùng để ghi việc hay xem dữ liệu của hộ.',
     args: { question: z.string().min(1).max(500).optional() },
+  }),
+  tool({
+    name: 'read_weather',
+    kind: 'READ',
+    description:
+      'Xem thời tiết khu vực của hộ từ fromDate đến toDate (YYYY-MM-DD; null = hôm nay), tính ngày từ Hôm nay trong ngữ cảnh. Nơi khác dùng search_knowledge.',
+    args: { fromDate: dateText, toDate: dateText },
   }),
   tool({
     name: 'check_harvest_safety',
@@ -438,6 +450,14 @@ export function toTurnWork(
       }
       if (tool.name === 'read_schedule' && typeof args.dayText === 'string') {
         readArgs.dayText = args.dayText.trim();
+      }
+      if (tool.name === 'read_weather') {
+        if (typeof args.fromDate === 'string') {
+          readArgs.fromDate = args.fromDate.trim();
+        }
+        if (typeof args.toDate === 'string') {
+          readArgs.toDate = args.toDate.trim();
+        }
       }
       if (tool.name === 'read_garden' && typeof args.field === 'string') {
         readArgs.field = args.field.trim();

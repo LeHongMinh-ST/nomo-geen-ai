@@ -52,4 +52,5 @@ export const openAiSystemPrompts = {
   ),
   vision: systemPrompt('openai-vision', 'vision-system.txt'),
   plan: systemPrompt('openai-plan', 'plan-system.txt'),
+  webAdvisory: systemPrompt('openai-web-advisory', 'web-advisory-system.txt'),
 } as const;

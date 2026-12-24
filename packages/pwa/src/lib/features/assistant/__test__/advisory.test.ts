@@ -144,6 +144,52 @@ describe('advisory mapping', () => {
 		expect(data.sources?.[0]?.chunkId).toBe('chunk-a');
 	});
 
+	it('labels web citations as unapproved in a fresh answer and history', () => {
+		const webCitation = {
+			title: 'Tin nông nghiệp',
+			url: 'https://example.com/nong-nghiep',
+			source: 'web',
+		};
+		const data = toAiAnswerData(
+			{
+				conversationId: 'conv-web',
+				answerId: 'ans-web',
+				answer: {
+					text: 'Giá cà phê hôm nay tăng nhẹ.',
+					answerKind: 'GROUNDED',
+					citations: [webCitation],
+					modelVersion: 'deepseek-flash',
+					promptVersion: 'web.v1',
+					kbVersion: 'web',
+				},
+			},
+			'Giá cà phê hôm nay?',
+		);
+		expect(data.sources).toEqual([
+			{
+				title: 'Tin nông nghiệp',
+				url: 'https://example.com/nong-nghiep',
+				source: 'web',
+			},
+		]);
+		expect(data.disclaimer).toMatch(/chưa được NomoGreen kiểm duyệt/);
+
+		const history = toConversationAnswerData(
+			{
+				id: 'msg-web',
+				conversationId: 'conv-web',
+				role: 'ASSISTANT',
+				content: 'Giá cà phê hôm nay tăng nhẹ.',
+				modality: 'TEXT',
+				citations: [webCitation],
+				metadata: { answerKind: 'GROUNDED' },
+				createdAt: '2026-12-24T10:00:00.000Z',
+			},
+			'Giá cà phê hôm nay?',
+		);
+		expect(history.disclaimer).toMatch(/chưa được NomoGreen kiểm duyệt/);
+	});
+
 	it('keeps quota signal when reopening a limited answer from history', () => {
 		const message: AdvisoryConversationMessage = {
 			id: 'msg-quota',

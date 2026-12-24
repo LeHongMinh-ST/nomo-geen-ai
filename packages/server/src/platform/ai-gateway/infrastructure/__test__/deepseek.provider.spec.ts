@@ -126,6 +126,70 @@ describe('DeepSeekProvider', () => {
     expect(sent).toEqual([{ type: 'enabled' }, { type: 'enabled' }, undefined]);
   });
 
+  it('gọi web tool của DeepSeek khi bật webSearch và đọc citation annotations', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                content: 'Giá cà chua hôm nay tăng nhẹ.',
+                annotations: [
+                  {
+                    type: 'url_citation',
+                    url_citation: {
+                      url: 'https://example.com/gia-ca-chua',
+                      title: 'Giá cà chua',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 12, completion_tokens: 9 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new DeepSeekProvider(
+      new ConfigService({
+        AI_BASE_URL: 'https://api.deepseek.com',
+        AI_API_KEY: 'test-key',
+        AI_TIMEOUT_MS: 5_000,
+        DEEPSEEK_WEB_SEARCH_ENABLED: 'true',
+      }),
+      profile,
+    );
+
+    const answer = await provider.generateAnswer({
+      question: 'Giá cà chua hôm nay thế nào?',
+      knowledge: [],
+      webSearch: true,
+    });
+
+    expect(provider.supportsWebSearch()).toBe(true);
+    expect(answer).toMatchObject({
+      conclusion: 'Giá cà chua hôm nay tăng nhẹ.',
+      webCitations: [
+        { url: 'https://example.com/gia-ca-chua', title: 'Giá cà chua' },
+      ],
+      modelVersion: 'deepseek-flash',
+      provider: 'deepseek',
+      providerId: 'deepseek-main',
+    });
+    const request = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as Record<string, unknown>;
+    expect(request).toMatchObject({
+      model: 'deepseek-flash',
+      thinking: { type: 'disabled' },
+      tools: [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }],
+    });
+    expect(request.response_format).toBeUndefined();
+  });
+
   it('bật suy luận khi điều phối function và gửi tool_choice required', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

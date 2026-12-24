@@ -1,7 +1,7 @@
 import {
 	type AiAnswerData,
 	type AiSourceItem,
-	advisoryCopy,
+	answerDisclaimer,
 	type ChatHistoryItem,
 	formatConversationTime,
 	mapAdvisoryCitations,
@@ -103,17 +103,17 @@ function answerDataFromParts(
 ): AiAnswerData {
 	const { conclusion, details } = parseAnswerText(text);
 	const sources = mapAssistantCitations(citations);
+	const disclaimer =
+		answerKind === 'GROUNDED' && sources.length === 0
+			? undefined
+			: answerDisclaimer(answerKind, sources);
 	return {
 		...(question ? { question } : {}),
 		answerKind,
 		conclusion,
 		...(answerKind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		...(quota
-			? { quota }
-			: answerKind === 'GROUNDED' && sources.length === 0
-				? {}
-				: { disclaimer: advisoryCopy.disclaimers[answerKind] }),
+		...(quota ? { quota } : disclaimer ? { disclaimer } : {}),
 	};
 }
 

@@ -27,6 +27,25 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     return { thinking: { type: 'enabled' } };
   }
 
+  /**
+   * Basic web search uses thinking disabled according to DeepSeek docs.
+   * Keep the flag opt-in so existing deployments do not silently call the web.
+   */
+  protected override webSearchOptions(): Record<string, unknown> | null {
+    const raw =
+      this.config.get<string | boolean>('DEEPSEEK_WEB_SEARCH_ENABLED') ??
+      process.env.DEEPSEEK_WEB_SEARCH_ENABLED;
+    const enabled =
+      raw === true ||
+      (typeof raw === 'string' &&
+        ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase()));
+    if (!enabled) return null;
+    return {
+      thinking: { type: 'disabled' },
+      tools: [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }],
+    };
+  }
+
   override async transcribe(audio: Buffer, mime: string): Promise<AsrResult> {
     const extension = audioExtension(mime);
     if (!extension) {

@@ -202,6 +202,40 @@ describe('AI Center controller', () => {
 		expect(history[3]?.understanding).toBeUndefined();
 	});
 
+	it('uses the web disclaimer for fresh and reopened web answers', () => {
+		const webCitation = {
+			title: 'Tin nông nghiệp',
+			url: 'https://example.com/nong-nghiep',
+			source: 'web',
+		};
+		const response: AssistantResponse = {
+			kind: 'ANSWER',
+			conversationId: 'conv-web',
+			messageId: 'msg-web',
+			answer: {
+				text: 'Giá cà phê hôm nay tăng nhẹ.',
+				answerKind: 'GROUNDED',
+				citations: [webCitation],
+			},
+		};
+		const fresh = turnFromAssistantResponse(response, 'Giá cà phê hôm nay?');
+		expect(fresh.answer?.disclaimer).toMatch(/chưa được NomoGreen kiểm duyệt/);
+
+		const history = turnsFromConversation({
+			messages: [
+				{
+					id: 'a-web',
+					role: 'ASSISTANT',
+					content: 'Giá cà phê hôm nay tăng nhẹ.',
+					citations: [webCitation],
+					metadata: { answerKind: 'GROUNDED', assistantResponse: response },
+					createdAt: '2026-12-24T10:00:00.000Z',
+				},
+			],
+		} as never);
+		expect(history[0]?.answer?.disclaimer).toMatch(/chưa được NomoGreen kiểm duyệt/);
+	});
+
 	it('maps CLARIFY options and forwards captureSessionId when an option is chosen', async () => {
 		const send = vi
 			.fn()

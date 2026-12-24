@@ -4,6 +4,7 @@ import { AccessHouseholdModule } from '../access-household/access-household.modu
 import { BillingModule } from '../billing/billing.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
+import { WeatherModule } from '../weather/weather.module.js';
 import { AdvisoryController } from './api/advisory.controller.js';
 import { AdvisoryService } from './application/advisory.service.js';
 import { ADVISORY_REPOSITORY } from './domain/advisory.repository.js';
@@ -16,6 +17,7 @@ import { PrismaAdvisoryRepository } from './infrastructure/prisma-advisory.repos
     AiGatewayModule,
     BillingModule,
     SafetyDecisionModule,
+    WeatherModule,
   ],
   controllers: [AdvisoryController],
   providers: [

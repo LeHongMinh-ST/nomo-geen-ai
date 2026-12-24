@@ -318,7 +318,7 @@ describe('planTurn', () => {
     expect(input?.user).toContain('areaM2');
     expect(input?.user).not.toContain('Lan Nguyễn');
     expect(input?.user).not.toContain('0912345678');
-    expect(input?.tools).toHaveLength(15);
+    expect(input?.tools).toHaveLength(16);
     expect(out.reads).toHaveLength(0);
   });
 

@@ -21,8 +21,8 @@ const options = {
 };
 
 describe('ASSISTANT_TOOLS', () => {
-  it('có đúng 15 công cụ mở/đọc/đề xuất/hỏi, không có lưu/xoá', () => {
-    expect(ASSISTANT_TOOLS).toHaveLength(15);
+  it('có đúng 16 công cụ mở/đọc/đề xuất/hỏi, không có lưu/xoá', () => {
+    expect(ASSISTANT_TOOLS).toHaveLength(16);
     expect(ASSISTANT_TOOLS_VERSION).toBe('assistant-tools.v1');
     for (const tool of ASSISTANT_TOOLS) {
       expect(tool.description.length).toBeLessThanOrEqual(200);

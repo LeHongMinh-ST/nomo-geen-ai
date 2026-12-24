@@ -8,6 +8,7 @@ import { CarePlanningModule } from '../care-planning/care-planning.module.js';
 import { DiagnosisModule } from '../diagnosis/diagnosis.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
+import { WeatherModule } from '../weather/weather.module.js';
 import { AssistantController } from './api/assistant.controller.js';
 import { AssistantService } from './application/assistant.service.js';
 import { ContextBuilder } from './application/context-builder.service.js';
@@ -26,6 +27,7 @@ import { CarePlanningAdapter } from './infrastructure/care-planning.adapter.js';
     DiagnosisModule,
     KnowledgeModule,
     SafetyDecisionModule,
+    WeatherModule,
   ],
   controllers: [AssistantController],
   providers: [

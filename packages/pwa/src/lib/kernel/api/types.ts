@@ -692,9 +692,11 @@ export interface AdvisoryCitationSource {
 }
 
 export interface AdvisoryCitation {
-	knowledgeItemId: string;
-	version: number;
+	knowledgeItemId?: string;
+	version?: number;
 	title: string;
+	url?: string;
+	source?: string;
 	chunkId?: string;
 	kind?: string;
 	sources?: AdvisoryCitationSource[];

@@ -33,6 +33,8 @@ export const assistantCopy = {
 } as const;
 
 export const advisoryCopy = {
+	webDisclaimer:
+		'Thông tin tra cứu trên mạng, chưa được NomoGreen kiểm duyệt. Bạn nên hỏi thêm cán bộ khuyến nông hoặc thú y.',
 	disclaimers: {
 		GROUNDED:
 			'Thông tin mang tính tham khảo, dựa trên nguồn đã kiểm duyệt và không thay thế tư vấn chuyên gia.',

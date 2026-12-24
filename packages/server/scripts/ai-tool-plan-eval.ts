@@ -159,6 +159,7 @@ const INTENT_FOR_TOOL: Record<string, string[]> = {
   propose_unit_update: ['update_production_unit'],
   propose_care_plan: ['request_care_plan'],
   search_knowledge: ['ask_question'],
+  read_weather: ['ask_question'],
   read_garden: ['ask_question'],
   read_schedule: ['ask_question'],
   check_harvest_safety: ['safety_check'],

@@ -304,6 +304,10 @@ export interface AdvisoryRequest {
   /** Checked text of an advisory answer while it is being written. */
   onPartial?: (text: string) => void;
   charge?: TurnCharge;
+  /** Set by the planner's read_weather tool. */
+  weather?: boolean;
+  /** Planner already chose search_knowledge; do not infer weather again. */
+  skipWeatherDetection?: boolean;
 }
 
 export function askExtraction(

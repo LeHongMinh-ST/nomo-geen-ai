@@ -62,6 +62,7 @@ import {
   SAFETY_DECISION_PORT,
   type SafetyDecisionPort,
 } from '../../safety-decision/domain/safety-decision.port.js';
+import { WeatherService } from '../../weather/application/weather.service.js';
 import {
   ASSISTANT_POLICY_VERSION,
   type AssistantAnswerKind,
@@ -214,6 +215,7 @@ export class AssistantService {
     planner?: ToolPlannerPort,
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly quota?: QuotaService,
+    @Optional() private readonly weather?: WeatherService,
   ) {
     this.history = new AssistantConversationHistory(repo);
     this.planRunner = new AssistantPlanRunner({
@@ -229,6 +231,7 @@ export class AssistantService {
       planFlow: (route) => this.planFlow(route),
       captureFlow: (captureInput, snapshot) =>
         this.captureFlow(captureInput, snapshot),
+      weather: this.weather,
     });
   }
 
@@ -1849,6 +1852,10 @@ export class AssistantService {
         contextSnapshot: input.snapshot,
         onPartial: input.onPartial,
         charge: input.charge,
+        ...(input.weather === true ? { weather: true } : {}),
+        ...(input.skipWeatherDetection === true
+          ? { skipWeatherDetection: true }
+          : {}),
         ...(input.diagnosis
           ? { diagnosis: input.diagnosis }
           : {

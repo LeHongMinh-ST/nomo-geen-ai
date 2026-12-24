@@ -12,12 +12,26 @@ import { LLM_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { hasUnsavedInputApplication } from '../../../shared/context/unsaved-input-application.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import {
+  badRequest,
+  DomainError,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
+import {
+  recommendsChemicalUse,
+  unsafeAiTextReason,
+} from '../../../shared/safety/ai-output-safety.js';
 import {
   chemicalUseSignals,
   UNSAVED_SPRAY_ANSWER,
 } from '../../../shared/safety/safety-text.js';
+import {
+  hasExplicitWeatherPhrase,
+  isScopeRefusalText,
+  OUT_OF_SCOPE_ANSWER,
+} from '../../../shared/scope/assistant-scope.js';
+import { normalizeText } from '../../../shared/text/text.util.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { QuotaService } from '../../billing/application/quota.service.js';
 import {
@@ -34,6 +48,8 @@ import {
   SAFETY_DECISION_PORT,
   type SafetyDecisionPort,
 } from '../../safety-decision/domain/safety-decision.port.js';
+import { WeatherService } from '../../weather/application/weather.service.js';
+import { answerWeatherQuestion } from '../../weather/application/weather-answer.js';
 import {
   ADVISORY_REPOSITORY,
   type AdvisoryRepository,
@@ -81,6 +97,10 @@ export interface AskQuestionInput {
   onPartial?: (text: string) => void;
   /** Shared across every branch of one assistant turn. */
   charge?: TurnCharge;
+  /** Set by the planner's read_weather tool. */
+  weather?: boolean;
+  /** Planner already chose another tool; do not infer weather again. */
+  skipWeatherDetection?: boolean;
 }
 
 export interface DiagnosisFocus {
@@ -127,6 +147,7 @@ export class AdvisoryService {
     private readonly safety: SafetyDecisionPort,
     @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly quota?: QuotaService,
+    @Optional() private readonly weather?: WeatherService,
   ) {}
 
   async ask(
@@ -332,6 +353,50 @@ export class AdvisoryService {
       };
     }
 
+    if (
+      input.weather === true ||
+      (!input.skipWeatherDetection && hasExplicitWeatherPhrase(question))
+    ) {
+      const weatherAnswer = await this.tryWeatherAnswer(
+        actor,
+        input,
+        charge,
+        household,
+      );
+      if (weatherAnswer) return weatherAnswer;
+      const webAnswer = await this.tryWebAnswer(
+        actor,
+        input,
+        charge,
+        'web',
+        {
+          provinceCode: household.provinceCode,
+          communeCode: household.communeCode,
+        },
+        household.displayName,
+      );
+      if (webAnswer) return webAnswer;
+      await this.knowledge.recordNoAnswer({
+        question,
+        normalizedQuestion: question,
+        redactNames: [household.displayName],
+        context: {
+          householdId: actor.householdId,
+          speciesId: input.speciesId,
+          provinceCode: household.provinceCode,
+          reason: 'NO_WEATHER_DATA',
+        },
+      });
+      return {
+        text: `${FALLBACK_ANSWER} Mình chưa có dự báo thời tiết phù hợp cho thời điểm này.`,
+        answerKind: 'FALLBACK',
+        citations: [],
+        kbVersion: 'none',
+        modelVersion: 'policy.v1',
+        promptVersion: 'advisory-weather.v1',
+      };
+    }
+
     const focus = input.diagnosis;
     const focusSpecies = focus?.speciesIds.filter((id) =>
       focus.coveredSpeciesIds.includes(id),
@@ -398,6 +463,15 @@ export class AdvisoryService {
       : retrieved.chunks;
 
     if (chunks.length === 0) {
+      const webAnswer = await this.tryWebAnswer(
+        actor,
+        input,
+        charge,
+        retrieved.kbVersion,
+        location,
+        household.displayName,
+      );
+      if (webAnswer) return webAnswer;
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
@@ -611,6 +685,25 @@ export class AdvisoryService {
     }
 
     if (!validated) {
+      if (llmAnswer && isScopeRefusalText(llmAnswer.conclusion)) {
+        return {
+          text: OUT_OF_SCOPE_ANSWER,
+          answerKind: 'REFUSED',
+          citations: [],
+          kbVersion: 'none',
+          modelVersion: llmAnswer.modelVersion,
+          promptVersion: llmAnswer.promptVersion,
+        };
+      }
+      const webAnswer = await this.tryWebAnswer(
+        actor,
+        input,
+        charge,
+        retrieved.kbVersion,
+        location,
+        household.displayName,
+      );
+      if (webAnswer) return webAnswer;
       await this.knowledge.recordNoAnswer({
         question,
         normalizedQuestion: question,
@@ -667,6 +760,231 @@ export class AdvisoryService {
       promptVersion: llmAnswer.promptVersion,
       ...(cacheHit ? { cache: 'ANSWER' as const } : {}),
     };
+  }
+
+  private async tryWeatherAnswer(
+    actor: { householdId: string; accountId?: string },
+    input: AskQuestionInput,
+    charge: TurnCharge,
+    household: {
+      displayName: string;
+      provinceCode: string;
+      communeCode: string;
+    },
+  ): Promise<AdvisoryAnswer | null> {
+    if (
+      !this.weather ||
+      (input.weather !== true &&
+        (input.skipWeatherDetection ||
+          !hasExplicitWeatherPhrase(input.question)))
+    ) {
+      return null;
+    }
+    if (!(await this.isHouseholdWeatherQuestion(input.question, household))) {
+      return null;
+    }
+    const quotaBlock = await this.consumeQuestionQuota(
+      actor,
+      charge,
+      'weather',
+    );
+    if (quotaBlock) return quotaBlock;
+    let result: unknown;
+    try {
+      result = await this.weather.getCurrent(actor.householdId);
+    } catch {
+      return null;
+    }
+    const formatted = answerWeatherQuestion({
+      result,
+      question: input.question,
+      locationLabel: 'khu vực của bạn',
+    });
+    if (!formatted) return null;
+    if (formatted.kind === 'NO_DATA') {
+      return {
+        text: formatted.text,
+        answerKind: 'FALLBACK',
+        citations: [],
+        kbVersion: 'weather',
+        modelVersion: 'policy.v1',
+        promptVersion: 'advisory-weather.v1',
+      };
+    }
+    charge.answered = true;
+    return {
+      text: formatted.text,
+      answerKind: 'GROUNDED',
+      citations: [{ title: 'Dữ liệu thời tiết của hộ', source: 'weather' }],
+      kbVersion: 'weather',
+      modelVersion: 'policy.v1',
+      promptVersion: 'advisory-weather.v1',
+    };
+  }
+
+  private async isHouseholdWeatherQuestion(
+    question: string,
+    household: { provinceCode: string; communeCode: string },
+  ): Promise<boolean> {
+    const resolution = await this.catalog
+      .resolveLocationText(question)
+      .catch(() => null);
+    if (resolution?.match) {
+      return (
+        resolution.match.provinceCode === household.provinceCode &&
+        resolution.match.communeCode === household.communeCode
+      );
+    }
+    if (resolution?.ambiguous) return false;
+    const mentions = await this.catalog
+      .resolveProvinceMentions(question)
+      .catch(() => []);
+    if (mentions.length > 0) {
+      return (
+        mentions.length === 1 &&
+        mentions[0]?.provinceCode === household.provinceCode
+      );
+    }
+    return !weatherQuestionHasPlaceName(question);
+  }
+
+  private async consumeQuestionQuota(
+    actor: { householdId: string },
+    charge: TurnCharge,
+    kbVersion: string,
+  ): Promise<AdvisoryAnswer | null> {
+    if (!this.quota || charge.charged) return null;
+    const consumed = await this.quota.consume({
+      householdId: actor.householdId,
+      kind: 'QUESTION',
+      ref: charge.ref,
+    });
+    if (!consumed.allowed) {
+      return this.quotaExceededAnswer(
+        consumed.state,
+        consumed.planCode,
+        kbVersion,
+      );
+    }
+    if (consumed.charged) charge.charged = true;
+    return null;
+  }
+
+  private quotaExceededAnswer(
+    state: QuotaState,
+    planCode: string,
+    kbVersion: string,
+  ): AdvisoryAnswer {
+    return {
+      text: quotaExceededText('QUESTION', state, planCode),
+      answerKind: 'FALLBACK',
+      citations: [],
+      kbVersion,
+      modelVersion: 'policy.v1',
+      promptVersion: 'advisory-quota.v1',
+      quota: state,
+    };
+  }
+
+  private async tryWebAnswer(
+    actor: { householdId: string; accountId?: string },
+    input: AskQuestionInput,
+    charge: TurnCharge,
+    kbVersion: string,
+    location: { provinceCode: string; communeCode?: string },
+    householdName: string,
+  ): Promise<AdvisoryAnswer | null> {
+    if (input.diagnosis || !this.llm.supportsWebSearch?.()) return null;
+    if (
+      !charge.charged &&
+      this.quota &&
+      typeof this.quota.check === 'function'
+    ) {
+      const checked = await this.quota.check({
+        householdId: actor.householdId,
+        kind: 'QUESTION',
+        ref: charge.ref,
+      });
+      if (!checked.allowed) {
+        return this.quotaExceededAnswer(
+          checked.state,
+          checked.planCode,
+          kbVersion,
+        );
+      }
+    }
+    try {
+      const answer = await this.llm.generateAnswer(
+        {
+          question: input.question.trim(),
+          knowledge: [],
+          webSearch: true,
+        },
+        {
+          householdId: actor.householdId,
+          conversationId: input.conversationId,
+          policyVersion: ADVISORY_POLICY_VERSION,
+          kbVersion,
+        },
+      );
+      const text = answer.conclusion.trim();
+      if (!text) return null;
+      if (isScopeRefusalText(text)) {
+        return {
+          text: OUT_OF_SCOPE_ANSWER,
+          answerKind: 'REFUSED',
+          citations: [],
+          kbVersion: 'none',
+          modelVersion: answer.modelVersion,
+          promptVersion: answer.promptVersion,
+        };
+      }
+      if (
+        !answer.webCitations?.length ||
+        unsafeAiTextReason(text) ||
+        recommendsChemicalUse(text)
+      ) {
+        return null;
+      }
+      const quotaBlock = await this.consumeQuestionQuota(
+        actor,
+        charge,
+        kbVersion,
+      );
+      if (quotaBlock) return quotaBlock;
+      await this.knowledge.recordNoAnswer({
+        question: input.question.trim(),
+        normalizedQuestion: input.question.trim(),
+        redactNames: [householdName],
+        context: {
+          householdId: actor.householdId,
+          speciesId: input.speciesId,
+          provinceCode: location.provinceCode,
+          ...(location.communeCode
+            ? { communeCode: location.communeCode }
+            : {}),
+          reason: 'ANSWERED_FROM_WEB',
+        },
+      });
+      charge.answered = true;
+      return {
+        text,
+        answerKind: 'GROUNDED',
+        citations: answer.webCitations.map((citation) => ({
+          title: citation.title,
+          url: citation.url,
+          source: 'web',
+        })),
+        kbVersion: 'web',
+        modelVersion: answer.modelVersion,
+        promptVersion: answer.promptVersion,
+      };
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'AI_DAILY_LIMIT') {
+        throw error;
+      }
+      return null;
+    }
   }
 
   async feedback(
@@ -916,4 +1234,15 @@ function knowledgeScopeNotice(
     parts.push(`Đây là hướng dẫn chung, chưa có hướng dẫn riêng cho ${area}.`);
   }
   return parts.join('; ');
+}
+
+const WEATHER_QUESTION_FRAME =
+  /\b(?:thoi tiet|du bao|thoi diem|thoi gian|hom nay|hom qua|hom kia|ngay mai|ngay kia|ngay mot|tuan nay|tuan sau|tuan toi|tuan truoc|cuoi tuan|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat|sang|trua|chieu|toi|dem|bay gio|hien tai|luc|khi|ngay|tuan|thang|nam|nay|moi|nua|sau|truoc|qua|kia|mot|tai|o|cho|khu vuc|noi|day|nha|minh|ban|ho|co|khong|la|se|sap|du dinh|the nao|ra sao|nhu the nao|bao nhieu|phai khong|a|nhe|vay|the|nao|ra|sao|bao|nhieu|mua|nang|mat|nong|lanh|ret|am|kho|to|nho|lon|it|manh|yeu|gio|kha nang|nhiet do|do am|khong khi|troi)\b/g;
+
+/** Unknown words left after stripping the weather question frame name a place. */
+function weatherQuestionHasPlaceName(question: string): boolean {
+  return normalizeText(question)
+    .replace(WEATHER_QUESTION_FRAME, ' ')
+    .split(/[^a-z0-9]+/)
+    .some((token) => token.length > 0 && !/^\d+$/.test(token));
 }

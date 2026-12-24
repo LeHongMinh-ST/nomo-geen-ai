@@ -78,6 +78,15 @@ export class ModelRouterService {
     return Boolean(this.routingConfig.routing.routes[useCase]);
   }
 
+  supportsWebSearch(useCase: AiUseCase): boolean {
+    const route = this.routingConfig.routing.routes[useCase];
+    if (!route) return false;
+    return [route.primary, ...(route.fallback ?? [])].some((providerId) => {
+      const registered = this.registry.get(providerId);
+      return Boolean(registered?.adapter.supportsWebSearch?.());
+    });
+  }
+
   async execute<T>(options: RouterExecutionOptions<T>): Promise<T> {
     const route = this.routingConfig.routing.routes[options.useCase];
     if (!route) {

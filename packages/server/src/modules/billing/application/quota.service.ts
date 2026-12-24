@@ -82,9 +82,18 @@ export class QuotaService {
     return this.prisma.$transaction((client) => this.consumeIn(client, input));
   }
 
+  /** Read-only quota check for work that should not start when quota is spent. */
+  async check(input: ConsumeInput): Promise<ConsumeResult> {
+    if (!this.enforced) return { allowed: true, charged: false };
+    return this.prisma.$transaction((client) =>
+      this.consumeIn(client, input, false),
+    );
+  }
+
   private async consumeIn(
     db: Prisma.TransactionClient,
     input: ConsumeInput,
+    write = true,
   ): Promise<ConsumeResult> {
     await lockHousehold(db, input.householdId);
     const existing = await db.usageCharge.findUnique({
@@ -105,6 +114,7 @@ export class QuotaService {
     if (state.limit !== null && state.used >= state.limit) {
       return { allowed: false, state, planCode: context.plan.code };
     }
+    if (!write) return { allowed: true, charged: false };
     await db.usageCharge.create({
       data: {
         householdId: input.householdId,

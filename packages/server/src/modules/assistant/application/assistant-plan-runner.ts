@@ -9,12 +9,15 @@ import type { ContextSnapshot } from '../../../shared/context/context-snapshot.j
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
 import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
+import { OUT_OF_SCOPE_ANSWER } from '../../../shared/scope/assistant-scope.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
 import type { TurnCharge } from '../../billing/domain/quota.types.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import type { SafetyDecisionPort } from '../../safety-decision/domain/safety-decision.port.js';
+import type { WeatherService } from '../../weather/application/weather.service.js';
+import { formatWeatherAnswer } from '../../weather/application/weather-answer.js';
 import {
   ASSISTANT_POLICY_VERSION,
   type AssistantAnswer,
@@ -49,8 +52,6 @@ const NOT_DONE_ANSWER =
   'Việc này chưa làm nên mình chưa ghi. Làm xong bạn nói mình ghi nhé.';
 const UNSAVED_SPRAY_NOTE =
   'Lưu lần dùng này xong mình mới tính được ngày thu hoạch.';
-const UNSUPPORTED_ANSWER =
-  'Mình chưa làm được việc đó. Bạn có thể hỏi kiến thức, xem lịch hoặc kể việc chăm sóc để mình tạo bản nháp trước khi lưu.';
 const RATE_LIMITED_ANSWER =
   'Bạn gửi hơi nhanh nên mình tạm nghỉ một chút. Bạn thử lại sau ít phút nhé.';
 const PLAN_FALLBACK_CODES: Record<string, true> = {
@@ -147,6 +148,7 @@ export interface AssistantPlanRunnerDeps {
     input: CaptureFlowInput,
     snapshot: ContextSnapshot,
   ): Promise<CaptureFlowResult>;
+  weather?: Pick<WeatherService, 'getCurrent'>;
 }
 
 /** Server-side planner turn: tools, guards, reads and capture proposals. */
@@ -181,7 +183,7 @@ export class AssistantPlanRunner {
         blockedReason: 'UNSUPPORTED',
         policyVersion: ASSISTANT_POLICY_VERSION,
         answer: {
-          text: UNSUPPORTED_ANSWER,
+          text: OUT_OF_SCOPE_ANSWER,
           citations: [],
           answerKind: 'REFUSED',
         },
@@ -263,6 +265,69 @@ export class AssistantPlanRunner {
           },
         };
       }
+      case 'read_weather': {
+        const fromDate =
+          typeof read.args.fromDate === 'string'
+            ? read.args.fromDate.trim()
+            : null;
+        const toDate =
+          typeof read.args.toDate === 'string' ? read.args.toDate.trim() : null;
+        let result: unknown = null;
+        try {
+          result = await this.deps.weather?.getCurrent(actor.householdId);
+        } catch {
+          result = null;
+        }
+        const formatted = formatWeatherAnswer({
+          result,
+          fromDate,
+          toDate,
+          locationLabel: 'khu vực của bạn',
+        });
+        if (formatted?.kind === 'ANSWER') {
+          return {
+            kind: 'ANSWER',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            answer: {
+              text: formatted.text,
+              citations: [
+                { title: 'Dữ liệu thời tiết của hộ', source: 'weather' },
+              ],
+              answerKind: 'GROUNDED',
+              modelVersion: 'policy.v1',
+              promptVersion: 'advisory-weather.v1',
+            },
+          };
+        }
+        if (formatted?.kind === 'NO_DATA') {
+          return {
+            kind: 'ANSWER',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            answer: {
+              text: formatted.text,
+              citations: [],
+              answerKind: 'FALLBACK',
+              modelVersion: 'policy.v1',
+              promptVersion: 'advisory-weather.v1',
+            },
+          };
+        }
+        return (
+          await this.deps.advisoryWithDraftReminder({
+            actor,
+            conversationId: input.conversationId,
+            question: readText,
+            screenContext: input.screenContext,
+            snapshot: input.snapshot,
+            captureSessionId: input.captureSessionId,
+            requestedUnitId: input.requestedUnitId,
+            requestedSiteId: input.requestedSiteId,
+            onPartial: input.onPartial,
+            charge: input.charge,
+            weather: true,
+          })
+        ).core;
+      }
       case 'search_knowledge': {
         const question =
           typeof read.args.question === 'string' && read.args.question.trim()
@@ -291,6 +356,7 @@ export class AssistantPlanRunner {
           requestedSiteId: input.requestedSiteId,
           onPartial: input.onPartial,
           charge: input.charge,
+          skipWeatherDetection: true,
         });
         return routed.core;
       }

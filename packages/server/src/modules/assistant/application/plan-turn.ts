@@ -415,9 +415,11 @@ export function planFromModelOutput(input: {
     hasFarm: Boolean(input.snapshot.farm),
   });
 
+  const asksUnsupported = work.asks.some((ask) => ask.reason === 'UNSUPPORTED');
   if (
-    isPrescriptionRequest(input.transcript) ||
-    isPrescriptionRequest(work.understoodText)
+    !asksUnsupported &&
+    (isPrescriptionRequest(input.transcript) ||
+      isPrescriptionRequest(work.understoodText))
   ) {
     return {
       version: ASSISTANT_TOOLS_VERSION,

@@ -23,6 +23,7 @@ import type { AiCallContext } from './ai-routing.types.js';
  * Mỗi adapter chỉ cần triển khai các method tương ứng capability được khai báo.
  */
 export interface ProviderAdapter {
+  supportsWebSearch?(): boolean;
   generateAnswer?(
     input: LlmAnswerInput,
     context?: AiCallContext,
