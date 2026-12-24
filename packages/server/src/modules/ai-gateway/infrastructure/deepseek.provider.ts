@@ -19,10 +19,12 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     super(config, profile);
   }
 
-  /** Tắt suy luận: trợ lý giọng nói cần trả lời ngay; đọc ảnh vẫn suy luận. */
+  /**
+   * Suy luận trước khi hiểu ý, trả lời và chọn công cụ để điều phối đúng yêu cầu.
+   * DeepSeek bỏ qua temperature khi bật thinking nên không gửi tham số đó.
+   */
   protected override textChatOptions(): Record<string, unknown> {
-    // Temperature 0: the same question gets the same answer, with fewer mixed-up figures.
-    return { thinking: { type: 'disabled' }, temperature: 0 };
+    return { thinking: { type: 'enabled' } };
   }
 
   override async transcribe(audio: Buffer, mime: string): Promise<AsrResult> {

@@ -88,16 +88,17 @@ describe('DeepSeekProvider', () => {
       modelVersion: 'deepseek-flash',
       usage: { inputTokens: 9, outputTokens: 4 },
     });
-    expect(
-      JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)),
-    ).toMatchObject({
+    const request = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as Record<string, unknown>;
+    expect(request).toMatchObject({
       stream: true,
-      thinking: { type: 'disabled' },
-      temperature: 0,
+      thinking: { type: 'enabled' },
     });
+    expect(request.temperature).toBeUndefined();
   });
 
-  it('tắt suy luận khi hiểu ý và trả lời, vẫn suy luận khi đọc ảnh', async () => {
+  it('bật suy luận khi hiểu ý và trả lời, không ép cấu hình cho đọc ảnh', async () => {
     const reply = (value: unknown) =>
       new Response(
         JSON.stringify({
@@ -122,11 +123,66 @@ describe('DeepSeekProvider', () => {
     const sent = fetchMock.mock.calls.map(
       ([, init]) => JSON.parse(String((init as RequestInit).body)).thinking,
     );
-    expect(sent).toEqual([
-      { type: 'disabled' },
-      { type: 'disabled' },
-      undefined,
+    expect(sent).toEqual([{ type: 'enabled' }, { type: 'enabled' }, undefined]);
+  });
+
+  it('bật suy luận khi điều phối function và gửi tool_choice required', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'deepseek-flash',
+          choices: [
+            {
+              message: {
+                tool_calls: [
+                  {
+                    function: {
+                      name: 'propose_planting',
+                      arguments:
+                        '{"heard":"tôi muốn chống một đàn gà","speciesText":"gà"}',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await makeProvider().plan({
+      vocabulary: 'Gà, nuôi',
+      user: '<<<TRANSCRIPT>>>\ntôi muốn chống một đàn gà\n<<<END_TRANSCRIPT>>>',
+      tools: [
+        {
+          name: 'propose_planting',
+          description: 'Đề xuất trồng cây hoặc nuôi con mới',
+          parameters: {
+            type: 'object',
+            properties: { speciesText: { type: 'string' } },
+            required: ['speciesText'],
+            additionalProperties: false,
+          },
+        },
+      ],
+    });
+
+    expect(result.calls).toEqual([
+      {
+        name: 'propose_planting',
+        arguments: {
+          heard: 'tôi muốn chống một đàn gà',
+          speciesText: 'gà',
+        },
+      },
     ]);
+    const request = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body),
+    ) as Record<string, unknown>;
+    expect(request.thinking).toEqual({ type: 'enabled' });
+    expect(request.tool_choice).toBe('required');
   });
 
   it('transcribes WAV audio through the DeepSeek tools/asr endpoint', async () => {
