@@ -11,6 +11,13 @@ import {
   type Mock,
   vi,
 } from 'vitest';
+import type {
+  IntentExtractionPort,
+  LlmAnswerInput,
+  LlmPort,
+  ToolPlannerPort,
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import { LocalAiProvider } from '../../../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import type {
   CarePlanContext,
@@ -29,13 +36,6 @@ import { HouseholdService } from '../../../access-household/application/househol
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
 import { AdvisoryService } from '../../../advisory/application/advisory.service.js';
 import { PrismaAdvisoryRepository } from '../../../advisory/infrastructure/prisma-advisory.repository.js';
-import type {
-  IntentExtractionPort,
-  LlmAnswerInput,
-  LlmPort,
-  ToolPlannerPort,
-} from '../../../ai-gateway/domain/ai.ports.js';
-import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import { CaptureService } from '../../../capture/application/capture.service.js';
 import { PrismaCaptureRepository } from '../../../capture/infrastructure/prisma-capture.repository.js';
 import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';

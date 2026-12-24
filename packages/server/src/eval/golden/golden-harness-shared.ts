@@ -1,5 +1,5 @@
-import type { IntentExtractionResult } from '../../modules/ai-gateway/domain/ai.ports.js';
 import type { AssistantResponse } from '../../modules/assistant/domain/assistant.types.js';
+import type { IntentExtractionResult } from '../../platform/ai-gateway/domain/ai.ports.js';
 import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import type {
   ConfirmExpectation,

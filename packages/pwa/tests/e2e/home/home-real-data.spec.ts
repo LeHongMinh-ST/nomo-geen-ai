@@ -4,6 +4,7 @@ import {
 	API_BASE_URL,
 	ingestWeather,
 	isApiResponse,
+	loginAdmin,
 	registerAccount,
 	uniqueEmail,
 } from '../helpers';
@@ -148,14 +149,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			communeCode: '26743',
 		});
 
-		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
-			data: {
-				loginIdentifier: process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
-				password: process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123',
-			},
-		});
-		expect(editorLogin.status()).toBe(200);
-		const { accessToken: editorToken } = await editorLogin.json();
+		const { accessToken: editorToken } = await loginAdmin(request, 'EDITOR');
 
 		const unique = randomUUID();
 		const now = new Date();
@@ -310,14 +304,7 @@ test.describe('Home đọc dữ liệu thật từ backend', () => {
 			},
 		});
 
-		const editorLogin = await request.post(`${API_BASE_URL}/auth/login`, {
-			data: {
-				loginIdentifier: process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
-				password: process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123',
-			},
-		});
-		expect(editorLogin.status()).toBe(200);
-		const { accessToken: editorToken } = await editorLogin.json();
+		const { accessToken: editorToken } = await loginAdmin(request, 'EDITOR');
 		const now = new Date();
 		const validFrom = new Date(now.getTime() - 60_000).toISOString();
 		const validUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString();

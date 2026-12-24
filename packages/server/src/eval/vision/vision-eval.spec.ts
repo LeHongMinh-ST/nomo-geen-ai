@@ -6,7 +6,7 @@ import {
   createOnnxFixture,
   createTestPng,
   type OnnxFixture,
-} from '../../modules/ai-gateway/infrastructure/__test__/onnx-test-fixture.js';
+} from '../../platform/ai-gateway/infrastructure/__test__/onnx-test-fixture.js';
 import {
   parseVisionEvalManifest,
   runVisionEval,
@@ -119,7 +119,7 @@ describe('vision eval harness (#93 T5)', () => {
     const manifestPath = join(dir, 'manifest.jsonl');
     writeFileSync(
       manifestPath,
-      [
+      `${[
         JSON.stringify({
           imageId: 'a',
           imagePath: 'a.png',
@@ -142,7 +142,7 @@ describe('vision eval harness (#93 T5)', () => {
           expectedProfileId: null,
           isOutOfCatalog: true,
         }),
-      ].join('\n') + '\n',
+      ].join('\n')}\n`,
     );
     const report = await runVisionEval({
       manifestPath,

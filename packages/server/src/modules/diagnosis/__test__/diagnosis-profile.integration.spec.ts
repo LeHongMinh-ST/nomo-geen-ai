@@ -17,6 +17,11 @@ import {
   expect,
   it,
 } from 'vitest';
+import type { VisionAnalyzerPort } from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { MediaService } from '../../../platform/media-assets/application/media.service.js';
+import { MEDIA_REPOSITORY } from '../../../platform/media-assets/domain/media.repository.js';
+import { LocalMediaStorage } from '../../../platform/media-assets/infrastructure/local-media.storage.js';
+import { PrismaMediaRepository } from '../../../platform/media-assets/infrastructure/prisma-media.repository.js';
 import { CLOCK } from '../../../shared/clock/clock.js';
 import { configureApp } from '../../../shared/config/configure-app.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -24,17 +29,12 @@ import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { integrationDatabaseUrl } from '../../../shared/testing/integration-db.js';
-import type { VisionAnalyzerPort } from '../../ai-gateway/domain/ai.ports.js';
 import { FarmRecordsController } from '../../farm-records/api/farm-records.controller.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../farm-records/infrastructure/prisma-farm-records.repository.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
 import { PrismaKnowledgeRepository } from '../../knowledge/infrastructure/prisma-knowledge.repository.js';
-import { MediaService } from '../../media-assets/application/media.service.js';
-import { MEDIA_REPOSITORY } from '../../media-assets/domain/media.repository.js';
-import { LocalMediaStorage } from '../../media-assets/infrastructure/local-media.storage.js';
-import { PrismaMediaRepository } from '../../media-assets/infrastructure/prisma-media.repository.js';
 import { SafetyDecisionService } from '../../safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../safety-decision/infrastructure/prisma-safety.repository.js';
 import { DiagnosisController } from '../api/diagnosis.controller.js';

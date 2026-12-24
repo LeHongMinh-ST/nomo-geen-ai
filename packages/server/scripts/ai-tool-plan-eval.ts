@@ -14,9 +14,9 @@ import {
   VOICE_TOOL_CASES,
   type VoiceToolTurn,
 } from '../src/eval/voice-tools/voice-tool-cases.js';
-import { DeepSeekProvider } from '../src/modules/ai-gateway/infrastructure/deepseek.provider.js';
 import { planTurn } from '../src/modules/assistant/application/plan-turn.js';
 import type { SessionContext } from '../src/modules/assistant/domain/follow-up.js';
+import { DeepSeekProvider } from '../src/platform/ai-gateway/infrastructure/deepseek.provider.js';
 import type { ContextSnapshot } from '../src/shared/context/context-snapshot.js';
 import { toVietnamDateString } from '../src/shared/time/vietnam-time.js';
 import { loadProjectEnv } from './load-env.js';

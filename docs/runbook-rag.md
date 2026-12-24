@@ -29,6 +29,8 @@
 
 ## 3. Kiểm tra trạng thái (EDITOR/ADMIN)
 
+> Xác thực: các API kiến thức biên tập chỉ nhận access token của `AdminUser` lấy từ `POST /api/v1/admin/auth/login` (`email` + `password`), vai trò `EDITOR` hoặc `ADMIN`. Token nông hộ và token `Account.role=ADMIN/EDITOR` cũ không còn quyền. Tạo/đặt lại mật khẩu bằng `pnpm --dir packages/server admin:create --email ... --role EDITOR|ADMIN`; tài khoản biên tập chép từ `Account` khi migrate bị khoá cho tới khi đặt lại.
+
 - `GET /api/v1/knowledge/embeddings/status`: `configured`, provider/model/dimension/inputType/route, `approvedItems`, `itemsWithActiveChunks`, `itemsMissingChunks`, `activeChunks`, `vectorChunks`, `lastEmbeddedAt`, `lastError`, `ingestionStates` (số lượng state `PENDING|INGESTING|EMBEDDED|FAILED|SKIPPED`).
 - `GET /api/v1/knowledge/embeddings/items?limit=100` (1–500): danh sách state theo item + aggregate (trạng thái có thể gồm `NOT_APPROVED` cho DRAFT/REVIEW). Mỗi item trả `status`, `chunks`, `chunkerVersions`, `chunkerVersion`, `embeddingDescriptor`, `embeddedAt`, `updatedAt`, `attempts`, `lastError`, `lastEventStatus`.
 - `GET /api/v1/knowledge/embeddings/items/:id/status`: trạng thái chi tiết một item.

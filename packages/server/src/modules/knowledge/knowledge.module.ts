@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AiGatewayModule } from '../../platform/ai-gateway/ai-gateway.module.js';
 import { PrismaService } from '../../shared/database/prisma.service.js';
-import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
 import { KnowledgeController } from './api/knowledge.controller.js';
 import { KnowledgeService } from './application/knowledge.service.js';
 import { KnowledgeAuditService } from './application/knowledge-audit.service.js';

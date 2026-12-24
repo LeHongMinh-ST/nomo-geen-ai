@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
-import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
+import { AiGatewayModule } from '../../platform/ai-gateway/ai-gateway.module.js';
+import { MediaAssetsModule } from '../../platform/media-assets/media-assets.module.js';
+import { BillingModule } from '../billing/billing.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
-import { MediaAssetsModule } from '../media-assets/media-assets.module.js';
 import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
 import { DiagnosisController } from './api/diagnosis.controller.js';
 import { CropRouterService } from './application/crop-router.service.js';
@@ -20,6 +21,7 @@ import { PrismaDiagnosisSafetyAdapter } from './infrastructure/prisma-diagnosis-
 @Module({
   imports: [
     AiGatewayModule,
+    BillingModule,
     KnowledgeModule,
     MediaAssetsModule,
     SafetyDecisionModule,

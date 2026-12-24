@@ -1,11 +1,11 @@
+import type {
+  ExtractedIntent,
+  IntentExtractionResult,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
 import {
   hasQuestionCue,
   normalizeText,
 } from '../../../shared/text/text.util.js';
-import type {
-  ExtractedIntent,
-  IntentExtractionResult,
-} from '../../ai-gateway/domain/ai.ports.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import { matchSpecies } from '../../knowledge/domain/species-matcher.js';
 import { declaresGarden, isPlantingPlan } from './planned-crop.js';
@@ -40,6 +40,9 @@ function guardAnimalProduction(
   if (hasQuestionCue(text)) return result;
   const normalized = normalizeText(text);
   if (/\b(?:hoi|tu van|noi|biet|xem|tim|chon|dat)\b/.test(normalized)) {
+    return result;
+  }
+  if (/\b(?:thu hoach|xuat chuong|thu duoc|hai)\b/.test(normalized)) {
     return result;
   }
   if (PURCHASE_OR_SALE.test(normalized)) return result;

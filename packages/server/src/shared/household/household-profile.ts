@@ -314,7 +314,7 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   displayName: {
-    question: 'Tên hộ hiển thị là gì ạ?',
+    question: 'Tên hiển thị của hộ là gì ạ?',
     chip_source: 'none',
     chips: [],
     max_chips: HOUSEHOLD_PROFILE_MAX_CHIPS,

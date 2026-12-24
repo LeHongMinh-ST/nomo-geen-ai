@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, toHouseholdProfile } from '../client';
 import { CSRF_COOKIE_NAME, clearCsrfToken, getCsrfToken } from '../csrf';
-import { ApiError } from '../errors';
+import { ApiError, apiErrorFromBody } from '../errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../token-store';
 import type {
 	AuthResponse,
@@ -121,6 +121,12 @@ describe('API client', () => {
 				communeCode: '00004',
 			}),
 		).rejects.toMatchObject({ code: 'SOME_NEW_CODE', message: 'Xung đột dữ liệu' });
+
+		const rawFrameworkError = apiErrorFromBody(
+			{ statusCode: 404, error: 'Not Found', message: 'Cannot POST /api/v1/admin/auth/login' },
+			404,
+		);
+		expect(rawFrameworkError.message).toBe('Không tìm thấy dữ liệu yêu cầu.');
 	});
 
 	it('attaches bearer token and refreshes once via cookie + CSRF header on 401 before retrying', async () => {

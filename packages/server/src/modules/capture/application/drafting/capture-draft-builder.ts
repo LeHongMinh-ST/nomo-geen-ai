@@ -1,3 +1,4 @@
+import type { ExtractedIntent } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type {
   CaptureDraftInput,
   FieldProvenance,
@@ -26,7 +27,6 @@ import { matchCareUnitByText } from '../../../../shared/text/unit-match.js';
 import { toVietnamDateString } from '../../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { normalizeHouseholdProfilePatch } from '../../../access-household/domain/household.js';
-import type { ExtractedIntent } from '../../../ai-gateway/domain/ai.ports.js';
 import { CarePlanningService } from '../../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';

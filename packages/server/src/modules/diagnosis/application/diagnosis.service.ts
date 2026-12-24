@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   DiagnosisCandidate,
   DiagnosisCase,
@@ -7,14 +7,17 @@ import type {
   DiagnosisRating,
 } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+import { MediaService } from '../../../platform/media-assets/application/media.service.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   conflict,
+  DomainError,
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
-import { MediaService } from '../../media-assets/application/media.service.js';
+import { QuotaService } from '../../billing/application/quota.service.js';
+import { quotaExceededText } from '../../billing/domain/quota-message.js';
 import {
   DISCLAIMER_TEXT,
   declaredSpeciesIdOfSubjectRef,
@@ -66,6 +69,7 @@ export class DiagnosisService {
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly cropRouter: CropRouterService,
+    @Optional() private readonly quota?: QuotaService,
   ) {}
 
   async createCase(
@@ -192,6 +196,24 @@ export class DiagnosisService {
             },
             tx,
           );
+          if (this.quota) {
+            const consumed = await this.quota.consume(
+              {
+                householdId: actor.householdId,
+                kind: 'SCAN',
+                ref: diagnosisCase.id,
+              },
+              tx,
+            );
+            if (!consumed.allowed) {
+              throw new DomainError(
+                'QUOTA_EXCEEDED',
+                quotaExceededText('SCAN', consumed.state, consumed.planCode),
+                402,
+                consumed.state,
+              );
+            }
+          }
           await this.outbox.add(tx, {
             type: 'diagnosis.analysis.requested',
             aggregateId: diagnosisCase.id,

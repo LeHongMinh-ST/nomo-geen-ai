@@ -1,14 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { Reflector } from '@nestjs/core';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import type { AccountRole, KnowledgeItem } from '@prisma/client';
+import type { KnowledgeItem } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RolesGuard } from '../../../../shared/auth/roles.guard.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import {
+  type AdminAuthTestDouble,
+  createAdminAuthTestDouble,
+  HOUSEHOLD_TEST_TOKEN,
+  installAdminAuthHeaders,
+} from '../../../../shared/testing/admin-auth-test.js';
 import { KnowledgeService } from '../../application/knowledge.service.js';
 import { KnowledgeAuditService } from '../../application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from '../../application/knowledge-chunk.service.js';
@@ -35,7 +39,7 @@ const validItem = {
 
 describe('KnowledgeController import API (#74)', () => {
   let app: NestFastifyApplication;
-  let role: AccountRole;
+  let auth: AdminAuthTestDouble;
   let importService: KnowledgeImportService;
   const existing = new Map<string, KnowledgeItem>();
   const findItemByExternalId = vi.fn(async (externalId: string) => {
@@ -61,7 +65,7 @@ describe('KnowledgeController import API (#74)', () => {
   }));
 
   beforeEach(async () => {
-    role = 'EDITOR';
+    auth = createAdminAuthTestDouble();
     existing.clear();
     findItemByExternalId.mockClear();
     createItem.mockClear();
@@ -101,26 +105,15 @@ describe('KnowledgeController import API (#74)', () => {
         { provide: KnowledgeReindexService, useValue: {} },
         { provide: KnowledgeAuditService, useValue: {} },
         { provide: KNOWLEDGE_SEARCH_PORT, useValue: { search: vi.fn() } },
+        ...auth.providers,
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     );
     configureApp(app);
-    app.useGlobalGuards(new RolesGuard(new Reflector()));
     const fastify = app.getHttpAdapter().getInstance();
-    fastify.addHook(
-      'onRequest',
-      (request: { user?: unknown }, _reply: unknown, done: () => void) => {
-        request.user = {
-          accountId: 'acc-1',
-          householdId: 'hh-1',
-          role,
-          sessionId: 'sess-1',
-        };
-        done();
-      },
-    );
+    installAdminAuthHeaders(fastify);
     await app.init();
     await fastify.ready();
   });
@@ -129,7 +122,7 @@ describe('KnowledgeController import API (#74)', () => {
     await app.close();
   });
 
-  it('previews and commits for EDITOR/ADMIN and rejects FARMER with 403', async () => {
+  it('previews and commits for EDITOR/ADMIN and rejects household token', async () => {
     const preview = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/import/preview',
@@ -142,7 +135,7 @@ describe('KnowledgeController import API (#74)', () => {
       invalid: 0,
     });
 
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const commit = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/import',
@@ -155,35 +148,36 @@ describe('KnowledgeController import API (#74)', () => {
       failed: 0,
     });
     expect(createItem).toHaveBeenCalledWith(
-      'acc-1',
+      'admin-1',
       expect.objectContaining({ externalId: 'kb-http-1' }),
     );
     expect(submitForReview).toHaveBeenCalledWith('kb-1');
 
-    role = 'FARMER';
     const forbiddenPreview = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/import/preview',
       payload: { items: [validItem] },
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(forbiddenPreview.statusCode).toBe(403);
+    expect(forbiddenPreview.statusCode).toBe(401);
     expect(JSON.parse(forbiddenPreview.body)).toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'UNAUTHENTICATED',
     });
     const forbiddenCommit = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/import',
       payload: { items: [{ ...validItem, externalId: 'kb-http-2' }] },
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(forbiddenCommit.statusCode).toBe(403);
+    expect(forbiddenCommit.statusCode).toBe(401);
     expect(JSON.parse(forbiddenCommit.body)).toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'UNAUTHENTICATED',
     });
     expect(createItem).toHaveBeenCalledTimes(1);
   });
 
   it('returns 400 for invalid import/preview payloads', async () => {
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const badFormat = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/import/preview',

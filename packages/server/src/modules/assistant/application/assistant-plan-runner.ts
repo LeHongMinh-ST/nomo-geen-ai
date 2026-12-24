@@ -1,4 +1,9 @@
 import type { MessageModality } from '@prisma/client';
+import type {
+  IntentExtractionResult,
+  ToolPlannerPort,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import type { IntentMode } from '../../../platform/ai-gateway/domain/intent.js';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
@@ -7,11 +12,7 @@ import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
-import type {
-  IntentExtractionResult,
-  ToolPlannerPort,
-} from '../../ai-gateway/domain/ai.ports.js';
-import type { IntentMode } from '../../ai-gateway/domain/intent.js';
+import type { TurnCharge } from '../../billing/domain/quota.types.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import type { SafetyDecisionPort } from '../../safety-decision/domain/safety-decision.port.js';
 import {
@@ -28,6 +29,7 @@ import {
 import type { SessionContext } from '../domain/follow-up.js';
 import {
   type AdvisoryRequest,
+  AI_DAILY_LIMIT_ANSWER,
   answerHouseholdDataQuestion,
   type CoreAnswer,
   policyAnswer,
@@ -91,6 +93,7 @@ export interface AssistantPlanInput {
   householdName?: string;
   requestId: string;
   onPartial?: (text: string) => void;
+  charge?: TurnCharge;
 }
 
 export interface CaptureFlowInput {
@@ -211,6 +214,7 @@ export class AssistantPlanRunner {
       requestedUnitId?: string;
       requestedSiteId?: string;
       onPartial?: (text: string) => void;
+      charge?: TurnCharge;
     },
   ): Promise<CoreAnswer> {
     const { actor, snapshot } = input;
@@ -286,6 +290,7 @@ export class AssistantPlanRunner {
           requestedUnitId: input.requestedUnitId,
           requestedSiteId: input.requestedSiteId,
           onPartial: input.onPartial,
+          charge: input.charge,
         });
         return routed.core;
       }
@@ -418,6 +423,25 @@ export class AssistantPlanRunner {
       });
     } catch (error) {
       const code = error instanceof DomainError ? error.code : '';
+      if (code === 'AI_DAILY_LIMIT') {
+        return {
+          core: {
+            kind: 'ANSWER',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            answer: {
+              text: AI_DAILY_LIMIT_ANSWER,
+              citations: [],
+              answerKind: 'FALLBACK',
+            },
+          },
+          modelVersion: 'policy.v1',
+          promptVersion: 'assistant-ai-daily-limit.v1',
+          kbVersion: 'none',
+          primaryIntent: 'ai_daily_limit',
+          primaryMode: 'ASK',
+          extraMetadata: {},
+        };
+      }
       if (PLAN_FALLBACK_CODES[code]) return null;
       return {
         core: {
@@ -660,16 +684,48 @@ export class AssistantPlanRunner {
               requestedUnitId: input.requestedUnitId,
               requestedSiteId: input.requestedSiteId,
               onPartial: input.onPartial,
+              charge: input.charge,
             }),
           };
-        } catch {
+        } catch (error) {
+          if (error instanceof DomainError && error.code === 'AI_DAILY_LIMIT') {
+            return { rateLimited: true as const };
+          }
           return { error: true as const };
         }
       }),
     );
-    const readAnswers = readResults
-      .map((result) => result.core?.answer)
-      .filter((answer): answer is AssistantAnswer => Boolean(answer));
+    const readAnswers: AssistantAnswer[] = [];
+    let quotaAnswer: AssistantAnswer | undefined;
+    for (const result of readResults) {
+      const answer = result.core?.answer;
+      if (!answer) continue;
+      if (answer.text === AI_DAILY_LIMIT_ANSWER) {
+        if (!readAnswers.some((item) => item.text === AI_DAILY_LIMIT_ANSWER)) {
+          readAnswers.push(answer);
+        }
+        continue;
+      }
+      if (answer.quota) {
+        if (!quotaAnswer) {
+          quotaAnswer = answer;
+          readAnswers.push(answer);
+        }
+        continue;
+      }
+      readAnswers.push(answer);
+    }
+    if (
+      readResults.some((result) => 'rateLimited' in result) &&
+      !readAnswers.some((item) => item.text === AI_DAILY_LIMIT_ANSWER)
+    ) {
+      readAnswers.push({
+        text: AI_DAILY_LIMIT_ANSWER,
+        citations: [],
+        answerKind: 'FALLBACK',
+      });
+    }
+    const quota = readAnswers.find((answer) => answer.quota)?.quota;
     const readClarifications = readResults
       .map((result) => result.core?.clarification)
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -702,6 +758,7 @@ export class AssistantPlanRunner {
           ...(readAnswers[0]?.promptVersion
             ? { promptVersion: readAnswers[0].promptVersion }
             : {}),
+          ...(quota ? { quota } : {}),
         },
       };
     }
@@ -745,6 +802,7 @@ export class AssistantPlanRunner {
             captureSessionId: input.captureSessionId,
             requestedUnitId: input.requestedUnitId,
             requestedSiteId: input.requestedSiteId,
+            charge: input.charge,
           });
           if (routed) {
             proposeCore = routed.core;

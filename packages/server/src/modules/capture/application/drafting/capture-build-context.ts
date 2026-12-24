@@ -1,4 +1,4 @@
-import type { ExtractedIntent } from '../../../ai-gateway/domain/ai.ports.js';
+import type { ExtractedIntent } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type {
   CaptureIntentCode,
   CaptureSessionContext,

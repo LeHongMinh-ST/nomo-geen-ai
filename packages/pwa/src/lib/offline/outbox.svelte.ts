@@ -423,26 +423,27 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 			return 'continue';
 		} catch (error) {
 			const lastError = apiErrorMessage(error);
+			const lastErrorCode = error instanceof ApiError ? error.code : undefined;
 			if (!matchesCurrentScope(current)) {
 				notifyChanged();
 				return 'stop';
 			}
 			if (isNetworkError(error)) {
-				current = { ...current, status: 'pending', attempts, lastError };
-				await applyUpdate(id, { status: 'pending', attempts, lastError });
+				current = { ...current, status: 'pending', attempts, lastError, lastErrorCode };
+				await applyUpdate(id, { status: 'pending', attempts, lastError, lastErrorCode });
 				emit({ type: 'failed', item: current, error });
 				notifyChanged();
 				return 'stop';
 			}
 			if (isRetryableServerError(error)) {
-				current = { ...current, status: 'pending', attempts, lastError };
-				await applyUpdate(id, { status: 'pending', attempts, lastError });
+				current = { ...current, status: 'pending', attempts, lastError, lastErrorCode };
+				await applyUpdate(id, { status: 'pending', attempts, lastError, lastErrorCode });
 				emit({ type: 'failed', item: current, error });
 				notifyChanged();
 				return 'stop';
 			}
-			current = { ...current, status: 'failed', attempts, lastError };
-			await applyUpdate(id, { status: 'failed', attempts, lastError });
+			current = { ...current, status: 'failed', attempts, lastError, lastErrorCode };
+			await applyUpdate(id, { status: 'failed', attempts, lastError, lastErrorCode });
 			emit({ type: 'failed', item: current, error });
 			notifyChanged();
 			return 'continue';
@@ -496,7 +497,11 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 		await load();
 		const item = allItems.find((entry) => entry.id === id && matchesCurrentScope(entry));
 		if (!item) return;
-		await applyUpdate(id, { status: 'pending', lastError: undefined });
+		await applyUpdate(id, {
+			status: 'pending',
+			lastError: undefined,
+			lastErrorCode: undefined,
+		});
 		notifyChanged();
 		if (isOnline()) await drain();
 	}
@@ -509,7 +514,11 @@ export function createOutbox(options: OutboxOptions = {}): OutboxService {
 			);
 			for (const item of failed) {
 				if (item.id === undefined) continue;
-				await applyUpdate(item.id, { status: 'pending', lastError: undefined });
+				await applyUpdate(item.id, {
+					status: 'pending',
+					lastError: undefined,
+					lastErrorCode: undefined,
+				});
 			}
 		});
 		notifyChanged();

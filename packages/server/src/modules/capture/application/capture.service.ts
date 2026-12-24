@@ -7,6 +7,11 @@ import type {
   OutputType,
 } from '@prisma/client';
 import type {
+  IntentExtractionPort,
+  IntentExtractionResult,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { INTENT_EXTRACTION_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
+import type {
   CaptureDraftInput,
   FieldProvenance,
 } from '../../../shared/context/capture-draft.js';
@@ -14,6 +19,7 @@ import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
   conflict,
+  DomainError,
   notFound,
 } from '../../../shared/errors/domain-error.js';
 import { HOUSEHOLD_PROFILE_ERRORS } from '../../../shared/household/household-profile.js';
@@ -26,12 +32,6 @@ import {
 } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
-
-import type {
-  IntentExtractionPort,
-  IntentExtractionResult,
-} from '../../ai-gateway/domain/ai.ports.js';
-import { INTENT_EXTRACTION_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
@@ -90,6 +90,10 @@ import {
 } from './capture-presenters.js';
 import { CapturePromptOptions } from './capture-prompt-options.js';
 import { sanitizeSessionContext } from './capture-session-context.js';
+import {
+  appendSessionAssistant,
+  recordSessionAuditVersions,
+} from './capture-session-log.js';
 import { CaptureDraftBuilder } from './drafting/capture-draft-builder.js';
 import { renameAutoNamedSite } from './drafting/capture-draft-pure.js';
 import {
@@ -246,7 +250,8 @@ export class CaptureService {
       });
       const question =
         'Mình hiểu bạn chưa muốn cung cấp thông tin này. Mình sẽ để sau, bạn có thể bổ sung khi nào thấy thoải mái.';
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length + 1,
         question,
@@ -313,7 +318,8 @@ export class CaptureService {
           draftVersion: nextVersion,
           lastActivityAt: new Date(),
         });
-        await this.appendAssistant(
+        await appendSessionAssistant(
+          this.repo,
           sessionId,
           turns.length + 1,
           prompt.question,
@@ -368,7 +374,8 @@ export class CaptureService {
           draftVersion: nextVersion,
           lastActivityAt: new Date(),
         });
-        await this.appendAssistant(
+        await appendSessionAssistant(
+          this.repo,
           sessionId,
           turns.length + 1,
           assistantQuestion,
@@ -401,7 +408,8 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length + 1,
         prompt,
@@ -461,7 +469,8 @@ export class CaptureService {
           draftVersion: nextVersion,
           lastActivityAt: new Date(),
         });
-        await this.appendAssistant(
+        await appendSessionAssistant(
+          this.repo,
           sessionId,
           turns.length + 1,
           prompt,
@@ -509,7 +518,8 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length + 1,
         assistantQuestion,
@@ -567,7 +577,8 @@ export class CaptureService {
         draftVersion: nextVersion,
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length + 1,
         prompt,
@@ -622,7 +633,8 @@ export class CaptureService {
       draftVersion: nextVersion,
       lastActivityAt: new Date(),
     });
-    await this.appendAssistant(
+    await appendSessionAssistant(
+      this.repo,
       sessionId,
       turns.length + 1,
       assistantQuestion,
@@ -730,7 +742,8 @@ export class CaptureService {
           slot,
         ),
       );
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         session.id,
         0,
         prompt.question,
@@ -756,7 +769,8 @@ export class CaptureService {
       draftVersion: 1,
       lastActivityAt: new Date(),
     });
-    await this.appendAssistant(
+    await appendSessionAssistant(
+      this.repo,
       session.id,
       0,
       input.question,
@@ -1247,6 +1261,9 @@ export class CaptureService {
               )),
           );
         } catch (error) {
+          if (error instanceof DomainError && error.code === 'AI_DAILY_LIMIT') {
+            throw error;
+          }
           // An open draft survives a bad model turn; local rules still fill
           // short soil/input answers and otherwise the question is asked again.
           if (nextDrafts.length === 0) throw error;
@@ -1258,7 +1275,7 @@ export class CaptureService {
             promptVersion: 'capture-fallback.v1',
           };
         }
-        await this.recordAuditVersions(sessionId, {
+        await recordSessionAuditVersions(this.repo, sessionId, {
           policyVersion: turnOptions?.auditVersions?.policyVersion,
           promptVersion:
             turnOptions?.auditVersions?.promptVersion ??
@@ -1389,7 +1406,8 @@ export class CaptureService {
             state: nextState,
             lastActivityAt: new Date(),
           });
-          await this.appendAssistant(
+          await appendSessionAssistant(
+            this.repo,
             sessionId,
             turns.length + 1,
             assistantQuestion,
@@ -1411,7 +1429,8 @@ export class CaptureService {
         state: 'CLARIFYING',
         lastActivityAt: new Date(),
       });
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length + 1,
         clarification,
@@ -1775,7 +1794,8 @@ export class CaptureService {
       );
       question = prompt.question;
       options = prompt.options;
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length,
         question,
@@ -1785,7 +1805,8 @@ export class CaptureService {
       );
     } else {
       question = describeDrafts(inputs);
-      await this.appendAssistant(
+      await appendSessionAssistant(
+        this.repo,
         sessionId,
         turns.length,
         question,
@@ -1944,47 +1965,6 @@ export class CaptureService {
         status: draft.status,
       })),
     );
-  }
-
-  private async recordAuditVersions(
-    sessionId: string,
-    versions: {
-      policyVersion?: string;
-      promptVersion?: string;
-      kbVersion?: string;
-      modelVersion?: string;
-    },
-  ) {
-    await this.repo.updateSession(sessionId, {
-      providerVersions: {
-        policyVersion: versions.policyVersion ?? 'capture.policy.v1',
-        promptVersion: versions.promptVersion ?? 'capture-intent.v1',
-        kbVersion: versions.kbVersion ?? 'none',
-        ...(versions.modelVersion
-          ? { modelVersion: versions.modelVersion }
-          : {}),
-      },
-    });
-  }
-
-  private async appendAssistant(
-    sessionId: string,
-    turnIndex: number,
-    question: string,
-    options: Array<{ value: string; label: string }>,
-    householdName?: string | null,
-    meta?: Record<string, unknown>,
-  ) {
-    const turns = await this.repo.listTurns(sessionId);
-    await this.repo.addTurn({
-      sessionId,
-      turnIndex: Math.max(turnIndex, turns.length),
-      role: 'ASSISTANT',
-      modality: 'SYSTEM',
-      assistantQuestion: question,
-      extractedSlots: { options, ...(meta ?? {}) },
-      redactNames: [householdName],
-    });
   }
 
   private async requireSession(

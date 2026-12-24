@@ -13,6 +13,9 @@ import type {
 	AssistantResponse,
 	AuthResponse,
 	AuthTokens,
+	BillingMeResponse,
+	BillingPlansResponse,
+	BillingRequestResult,
 	CaptureCommitResponse,
 	CaptureSessionResponse,
 	CarePlansResponse,
@@ -22,6 +25,7 @@ import type {
 	CompleteCareTaskResponse,
 	ConfirmCaptureRequest,
 	CorrectCaptureFieldRequest,
+	CreateBillingRequest,
 	CreateCaptureSessionRequest,
 	CreateDiagnosisCaseRequest,
 	DiagnosisCaseResponse,
@@ -174,6 +178,9 @@ export interface ApiClient {
 	getCarePlans(): Promise<CarePlansResponse>;
 	getSafetyStatus(): Promise<SafetyStatusResponse>;
 	evaluateSafetyCheck(body: EvaluateSafetyCheckRequest): Promise<SafetyCheckResponse>;
+	getBillingMe(): Promise<BillingMeResponse>;
+	getBillingPlans(): Promise<BillingPlansResponse>;
+	createBillingRequest(body: CreateBillingRequest): Promise<BillingRequestResult>;
 }
 
 type ApiResult<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
@@ -834,6 +841,15 @@ export function createApiClient({
 		},
 		evaluateSafetyCheck(body: EvaluateSafetyCheckRequest): Promise<SafetyCheckResponse> {
 			return unwrap(client.POST('/safety/checks', { body }));
+		},
+		getBillingMe(): Promise<BillingMeResponse> {
+			return unwrap(client.GET('/billing/me'));
+		},
+		getBillingPlans(): Promise<BillingPlansResponse> {
+			return unwrap(client.GET('/billing/plans'));
+		},
+		createBillingRequest(body: CreateBillingRequest): Promise<BillingRequestResult> {
+			return unwrap(client.POST('/billing/requests', { body }));
 		},
 	};
 }

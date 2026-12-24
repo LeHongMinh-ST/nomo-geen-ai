@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { AdminAuthGuard } from './admin-auth.guard.js';
 import { JwtStrategy } from './jwt.strategy.js';
 
 @Global()
@@ -18,7 +19,7 @@ import { JwtStrategy } from './jwt.strategy.js';
       }),
     }),
   ],
-  providers: [JwtStrategy],
-  exports: [JwtModule],
+  providers: [JwtStrategy, AdminAuthGuard],
+  exports: [JwtModule, AdminAuthGuard],
 })
 export class SharedAuthModule {}

@@ -179,6 +179,18 @@ Docker stack lifecycle:
 | `make prod-ps` / `make prod-logs SERVICE=api` | Service status / follow logs.                                   |
 | `make prod-restart SERVICE=api`               | Restart one service or the whole stack.                         |
 
+### Billing, quota và tài khoản admin
+
+Thứ tự phát hành an toàn:
+
+1. Chạy `make prod-migrate` và `make prod-up` với `QUOTA_ENFORCED=false` (mặc định); kiểm tra `GET /api/v1/billing/me` trả `enforced: false`.
+2. Tạo hoặc đặt lại mật khẩu admin biên tập: `make prod-admin-create EMAIL=admin@example.com ROLE=ADMIN` (và `ROLE=EDITOR` cho từng biên tập viên). Lệnh hỏi mật khẩu hai lần qua terminal và thu hồi mọi phiên cũ; bản ghi `Account.role=EDITOR/ADMIN` cũ đã chép sang `AdminUser` ở trạng thái khoá cho tới khi chạy bước này.
+3. Điền đủ `BILLING_BANK_NAME`, `BILLING_BANK_ACCOUNT_NUMBER`, `BILLING_BANK_ACCOUNT_HOLDER` trong `.env.prod`; kiểm tra `/admin/login`, `/admin`, `/profile/plan`.
+4. Bật `QUOTA_ENFORCED=true` trong `.env.prod` rồi chạy `make prod-api-recreate` để container API đọc lại biến. `make prod-restart` **không** nạp lại `.env.prod`. Kiểm tra lại `GET /api/v1/billing/me` trả `enforced: true`.
+5. Khi có sự cố: đặt `QUOTA_ENFORCED=false` rồi chạy `make prod-api-recreate`; hạn mức ngừng chặn và ngừng ghi lượt mới.
+
+`make prod-seed` dừng nếu `NODE_ENV=production` và thiếu một trong `SEED_USER_PASSWORD`, `SEED_EDITOR_PASSWORD`, `SEED_ADMIN_PASSWORD`, ngắn hơn 12 ký tự hoặc bằng mật khẩu mẫu. Chỉ dùng `make prod-seed` cho dữ liệu mẫu; tài khoản vận hành nên tạo bằng `make prod-admin-create`.
+
 Check:
 
 ```bash

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AiGatewayModule } from '../../platform/ai-gateway/ai-gateway.module.js';
 import { AccessHouseholdModule } from '../access-household/access-household.module.js';
-import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
 import { CarePlanningModule } from '../care-planning/care-planning.module.js';
 import { FarmRecordsModule } from '../farm-records/farm-records.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';

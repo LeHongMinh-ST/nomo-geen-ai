@@ -1,3 +1,5 @@
+import type { QuotaState } from '../../billing/domain/quota.types.js';
+
 export const ASSISTANT_KINDS = [
   'ANSWER',
   'CLARIFY',
@@ -44,6 +46,7 @@ export interface AssistantAnswer {
   modelVersion?: string;
   promptVersion?: string;
   kbVersion?: string;
+  quota?: QuotaState;
 }
 
 export interface AssistantClarification {

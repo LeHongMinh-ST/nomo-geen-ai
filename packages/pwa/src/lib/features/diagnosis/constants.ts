@@ -132,6 +132,11 @@ export const diagnosisCopy = {
 		empty: 'Ảnh đang rỗng. Bạn chọn ảnh khác nhé.',
 		unreadable: 'Chưa đọc được ảnh. Bạn chọn ảnh khác nhé.',
 	},
+	quota: {
+		title: 'Bạn đã dùng hết lượt quét',
+		viewPlans: 'Xem gói',
+		retry: 'Gửi lại',
+	},
 	offline: {
 		photoLabel: 'Ảnh chẩn đoán chờ gửi',
 		waiting: 'Chưa gửi ảnh — đang chờ mạng',
@@ -322,6 +327,7 @@ export const diagnosisDomainCopy: Record<
 };
 
 export const diagnosisErrorMessages: Record<string, string> = {
+	AI_DAILY_LIMIT: 'Hôm nay bạn đã dùng trợ lý rất nhiều. Vui lòng thử lại sau.',
 	VISION_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
 	AI_PROVIDER_UNAVAILABLE: 'Dịch vụ AI chưa sẵn sàng. Bạn thử lại sau hoặc chụp ảnh mới nhé.',
 	AI_PROVIDER_FAILED: 'Dịch vụ AI đang lỗi. Bạn thử lại sau hoặc chụp ảnh mới nhé.',

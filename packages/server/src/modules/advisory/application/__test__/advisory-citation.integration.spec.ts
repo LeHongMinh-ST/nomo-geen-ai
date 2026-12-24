@@ -10,6 +10,13 @@ import {
   it,
   vi,
 } from 'vitest';
+import type {
+  EmbeddingPort,
+  LlmAnswer,
+  LlmAnswerInput,
+  LlmPort,
+  RerankerPort,
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
@@ -17,13 +24,6 @@ import { integrationDatabaseUrl } from '../../../../shared/testing/integration-d
 import { normalizeText } from '../../../../shared/text/text.util.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
-import type {
-  EmbeddingPort,
-  LlmAnswer,
-  LlmAnswerInput,
-  LlmPort,
-  RerankerPort,
-} from '../../../ai-gateway/domain/ai.ports.js';
 import { KnowledgeService } from '../../../knowledge/application/knowledge.service.js';
 import { KnowledgeSearchService } from '../../../knowledge/application/knowledge-search.service.js';
 import { ReferenceCatalogService } from '../../../knowledge/application/reference-catalog.service.js';

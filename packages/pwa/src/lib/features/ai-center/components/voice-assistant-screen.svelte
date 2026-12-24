@@ -12,7 +12,6 @@
 		previewUrlForBlob,
 		revokePreviewUrl,
 	} from '#lib/features/diagnosis';
-	import { VoiceWaveform } from '#lib/features/voice';
 	import { type ApiClient, type AssistantModality, api } from '#lib/kernel/api';
 	import { goBack, goBackTo } from '#lib/kernel/navigation/app-navigation';
 	import { isNavigatorOnline } from '#lib/offline';
@@ -33,6 +32,7 @@
 	import DiagnosisPhotoBubble from './DiagnosisPhotoBubble.svelte';
 	import DiagnosisTurnCard from './DiagnosisTurnCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
+	import VoiceWaveform from './VoiceWaveform.svelte';
 
 	interface Props {
 		client?: ApiClient;

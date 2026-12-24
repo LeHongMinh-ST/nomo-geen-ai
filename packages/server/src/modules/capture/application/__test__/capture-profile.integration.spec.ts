@@ -11,13 +11,13 @@ import {
   type Mock,
   vi,
 } from 'vitest';
+import { LocalAiProvider } from '../../../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
 import { HouseholdService } from '../../../access-household/application/household.service.js';
 import { PrismaAccessRepository } from '../../../access-household/infrastructure/prisma-access.repository.js';
-import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import { PrismaDiagnosisHealthReader } from '../../../diagnosis/infrastructure/prisma-diagnosis-health.reader.js';
 import { FarmRecordsService } from '../../../farm-records/application/farm-records.service.js';
 import { PrismaFarmRecordsRepository } from '../../../farm-records/infrastructure/prisma-farm-records.repository.js';

@@ -1,4 +1,10 @@
 import type { MessageModality } from '@prisma/client';
+import type { IntentExtractionResult } from '../../../platform/ai-gateway/domain/ai.ports.js';
+import {
+  type IntentMode,
+  isCanonicalIntent,
+  isIntentMode,
+} from '../../../platform/ai-gateway/domain/intent.js';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import {
@@ -9,12 +15,7 @@ import { displayDate } from '../../../shared/text/display-date.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
 import type { DiagnosisFocus } from '../../advisory/application/advisory.service.js';
-import type { IntentExtractionResult } from '../../ai-gateway/domain/ai.ports.js';
-import {
-  type IntentMode,
-  isCanonicalIntent,
-  isIntentMode,
-} from '../../ai-gateway/domain/intent.js';
+import type { TurnCharge } from '../../billing/domain/quota.types.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import {
@@ -240,7 +241,11 @@ export interface RouteInput {
   onPartial?: (text: string) => void;
   session: SessionContext;
   followUp: ResolvedFollowUp | null;
+  charge?: TurnCharge;
 }
+
+export const AI_DAILY_LIMIT_ANSWER =
+  'Hôm nay bạn đã dùng trợ lý rất nhiều. Vui lòng thử lại sau.';
 
 export interface RoutedAnswer {
   core: CoreAnswer;
@@ -298,6 +303,7 @@ export interface AdvisoryRequest {
   requestedSiteId?: string;
   /** Checked text of an advisory answer while it is being written. */
   onPartial?: (text: string) => void;
+  charge?: TurnCharge;
 }
 
 export function askExtraction(

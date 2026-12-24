@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
+import { AiGatewayModule } from '../../platform/ai-gateway/ai-gateway.module.js';
 import { AccessHouseholdModule } from '../access-household/access-household.module.js';
 import { AdvisoryModule } from '../advisory/advisory.module.js';
-import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
+import { BillingModule } from '../billing/billing.module.js';
 import { CaptureModule } from '../capture/capture.module.js';
 import { CarePlanningModule } from '../care-planning/care-planning.module.js';
 import { DiagnosisModule } from '../diagnosis/diagnosis.module.js';
@@ -19,6 +20,7 @@ import { CarePlanningAdapter } from './infrastructure/care-planning.adapter.js';
     AccessHouseholdModule,
     AdvisoryModule,
     AiGatewayModule,
+    BillingModule,
     CaptureModule,
     CarePlanningModule,
     DiagnosisModule,

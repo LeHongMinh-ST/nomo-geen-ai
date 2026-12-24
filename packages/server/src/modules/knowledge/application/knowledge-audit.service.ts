@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { type AccountRole, Prisma } from '@prisma/client';
+import { type AdminRole, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 
 export interface KnowledgeAuditInput {
   action: string;
   actorId: string;
-  actorRole: AccountRole;
+  actorRole: AdminRole;
   targetId?: string | null;
   metadata: Record<string, unknown>;
 }

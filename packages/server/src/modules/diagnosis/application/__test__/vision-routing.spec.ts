@@ -1,17 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import type { DiagnosisCase, PestDiseaseProfile } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AiCallLogService } from '../../../../platform/ai-gateway/application/ai-call-log.service.js';
+import { AiGatewayService } from '../../../../platform/ai-gateway/application/ai-gateway.service.js';
+import { ModelRouterService } from '../../../../platform/ai-gateway/application/model-router.service.js';
+import { ProviderRegistry } from '../../../../platform/ai-gateway/application/provider-registry.service.js';
+import type { ProviderAdapter } from '../../../../platform/ai-gateway/domain/ai-provider.adapter.js';
+import type { ProviderProfile } from '../../../../platform/ai-gateway/domain/ai-routing.types.js';
+import { AiRoutingConfigService } from '../../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
+import { parseAiRoutingConfig } from '../../../../platform/ai-gateway/infrastructure/config/ai-routing.schema.js';
+import type { MediaService } from '../../../../platform/media-assets/application/media.service.js';
 import { serviceUnavailable } from '../../../../shared/errors/domain-error.js';
-import { AiCallLogService } from '../../../ai-gateway/application/ai-call-log.service.js';
-import { AiGatewayService } from '../../../ai-gateway/application/ai-gateway.service.js';
-import { ModelRouterService } from '../../../ai-gateway/application/model-router.service.js';
-import { ProviderRegistry } from '../../../ai-gateway/application/provider-registry.service.js';
-import type { ProviderAdapter } from '../../../ai-gateway/domain/ai-provider.adapter.js';
-import type { ProviderProfile } from '../../../ai-gateway/domain/ai-routing.types.js';
-import { AiRoutingConfigService } from '../../../ai-gateway/infrastructure/config/ai-routing.config.js';
-import { parseAiRoutingConfig } from '../../../ai-gateway/infrastructure/config/ai-routing.schema.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
-import type { MediaService } from '../../../media-assets/application/media.service.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
 import type { DiagnosisSafetyReadPort } from '../../domain/diagnosis-safety.port.js';
 import { ConfidencePolicyConfigService } from '../../infrastructure/confidence-policy.config.js';
@@ -265,6 +265,7 @@ describe('Vision provider routing via AI_ROUTING_JSON', () => {
       'case-1',
       'FAILED',
       'AI_PROVIDER_UNAVAILABLE',
+      expect.anything(),
     );
     expect(callLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -297,6 +298,7 @@ describe('Vision provider routing via AI_ROUTING_JSON', () => {
       'case-1',
       'FAILED',
       'VISION_PROVIDER_UNAVAILABLE',
+      expect.anything(),
     );
     expect(callLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -6,6 +6,7 @@ export {
 	messageAnswerKind,
 	parseAnswerKind,
 	parseAnswerText,
+	parseQuotaState,
 	toAiAnswerData,
 	toConversationAnswerData,
 } from './advisory';

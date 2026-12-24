@@ -1,11 +1,11 @@
 import { ConfigService } from '@nestjs/config';
-import type { IntentExtractionResult } from '../../modules/ai-gateway/domain/ai.ports.js';
+import { SEED_CARE_TEMPLATE_IDS } from '../../modules/care-planning/domain/care-template-seed.js';
+import type { IntentExtractionResult } from '../../platform/ai-gateway/domain/ai.ports.js';
 import {
   CANONICAL_INTENTS,
   isCanonicalIntent,
-} from '../../modules/ai-gateway/domain/intent.js';
-import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
-import { SEED_CARE_TEMPLATE_IDS } from '../../modules/care-planning/domain/care-template-seed.js';
+} from '../../platform/ai-gateway/domain/intent.js';
+import { LocalAiProvider } from '../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import {
   addDaysToDateString,

@@ -1,12 +1,12 @@
 import { Logger } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Clock } from '../../../../shared/clock/clock.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
   RerankerPort,
-} from '../../../ai-gateway/domain/ai.ports.js';
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import type { Clock } from '../../../../shared/clock/clock.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import type { KnowledgeChunkIndexPort } from '../../domain/knowledge-search.port.js';
 import { KnowledgeSearchService } from '../knowledge-search.service.js';

@@ -1,3 +1,4 @@
+import type { ExtractedIntent } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type {
   CaptureDraftInput,
   FieldProvenance,
@@ -10,7 +11,6 @@ import {
   saidApprox,
   usesRegionalAreaUnit,
 } from '../../../../shared/text/slot-extraction.js';
-import type { ExtractedIntent } from '../../../ai-gateway/domain/ai.ports.js';
 import type { SpeciesCandidate } from '../../../knowledge/application/reference-catalog.service.js';
 import {
   invalidateCropDependents,

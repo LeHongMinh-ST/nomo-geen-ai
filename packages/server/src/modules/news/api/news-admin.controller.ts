@@ -8,8 +8,11 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
-import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
+import {
+  AdminOnly,
+  CurrentAdmin,
+} from '../../../shared/auth/admin-auth.guard.js';
+import type { AuthenticatedAdmin } from '../../../shared/auth/admin-auth.types.js';
 import { NewsService } from '../application/news.service.js';
 import {
   CreateNewsArticleDto,
@@ -18,7 +21,7 @@ import {
 } from './news.dto.js';
 
 @ApiBearerAuth()
-@Roles('EDITOR', 'ADMIN')
+@AdminOnly('ADMIN', 'EDITOR')
 @ApiTags('news-admin')
 @Controller('news/admin')
 export class NewsAdminController {
@@ -31,18 +34,18 @@ export class NewsAdminController {
 
   @Post('articles')
   create(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: CreateNewsArticleDto,
   ) {
-    return this.news.createDraft(actor.accountId, body);
+    return this.news.createDraft(admin.adminId, body);
   }
 
   @Post('articles/import')
   importDraft(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: CreateNewsArticleDto,
   ) {
-    return this.news.importExternalDraft(actor.accountId, body);
+    return this.news.importExternalDraft(admin.adminId, body);
   }
 
   @Patch('articles/:id')

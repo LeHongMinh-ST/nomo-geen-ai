@@ -1,10 +1,5 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
-import { LocalAiProvider } from '../../../modules/ai-gateway/infrastructure/local-ai.provider.js';
-import {
-  detectImageMime,
-  validateMediaUpload,
-} from '../../../modules/media-assets/domain/media-policy.js';
 import {
   assertPublishable,
   prioritizeByRegion,
@@ -17,6 +12,11 @@ import {
   alertAppliesToLocation,
   normalizeAlert,
 } from '../../../modules/weather/domain/weather.js';
+import { LocalAiProvider } from '../../../platform/ai-gateway/infrastructure/local-ai.provider.js';
+import {
+  detectImageMime,
+  validateMediaUpload,
+} from '../../../platform/media-assets/domain/media-policy.js';
 
 describe('Supporting domain policies', () => {
   it('validates image magic bytes', () => {

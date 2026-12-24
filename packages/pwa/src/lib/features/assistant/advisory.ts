@@ -2,6 +2,7 @@ import type {
 	AdvisoryConversationDetail,
 	AdvisoryConversationMessage,
 	AskAdvisoryQuestionResponse,
+	QuotaState,
 } from '#lib/kernel/api';
 import { advisoryCopy } from './constants';
 import type { AdvisoryAnswerKind, AiAnswerData, AiSourceItem } from './types';
@@ -12,6 +13,24 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 	return typeof value === 'object' && value !== null && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: null;
+}
+
+export function parseQuotaState(value: unknown): QuotaState | undefined {
+	const record = asRecord(value);
+	if (!record) return undefined;
+	const kind = record.kind;
+	const used = record.used;
+	const limit = record.limit;
+	const resetsOn = record.resetsOn;
+	if (
+		(kind !== 'QUESTION' && kind !== 'SCAN') ||
+		typeof used !== 'number' ||
+		!(limit === null || typeof limit === 'number') ||
+		!(resetsOn === null || typeof resetsOn === 'string')
+	) {
+		return undefined;
+	}
+	return { kind, used, limit, resetsOn };
 }
 
 export function parseAnswerKind(value: unknown): AdvisoryAnswerKind | undefined {
@@ -95,13 +114,14 @@ export function toAiAnswerData(
 	const kind = parseAnswerKind(response.answer.answerKind);
 	const { conclusion, details } = parseAnswerText(response.answer.text);
 	const sources = mapAdvisoryCitations(response.answer.citations);
+	const quota = parseQuotaState(response.answer.quota);
 	return {
 		...(question ? { question } : {}),
 		...(kind ? { answerKind: kind } : {}),
 		conclusion,
 		...(kind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		...(kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
+		...(quota ? { quota } : kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
 	};
 }
 
@@ -119,13 +139,16 @@ export function toConversationAnswerData(
 	const kind = messageAnswerKind(message);
 	const { conclusion, details } = parseAnswerText(message.content);
 	const sources = mapAdvisoryCitations(message.citations);
+	const metadata = asRecord(message.metadata);
+	const storedAnswer = asRecord(asRecord(metadata?.assistantResponse)?.answer);
+	const quota = parseQuotaState(metadata?.quota) ?? parseQuotaState(storedAnswer?.quota);
 	return {
 		...(question ? { question } : {}),
 		...(kind ? { answerKind: kind } : {}),
 		conclusion,
 		...(kind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		...(kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
+		...(quota ? { quota } : kind ? { disclaimer: advisoryCopy.disclaimers[kind] } : {}),
 	};
 }
 

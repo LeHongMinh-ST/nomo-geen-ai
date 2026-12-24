@@ -6,7 +6,7 @@ import {
 	retakeViewForCase,
 	sortedCandidates,
 } from '#lib/features/diagnosis';
-import type { DiagnosisCandidateApi, DiagnosisCaseResponse } from '#lib/kernel/api';
+import type { DiagnosisCandidateApi, DiagnosisCaseResponse, QuotaState } from '#lib/kernel/api';
 import type { DiagnosisPhotoPayload, OutboxItem } from '#lib/offline';
 import { aiCenterCopy } from './ai-center-constants';
 
@@ -18,6 +18,8 @@ export interface DiagnosisTurnState {
 	caseId?: string;
 	case?: DiagnosisCaseResponse;
 	error?: string;
+	errorCode?: string;
+	quota?: QuotaState;
 	errorKind?: 'network' | 'request' | 'provider';
 	queued?: boolean;
 	outboxId?: number;
@@ -55,6 +57,7 @@ export function diagnosisTurnFromCase(diagnosisCase: DiagnosisCaseResponse): Dia
 		phase,
 		caseId: diagnosisCase.caseId,
 		case: diagnosisCase,
+		...(diagnosisCase.errorCode ? { errorCode: diagnosisCase.errorCode } : {}),
 		...(phase === 'FAILED'
 			? { error: failureMessageForCase(diagnosisCase), errorKind: 'provider' as const }
 			: {}),
@@ -69,6 +72,7 @@ export function diagnosisTurnFromOutboxItem(item: OutboxItem): DiagnosisTurnStat
 		retryable: true,
 		...(item.id !== undefined ? { outboxId: item.id } : {}),
 		outboxKey: item.idempotencyKey,
+		...(item.lastErrorCode ? { errorCode: item.lastErrorCode } : {}),
 		...(item.lastError || failed
 			? {
 					error: item.lastError ?? diagnosisCopy.offline.failed,

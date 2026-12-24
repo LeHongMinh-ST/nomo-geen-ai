@@ -3,8 +3,6 @@ import { HouseholdService } from '../../modules/access-household/application/hou
 import { PrismaAccessRepository } from '../../modules/access-household/infrastructure/prisma-access.repository.js';
 import { AdvisoryService } from '../../modules/advisory/application/advisory.service.js';
 import { PrismaAdvisoryRepository } from '../../modules/advisory/infrastructure/prisma-advisory.repository.js';
-import type { LlmPort } from '../../modules/ai-gateway/domain/ai.ports.js';
-import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
 import { AssistantService } from '../../modules/assistant/application/assistant.service.js';
 import { ContextBuilder } from '../../modules/assistant/application/context-builder.service.js';
 import { SessionContextService } from '../../modules/assistant/application/session-context.service.js';
@@ -33,6 +31,8 @@ import { PrismaNotificationRepository } from '../../modules/notifications/infras
 import { SafetyDecisionService } from '../../modules/safety-decision/application/safety-decision.service.js';
 import { PrismaSafetyRepository } from '../../modules/safety-decision/infrastructure/prisma-safety.repository.js';
 import { SafetyDecisionAdapter } from '../../modules/safety-decision/infrastructure/safety-decision.adapter.js';
+import type { LlmPort } from '../../platform/ai-gateway/domain/ai.ports.js';
+import { LocalAiProvider } from '../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import { uuidv7 } from '../../shared/id/uuid-v7.js';
 import { OutboxDispatcher } from '../../shared/outbox/outbox.dispatcher.js';
 import { OutboxService } from '../../shared/outbox/outbox.service.js';

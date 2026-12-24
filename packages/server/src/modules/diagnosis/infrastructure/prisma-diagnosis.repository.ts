@@ -112,8 +112,9 @@ export class PrismaDiagnosisRepository implements DiagnosisRepository {
       | 'NEEDS_RETAKE'
       | 'FAILED',
     errorCode?: string,
+    tx?: Prisma.TransactionClient,
   ) {
-    return this.prisma.diagnosisCase.update({
+    return (tx ?? this.prisma).diagnosisCase.update({
       where: { id },
       data: {
         status,

@@ -11,6 +11,7 @@ const HOME_PATH = '/home';
 /** Restore cookie session on app open; guard protected screens when logged out. */
 export async function load({ url }: { url: URL }) {
 	const path = url.pathname.replace(/\/+$/, '') || '/';
+	if (path === '/admin' || path.startsWith('/admin/')) return {};
 	if (path === '/') {
 		await restoreSession();
 		if (hasSession()) {

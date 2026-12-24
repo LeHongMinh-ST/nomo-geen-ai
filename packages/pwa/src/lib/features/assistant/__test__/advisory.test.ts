@@ -144,6 +144,24 @@ describe('advisory mapping', () => {
 		expect(data.sources?.[0]?.chunkId).toBe('chunk-a');
 	});
 
+	it('keeps quota signal when reopening a limited answer from history', () => {
+		const message: AdvisoryConversationMessage = {
+			id: 'msg-quota',
+			conversationId: 'conv-1',
+			role: 'ASSISTANT',
+			content: 'Bạn đã dùng hết lượt hỏi miễn phí. Chọn gói để hỏi tiếp nhé.',
+			modality: 'TEXT',
+			citations: [],
+			metadata: {
+				quota: { kind: 'QUESTION', used: 1, limit: 1, resetsOn: null },
+			},
+			createdAt: '2026-12-18T10:00:00.000Z',
+		};
+		const data = toConversationAnswerData(message, 'Sâu tơ?');
+		expect(data.quota).toEqual({ kind: 'QUESTION', used: 1, limit: 1, resetsOn: null });
+		expect(data.conclusion).toContain('hết lượt hỏi miễn phí');
+	});
+
 	it('renders source scope and updated date in citation subtitles (P4.2)', () => {
 		const sources = mapAdvisoryCitations([
 			{

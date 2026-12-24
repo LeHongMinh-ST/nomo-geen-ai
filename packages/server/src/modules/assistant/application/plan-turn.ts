@@ -1,17 +1,17 @@
+import type {
+  IntentExtractionResult,
+  ToolPlanInput,
+  ToolPlannerPort,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import type { AiCallContext } from '../../../platform/ai-gateway/domain/ai-routing.types.js';
+import { guardEditCommands } from '../../../platform/ai-gateway/domain/edit-command-guard.js';
+import { guardHarvestReports } from '../../../platform/ai-gateway/domain/harvest-guard.js';
+import type { IntentMode } from '../../../platform/ai-gateway/domain/intent.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { serviceUnavailable } from '../../../shared/errors/domain-error.js';
 import { redactPii } from '../../../shared/safety/redact.js';
 import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import type {
-  IntentExtractionResult,
-  ToolPlanInput,
-  ToolPlannerPort,
-} from '../../ai-gateway/domain/ai.ports.js';
-import type { AiCallContext } from '../../ai-gateway/domain/ai-routing.types.js';
-import { guardEditCommands } from '../../ai-gateway/domain/edit-command-guard.js';
-import { guardHarvestReports } from '../../ai-gateway/domain/harvest-guard.js';
-import type { IntentMode } from '../../ai-gateway/domain/intent.js';
 import { CARE_EVENT_TYPES } from '../../capture/domain/capture.types.js';
 import { guardPlannedCrops } from '../../capture/domain/planned-crop-guard.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';

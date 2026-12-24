@@ -1,4 +1,6 @@
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -218,6 +220,8 @@ describeDb('Weather impact API + care suggestions integration', () => {
         HouseholdService,
         WeatherService,
         CarePlanningService,
+        { provide: JwtService, useValue: { verifyAsync: vi.fn() } },
+        { provide: Reflector, useValue: new Reflector() },
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(

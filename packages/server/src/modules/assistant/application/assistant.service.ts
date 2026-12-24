@@ -1,10 +1,24 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AnswerKind, MessageModality } from '@prisma/client';
+import type {
+  IntentExtractionPort,
+  IntentExtractionResult,
+  ToolPlannerPort,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import {
+  INTENT_EXTRACTION_PORT,
+  TOOL_PLANNER_PORT,
+} from '../../../platform/ai-gateway/domain/ai.tokens.js';
+import type { IntentMode } from '../../../platform/ai-gateway/domain/intent.js';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { hasUnsavedInputApplication } from '../../../shared/context/unsaved-input-application.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import {
+  badRequest,
+  DomainError,
+  notFound,
+} from '../../../shared/errors/domain-error.js';
 import { HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES } from '../../../shared/household/household-profile.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import {
@@ -15,6 +29,7 @@ import {
 import {
   hasQuestionCue,
   normalizeText,
+  sha256Hex,
 } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
@@ -30,16 +45,11 @@ import {
   SAFETY_CONCLUSION_REFUSAL_ANSWER,
   SAFETY_REFUSAL_ANSWER,
 } from '../../advisory/domain/advisory-policy.js';
-import type {
-  IntentExtractionPort,
-  IntentExtractionResult,
-  ToolPlannerPort,
-} from '../../ai-gateway/domain/ai.ports.js';
+import { QuotaService } from '../../billing/application/quota.service.js';
 import {
-  INTENT_EXTRACTION_PORT,
-  TOOL_PLANNER_PORT,
-} from '../../ai-gateway/domain/ai.tokens.js';
-import type { IntentMode } from '../../ai-gateway/domain/intent.js';
+  createTurnCharge,
+  type TurnCharge,
+} from '../../billing/domain/quota.types.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
 import { isCorrection } from '../../capture/application/drafting/capture-support.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
@@ -77,9 +87,11 @@ import {
   type SmallTalk,
   smallTalk,
 } from '../domain/spoken-command.js';
+import { AssistantConversationHistory } from './assistant-conversation-history.js';
 import { AssistantPlanRunner } from './assistant-plan-runner.js';
 import {
   type AdvisoryRequest,
+  AI_DAILY_LIMIT_ANSWER,
   answerHouseholdDataQuestion,
   askExtraction,
   askWhichUnit,
@@ -181,6 +193,7 @@ interface UseNowState {
 @Injectable()
 export class AssistantService {
   private readonly planRunner: AssistantPlanRunner;
+  private readonly history: AssistantConversationHistory;
 
   constructor(
     @Inject(ADVISORY_REPOSITORY)
@@ -200,7 +213,9 @@ export class AssistantService {
     @Inject(TOOL_PLANNER_PORT)
     planner?: ToolPlannerPort,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly quota?: QuotaService,
   ) {
+    this.history = new AssistantConversationHistory(repo);
     this.planRunner = new AssistantPlanRunner({
       prisma,
       planner,
@@ -221,6 +236,37 @@ export class AssistantService {
     actor: AuthenticatedActor,
     input: SendAssistantMessageInput,
     onPartial?: (text: string) => void,
+  ): Promise<AssistantResponse> {
+    const holder: { charge?: TurnCharge; conversationId?: string } = {};
+    try {
+      return await this.runSendMessage(actor, input, onPartial, holder);
+    } catch (error) {
+      if (
+        error instanceof DomainError &&
+        error.code === 'AI_DAILY_LIMIT' &&
+        holder.conversationId
+      ) {
+        return {
+          kind: 'ANSWER',
+          conversationId: holder.conversationId,
+          answer: {
+            text: AI_DAILY_LIMIT_ANSWER,
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        };
+      }
+      throw error;
+    } finally {
+      if (holder.charge) await this.quota?.settle(holder.charge);
+    }
+  }
+
+  private async runSendMessage(
+    actor: AuthenticatedActor,
+    input: SendAssistantMessageInput,
+    onPartial: ((text: string) => void) | undefined,
+    holder: { charge?: TurnCharge; conversationId?: string },
   ): Promise<AssistantResponse> {
     const choiceValue = input.choice?.value?.trim();
     const text = (
@@ -283,12 +329,22 @@ export class AssistantService {
     }
 
     if (input.clientMessageId) {
-      const replay = await this.replayIfPresent(
+      const replay = await this.history.replayIfPresent(
         conversation.id,
         input.clientMessageId,
       );
       if (replay) return replay;
     }
+
+    holder.conversationId = conversation.id;
+    const charge = createTurnCharge(
+      input.clientMessageId
+        ? sha256Hex(
+            JSON.stringify([conversation.id, input.clientMessageId, text]),
+          )
+        : uuidv7(),
+    );
+    holder.charge = charge;
 
     const built = await this.contextBuilder.buildWithRefs(actor.householdId, {
       farmId: input.screenContext?.farmId,
@@ -472,6 +528,7 @@ export class AssistantService {
         captureSessionId: input.captureSessionId,
         requestedUnitId: gardenCheck.unitId ?? built.requestedUnitId,
         requestedSiteId: gardenCheck.unitId ? undefined : built.requestedSiteId,
+        charge,
       });
       core = routed.core;
       modelVersion = routed.modelVersion;
@@ -514,7 +571,7 @@ export class AssistantService {
       const asked = lastGardenCheck(session);
       const told =
         asked?.question ??
-        (await this.findPreviousUserText(conversation.id)) ??
+        (await this.history.findPreviousUserText(conversation.id)) ??
         text;
       const unitId =
         asked?.unitId ??
@@ -551,7 +608,7 @@ export class AssistantService {
       kbVersion = routed.kbVersion;
     } else if (choiceValue === 'ask_question' || choiceValue === 'capture') {
       const sourceText =
-        (await this.findPreviousUserText(conversation.id)) ?? text;
+        (await this.history.findPreviousUserText(conversation.id)) ?? text;
       if (choiceValue === 'ask_question') {
         primaryIntent = 'ask_question';
         primaryMode = 'ASK';
@@ -570,6 +627,7 @@ export class AssistantService {
           captureSessionId: input.captureSessionId,
           requestedUnitId: built.requestedUnitId,
           requestedSiteId: built.requestedSiteId,
+          charge,
         });
         core = routed.core;
         modelVersion = routed.modelVersion;
@@ -673,6 +731,7 @@ export class AssistantService {
               householdName: household.displayName,
               requestId: turnRequestId,
               onPartial,
+              charge,
             })
           : null;
       if (planOutcome) {
@@ -764,6 +823,7 @@ export class AssistantService {
                 captureSessionId: input.captureSessionId,
                 requestedUnitId: built.requestedUnitId,
                 requestedSiteId: built.requestedSiteId,
+                charge,
               })
             : await this.advanceUseNow({
                 actor,
@@ -775,6 +835,7 @@ export class AssistantService {
                 captureSessionId: input.captureSessionId,
                 requestedUnitId: built.requestedUnitId,
                 requestedSiteId: built.requestedSiteId,
+                charge,
               });
           core = routed.core;
           modelVersion = routed.modelVersion;
@@ -805,6 +866,7 @@ export class AssistantService {
               captureSessionId: input.captureSessionId,
               requestedUnitId: built.requestedUnitId,
               requestedSiteId: built.requestedSiteId,
+              charge,
             });
             core = routed.core;
             modelVersion = routed.modelVersion;
@@ -847,6 +909,7 @@ export class AssistantService {
             captureSessionId: input.captureSessionId,
             requestedUnitId: built.requestedUnitId,
             requestedSiteId: built.requestedSiteId,
+            charge,
           });
           core = routed.core;
           modelVersion = routed.modelVersion;
@@ -925,7 +988,7 @@ export class AssistantService {
       };
     } catch (error) {
       if (input.clientMessageId && isUniqueViolation(error)) {
-        const replay = await this.replayIfPresent(
+        const replay = await this.history.replayIfPresent(
           conversation.id,
           input.clientMessageId,
         );
@@ -984,7 +1047,9 @@ export class AssistantService {
       snapshot,
       captureSessionId: input.captureSessionId,
       requestedUnitId: unit.id,
+      charge: input.charge,
     });
+    if (advice.core.answer?.quota) return advice;
     const unknown = `Mình chưa biết sản phẩm "${product}" nên chưa nói được có hợp với ${label} không.`;
     if (advice.core.answer?.answerKind !== 'GROUNDED') {
       return policyAnswer(
@@ -1010,9 +1075,11 @@ export class AssistantService {
       captureSessionId: input.captureSessionId,
       requestedUnitId: named?.id,
       requestedSiteId: input.requestedSiteId,
+      charge: input.charge,
     });
     const answer = advice.core.answer;
     if (advice.core.kind !== 'ANSWER' || !answer) return advice;
+    if (answer.quota) return advice;
     const hasPlan = snapshot.carePlan.upcomingTasks.some(
       (task) => task.unitId === named?.id,
     );
@@ -1256,6 +1323,7 @@ export class AssistantService {
         captureSessionId: input.captureSessionId,
         requestedUnitId: input.requestedUnitId,
         requestedSiteId: input.requestedSiteId,
+        charge: input.charge,
       });
     }
 
@@ -1305,6 +1373,7 @@ export class AssistantService {
         captureSessionId: input.captureSessionId,
         requestedUnitId: input.requestedUnitId,
         requestedSiteId: input.requestedSiteId,
+        charge: input.charge,
       });
     }
 
@@ -1381,25 +1450,6 @@ export class AssistantService {
     return null;
   }
 
-  private async findPreviousUserText(
-    conversationId: string,
-  ): Promise<string | undefined> {
-    const messages = await this.repo.listMessages(conversationId);
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (
-        message &&
-        message.role === 'USER' &&
-        typeof message.content === 'string' &&
-        message.content.trim() &&
-        smallTalk(message.content) !== 'REPEAT'
-      ) {
-        return message.content.trim();
-      }
-    }
-    return undefined;
-  }
-
   private async captureFlow(
     input: {
       actor: AuthenticatedActor;
@@ -1449,21 +1499,44 @@ export class AssistantService {
         : input.modality === 'CHIP'
           ? 'CHIP'
           : 'TEXT';
-    const result = await this.capture.submitTurn(
-      input.actor,
-      sessionId,
-      { text: input.text, modality },
-      {
-        preExtracted: input.extraction,
-        skipUserTurn: true,
-        auditVersions: {
-          policyVersion: ASSISTANT_POLICY_VERSION,
-          promptVersion: 'assistant-capture.v1',
-          kbVersion: 'none',
-          modelVersion: input.extraction.modelVersion,
+    const result = await this.capture
+      .submitTurn(
+        input.actor,
+        sessionId,
+        { text: input.text, modality },
+        {
+          preExtracted: input.extraction,
+          skipUserTurn: true,
+          auditVersions: {
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            promptVersion: 'assistant-capture.v1',
+            kbVersion: 'none',
+            modelVersion: input.extraction.modelVersion,
+          },
         },
-      },
-    );
+      )
+      .catch((error: unknown) => {
+        if (error instanceof DomainError && error.code === 'AI_DAILY_LIMIT') {
+          return null;
+        }
+        throw error;
+      });
+    if (!result) {
+      return {
+        core: {
+          kind: 'ANSWER',
+          policyVersion: ASSISTANT_POLICY_VERSION,
+          answer: {
+            text: AI_DAILY_LIMIT_ANSWER,
+            citations: [],
+            answerKind: 'FALLBACK',
+          },
+        },
+        modelVersion: 'policy.v1',
+        promptVersion: 'assistant-ai-daily-limit.v1',
+        kbVersion: 'none',
+      };
+    }
     const draftIntent = (Array.isArray(result.drafts) ? result.drafts : [])
       .map((item) =>
         String(
@@ -1584,6 +1657,7 @@ export class AssistantService {
     captureSessionId?: string;
     requestedUnitId?: string;
     requestedSiteId?: string;
+    charge?: TurnCharge;
   }): Promise<{
     core: CoreAnswer;
     modelVersion: string;
@@ -1628,6 +1702,7 @@ export class AssistantService {
       captureSessionId: input.captureSessionId,
       requestedUnitId: input.requestedUnitId,
       requestedSiteId: input.requestedSiteId,
+      charge: input.charge,
     });
   }
 
@@ -1641,6 +1716,7 @@ export class AssistantService {
     captureSessionId?: string;
     requestedUnitId?: string;
     requestedSiteId?: string;
+    charge?: TurnCharge;
   }): Promise<{
     core: CoreAnswer;
     modelVersion: string;
@@ -1661,7 +1737,9 @@ export class AssistantService {
       captureSessionId: input.captureSessionId,
       requestedUnitId: input.requestedUnitId,
       requestedSiteId: input.requestedSiteId,
+      charge: input.charge,
     });
+    if (routed.core.answer?.quota) return routed;
     if (
       routed.core.kind === 'ANSWER' &&
       routed.core.answer?.answerKind === 'GROUNDED'
@@ -1759,23 +1837,45 @@ export class AssistantService {
       input.captureSessionId,
       { includeDraftEntityTypes: true },
     );
-    const answer = await this.advisory.generateAnswer(input.actor, {
-      question: input.question,
-      conversationId: input.conversationId,
-      speciesId: input.screenContext?.speciesId,
-      screen: input.screenContext?.screen,
-      unitId: input.requestedUnitId,
-      siteId: input.requestedSiteId,
-      contextSnapshot: input.snapshot,
-      onPartial: input.onPartial,
-      ...(input.diagnosis
-        ? { diagnosis: input.diagnosis }
-        : {
-            focusKnowledgeItemIds: await this.sessionContext.knowledgeNamedIn(
-              input.question,
-            ),
-          }),
-    });
+    let answer: AdvisoryAnswer;
+    try {
+      answer = await this.advisory.generateAnswer(input.actor, {
+        question: input.question,
+        conversationId: input.conversationId,
+        speciesId: input.screenContext?.speciesId,
+        screen: input.screenContext?.screen,
+        unitId: input.requestedUnitId,
+        siteId: input.requestedSiteId,
+        contextSnapshot: input.snapshot,
+        onPartial: input.onPartial,
+        charge: input.charge,
+        ...(input.diagnosis
+          ? { diagnosis: input.diagnosis }
+          : {
+              focusKnowledgeItemIds: await this.sessionContext.knowledgeNamedIn(
+                input.question,
+              ),
+            }),
+      });
+    } catch (error) {
+      if (error instanceof DomainError && error.code === 'AI_DAILY_LIMIT') {
+        return {
+          core: {
+            kind: 'ANSWER',
+            policyVersion: ASSISTANT_POLICY_VERSION,
+            answer: {
+              text: AI_DAILY_LIMIT_ANSWER,
+              citations: [],
+              answerKind: 'FALLBACK',
+            },
+          },
+          modelVersion: 'policy.v1',
+          promptVersion: 'assistant-ai-daily-limit.v1',
+          kbVersion: 'none',
+        };
+      }
+      throw error;
+    }
     return this.appendOpenDraftReminder(
       this.advisoryCore(answer, ASSISTANT_POLICY_VERSION),
       open,
@@ -1838,6 +1938,7 @@ export class AssistantService {
             modelVersion: answer.modelVersion,
             promptVersion: answer.promptVersion,
             kbVersion: answer.kbVersion,
+            ...(answer.quota ? { quota: answer.quota } : {}),
           },
         },
         modelVersion: answer.modelVersion,
@@ -1856,56 +1957,12 @@ export class AssistantService {
           modelVersion: answer.modelVersion,
           promptVersion: answer.promptVersion,
           kbVersion: answer.kbVersion,
+          ...(answer.quota ? { quota: answer.quota } : {}),
         },
       },
       modelVersion: answer.modelVersion,
       promptVersion: answer.promptVersion,
       kbVersion: answer.kbVersion,
-    };
-  }
-
-  private async replayIfPresent(
-    conversationId: string,
-    clientMessageId: string,
-  ): Promise<AssistantResponse | null> {
-    const userMessage = await this.repo.findMessageByClientMessageId(
-      conversationId,
-      clientMessageId,
-    );
-    if (!userMessage) return null;
-    const assistantMessage = await this.repo.findAssistantReply(
-      conversationId,
-      userMessage.id,
-    );
-    if (!assistantMessage) return null;
-    const metadata = asRecord(assistantMessage.metadata);
-    const stored = asRecord(
-      metadata.assistantResponse,
-    ) as Partial<AssistantResponse>;
-    if (!stored.kind) {
-      return {
-        kind: 'ANSWER',
-        conversationId,
-        messageId: assistantMessage.id,
-        ...(assistantMessage.answerLogId
-          ? { answerId: assistantMessage.answerLogId }
-          : {}),
-        answer: {
-          text: assistantMessage.content,
-          citations: Array.isArray(assistantMessage.citations)
-            ? assistantMessage.citations
-            : [],
-          answerKind: 'FALLBACK',
-        },
-      };
-    }
-    return {
-      ...(stored as AssistantResponse),
-      conversationId,
-      messageId: assistantMessage.id,
-      ...(assistantMessage.answerLogId
-        ? { answerId: assistantMessage.answerLogId }
-        : {}),
     };
   }
 }

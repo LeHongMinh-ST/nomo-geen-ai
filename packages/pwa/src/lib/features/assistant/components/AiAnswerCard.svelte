@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '#lib/components/Button.svelte';
+	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import InlineBanner from '#lib/components/InlineBanner.svelte';
 	import { advisoryCopy } from '../constants';
@@ -189,6 +190,11 @@
 				{data.disclaimer}
 			</p>
 		{/if}
+		{#if data.quota}
+			<ButtonLink href="/profile/plan" variant="primary" size="m" full>
+				{advisoryCopy.viewPlans}
+			</ButtonLink>
+		{/if}
 		{#if actions.length}
 			<div class="mt-3 flex flex-col gap-2">
 				{#each actions as action (action.label)}
@@ -246,6 +252,11 @@
 			<p class="m-0 rounded-block bg-surface-fill px-3 py-2 type-caption text-ink-2">{data.disclaimer}</p>
 		{/if}
 
+		{#if data.quota}
+			<ButtonLink href="/profile/plan" variant="primary" size="m" full>
+				{advisoryCopy.viewPlans}
+			</ButtonLink>
+		{/if}
 		{#if actions.length}
 			<div class="flex flex-col gap-2">
 				{#each actions as action (action.label)}

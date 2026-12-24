@@ -59,6 +59,8 @@ export default defineConfig({
 				buildSW: {
 					swSrc: 'src/service-worker.ts',
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff2,webmanifest}'],
+					// Admin font stays off the farmer app's precache list.
+					globIgnores: ['client/fonts/be-vietnam-pro/**', 'fonts/be-vietnam-pro/**'],
 					// SPA has no prerendered pages; the SvelteKit adapter still adds the glob.
 					globStrict: false,
 				},

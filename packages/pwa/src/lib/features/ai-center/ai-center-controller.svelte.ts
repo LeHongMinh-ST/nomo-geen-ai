@@ -1,3 +1,4 @@
+import { parseQuotaState } from '#lib/features/assistant';
 import { isTerminalDiagnosisStatus, shouldPollDiagnosisCase } from '#lib/features/diagnosis';
 import type {
 	AdvisoryConversation,
@@ -187,19 +188,25 @@ export function createAiCenterController(
 			sending = false;
 			return null;
 		}
-		const clientMessageId = conversationId
-			? (replay?.clientMessageId ?? createLocalId('assistant'))
-			: undefined;
-		const body: SendAssistantMessageRequest = {
-			text: value,
-			modality,
-			screenContext: { screen: 'ai', ...(turns.length === 0 && unitId ? { unitId } : {}) },
-			...(selectedChoice ? { choice: selectedChoice } : {}),
-			...(conversationId ? { conversationId } : {}),
-			...(clientMessageId ? { clientMessageId } : {}),
-			...(activeCaptureSessionId ? { captureSessionId: activeCaptureSessionId } : {}),
-		};
+		let clientMessageId: string | undefined;
 		try {
+			let activeConversationId = conversationId;
+			if (!activeConversationId) {
+				const conversation = await client.createAdvisoryConversation();
+				if (disposed || requestId !== sendSeq) return null;
+				activeConversationId = conversation.id;
+				conversationId = activeConversationId;
+			}
+			clientMessageId = replay?.clientMessageId ?? createLocalId('assistant');
+			const body: SendAssistantMessageRequest = {
+				text: value,
+				modality,
+				screenContext: { screen: 'ai', ...(turns.length === 0 && unitId ? { unitId } : {}) },
+				...(selectedChoice ? { choice: selectedChoice } : {}),
+				conversationId: activeConversationId,
+				clientMessageId,
+				...(activeCaptureSessionId ? { captureSessionId: activeCaptureSessionId } : {}),
+			};
 			const response = await client.sendAssistantMessage(body, onPartial);
 			if (disposed || requestId !== sendSeq) return null;
 			conversationId = response.conversationId;
@@ -285,7 +292,9 @@ export function createAiCenterController(
 		if (attempt) attempt.caseId = diagnosisCase.caseId;
 		updateDiagnosisTurn(turnId, {
 			...diagnosisTurnFromCase(diagnosisCase),
-			...(diagnosisAttempts.has(turnId) ? { retryable: true } : {}),
+			...(diagnosisAttempts.has(turnId) && diagnosisCase.errorCode !== 'AI_DAILY_LIMIT'
+				? { retryable: true }
+				: {}),
 		});
 		if (isTerminalDiagnosisStatus(diagnosisPhaseFromCase(diagnosisCase))) {
 			stopPolling(turnId);
@@ -576,12 +585,18 @@ export function createAiCenterController(
 				await queueDiagnosisTurn(turnId, attempt);
 				return;
 			}
+			const errorCode = cause instanceof ApiError ? cause.code : undefined;
+			const quotaExceeded = errorCode === 'QUOTA_EXCEEDED';
+			const dailyLimit = errorCode === 'AI_DAILY_LIMIT';
+			const quota = quotaExceeded ? parseQuotaState((cause as ApiError).details) : undefined;
 			updateDiagnosisTurn(turnId, {
 				phase: 'ERROR',
-				retryable: true,
+				...(quotaExceeded || dailyLimit ? {} : { retryable: true }),
 				...(attempt.caseId ? { caseId: attempt.caseId } : {}),
 				error: apiErrorMessage(cause),
 				errorKind: 'request',
+				...(errorCode ? { errorCode } : {}),
+				...(quotaExceeded && quota ? { quota } : {}),
 			});
 		}
 	}

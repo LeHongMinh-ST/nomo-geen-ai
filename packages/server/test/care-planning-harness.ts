@@ -9,7 +9,6 @@ import { expect, vi } from 'vitest';
 import { HouseholdService } from '../src/modules/access-household/application/household.service.js';
 import { ACCESS_REPOSITORY } from '../src/modules/access-household/domain/household.js';
 import { PrismaAccessRepository } from '../src/modules/access-household/infrastructure/prisma-access.repository.js';
-import { INTENT_EXTRACTION_PORT } from '../src/modules/ai-gateway/domain/ai.tokens.js';
 import { CarePlanningAdapter } from '../src/modules/assistant/infrastructure/care-planning.adapter.js';
 import { CaptureController } from '../src/modules/capture/api/capture.controller.js';
 import { CaptureService } from '../src/modules/capture/application/capture.service.js';
@@ -37,6 +36,7 @@ import { PrismaPushSubscriptionRepository } from '../src/modules/notifications/i
 import { SafetyDecisionService } from '../src/modules/safety-decision/application/safety-decision.service.js';
 import { SAFETY_REPOSITORY } from '../src/modules/safety-decision/domain/safety.repository.js';
 import { PrismaSafetyRepository } from '../src/modules/safety-decision/infrastructure/prisma-safety.repository.js';
+import { INTENT_EXTRACTION_PORT } from '../src/platform/ai-gateway/domain/ai.tokens.js';
 import { CLOCK, type Clock } from '../src/shared/clock/clock.js';
 import { configureApp } from '../src/shared/config/configure-app.js';
 import { PrismaService } from '../src/shared/database/prisma.service.js';

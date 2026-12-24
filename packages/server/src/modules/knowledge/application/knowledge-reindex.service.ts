@@ -1,11 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
+import { AiRoutingConfigService } from '../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   type EmbeddingDescriptor,
   embeddingSpacesMatch,
 } from '../../../shared/vector/embedding.types.js';
-import { AiRoutingConfigService } from '../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   KNOWLEDGE_REPOSITORY,

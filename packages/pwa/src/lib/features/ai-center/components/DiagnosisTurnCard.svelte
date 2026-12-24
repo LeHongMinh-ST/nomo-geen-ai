@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon, InlineBanner, ProgressBar } from '#lib/components';
+	import { Button, ButtonLink, Icon, InlineBanner, ProgressBar } from '#lib/components';
 	import {
 		confidencePercent,
 		DiagnosisRetakeNotice,
@@ -48,6 +48,27 @@
 				</div>
 			</div>
 		</article>
+	{:else if state.phase === 'QUEUED' && state.errorCode === 'QUOTA_EXCEEDED'}
+		<article
+			class="flex flex-col gap-2 rounded-card border-[1.5px] border-red-border bg-white p-4"
+		>
+			<InlineBanner
+				tone="danger"
+				title={diagnosisCopy.quota.title}
+				description={state.error ?? diagnosisCopy.failed.defaultDetail}
+			/>
+			<div class="flex flex-wrap gap-2">
+				<ButtonLink href="/profile/plan" variant="primary" size="m">
+					{diagnosisCopy.quota.viewPlans}
+				</ButtonLink>
+				<Button variant="tonal-green" size="m" onclick={() => onRetry(turn.id)}>
+					{diagnosisCopy.quota.retry}
+				</Button>
+				<Button variant="tonal-green" size="m" onclick={() => onDiscard(turn.id)}>
+					{copy.discard}
+				</Button>
+			</div>
+		</article>
 	{:else if state.phase === 'QUEUED'}
 		<article
 			class="flex flex-col gap-2 rounded-card border-[1.5px] border-orange-border bg-orange-50 p-4"
@@ -92,14 +113,16 @@
 				description={state.error ?? diagnosisCopy.failed.defaultDetail}
 			/>
 			<div class="flex flex-wrap gap-2">
-				{#if state.retryable}
-					<Button variant="primary" size="m" onclick={() => onRetry(turn.id)}>
-						{copy.retry}
-					</Button>
-				{:else}
-					<Button variant="primary" size="m" onclick={onRetake}>
-						{diagnosisCopy.retake.retakeButton}
-					</Button>
+				{#if state.errorCode !== 'AI_DAILY_LIMIT'}
+					{#if state.retryable}
+						<Button variant="primary" size="m" onclick={() => onRetry(turn.id)}>
+							{copy.retry}
+						</Button>
+					{:else}
+						<Button variant="primary" size="m" onclick={onRetake}>
+							{diagnosisCopy.retake.retakeButton}
+						</Button>
+					{/if}
 				{/if}
 				{#if state.caseId}
 					<Button variant="tonal-green" size="m" onclick={() => onOpenCase(state.caseId ?? '')}>
@@ -165,6 +188,31 @@
 					{copy.openCase}
 				</Button>
 			</div>
+		</article>
+	{:else if state.phase === 'ERROR' && state.errorCode === 'QUOTA_EXCEEDED'}
+		<article
+			class="flex flex-col gap-2 rounded-card border-[1.5px] border-red-border bg-white p-4"
+		>
+			<InlineBanner
+				tone="danger"
+				title={diagnosisCopy.quota.title}
+				description={state.error ?? diagnosisCopy.failed.defaultDetail}
+			/>
+			<div class="flex flex-wrap gap-2">
+				<ButtonLink href="/profile/plan" variant="primary" size="m">
+					{diagnosisCopy.quota.viewPlans}
+				</ButtonLink>
+			</div>
+		</article>
+	{:else if state.phase === 'ERROR' && state.errorCode === 'AI_DAILY_LIMIT'}
+		<article
+			class="flex flex-col gap-2 rounded-card border-[1.5px] border-red-border bg-white p-4"
+		>
+			<InlineBanner
+				tone="danger"
+				title={diagnosisCopy.failed.title}
+				description={state.error ?? diagnosisCopy.failed.defaultDetail}
+			/>
 		</article>
 	{:else if state.phase === 'ERROR' || state.phase === 'COMPLETED'}
 		<article

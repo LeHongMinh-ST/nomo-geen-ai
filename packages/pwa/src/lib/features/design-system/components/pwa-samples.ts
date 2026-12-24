@@ -7,8 +7,8 @@ import type {
 } from '#lib/features/onboarding';
 import { defaultSpeciesOptions, productionTypeOptions } from '#lib/features/onboarding';
 import type { HouseholdMember, NotificationPreferences } from '#lib/features/profile';
-import type { SyncQueueEntry } from '#lib/features/pwa';
 import { SENSITIVE_GROUP_CODES } from '#lib/kernel/household-profile';
+import type { SyncQueueEntry } from '#lib/pwa';
 
 export const provinceOptions = [
 	{ value: 'ha_noi', label: 'Hà Nội' },

@@ -12,6 +12,14 @@ import {
 function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 	return {
 		sendAssistantMessage: vi.fn(),
+		createAdvisoryConversation: vi.fn().mockResolvedValue({
+			id: 'conv-1',
+			householdId: 'hh-1',
+			context: {},
+			status: 'ACTIVE',
+			createdAt: '2026-12-18T02:59:00.000Z',
+			updatedAt: '2026-12-18T02:59:00.000Z',
+		}),
 		listAdvisoryConversations: vi.fn(),
 		getAdvisoryConversation: vi.fn(),
 		transcribeAudio: vi.fn(),
@@ -49,6 +57,9 @@ describe('AI Center controller', () => {
 		const controller = createAiCenterController(fakeClient({ sendAssistantMessage: send }));
 		const reply = controller.sendMessage('Sâu tơ xử lý thế nào?');
 
+		await vi.waitFor(() => {
+			expect(controller.turns.at(-1)?.partial).toBe(true);
+		});
 		const partial = controller.turns.at(-1);
 		expect(partial).toMatchObject({
 			partial: true,
@@ -109,9 +120,9 @@ describe('AI Center controller', () => {
 			text: 'Sâu tơ trên cải ngọt xử lý thế nào?',
 			modality: 'VOICE',
 			screenContext: { screen: 'ai' },
+			conversationId: 'conv-1',
 		});
-		expect(firstBody?.conversationId).toBeUndefined();
-		expect(firstBody?.clientMessageId).toBeUndefined();
+		expect(typeof firstBody?.clientMessageId).toBe('string');
 
 		await controller.sendMessage('Hỏi tiếp', 'TEXT');
 		const secondBody = send.mock.calls[1]?.[0];

@@ -26,6 +26,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:seed:master": "tsx prisma/seed-master.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "data:seed:north-vietnam": "tsx scripts/seed-north-vietnam-dataset.ts",
     "data:validate:vision": "tsx scripts/validate-vision-dataset.ts",
     "prisma:studio": "prisma studio",

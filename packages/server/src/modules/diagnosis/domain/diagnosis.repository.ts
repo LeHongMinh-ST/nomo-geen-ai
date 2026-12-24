@@ -78,6 +78,7 @@ export interface DiagnosisRepository {
     id: string,
     status: DiagnosisStatus,
     errorCode?: string,
+    tx?: Prisma.TransactionClient,
   ): Promise<DiagnosisCase>;
   setSelectedCandidate(
     caseId: string,

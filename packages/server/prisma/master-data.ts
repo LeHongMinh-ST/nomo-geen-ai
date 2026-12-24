@@ -102,12 +102,12 @@ async function resolveApprover(
   approvedBy: string | null | undefined,
 ): Promise<string | null> {
   if (approvedBy) return approvedBy;
-  const account = await prisma.account.findFirst({
-    where: { role: { in: ['EDITOR', 'ADMIN'] }, status: 'ACTIVE' },
+  const admin = await prisma.adminUser.findFirst({
+    where: { role: { in: ['EDITOR', 'ADMIN'] }, isActive: true },
     orderBy: { createdAt: 'asc' },
     select: { id: true },
   });
-  return account?.id ?? null;
+  return admin?.id ?? null;
 }
 
 async function seedCareTemplates(

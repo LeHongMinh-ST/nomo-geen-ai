@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { IntentExtractionResult } from '../../../modules/ai-gateway/domain/ai.ports.js';
-import { guardEditCommands } from '../../../modules/ai-gateway/domain/edit-command-guard.js';
+import type { IntentExtractionResult } from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { guardEditCommands } from '../../../platform/ai-gateway/domain/edit-command-guard.js';
 import {
   detectEditIntent,
   parseRescheduleRequest,

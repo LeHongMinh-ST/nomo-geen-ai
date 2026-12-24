@@ -3,12 +3,6 @@ import { vi } from 'vitest';
 import type { HouseholdService } from '../../modules/access-household/application/household.service.js';
 import { AdvisoryService } from '../../modules/advisory/application/advisory.service.js';
 import type { AdvisoryRepository } from '../../modules/advisory/domain/advisory.repository.js';
-import type {
-  EmbeddingPort,
-  LlmAnswerInput,
-  LlmPort,
-  RerankerPort,
-} from '../../modules/ai-gateway/domain/ai.ports.js';
 import type { KnowledgeService } from '../../modules/knowledge/application/knowledge.service.js';
 import { KnowledgeSearchService } from '../../modules/knowledge/application/knowledge-search.service.js';
 import { ReferenceCatalogService } from '../../modules/knowledge/application/reference-catalog.service.js';
@@ -22,6 +16,12 @@ import type {
   RetrievedKnowledgeChunk,
 } from '../../modules/knowledge/domain/knowledge-search.port.js';
 import type { SafetyDecisionPort } from '../../modules/safety-decision/domain/safety-decision.port.js';
+import type {
+  EmbeddingPort,
+  LlmAnswerInput,
+  LlmPort,
+  RerankerPort,
+} from '../../platform/ai-gateway/domain/ai.ports.js';
 import type { Clock } from '../../shared/clock/clock.js';
 import { chatTextOfContent } from '../../shared/text/content-text.js';
 import { normalizeText } from '../../shared/text/text.util.js';

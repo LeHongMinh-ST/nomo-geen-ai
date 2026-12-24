@@ -18,6 +18,7 @@ export interface OutboxItem {
 	status: 'pending' | 'sending' | 'failed';
 	attempts: number;
 	lastError?: string;
+	lastErrorCode?: string;
 	createdAt: number;
 	/** Estimated payload bytes (Blobs count their byte size) for offline storage limits. */
 	sizeBytes?: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ToolPlannerPort } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
-import type { ToolPlannerPort } from '../../../ai-gateway/domain/ai.ports.js';
 import { planFromModelOutput, planTurn } from '../plan-turn.js';
 
 function snapshot(): ContextSnapshot {

@@ -53,6 +53,7 @@ export const advisoryCopy = {
 	readAloud: {
 		errorTitle: 'Chưa đọc được câu trả lời',
 	},
+	viewPlans: 'Xem gói',
 	history: {
 		title: 'Lịch sử hỏi đáp',
 		subtitle: 'Các câu bạn đã hỏi NomoGreen',

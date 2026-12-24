@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
 import { normalizeHouseholdProfilePatch } from '../../modules/access-household/domain/household.js';
-import { CANONICAL_INTENTS } from '../../modules/ai-gateway/domain/intent.js';
-import { LocalAiProvider } from '../../modules/ai-gateway/infrastructure/local-ai.provider.js';
 import { ALLOWED_CAPTURE_INTENTS } from '../../modules/capture/domain/capture.types.js';
+import { CANONICAL_INTENTS } from '../../platform/ai-gateway/domain/intent.js';
+import { LocalAiProvider } from '../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import {
   HOUSEHOLD_GOALS,
   HOUSEHOLD_PROFILE_BEHAVIOR,

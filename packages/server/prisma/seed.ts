@@ -7,11 +7,8 @@ const prisma = new PrismaClient();
 const USER_ID = '01900000-0000-7000-8000-000000000103';
 const EDITOR_ID = '01900000-0000-7000-8000-000000000101';
 const ADMIN_ID = '01900000-0000-7000-8000-000000000102';
-const HOUSEHOLD_IDS = {
-  USER: '01900000-0000-7000-8000-000000000113',
-  EDITOR: '01900000-0000-7000-8000-000000000111',
-  ADMIN: '01900000-0000-7000-8000-000000000112',
-} as const;
+const USER_HOUSEHOLD_ID = '01900000-0000-7000-8000-000000000113';
+const SAMPLE_PASSWORD = 'NomoGreen@123';
 const KNOWLEDGE_CABBAGE_ID = '01900000-0000-7000-8000-000000000201';
 const KNOWLEDGE_WATER_ID = '01900000-0000-7000-8000-000000000202';
 const KNOWLEDGE_LEAF_SPOT_ID = '01900000-0000-7000-8000-000000000203';
@@ -34,10 +31,26 @@ const STANDARDS_VIETGAP_ID = '01900000-0000-7000-8000-000000000701';
 const STANDARDS_LIVESTOCK_ID = '01900000-0000-7000-8000-000000000702';
 const STANDARDS_AQUA_ID = '01900000-0000-7000-8000-000000000703';
 
-async function seedStaff(
+function assertProductionSeedPasswords(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+  const required = [
+    ['SEED_USER_PASSWORD', 'mật khẩu người dùng'],
+    ['SEED_EDITOR_PASSWORD', 'mật khẩu biên tập viên'],
+    ['SEED_ADMIN_PASSWORD', 'mật khẩu quản trị'],
+  ] as const;
+  for (const [key, label] of required) {
+    const value = process.env[key];
+    if (!value || value.length < 12 || value === SAMPLE_PASSWORD) {
+      throw new Error(
+        `${key} (${label}) phải được đặt, dài ít nhất 12 ký tự và khác mật khẩu mẫu trước khi seed production.`,
+      );
+    }
+  }
+}
+
+async function seedUserAccount(
   id: string,
   loginIdentifier: string,
-  role: 'USER' | 'EDITOR' | 'ADMIN',
   displayName: string,
   password: string,
 ) {
@@ -48,15 +61,15 @@ async function seedStaff(
       id,
       loginIdentifier,
       passwordHash,
-      role,
+      role: 'USER',
       status: 'ACTIVE',
     },
-    update: { passwordHash, role, status: 'ACTIVE' },
+    update: { passwordHash, role: 'USER', status: 'ACTIVE' },
   });
   await prisma.household.upsert({
     where: { ownerAccountId: account.id },
     create: {
-      id: HOUSEHOLD_IDS[role],
+      id: USER_HOUSEHOLD_ID,
       ownerAccountId: account.id,
       displayName,
       provinceCode: '01',
@@ -67,27 +80,49 @@ async function seedStaff(
   return account;
 }
 
+async function seedAdminStaff(
+  id: string,
+  email: string,
+  role: 'EDITOR' | 'ADMIN',
+  displayName: string,
+  password: string,
+) {
+  const passwordHash = await bcrypt.hash(password, 10);
+  return prisma.adminUser.upsert({
+    where: { email },
+    create: {
+      id,
+      email,
+      passwordHash,
+      displayName,
+      role,
+      isActive: true,
+    },
+    update: { passwordHash, role, isActive: true },
+  });
+}
+
 async function main() {
-  await seedStaff(
+  assertProductionSeedPasswords();
+  await seedUserAccount(
     USER_ID,
     process.env.SEED_USER_IDENTIFIER ?? '0912345678',
-    'USER',
     'Người dùng NomoGreen',
-    process.env.SEED_USER_PASSWORD ?? 'NomoGreen@123',
+    process.env.SEED_USER_PASSWORD ?? SAMPLE_PASSWORD,
   );
-  const editor = await seedStaff(
+  const editor = await seedAdminStaff(
     EDITOR_ID,
     process.env.SEED_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
     'EDITOR',
     'Biên tập NomoGreen',
-    process.env.SEED_EDITOR_PASSWORD ?? 'NomoGreen@123',
+    process.env.SEED_EDITOR_PASSWORD ?? SAMPLE_PASSWORD,
   );
-  const admin = await seedStaff(
+  const admin = await seedAdminStaff(
     ADMIN_ID,
     process.env.SEED_ADMIN_IDENTIFIER ?? 'admin@nomogreen.local',
     'ADMIN',
     'Quản trị NomoGreen',
-    process.env.SEED_ADMIN_PASSWORD ?? 'NomoGreen@123',
+    process.env.SEED_ADMIN_PASSWORD ?? SAMPLE_PASSWORD,
   );
 
   await seedMasterData(prisma, { approvedBy: admin.id });

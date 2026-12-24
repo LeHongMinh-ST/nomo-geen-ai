@@ -13,14 +13,14 @@ import {
   type Mock,
   vi,
 } from 'vitest';
-import { configureApp } from '../../../../shared/config/configure-app.js';
-import { AuthService } from '../../application/auth.service.js';
-import { AuthController } from '../auth.controller.js';
 import {
   buildAuthCookies,
   CSRF_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
-} from '../auth-cookies.js';
+} from '../../../../shared/auth/auth-cookies.js';
+import { configureApp } from '../../../../shared/config/configure-app.js';
+import { AuthService } from '../../application/auth.service.js';
+import { AuthController } from '../auth.controller.js';
 
 const account = {
   accountId: 'acc-1',

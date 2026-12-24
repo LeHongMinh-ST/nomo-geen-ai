@@ -1,6 +1,6 @@
 import type { ButtonVariant } from '#lib/components/button-styles';
 import type { IconName } from '#lib/icons/paths';
-import type { AdvisoryAnswerKind } from '#lib/kernel/api';
+import type { AdvisoryAnswerKind, QuotaState } from '#lib/kernel/api';
 
 export type { AdvisoryAnswerKind };
 
@@ -23,6 +23,7 @@ export interface AiAnswerData {
 	imageUrl?: string;
 	imageAlt?: string;
 	disclaimer?: string;
+	quota?: QuotaState;
 }
 
 export interface AiAction {

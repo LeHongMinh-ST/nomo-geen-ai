@@ -61,6 +61,14 @@ describe('AI Center voice input', () => {
 			answer: { text: 'Trả lời bằng chữ', answerKind: 'FALLBACK', citations: [] },
 		});
 		const controller = createAiCenterController({
+			createAdvisoryConversation: vi.fn().mockResolvedValue({
+				id: 'conv-1',
+				householdId: 'hh-1',
+				context: {},
+				status: 'ACTIVE',
+				createdAt: '2026-12-18T02:59:00.000Z',
+				updatedAt: '2026-12-18T02:59:00.000Z',
+			}),
 			sendAssistantMessage: send,
 		} as unknown as ApiClient);
 		const turn = await controller.sendMessage('Gõ chữ thay vì nói');

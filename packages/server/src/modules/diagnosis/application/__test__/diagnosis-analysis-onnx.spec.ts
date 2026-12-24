@@ -1,17 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import type { DiagnosisCase, PestDiseaseProfile } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import type { AiCallLogService } from '../../../../platform/ai-gateway/application/ai-call-log.service.js';
+import { AiGatewayService } from '../../../../platform/ai-gateway/application/ai-gateway.service.js';
+import { ModelRouterService } from '../../../../platform/ai-gateway/application/model-router.service.js';
+import type { ProviderRegistry } from '../../../../platform/ai-gateway/application/provider-registry.service.js';
+import type { VisionAnalysisResult } from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import type { ProviderAdapter } from '../../../../platform/ai-gateway/domain/ai-provider.adapter.js';
+import type { ProviderProfile } from '../../../../platform/ai-gateway/domain/ai-routing.types.js';
+import type { AiRoutingConfigService } from '../../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
+import type { MediaService } from '../../../../platform/media-assets/application/media.service.js';
 import { serviceUnavailable } from '../../../../shared/errors/domain-error.js';
-import type { AiCallLogService } from '../../../ai-gateway/application/ai-call-log.service.js';
-import { AiGatewayService } from '../../../ai-gateway/application/ai-gateway.service.js';
-import { ModelRouterService } from '../../../ai-gateway/application/model-router.service.js';
-import type { ProviderRegistry } from '../../../ai-gateway/application/provider-registry.service.js';
-import type { VisionAnalysisResult } from '../../../ai-gateway/domain/ai.ports.js';
-import type { ProviderAdapter } from '../../../ai-gateway/domain/ai-provider.adapter.js';
-import type { ProviderProfile } from '../../../ai-gateway/domain/ai-routing.types.js';
-import type { AiRoutingConfigService } from '../../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
-import type { MediaService } from '../../../media-assets/application/media.service.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
 import type { DiagnosisSafetyReadPort } from '../../domain/diagnosis-safety.port.js';
 import { ConfidencePolicyConfigService } from '../../infrastructure/confidence-policy.config.js';
@@ -62,6 +62,7 @@ function onnxResult(
 function makeOnnxHandler(options: {
   result?: VisionAnalysisResult;
   error?: Error;
+  quota?: { refund: ReturnType<typeof vi.fn> };
 }) {
   const analyze = options.error
     ? vi.fn().mockRejectedValue(options.error)
@@ -128,6 +129,7 @@ function makeOnnxHandler(options: {
     handlers,
     policy,
     safety,
+    options.quota,
   );
   return { handler, repo, outbox, analyze, callLogs };
 }
@@ -239,6 +241,56 @@ describe('DiagnosisAnalysisHandler with ONNX vision stub (#93)', () => {
       'case-1',
       'FAILED',
       'VISION_PROVIDER_UNAVAILABLE',
+      expect.anything(),
+    );
+  });
+
+  it('refunds the scan charge in the same transaction when analysis needs a retake', async () => {
+    const quota = { refund: vi.fn().mockResolvedValue(undefined) };
+    const { handler, repo } = makeOnnxHandler({
+      result: onnxResult({ needsRetake: true }),
+      quota,
+    });
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+    expect(quota.refund).toHaveBeenCalledWith(
+      'SCAN',
+      'case-1',
+      expect.anything(),
+    );
+    const tx = quota.refund.mock.calls[0]?.[2];
+    expect(repo.completeCase).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({ status: 'NEEDS_RETAKE' }),
+      tx,
+    );
+  });
+
+  it('refunds the scan charge in the same transaction when analysis fails', async () => {
+    const quota = { refund: vi.fn().mockResolvedValue(undefined) };
+    const { handler, repo } = makeOnnxHandler({
+      result: onnxResult({ providerAvailable: false }),
+      quota,
+    });
+    await handler.handle({
+      aggregateId: 'case-1',
+      householdId: 'household-1',
+      payload: {},
+    });
+    expect(quota.refund).toHaveBeenCalledWith(
+      'SCAN',
+      'case-1',
+      expect.anything(),
+    );
+    const tx = quota.refund.mock.calls[0]?.[2];
+    expect(repo.setStatus).toHaveBeenCalledWith(
+      'case-1',
+      'FAILED',
+      'VISION_PROVIDER_UNAVAILABLE',
+      tx,
     );
   });
 
@@ -259,6 +311,7 @@ describe('DiagnosisAnalysisHandler with ONNX vision stub (#93)', () => {
       'case-1',
       'FAILED',
       'AI_PROVIDER_FAILED',
+      expect.anything(),
     );
   });
 });

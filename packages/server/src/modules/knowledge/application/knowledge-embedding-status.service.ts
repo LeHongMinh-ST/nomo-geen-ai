@@ -1,12 +1,12 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { KnowledgeItem } from '@prisma/client';
+import { AiRoutingConfigService } from '../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { notFound } from '../../../shared/errors/domain-error.js';
 import type { EmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
 import { parseEmbeddingDescriptor } from '../../../shared/vector/embedding.types.js';
-import { AiRoutingConfigService } from '../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { KNOWLEDGE_INGESTION_EVENT } from '../domain/knowledge.events.js';
 import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {

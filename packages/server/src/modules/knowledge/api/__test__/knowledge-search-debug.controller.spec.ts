@@ -1,13 +1,16 @@
-import { Reflector } from '@nestjs/core';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import type { AccountRole } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RolesGuard } from '../../../../shared/auth/roles.guard.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import {
+  type AdminAuthTestDouble,
+  createAdminAuthTestDouble,
+  HOUSEHOLD_TEST_TOKEN,
+  installAdminAuthHeaders,
+} from '../../../../shared/testing/admin-auth-test.js';
 import { KnowledgeService } from '../../application/knowledge.service.js';
 import { KnowledgeAuditService } from '../../application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from '../../application/knowledge-chunk.service.js';
@@ -63,12 +66,12 @@ const searchResult = {
 
 describe('KnowledgeController search debug API (#75)', () => {
   let app: NestFastifyApplication;
-  let role: AccountRole;
+  let auth: AdminAuthTestDouble;
   const search = vi.fn();
   const recordAudit = vi.fn();
 
   beforeEach(async () => {
-    role = 'EDITOR';
+    auth = createAdminAuthTestDouble();
     search.mockReset().mockResolvedValue(searchResult);
     recordAudit.mockReset();
     const moduleRef = await Test.createTestingModule({
@@ -85,26 +88,15 @@ describe('KnowledgeController search debug API (#75)', () => {
         { provide: KnowledgeReindexService, useValue: {} },
         { provide: KnowledgeAuditService, useValue: { record: recordAudit } },
         { provide: KNOWLEDGE_SEARCH_PORT, useValue: { search } },
+        ...auth.providers,
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     );
     configureApp(app);
-    app.useGlobalGuards(new RolesGuard(new Reflector()));
     const fastify = app.getHttpAdapter().getInstance();
-    fastify.addHook(
-      'onRequest',
-      (request: { user?: unknown }, _reply: unknown, done: () => void) => {
-        request.user = {
-          accountId: 'acc-1',
-          householdId: 'hh-1',
-          role,
-          sessionId: 'sess-1',
-        };
-        done();
-      },
-    );
+    installAdminAuthHeaders(fastify);
     await app.init();
     await fastify.ready();
   });
@@ -162,7 +154,7 @@ describe('KnowledgeController search debug API (#75)', () => {
     });
     expect(recordAudit).not.toHaveBeenCalled();
 
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const admin = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/search/debug',
@@ -173,21 +165,23 @@ describe('KnowledgeController search debug API (#75)', () => {
     expect(recordAudit).not.toHaveBeenCalled();
   });
 
-  it('rejects FARMER with 403 and does not run search', async () => {
-    role = 'FARMER';
+  it('rejects household token with 401 and does not run search', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/search/debug',
       payload: { question: 'sâu tơ' },
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(response.statusCode).toBe(403);
-    expect(JSON.parse(response.body)).toMatchObject({ code: 'FORBIDDEN' });
+    expect(response.statusCode).toBe(401);
+    expect(JSON.parse(response.body)).toMatchObject({
+      code: 'UNAUTHENTICATED',
+    });
     expect(search).not.toHaveBeenCalled();
     expect(recordAudit).not.toHaveBeenCalled();
   });
 
   it('returns 400 for invalid debug payloads', async () => {
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const cases: Array<Record<string, unknown>> = [
       {},
       { question: '' },

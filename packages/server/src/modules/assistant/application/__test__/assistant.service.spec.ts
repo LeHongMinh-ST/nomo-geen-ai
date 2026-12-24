@@ -1,17 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
+import type {
+  IntentExtractionPort,
+  IntentExtractionResult,
+  ToolPlannerPort,
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import { LocalAiProvider } from '../../../../platform/ai-gateway/infrastructure/local-ai.provider.js';
 import type { AuthenticatedActor } from '../../../../shared/auth/auth.types.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
 import { badRequest } from '../../../../shared/errors/domain-error.js';
 import type { HouseholdService } from '../../../access-household/application/household.service.js';
 import type { AdvisoryService } from '../../../advisory/application/advisory.service.js';
 import type { AdvisoryRepository } from '../../../advisory/domain/advisory.repository.js';
-import type {
-  IntentExtractionPort,
-  IntentExtractionResult,
-  ToolPlannerPort,
-} from '../../../ai-gateway/domain/ai.ports.js';
-import { LocalAiProvider } from '../../../ai-gateway/infrastructure/local-ai.provider.js';
 import type { CaptureService } from '../../../capture/application/capture.service.js';
 import type { DiagnosisHealthReadPort } from '../../../diagnosis/domain/diagnosis-health.port.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';

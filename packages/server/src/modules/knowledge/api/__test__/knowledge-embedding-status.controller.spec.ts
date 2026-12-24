@@ -1,13 +1,16 @@
-import { Reflector } from '@nestjs/core';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import type { AccountRole } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RolesGuard } from '../../../../shared/auth/roles.guard.js';
 import { configureApp } from '../../../../shared/config/configure-app.js';
+import {
+  type AdminAuthTestDouble,
+  createAdminAuthTestDouble,
+  HOUSEHOLD_TEST_TOKEN,
+  installAdminAuthHeaders,
+} from '../../../../shared/testing/admin-auth-test.js';
 import { KnowledgeService } from '../../application/knowledge.service.js';
 import { KnowledgeAuditService } from '../../application/knowledge-audit.service.js';
 import { KnowledgeChunkService } from '../../application/knowledge-chunk.service.js';
@@ -78,7 +81,7 @@ const reindexSummary = {
 
 describe('KnowledgeController embeddings API (#72)', () => {
   let app: NestFastifyApplication;
-  let role: AccountRole;
+  let auth: AdminAuthTestDouble;
   const getStatus = vi.fn();
   const getHealth = vi.fn();
   const listItemStatuses = vi.fn();
@@ -86,7 +89,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
   const recordAudit = vi.fn();
 
   beforeEach(async () => {
-    role = 'EDITOR';
+    auth = createAdminAuthTestDouble();
     getStatus.mockReset().mockResolvedValue(statusPayload);
     getHealth.mockReset().mockResolvedValue(healthPayload);
     listItemStatuses.mockReset().mockResolvedValue({
@@ -140,26 +143,15 @@ describe('KnowledgeController embeddings API (#72)', () => {
         { provide: KnowledgeReindexService, useValue: { run: runReindex } },
         { provide: KnowledgeAuditService, useValue: { record: recordAudit } },
         { provide: KNOWLEDGE_SEARCH_PORT, useValue: { search: vi.fn() } },
+        ...auth.providers,
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
     );
     configureApp(app);
-    app.useGlobalGuards(new RolesGuard(new Reflector()));
     const fastify = app.getHttpAdapter().getInstance();
-    fastify.addHook(
-      'onRequest',
-      (request: { user?: unknown }, _reply: unknown, done: () => void) => {
-        request.user = {
-          accountId: 'acc-1',
-          householdId: 'hh-1',
-          role,
-          sessionId: 'sess-1',
-        };
-        done();
-      },
-    );
+    installAdminAuthHeaders(fastify);
     await app.init();
     await fastify.ready();
   });
@@ -168,7 +160,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
     await app.close();
   });
 
-  it('returns embedding status for EDITOR and ADMIN, rejects FARMER', async () => {
+  it('returns embedding status for EDITOR and ADMIN, rejects household token', async () => {
     const editor = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/status',
@@ -177,7 +169,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
     expect(JSON.parse(editor.body)).toEqual(statusPayload);
     expect(getStatus).toHaveBeenCalledTimes(1);
 
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const admin = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/status',
@@ -189,17 +181,17 @@ describe('KnowledgeController embeddings API (#72)', () => {
       routePrimary: 'embed',
     });
 
-    role = 'FARMER';
     const farmer = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/status',
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(farmer.statusCode).toBe(403);
-    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'FORBIDDEN' });
+    expect(farmer.statusCode).toBe(401);
+    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(getStatus).toHaveBeenCalledTimes(2);
   });
 
-  it('checks index health for EDITOR and ADMIN, rejects FARMER', async () => {
+  it('checks index health for EDITOR and ADMIN, rejects household token', async () => {
     const editor = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/health',
@@ -208,7 +200,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
     expect(JSON.parse(editor.body)).toEqual(healthPayload);
     expect(getHealth).toHaveBeenCalledTimes(1);
 
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const admin = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/health',
@@ -220,17 +212,17 @@ describe('KnowledgeController embeddings API (#72)', () => {
     });
     expect(getHealth).toHaveBeenCalledTimes(2);
 
-    role = 'FARMER';
     const farmer = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/health',
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(farmer.statusCode).toBe(403);
-    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'FORBIDDEN' });
+    expect(farmer.statusCode).toBe(401);
+    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(getHealth).toHaveBeenCalledTimes(2);
   });
 
-  it('lists per-item embedding status for EDITOR and rejects FARMER', async () => {
+  it('lists per-item embedding status for EDITOR and rejects household token', async () => {
     const editor = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/items?limit=5',
@@ -239,12 +231,13 @@ describe('KnowledgeController embeddings API (#72)', () => {
     expect(JSON.parse(editor.body)).toMatchObject({ total: 1 });
     expect(listItemStatuses).toHaveBeenCalledWith(5);
 
-    role = 'FARMER';
     const farmer = await app.inject({
       method: 'GET',
       url: '/api/v1/knowledge/embeddings/items',
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(farmer.statusCode).toBe(403);
+    expect(farmer.statusCode).toBe(401);
+    expect(JSON.parse(farmer.body)).toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(listItemStatuses).toHaveBeenCalledTimes(1);
   });
 
@@ -277,7 +270,7 @@ describe('KnowledgeController embeddings API (#72)', () => {
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'EMBEDDING_REINDEX',
-        actorId: 'acc-1',
+        actorId: 'admin-1',
         actorRole: 'EDITOR',
         targetId: '01900000-0000-7000-8000-000000000201',
         metadata: expect.objectContaining({
@@ -297,18 +290,18 @@ describe('KnowledgeController embeddings API (#72)', () => {
     );
   });
 
-  it('rejects reindex for FARMER and validates request input with 400', async () => {
-    role = 'FARMER';
+  it('rejects reindex for household token and validates request input with 400', async () => {
     const forbidden = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/embeddings/reindex',
       payload: {},
+      headers: { authorization: `Bearer ${HOUSEHOLD_TEST_TOKEN}` },
     });
-    expect(forbidden.statusCode).toBe(403);
+    expect(forbidden.statusCode).toBe(401);
     expect(runReindex).not.toHaveBeenCalled();
     expect(recordAudit).not.toHaveBeenCalled();
 
-    role = 'ADMIN';
+    auth.state.role = 'ADMIN';
     const invalid = await app.inject({
       method: 'POST',
       url: '/api/v1/knowledge/embeddings/reindex',

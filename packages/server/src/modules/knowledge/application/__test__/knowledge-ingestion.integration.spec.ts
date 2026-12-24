@@ -9,6 +9,11 @@ import {
   it,
   vi,
 } from 'vitest';
+import type {
+  EmbeddingPort,
+  RerankerPort,
+} from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import type { AiRoutingConfigService } from '../../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
 import type { Clock } from '../../../../shared/clock/clock.js';
 import { PrismaService } from '../../../../shared/database/prisma.service.js';
 import { uuidv7 } from '../../../../shared/id/uuid-v7.js';
@@ -16,11 +21,6 @@ import { OutboxDispatcher } from '../../../../shared/outbox/outbox.dispatcher.js
 import { OutboxService } from '../../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../../shared/outbox/outbox-handlers.js';
 import { integrationDatabaseUrl } from '../../../../shared/testing/integration-db.js';
-import type {
-  EmbeddingPort,
-  RerankerPort,
-} from '../../../ai-gateway/domain/ai.ports.js';
-import type { AiRoutingConfigService } from '../../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { KNOWLEDGE_INGESTION_EVENT } from '../../domain/knowledge.events.js';
 import { DEFAULT_KNOWLEDGE_CHUNKER_POLICY } from '../../domain/knowledge-chunker.js';
 import { PrismaKnowledgeRepository } from '../../infrastructure/prisma-knowledge.repository.js';

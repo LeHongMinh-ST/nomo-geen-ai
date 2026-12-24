@@ -35,6 +35,24 @@ const CODE_MESSAGES: Record<string, string> = {
 	SPEECH_TTS_VOICE_INVALID: 'Giọng đọc không hợp lệ.',
 	SPEECH_TTS_SPEED_INVALID: 'Tốc độ đọc không hợp lệ.',
 	AI_TTS_EMPTY: 'Không có nội dung để đọc.',
+	AI_DAILY_LIMIT: 'Hôm nay bạn đã dùng trợ lý rất nhiều. Vui lòng thử lại sau.',
+	AUDIO_TOO_LARGE: 'Tệp âm thanh tối đa 2 MB.',
+	PLAN_NOT_FOUND: 'Không tìm thấy gói.',
+	PLAN_NOT_FOR_SALE: 'Gói này không còn được bán.',
+	PLAN_CODE_TAKEN: 'Mã gói đã tồn tại.',
+	FREE_PLAN_LOCKED: 'Không thể đổi giá hoặc trạng thái của gói miễn phí.',
+	INVALID_MONTHS: 'Số tháng phải từ 1 đến 12.',
+	SUBSCRIPTION_CHANGED: 'Yêu cầu vừa được thay đổi. Vui lòng kiểm tra lại.',
+	SUBSCRIPTION_NOT_PENDING: 'Yêu cầu này đã được xử lý.',
+	SUBSCRIPTION_NOT_ACTIVE: 'Thuê bao không còn đang dùng.',
+	HOUSEHOLD_HAS_PENDING: 'Người dùng đang có yêu cầu chờ duyệt.',
+	INVALID_START_DATE: 'Ngày bắt đầu không hợp lệ.',
+	SUBSCRIPTION_OVERLAP: 'Thời hạn thuê bao mới bị trùng với thuê bao hiện có.',
+	NO_ACTIVE_SUBSCRIPTION: 'Người dùng chưa có thuê bao đang dùng để mua thêm.',
+	EXTEND_PLAN_MISMATCH: 'Chỉ có thể mua thêm cho gói đang dùng.',
+	NOTE_REQUIRED: 'Cần ghi rõ lý do.',
+	LOGIN_RATE_LIMITED: 'Bạn thử đăng nhập quá nhanh. Vui lòng thử lại sau ít phút.',
+	INVALID_CREDENTIALS_ADMIN: 'Email hoặc mật khẩu không đúng.',
 	WEATHER_UNAVAILABLE: 'Chưa cập nhật được thời tiết cho địa bàn này.',
 	WEATHER_PROVIDER_UNAVAILABLE: 'Dịch vụ thời tiết tạm thời không khả dụng.',
 	LOCATION_COORDINATES_UNAVAILABLE: 'Chưa có tọa độ cho địa bàn này.',
@@ -96,6 +114,9 @@ function statusMessage(status: number): string {
 
 function uiMessageFor(code: string | undefined, backendMessage: unknown, status = 0): string {
 	if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
+	// A missing code is usually a framework/proxy error (e.g. "Cannot POST ...").
+	// Never show its raw message to the user.
+	if (!code) return status > 0 ? statusMessage(status) : CODE_MESSAGES.VALIDATION_FAILED;
 	if (Array.isArray(backendMessage)) {
 		const joined = backendMessage
 			.filter((item): item is string => typeof item === 'string')

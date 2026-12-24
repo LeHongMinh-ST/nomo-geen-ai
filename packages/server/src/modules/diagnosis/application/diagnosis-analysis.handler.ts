@@ -1,12 +1,18 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  type OnModuleInit,
+  Optional,
+} from '@nestjs/common';
+import type { VisionAnalyzerPort } from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { VISION_ANALYZER_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
+import { MediaService } from '../../../platform/media-assets/application/media.service.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
-import type { VisionAnalyzerPort } from '../../ai-gateway/domain/ai.ports.js';
-import { VISION_ANALYZER_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { QuotaService } from '../../billing/application/quota.service.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
-import { MediaService } from '../../media-assets/application/media.service.js';
 import {
   inferSpeciesFromVisionCandidates,
   subjectRefWithInferredSpecies,
@@ -29,6 +35,12 @@ import { ConfidencePolicyConfigService } from '../infrastructure/confidence-poli
 
 export const DIAGNOSIS_REQUESTED_EVENT = 'diagnosis.analysis.requested';
 
+class CaseFailure extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
 @Injectable()
 export class DiagnosisAnalysisHandler implements OnModuleInit {
   constructor(
@@ -44,6 +56,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
     private readonly confidencePolicy: ConfidencePolicyConfigService,
     @Inject(DIAGNOSIS_SAFETY_READ_PORT)
     private readonly safety: DiagnosisSafetyReadPort,
+    @Optional() private readonly quota?: QuotaService,
   ) {}
 
   onModuleInit(): void {
@@ -115,12 +128,7 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
       );
 
       if (!vision.providerAvailable) {
-        await this.repo.setStatus(
-          caseId,
-          'FAILED',
-          'VISION_PROVIDER_UNAVAILABLE',
-        );
-        return;
+        throw new CaseFailure('VISION_PROVIDER_UNAVAILABLE');
       }
 
       const mapped = mapRawCandidates(vision.candidates, profiles);
@@ -184,6 +192,9 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
           },
           tx,
         );
+        if (outcome.status === 'NEEDS_RETAKE') {
+          await this.quota?.refund('SCAN', caseId, tx);
+        }
         await this.outbox.add(tx, {
           type: 'diagnosis.completed',
           aggregateId: caseId,
@@ -201,8 +212,17 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
       });
     } catch (error) {
       const code =
-        error instanceof DomainError ? error.code : 'DIAGNOSIS_ANALYSIS_FAILED';
-      await this.repo.setStatus(caseId, 'FAILED', code);
+        error instanceof CaseFailure
+          ? error.code
+          : error instanceof DomainError
+            ? error.code
+            : 'DIAGNOSIS_ANALYSIS_FAILED';
+      // Status and refund commit together; a refund failure leaves the case
+      // ANALYZING so the outbox can retry the event.
+      await this.prisma.$transaction(async (tx) => {
+        await this.repo.setStatus(caseId, 'FAILED', code, tx);
+        await this.quota?.refund('SCAN', caseId, tx);
+      });
     }
   }
 }

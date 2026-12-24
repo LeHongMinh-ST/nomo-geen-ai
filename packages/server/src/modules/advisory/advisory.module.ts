@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AiGatewayModule } from '../../platform/ai-gateway/ai-gateway.module.js';
 import { AccessHouseholdModule } from '../access-household/access-household.module.js';
-import { AiGatewayModule } from '../ai-gateway/ai-gateway.module.js';
+import { BillingModule } from '../billing/billing.module.js';
 import { KnowledgeModule } from '../knowledge/knowledge.module.js';
 import { SafetyDecisionModule } from '../safety-decision/safety-decision.module.js';
 import { AdvisoryController } from './api/advisory.controller.js';
@@ -13,6 +14,7 @@ import { PrismaAdvisoryRepository } from './infrastructure/prisma-advisory.repos
     AccessHouseholdModule,
     KnowledgeModule,
     AiGatewayModule,
+    BillingModule,
     SafetyDecisionModule,
   ],
   controllers: [AdvisoryController],

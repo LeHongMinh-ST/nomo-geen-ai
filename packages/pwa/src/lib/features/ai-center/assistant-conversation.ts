@@ -7,6 +7,7 @@ import {
 	mapAdvisoryCitations,
 	parseAnswerKind,
 	parseAnswerText,
+	parseQuotaState,
 	toConversationAnswerData,
 } from '#lib/features/assistant';
 import type {
@@ -98,6 +99,7 @@ function answerDataFromParts(
 	answerKind: AssistantAnswerKind,
 	citations: unknown,
 	question?: string,
+	quota?: AiAnswerData['quota'],
 ): AiAnswerData {
 	const { conclusion, details } = parseAnswerText(text);
 	const sources = mapAssistantCitations(citations);
@@ -107,16 +109,23 @@ function answerDataFromParts(
 		conclusion,
 		...(answerKind === 'GROUNDED' && details.length ? { details } : {}),
 		...(sources.length ? { sources } : {}),
-		// "Đã lưu vào hồ sơ." là lời của hệ thống, không dựa trên nguồn nào.
-		...(answerKind === 'GROUNDED' && sources.length === 0
-			? {}
-			: { disclaimer: advisoryCopy.disclaimers[answerKind] }),
+		...(quota
+			? { quota }
+			: answerKind === 'GROUNDED' && sources.length === 0
+				? {}
+				: { disclaimer: advisoryCopy.disclaimers[answerKind] }),
 	};
 }
 
 export function answerDataFromAssistant(answer: AssistantAnswer, question?: string): AiAnswerData {
 	const kind = parseAnswerKind(answer.answerKind) ?? 'FALLBACK';
-	return answerDataFromParts(answer.text, kind, answer.citations, question);
+	return answerDataFromParts(
+		answer.text,
+		kind,
+		answer.citations,
+		question,
+		parseQuotaState(answer.quota),
+	);
 }
 
 export function turnFromAssistantResponse(
@@ -192,7 +201,7 @@ function storedAnswerData(
 		parseAnswerKind(asRecord(message.metadata)?.answerKind) ??
 		'FALLBACK';
 	const citations = Array.isArray(answer?.citations) ? answer.citations : message.citations;
-	return answerDataFromParts(rawText, kind, citations, question);
+	return answerDataFromParts(rawText, kind, citations, question, parseQuotaState(answer?.quota));
 }
 
 function parseUnderstanding(value: unknown): AssistantUnderstanding | undefined {
@@ -239,12 +248,14 @@ function storedTurn(
 	kind: AssistantKind,
 ): AssistantTurn {
 	const answer = storedAnswerData(stored, message, question);
-	const readAnswer = asRecord(stored.readAnswer)
+	const readAnswerRecord = asRecord(stored.readAnswer);
+	const readAnswer = readAnswerRecord
 		? answerDataFromParts(
-				String(asRecord(stored.readAnswer)?.text ?? ''),
-				parseAnswerKind(asRecord(stored.readAnswer)?.answerKind) ?? 'FALLBACK',
-				asRecord(stored.readAnswer)?.citations,
+				String(readAnswerRecord.text ?? ''),
+				parseAnswerKind(readAnswerRecord.answerKind) ?? 'FALLBACK',
+				readAnswerRecord.citations,
 				question,
+				parseQuotaState(readAnswerRecord.quota),
 			)
 		: undefined;
 	const understanding = parseUnderstanding(stored.understanding);

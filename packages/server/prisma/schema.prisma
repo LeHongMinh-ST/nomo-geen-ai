@@ -30,6 +30,29 @@ enum HouseholdStatus {
   ARCHIVED
 }
 
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CANCELED
+}
+
+enum UsageKind {
+  QUESTION
+  SCAN
+}
+
+enum AdminRole {
+  ADMIN
+  EDITOR
+}
+
 enum ConsentType {
   PRIVACY_POLICY
   AI_PROCESSING
@@ -406,6 +429,9 @@ model Household {
 
   owner    Account   @relation(fields: [ownerAccountId], references: [id], onDelete: Restrict)
   consents Consent[]
+
+  subscriptions Subscription[]
+  usageCharges  UsageCharge[]
 
   @@index([provinceCode, communeCode])
 }
@@ -1251,4 +1277,98 @@ model MediaAsset {
 
   @@index([ownerHouseholdId, purpose])
   @@index([status, ttlAt])
+}
+
+// ---------------------------------------------------------------------------
+// Billing
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  code            String     @unique @db.VarChar(30)
+  name            String     @db.VarChar(80)
+  description     String?    @db.Text
+  monthlyPriceVnd Int
+  questionLimit   Int?
+  scanLimit       Int?
+  status          PlanStatus @default(DRAFT)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  householdId   String             @db.Uuid
+  planId        String             @db.Uuid
+  months        Int
+  carriedMonths Int                @default(0)
+  priceVnd      Int
+  amountVnd     Int?
+  status        SubscriptionStatus @default(PENDING)
+  startsOn      DateTime?          @db.Date
+  expiresOn     DateTime?          @db.Date
+  note          String?            @db.Text
+  decidedById   String?            @db.Uuid
+  decidedAt     DateTime?
+  cancelNote    String?            @db.Text
+  canceledById  String?            @db.Uuid
+  canceledAt    DateTime?
+  createdAt     DateTime           @default(now())
+
+  household   Household     @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  plan        Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
+  usageCharges UsageCharge[]
+
+  @@index([status, expiresOn])
+  @@index([householdId, status])
+}
+
+model UsageCharge {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  householdId    String    @db.Uuid
+  subscriptionId String?   @db.Uuid
+  kind           UsageKind
+  ref            String    @db.VarChar(160)
+  createdAt      DateTime  @default(now())
+
+  household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([kind, ref])
+  @@index([householdId, kind, subscriptionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// AdminAccess
+// ---------------------------------------------------------------------------
+
+model AdminUser {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  email        String    @unique @db.VarChar(160)
+  passwordHash String    @db.VarChar(255)
+  displayName  String    @db.VarChar(160)
+  role         AdminRole @default(EDITOR)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions AdminSession[]
+}
+
+model AdminSession {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  adminUserId       String    @db.Uuid
+  tokenHash         String    @unique @db.VarChar(128)
+  previousTokenHash String?   @unique @db.VarChar(128)
+  rotatedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  lastUsedAt        DateTime  @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
 }

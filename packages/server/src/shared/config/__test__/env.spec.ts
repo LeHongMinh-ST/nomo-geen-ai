@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it } from 'vitest';
-import { loadAiRoutingConfig } from '../../../modules/ai-gateway/infrastructure/config/ai-routing.config.js';
-import { OpenAiCompatibleProvider } from '../../../modules/ai-gateway/infrastructure/openai-compatible.provider.js';
+import { loadAiRoutingConfig } from '../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
+import { OpenAiCompatibleProvider } from '../../../platform/ai-gateway/infrastructure/openai-compatible.provider.js';
 import { validateEnv } from '../env.js';
 
 describe('validateEnv strict booleans (#71)', () => {
@@ -91,6 +91,30 @@ describe('validateEnv strict booleans (#71)', () => {
       PUSH_VAPID_SUBJECT: 'mailto:admin@nomo.vn',
     });
     expect(env.PUSH_VAPID_PUBLIC_KEY).toBe('public');
+  });
+
+  it('defaults QUOTA_ENFORCED to false, parses true, and rejects invalid values', () => {
+    expect(validateEnv({}).QUOTA_ENFORCED).toBe(false);
+    expect(validateEnv({ QUOTA_ENFORCED: 'true' }).QUOTA_ENFORCED).toBe(true);
+    expect(validateEnv({ QUOTA_ENFORCED: 'false' }).QUOTA_ENFORCED).toBe(false);
+    expect(() => validateEnv({ QUOTA_ENFORCED: 'abc' })).toThrow(
+      /boolean|true\/false/,
+    );
+  });
+
+  it('requires billing bank fields as a complete group', () => {
+    expect(validateEnv({}).BILLING_BANK_NAME).toBeUndefined();
+    expect(() => validateEnv({ BILLING_BANK_NAME: 'Vietcombank' })).toThrow(
+      /BILLING_BANK_/,
+    );
+    const env = validateEnv({
+      BILLING_BANK_NAME: 'Vietcombank',
+      BILLING_BANK_ACCOUNT_NUMBER: '0123456789',
+      BILLING_BANK_ACCOUNT_HOLDER: 'NGUYEN VAN A',
+    });
+    expect(env.BILLING_BANK_NAME).toBe('Vietcombank');
+    expect(env.BILLING_BANK_ACCOUNT_NUMBER).toBe('0123456789');
+    expect(env.BILLING_BANK_ACCOUNT_HOLDER).toBe('NGUYEN VAN A');
   });
 
   it('fails fast when VECTOR_STORE=qdrant lacks QDRANT_URL (#76)', () => {

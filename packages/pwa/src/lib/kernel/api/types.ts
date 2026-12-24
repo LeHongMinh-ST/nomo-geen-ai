@@ -720,6 +720,7 @@ export interface AskAdvisoryQuestionResponse {
 		modelVersion: string;
 		promptVersion: string;
 		kbVersion: string;
+		quota?: QuotaState;
 	};
 }
 
@@ -777,6 +778,7 @@ export interface AssistantAnswer {
 	modelVersion?: string;
 	promptVersion?: string;
 	kbVersion?: string;
+	quota?: QuotaState;
 }
 
 export interface AssistantClarificationOption {
@@ -1323,6 +1325,89 @@ type CreatedResponse<T> = {
 		'application/json': T;
 	};
 };
+
+export interface QuotaState {
+	kind: 'QUESTION' | 'SCAN';
+	used: number;
+	limit: number | null;
+	resetsOn: string | null;
+}
+
+export interface BillingPlanSummary {
+	id: string;
+	code: string;
+	name: string;
+	description: string | null;
+	monthlyPriceVnd: number;
+	questionLimit: number | null;
+	scanLimit: number | null;
+	status: 'DRAFT' | 'ACTIVE' | 'RETIRED';
+}
+
+export type BillingUsage = Record<'QUESTION' | 'SCAN', QuotaState>;
+
+export interface BillingSnapshot {
+	plan: BillingPlanSummary;
+	subscription: { id: string; startsOn: string; expiresOn: string } | null;
+	paidThrough: string | null;
+	usage: BillingUsage;
+}
+
+export interface BillingPending {
+	planId: string;
+	planName: string;
+	months: number;
+	createdAt: string;
+}
+
+export interface BillingLastDecision {
+	status: 'REJECTED' | 'CANCELED';
+	note: string | null;
+	decidedAt: string;
+}
+
+export interface BillingMeResponse extends BillingSnapshot {
+	enforced: boolean;
+	pending: BillingPending | null;
+	lastDecision: BillingLastDecision | null;
+}
+
+export interface BillingStartPreview {
+	startsOn: string;
+	carriedMonths: number;
+	dropsCurrentPlan: boolean;
+}
+
+export interface BillingPlanOption extends BillingPlanSummary {
+	preview: BillingStartPreview;
+}
+
+export interface BillingPaymentInfo {
+	bankName: string;
+	accountNumber: string;
+	accountHolder: string;
+	transferContent: string;
+}
+
+export interface BillingPlansResponse {
+	plans: BillingPlanOption[];
+	payment: BillingPaymentInfo | null;
+}
+
+export interface CreateBillingRequest {
+	planId: string;
+	months: number;
+}
+
+export interface BillingRequestResult {
+	id: string;
+	planId: string;
+	planName: string;
+	months: number;
+	priceVnd: number;
+	status: 'PENDING' | 'ACTIVE' | 'REJECTED' | 'CANCELED';
+	createdAt: string;
+}
 
 export interface paths {
 	'/auth/register': {
@@ -1873,6 +1958,34 @@ export interface paths {
 			responses: {
 				200: JsonResponse<ApprovedProductApi[]>;
 				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/billing/me': {
+		get: {
+			responses: {
+				200: JsonResponse<BillingMeResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/billing/plans': {
+		get: {
+			responses: {
+				200: JsonResponse<BillingPlansResponse>;
+				401: JsonResponse<ApiErrorBody>;
+			};
+		};
+	};
+	'/billing/requests': {
+		post: {
+			requestBody: JsonResponse<CreateBillingRequest>;
+			responses: {
+				201: JsonResponse<BillingRequestResult>;
+				400: JsonResponse<ApiErrorBody>;
+				401: JsonResponse<ApiErrorBody>;
+				404: JsonResponse<ApiErrorBody>;
+				409: JsonResponse<ApiErrorBody>;
 			};
 		};
 	};

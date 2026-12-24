@@ -25,7 +25,7 @@
 		SyncQueueSheet,
 		UpdateAvailableBanner,
 		VoiceMicFab,
-	} from '#lib/features/pwa';
+	} from '#lib/pwa';
 	import PwaDemoComponent from './pwa-demo.svelte';
 	import {
 		completeSummarySample,

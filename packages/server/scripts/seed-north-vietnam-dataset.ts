@@ -79,19 +79,19 @@ async function main(): Promise<void> {
 
   const prisma = new PrismaClient();
   try {
-    const editor = await prisma.account.findFirst({
-      where: { role: 'EDITOR', status: 'ACTIVE' },
+    const editor = await prisma.adminUser.findFirst({
+      where: { role: 'EDITOR', isActive: true },
       orderBy: { createdAt: 'asc' },
       select: { id: true },
     });
-    const admin = await prisma.account.findFirst({
-      where: { role: 'ADMIN', status: 'ACTIVE' },
+    const admin = await prisma.adminUser.findFirst({
+      where: { role: 'ADMIN', isActive: true },
       orderBy: { createdAt: 'asc' },
       select: { id: true },
     });
     if (!editor || !admin || editor.id === admin.id) {
       throw new Error(
-        'Cần tài khoản EDITOR và ADMIN đã seed (chạy `make db-seed` trước) để duyệt dữ liệu mẫu Bắc Bộ.',
+        'Cần tài khoản quản trị EDITOR và ADMIN đã seed (chạy `make db-seed` trước) để duyệt dữ liệu mẫu Bắc Bộ.',
       );
     }
 

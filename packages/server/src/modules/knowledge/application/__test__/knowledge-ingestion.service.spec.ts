@@ -1,7 +1,7 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
+import type { EmbeddingPort } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type { Clock } from '../../../../shared/clock/clock.js';
-import type { EmbeddingPort } from '../../../ai-gateway/domain/ai.ports.js';
 import type { KnowledgeRepository } from '../../domain/knowledge.repository.js';
 import {
   chunkKnowledgeItem,

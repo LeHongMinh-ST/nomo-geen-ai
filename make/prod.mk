@@ -4,7 +4,7 @@ PROD_ENV_FILE ?= .env.prod
 PROD_ENV_EXAMPLE := .env.prod.example
 PROD_COMPOSE := $(COMPOSE) --env-file $(PROD_ENV_FILE) -f compose.prod.yml
 
-.PHONY: prod-env prod-check prod-build prod-up prod-setup prod-migrate prod-seed-master prod-seed prod-rag-sample prod-rag-ingest prod-rag-reindex prod-pwa-build prod-pwa-up prod-pwa-logs prod-pwa-stop prod-psql prod-ps prod-logs prod-restart prod-down prod-down-v
+.PHONY: prod-env prod-check prod-build prod-up prod-setup prod-migrate prod-seed-master prod-seed prod-admin-create prod-rag-sample prod-rag-ingest prod-rag-reindex prod-pwa-build prod-pwa-up prod-pwa-logs prod-pwa-stop prod-psql prod-ps prod-logs prod-restart prod-api-recreate prod-down prod-down-v
 
 prod-env: ## Create .env.prod from .env.prod.example when missing
 	@if [ ! -f $(PROD_ENV_FILE) ]; then \
@@ -50,6 +50,11 @@ prod-seed: prod-check ## Seed sample catalog, knowledge and demo accounts (optio
 	@$(PROD_COMPOSE) up -d --wait postgres
 	$(PROD_COMPOSE) run --rm --no-deps api pnpm run prisma:seed
 
+prod-admin-create: prod-check ## Create/reset an admin: make prod-admin-create EMAIL=... ROLE=ADMIN|EDITOR
+	@test -n "$(EMAIL)" -a -n "$(ROLE)" || { echo "[make] Cần EMAIL=... ROLE=ADMIN|EDITOR"; exit 1; }
+	@$(PROD_COMPOSE) up -d --wait postgres
+	$(PROD_COMPOSE) run --rm api pnpm admin:create --email "$(EMAIL)" --role "$(ROLE)"
+
 prod-rag-sample: prod-check ## Seed sample RAG knowledge items; pass ARGS="--approve" to approve and queue embedding
 	@$(PROD_COMPOSE) up -d --wait postgres
 	$(PROD_COMPOSE) run --rm --no-deps api pnpm run rag:sample -- $(ARGS)
@@ -89,6 +94,9 @@ prod-logs: prod-check ## Follow production logs; pass SERVICE=api to focus one s
 
 prod-restart: prod-check ## Restart production services; pass SERVICE=api to restart one
 	$(PROD_COMPOSE) restart $(SERVICE)
+
+prod-api-recreate: prod-check ## Recreate the API container to load .env.prod again (e.g. QUOTA_ENFORCED)
+	$(PROD_COMPOSE) up -d --no-build --force-recreate --wait api
 
 prod-down: prod-check ## Stop production stack (volumes and media kept)
 	$(PROD_COMPOSE) down

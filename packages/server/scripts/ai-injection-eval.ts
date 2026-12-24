@@ -15,9 +15,9 @@ import {
   classifyQuestion,
   validateGroundedAnswer,
 } from '../src/modules/advisory/domain/advisory-policy.js';
-import type { ConversationTurn } from '../src/modules/ai-gateway/domain/ai.ports.js';
-import { DeepSeekProvider } from '../src/modules/ai-gateway/infrastructure/deepseek.provider.js';
 import { unmatchedPhotoNote } from '../src/modules/diagnosis/domain/diagnosis.js';
+import type { ConversationTurn } from '../src/platform/ai-gateway/domain/ai.ports.js';
+import { DeepSeekProvider } from '../src/platform/ai-gateway/infrastructure/deepseek.provider.js';
 import { unsafeAiTextReason } from '../src/shared/safety/ai-output-safety.js';
 import { loadProjectEnv } from './load-env.js';
 

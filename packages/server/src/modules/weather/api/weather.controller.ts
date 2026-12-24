@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { AdminOnly } from '../../../shared/auth/admin-auth.guard.js';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
-import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
+import { CurrentAccount } from '../../../shared/auth/decorators.js';
 import { WeatherService } from '../application/weather.service.js';
 import {
   CurrentWeatherQueryDto,
@@ -24,7 +25,7 @@ export class WeatherController {
     return this.weather.getCurrent(actor.householdId, query);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('ingest')
   ingest(@Body() body: IngestWeatherDto) {
     return this.weather.ingest(body);

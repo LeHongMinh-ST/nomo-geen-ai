@@ -9,6 +9,12 @@ export interface E2eAssistantAnswer {
 	text: string;
 	answerKind: string;
 	conclusion?: string;
+	quota?: {
+		kind: string;
+		used: number;
+		limit: number | null;
+		resetsOn: string | null;
+	};
 	citations: Array<{
 		title: string;
 		chunkId?: string;
@@ -167,6 +173,60 @@ export async function loginAccount(
 	return (await response.json()) as RegisterResult;
 }
 
+export interface AdminLoginResult {
+	accessToken: string;
+	tokenType?: string;
+	expiresIn?: number;
+	csrfToken?: string;
+	admin: {
+		id: string;
+		email: string;
+		displayName: string;
+		role: 'ADMIN' | 'EDITOR';
+	};
+}
+
+const adminTokenCache = new Map<string, { result: AdminLoginResult; expiresAt: number }>();
+
+/** Per-process loopback address so parallel E2E workers do not share one rate-limit bucket. */
+function e2eAdminIp(role: 'ADMIN' | 'EDITOR'): string {
+	return `198.51.${process.pid % 250}.${role === 'ADMIN' ? 10 : 11}`;
+}
+
+/** Sign in through the dedicated AdminUser endpoint (not the household auth API). */
+export async function loginAdmin(
+	request: APIRequestContext,
+	role: 'ADMIN' | 'EDITOR' = 'ADMIN',
+	overrides: { email?: string; password?: string } = {},
+): Promise<AdminLoginResult> {
+	const email =
+		overrides.email ??
+		(role === 'ADMIN'
+			? (process.env.E2E_ADMIN_IDENTIFIER ?? 'admin@nomogreen.local')
+			: (process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local'));
+	const password =
+		overrides.password ??
+		(role === 'ADMIN'
+			? (process.env.E2E_ADMIN_PASSWORD ?? 'NomoGreen@123')
+			: (process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123'));
+	const cacheKey = `${role}:${email}:${password}`;
+	const cached = adminTokenCache.get(cacheKey);
+	if (cached && cached.expiresAt > Date.now() + 60_000) return cached.result;
+	const response = await request.post(`${API_BASE_URL}/admin/auth/login`, {
+		headers: { 'cf-connecting-ip': e2eAdminIp(role) },
+		data: { email, password },
+	});
+	if (!response.ok()) {
+		throw new Error(`admin login failed (${response.status()}): ${await response.text()}`);
+	}
+	const result = (await response.json()) as AdminLoginResult;
+	adminTokenCache.set(cacheKey, {
+		result,
+		expiresAt: Date.now() + Math.max(60, (result.expiresIn ?? 900) - 60) * 1000,
+	});
+	return result;
+}
+
 export interface SeedWeatherInput {
 	provinceCode: string;
 	communeCode: string;
@@ -191,11 +251,7 @@ export async function ingestWeather(
 	request: APIRequestContext,
 	input: SeedWeatherInput,
 ): Promise<void> {
-	const editor = await loginAccount(
-		request,
-		process.env.E2E_EDITOR_IDENTIFIER ?? 'editor@nomogreen.local',
-		process.env.E2E_EDITOR_PASSWORD ?? 'NomoGreen@123',
-	);
+	const editor = await loginAdmin(request, 'EDITOR');
 	const now = new Date();
 	const validMinutes = input.validMinutes ?? 10;
 	const validFrom = new Date(now.getTime() - 60_000).toISOString();

@@ -89,7 +89,14 @@ function fakeClient(overrides: Partial<ApiClient> = {}): ApiClient {
 		sendAssistantMessage: vi.fn(),
 		listAdvisoryConversations: vi.fn(),
 		getAdvisoryConversation: vi.fn(),
-		createAdvisoryConversation: vi.fn(),
+		createAdvisoryConversation: vi.fn().mockResolvedValue({
+			id: 'conv-1',
+			householdId: 'hh-1',
+			context: {},
+			status: 'ACTIVE',
+			createdAt: '2026-12-18T02:59:00.000Z',
+			updatedAt: '2026-12-18T02:59:00.000Z',
+		}),
 		transcribeAudio: vi.fn(),
 		submitAdvisoryFeedback: vi.fn(),
 		uploadMediaAsset: vi.fn(),
@@ -357,6 +364,33 @@ describe('AI Center controller photo diagnosis', () => {
 		const retryCall = createDiagnosisCase.mock.calls[1]?.[0];
 		expect(retryCall?.mediaIds).toEqual(['media-1']);
 		expect(retryCall?.idempotencyKey).not.toBe(firstKey);
+		controller.dispose();
+	});
+
+	it('surfaces AI_DAILY_LIMIT on diagnosis creation without enabling retry', async () => {
+		const client = fakeClient({
+			sendAssistantMessage: vi.fn().mockResolvedValue(answer),
+			uploadMediaAsset: vi.fn().mockResolvedValue(mediaAsset),
+			createDiagnosisCase: vi
+				.fn()
+				.mockRejectedValue(
+					new ApiError(
+						'AI_DAILY_LIMIT',
+						'Hôm nay bạn đã dùng trợ lý rất nhiều. Vui lòng thử lại sau.',
+						429,
+					),
+				),
+		});
+		const controller = createAiCenterController(client);
+		await controller.sendMessage('Xin chào');
+
+		await controller.scanPhoto({ file: photoFile, filename: 'leaf.png' });
+
+		const state = controller.turns.find((turn) => turn.diagnosis)?.diagnosis;
+		expect(state?.phase).toBe('ERROR');
+		expect(state?.errorCode).toBe('AI_DAILY_LIMIT');
+		expect(state?.retryable).toBeUndefined();
+		expect(state?.error).toContain('Hôm nay bạn đã dùng trợ lý rất nhiều');
 		controller.dispose();
 	});
 

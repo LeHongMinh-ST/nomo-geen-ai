@@ -21,6 +21,7 @@ export const aiCenterCopy = {
 	processing: 'Đang xử lý…',
 	errorTitle: 'Chưa gửi được',
 	retry: 'Thử lại',
+	lazyLoadErrorDescription: 'Không tải được giao diện. Vui lòng kiểm tra mạng và thử lại.',
 	emptyTitle: 'Bắt đầu trò chuyện',
 	emptyDescription:
 		'Nói hoặc gõ việc bạn muốn làm: khai báo hồ sơ vườn, ghi nhật ký chăm sóc hoặc hỏi kiến thức nông nghiệp.',

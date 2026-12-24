@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
+import type { AiRoutingConfigService } from '../../../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
 import type { PrismaService } from '../../../../shared/database/prisma.service.js';
-import type { AiRoutingConfigService } from '../../../ai-gateway/infrastructure/config/ai-routing.config.js';
 import { KnowledgeEmbeddingStatusService } from '../knowledge-embedding-status.service.js';
 
 function routingConfig(withEmbedding: boolean): AiRoutingConfigService {

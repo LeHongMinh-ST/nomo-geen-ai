@@ -1,17 +1,17 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { KnowledgeItem } from '@prisma/client';
-import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
-import { chatTextOfContent } from '../../../shared/text/content-text.js';
-import { sha256Hex } from '../../../shared/text/text.util.js';
 import type {
   EmbeddingPort,
   EmbeddingResult,
   RerankerPort,
-} from '../../ai-gateway/domain/ai.ports.js';
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
 import {
   EMBEDDING_PORT,
   RERANKER_PORT,
-} from '../../ai-gateway/domain/ai.tokens.js';
+} from '../../../platform/ai-gateway/domain/ai.tokens.js';
+import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
+import { chatTextOfContent } from '../../../shared/text/content-text.js';
+import { sha256Hex } from '../../../shared/text/text.util.js';
 import {
   isKnowledgeItemEffective,
   type KnowledgeSource,

@@ -4,17 +4,28 @@ import type {
   FeedbackRating,
   MessageModality,
 } from '@prisma/client';
+import type {
+  LlmAnswer,
+  LlmPort,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { LLM_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
 import { hasUnsavedInputApplication } from '../../../shared/context/unsaved-input-application.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
+import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import {
   chemicalUseSignals,
   UNSAVED_SPRAY_ANSWER,
 } from '../../../shared/safety/safety-text.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import type { LlmAnswer, LlmPort } from '../../ai-gateway/domain/ai.ports.js';
-import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
+import { QuotaService } from '../../billing/application/quota.service.js';
+import {
+  createTurnCharge,
+  type QuotaState,
+  type TurnCharge,
+} from '../../billing/domain/quota.types.js';
+import { quotaExceededText } from '../../billing/domain/quota-message.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
@@ -68,6 +79,8 @@ export interface AskQuestionInput {
    * has passed the same source and dose checks as the final answer.
    */
   onPartial?: (text: string) => void;
+  /** Shared across every branch of one assistant turn. */
+  charge?: TurnCharge;
 }
 
 export interface DiagnosisFocus {
@@ -92,6 +105,8 @@ export interface AdvisoryAnswer {
   kbVersion: string;
   /** Set when the answer was served from the general-answer cache. */
   cache?: 'ANSWER';
+  /** Present when the household has no questions left for this period. */
+  quota?: QuotaState;
 }
 
 @Injectable()
@@ -111,6 +126,7 @@ export class AdvisoryService {
     @Inject(SAFETY_DECISION_PORT)
     private readonly safety: SafetyDecisionPort,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly quota?: QuotaService,
   ) {}
 
   async ask(
@@ -152,28 +168,41 @@ export class AdvisoryService {
     }
 
     const modality: MessageModality = input.modality ?? 'TEXT';
-    const answer = await this.generateAnswer(actor, {
-      ...input,
-      question,
-      conversationId: conversation.id,
-    });
-    const saved = await this.repo.appendExchange({
-      conversationId: conversation.id,
-      householdId: actor.householdId,
-      accountId: actor.accountId,
-      question,
-      redactNames: [household.displayName],
-      modality,
-      answerText: answer.text,
-      answerKind: answer.answerKind,
-      citations: answer.citations,
-      kbVersion: answer.kbVersion,
-      modelVersion: answer.modelVersion,
-      promptVersion: answer.promptVersion,
-      policyVersion: ADVISORY_POLICY_VERSION,
-      ...(answer.cache ? { metadata: { cache: answer.cache } } : {}),
-    });
-    return this.response(saved, conversation.id, answer);
+    const charge = createTurnCharge(uuidv7());
+    try {
+      const answer = await this.generateAnswer(actor, {
+        ...input,
+        question,
+        conversationId: conversation.id,
+        charge,
+      });
+      const saved = await this.repo.appendExchange({
+        conversationId: conversation.id,
+        householdId: actor.householdId,
+        accountId: actor.accountId,
+        question,
+        redactNames: [household.displayName],
+        modality,
+        answerText: answer.text,
+        answerKind: answer.answerKind,
+        citations: answer.citations,
+        kbVersion: answer.kbVersion,
+        modelVersion: answer.modelVersion,
+        promptVersion: answer.promptVersion,
+        policyVersion: ADVISORY_POLICY_VERSION,
+        ...(answer.cache || answer.quota
+          ? {
+              metadata: {
+                ...(answer.cache ? { cache: answer.cache } : {}),
+                ...(answer.quota ? { quota: answer.quota } : {}),
+              },
+            }
+          : {}),
+      });
+      return this.response(saved, conversation.id, answer);
+    } finally {
+      if (this.quota) await this.quota.settle(charge);
+    }
   }
 
   /** Call as soon as a question is likely, to answer it sooner. */
@@ -188,6 +217,22 @@ export class AdvisoryService {
   async generateAnswer(
     actor: { householdId: string; accountId?: string },
     input: AskQuestionInput,
+  ): Promise<AdvisoryAnswer> {
+    if (input.charge) {
+      return this.generateAnswerWithCharge(actor, input, input.charge);
+    }
+    const charge = createTurnCharge(uuidv7());
+    try {
+      return await this.generateAnswerWithCharge(actor, input, charge);
+    } finally {
+      if (this.quota) await this.quota.settle(charge);
+    }
+  }
+
+  private async generateAnswerWithCharge(
+    actor: { householdId: string; accountId?: string },
+    input: AskQuestionInput,
+    charge: TurnCharge,
   ): Promise<AdvisoryAnswer> {
     const question = input.question.trim();
     if (!question) {
@@ -454,6 +499,29 @@ export class AdvisoryService {
         }
       }
     }
+    if (!llmAnswer && this.quota) {
+      const consumed = await this.quota.consume({
+        householdId: actor.householdId,
+        kind: 'QUESTION',
+        ref: charge.ref,
+      });
+      if (!consumed.allowed) {
+        return {
+          text: quotaExceededText(
+            'QUESTION',
+            consumed.state,
+            consumed.planCode,
+          ),
+          answerKind: 'FALLBACK',
+          citations: [],
+          kbVersion: retrieved.kbVersion,
+          modelVersion: 'policy.v1',
+          promptVersion: 'advisory-quota.v1',
+          quota: consumed.state,
+        };
+      }
+      if (consumed.charged) charge.charged = true;
+    }
     if (!llmAnswer) {
       llmAnswer = await this.llm.generateAnswer(
         {
@@ -495,10 +563,12 @@ export class AdvisoryService {
               if (text === shown) return;
               shown = text;
               onPartial(text);
+              charge.answered = true;
             }
           : undefined,
       );
       validated = validateGroundedAnswer({ llmAnswer, ...grounding });
+      let modelAnswerUsed = Boolean(validated);
       if (focus && general) {
         if (
           validated &&
@@ -506,6 +576,7 @@ export class AdvisoryService {
             .mentions
         ) {
           validated = null;
+          modelAnswerUsed = false;
         }
         const [firstStep, ...otherSteps] = focus.nonChemicalSteps;
         if (!validated && firstStep && asksForTreatment(question)) {
@@ -521,6 +592,7 @@ export class AdvisoryService {
           });
         }
       }
+      if (modelAnswerUsed && validated) charge.answered = true;
       if (validated && cacheKey) {
         const entry: AnswerCacheEntry = {
           conclusion: validated.conclusion,
@@ -813,6 +885,7 @@ export class AdvisoryService {
         modelVersion: answer.modelVersion,
         promptVersion: answer.promptVersion,
         kbVersion: answer.kbVersion,
+        ...(answer.quota ? { quota: answer.quota } : {}),
       },
     };
   }

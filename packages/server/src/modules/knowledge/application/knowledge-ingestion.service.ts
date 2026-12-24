@@ -1,13 +1,13 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { KnowledgeItem } from '@prisma/client';
+import type { EmbeddingPort } from '../../../platform/ai-gateway/domain/ai.ports.js';
+import { EMBEDDING_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import {
   badRequest,
   serviceUnavailable,
 } from '../../../shared/errors/domain-error.js';
-import type { EmbeddingPort } from '../../ai-gateway/domain/ai.ports.js';
-import { EMBEDDING_PORT } from '../../ai-gateway/domain/ai.tokens.js';
 import { isKnowledgeItemEffective } from '../domain/knowledge.js';
 import {
   chunkKnowledgeItem,

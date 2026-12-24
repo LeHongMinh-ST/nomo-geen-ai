@@ -12,8 +12,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
-import { CurrentAccount, Roles } from '../../../shared/auth/decorators.js';
+import {
+  AdminOnly,
+  CurrentAdmin,
+} from '../../../shared/auth/admin-auth.guard.js';
+import type { AuthenticatedAdmin } from '../../../shared/auth/admin-auth.types.js';
 import { uuidv7 } from '../../../shared/id/uuid-v7.js';
 import { KnowledgeService } from '../application/knowledge.service.js';
 import { KnowledgeAuditService } from '../application/knowledge-audit.service.js';
@@ -64,57 +67,59 @@ export class KnowledgeController {
     private readonly search: KnowledgeSearchPort,
   ) {}
 
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('items')
   listItems(@Query() query: ListKnowledgeQueryDto) {
     return this.knowledge.listItems(query.status);
   }
 
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('items/:id')
   getItem(@Param('id', ParseUUIDPipe) id: string) {
     return this.knowledge.getItem(id);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('items')
   createItem(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: CreateKnowledgeItemDto,
   ) {
-    return this.knowledge.createItem(actor.accountId, body);
+    return this.knowledge.createItem(admin.adminId, body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Patch('items/:id')
   updateItem(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateKnowledgeItemDto,
   ) {
-    return this.knowledge.updateItem(actor.accountId, id, body);
+    return this.knowledge.updateItem(admin.adminId, id, body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('items/:id/submit')
   submit(@Param('id', ParseUUIDPipe) id: string) {
     return this.knowledge.submitForReview(id);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('items/:id/approve')
   approve(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.knowledge.approveItem(actor.accountId, id);
+    return this.knowledge.approveItem(admin.adminId, id);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('items/:id/retire')
   retire(@Param('id', ParseUUIDPipe) id: string) {
     return this.knowledge.retireItem(id);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('items/:id/embeddings')
   ingestEmbeddings(
     @Param('id', ParseUUIDPipe) id: string,
@@ -123,57 +128,57 @@ export class KnowledgeController {
     return this.chunks.ingestChunks(id, body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('import/preview')
   previewImport(@Body() body: ImportKnowledgeDto) {
     return this.imports.preview(body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('import')
   importItems(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: ImportKnowledgeDto,
   ) {
-    return this.imports.commit(body, actor.accountId);
+    return this.imports.commit(body, admin.adminId);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('embeddings/status')
   embeddingsStatus() {
     return this.embeddingStatus.getStatus();
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('embeddings/health')
   embeddingsHealth() {
     return this.embeddingStatus.getHealth();
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('embeddings/items')
   embeddingItemsStatus(@Query() query: ListEmbeddingItemsQueryDto) {
     return this.embeddingStatus.listItemStatuses(query.limit ?? 100);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('embeddings/items/:id/status')
   embeddingItemStatus(@Param('id', ParseUUIDPipe) id: string) {
     return this.embeddingStatus.getItemStatus(id);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('embeddings/reindex')
   async reindexEmbeddings(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: ReindexKnowledgeEmbeddingsDto,
   ) {
     const jobId = uuidv7();
     const summary = await this.reindex.run(body);
     await this.audit.record({
       action: 'EMBEDDING_REINDEX',
-      actorId: actor.accountId,
-      actorRole: actor.role,
+      actorId: admin.adminId,
+      actorRole: admin.role,
       targetId: body.itemIds?.length === 1 ? body.itemIds[0] : null,
       metadata: {
         jobId,
@@ -197,7 +202,7 @@ export class KnowledgeController {
     return { jobId, summary };
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('search/debug')
   @HttpCode(HttpStatus.OK)
   async searchDebug(@Body() body: KnowledgeSearchDebugDto) {
@@ -228,27 +233,28 @@ export class KnowledgeController {
     };
   }
 
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('profiles')
   listProfiles() {
     return this.profiles.listProfiles();
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('profiles')
   createProfile(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Body() body: CreatePestDiseaseProfileDto,
   ) {
-    return this.profiles.createProfile(actor.accountId, body);
+    return this.profiles.createProfile(admin.adminId, body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('profiles/:id/approve')
   approveProfile(
-    @CurrentAccount() actor: AuthenticatedActor,
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.profiles.approveProfile(actor.accountId, id);
+    return this.profiles.approveProfile(admin.adminId, id);
   }
 
   @Get('reference/species')
@@ -284,19 +290,19 @@ export class KnowledgeController {
     }));
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Post('reference')
   upsertReference(@Body() body: CreateReferenceEntryDto) {
     return this.catalog.upsertReference(body);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Get('unanswered')
   listUnanswered(@Query() query: ListUnansweredQueryDto) {
     return this.unanswered.list(query.status);
   }
 
-  @Roles('EDITOR', 'ADMIN')
+  @AdminOnly('ADMIN', 'EDITOR')
   @Patch('unanswered/:id')
   triageUnanswered(
     @Param('id', ParseUUIDPipe) id: string,

@@ -1,19 +1,19 @@
 import { readFileSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
-import type { AiCallLogService } from '../../modules/ai-gateway/application/ai-call-log.service.js';
-import { AiGatewayService } from '../../modules/ai-gateway/application/ai-gateway.service.js';
-import { ModelRouterService } from '../../modules/ai-gateway/application/model-router.service.js';
-import { ProviderRegistry } from '../../modules/ai-gateway/application/provider-registry.service.js';
+import type { AiCallLogService } from '../../platform/ai-gateway/application/ai-call-log.service.js';
+import { AiGatewayService } from '../../platform/ai-gateway/application/ai-gateway.service.js';
+import { ModelRouterService } from '../../platform/ai-gateway/application/model-router.service.js';
+import { ProviderRegistry } from '../../platform/ai-gateway/application/provider-registry.service.js';
 import type {
   VisionAnalysisResult,
   VisionCatalogEntry,
-} from '../../modules/ai-gateway/domain/ai.ports.js';
+} from '../../platform/ai-gateway/domain/ai.ports.js';
 import type {
   OnnxOutputType,
   ProviderVisionThresholds,
-} from '../../modules/ai-gateway/domain/ai-routing.types.js';
-import { AiRoutingConfigService } from '../../modules/ai-gateway/infrastructure/config/ai-routing.config.js';
+} from '../../platform/ai-gateway/domain/ai-routing.types.js';
+import { AiRoutingConfigService } from '../../platform/ai-gateway/infrastructure/config/ai-routing.config.js';
 
 export interface VisionEvalRecord {
   imageId: string;

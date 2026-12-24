@@ -1,16 +1,16 @@
 import type { KnowledgeItem } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  EmbeddingPort,
-  EmbeddingResult,
-  RerankerPort,
-} from '../../modules/ai-gateway/domain/ai.ports.js';
 import { KnowledgeSearchService } from '../../modules/knowledge/application/knowledge-search.service.js';
 import type { KnowledgeRepository } from '../../modules/knowledge/domain/knowledge.repository.js';
 import type {
   ChunkIndexHit,
   KnowledgeChunkIndexPort,
 } from '../../modules/knowledge/domain/knowledge-search.port.js';
+import type {
+  EmbeddingPort,
+  EmbeddingResult,
+  RerankerPort,
+} from '../../platform/ai-gateway/domain/ai.ports.js';
 
 const ITEM_ID = '01900000-0000-7000-8000-000000000201';
 const approvedItem = {

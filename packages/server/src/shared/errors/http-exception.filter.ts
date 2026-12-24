@@ -114,7 +114,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const context = host.switchToHttp();
     const response = context.getResponse<ResponseLike>();
     const request = context.getRequest<RequestLike>();
-    const body = toErrorBody(exception, request.url, request.method);
+    // Search queries can carry phone numbers or emails; never log them.
+    const path = request.url.split('?')[0] ?? '/';
+    const body = toErrorBody(exception, path, request.method);
     const statusResponse = response.status(body.statusCode);
     if (typeof statusResponse.json === 'function') {
       statusResponse.json(body);

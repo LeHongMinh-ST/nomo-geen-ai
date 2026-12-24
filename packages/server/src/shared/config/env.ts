@@ -28,6 +28,23 @@ const optionalTrimmedString = z.preprocess((value) => {
   return trimmed === '' ? undefined : trimmed;
 }, z.string().optional());
 
+const strictBooleanFromString = (defaultValue: boolean) =>
+  z.preprocess((value, ctx) => {
+    if (value === undefined || value === null) return defaultValue;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === '') return defaultValue;
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Giá trị boolean chỉ nhận true hoặc false.',
+    });
+    return z.NEVER;
+  }, z.boolean());
+
 const baseEnvSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -111,6 +128,11 @@ const baseEnvSchema = z.object({
   RAG_INGEST_LOCK_MS: z.coerce.number().int().positive().default(300_000),
   PUSH_VAPID_PUBLIC_KEY: optionalTrimmedString,
   PUSH_VAPID_PRIVATE_KEY: optionalTrimmedString,
+
+  QUOTA_ENFORCED: strictBooleanFromString(false),
+  BILLING_BANK_NAME: optionalTrimmedString,
+  BILLING_BANK_ACCOUNT_NUMBER: optionalTrimmedString,
+  BILLING_BANK_ACCOUNT_HOLDER: optionalTrimmedString,
   PUSH_VAPID_SUBJECT: z.preprocess((value) => {
     if (typeof value !== 'string') return value;
     const trimmed = value.trim();
@@ -146,6 +168,20 @@ export const envSchema = baseEnvSchema.passthrough().superRefine((env, ctx) => {
       code: 'custom',
       path: ['PUSH_VAPID_SUBJECT'],
       message: 'PUSH_VAPID_SUBJECT phải là mailto:... hoặc URL https://...',
+    });
+  }
+  const bankFields = [
+    env.BILLING_BANK_NAME,
+    env.BILLING_BANK_ACCOUNT_NUMBER,
+    env.BILLING_BANK_ACCOUNT_HOLDER,
+  ];
+  const bankFieldCount = bankFields.filter(Boolean).length;
+  if (bankFieldCount > 0 && bankFieldCount < bankFields.length) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['BILLING_BANK_NAME'],
+      message:
+        'Cần điền đủ BILLING_BANK_NAME, BILLING_BANK_ACCOUNT_NUMBER và BILLING_BANK_ACCOUNT_HOLDER, hoặc để trống cả ba.',
     });
   }
 });

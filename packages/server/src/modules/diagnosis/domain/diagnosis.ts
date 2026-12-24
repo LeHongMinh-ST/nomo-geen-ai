@@ -3,14 +3,14 @@ import type {
   DiagnosisStatus,
   PestDiseaseProfile,
 } from '@prisma/client';
+import type {
+  VisionObservation,
+  VisionPhotoIssue,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { unsafeAiTextReason } from '../../../shared/safety/ai-output-safety.js';
 import { chemicalUseSignals } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import type {
-  VisionObservation,
-  VisionPhotoIssue,
-} from '../../ai-gateway/domain/ai.ports.js';
 
 export const DISCLAIMER_VERSION = 'mvp1.disclaimer.1';
 export const DISCLAIMER_TEXT =

@@ -1,14 +1,14 @@
 import { z } from 'zod';
+import type {
+  ExtractedIntent,
+  IntentExtractionResult,
+} from '../../../platform/ai-gateway/domain/ai.ports.js';
 import { unprocessable } from '../../../shared/errors/domain-error.js';
 import {
   actionForItem,
   reportedNotDone,
 } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import type {
-  ExtractedIntent,
-  IntentExtractionResult,
-} from '../../ai-gateway/domain/ai.ports.js';
 import { CARE_EVENT_TYPES } from '../../capture/domain/capture.types.js';
 import type { GuardReason } from './assistant.types.js';
 import {

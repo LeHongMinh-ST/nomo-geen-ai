@@ -1,8 +1,8 @@
 import type { DiagnosisCase, PestDiseaseProfile } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { VisionAnalyzerPort } from '../../../ai-gateway/domain/ai.ports.js';
+import type { VisionAnalyzerPort } from '../../../../platform/ai-gateway/domain/ai.ports.js';
+import type { MediaService } from '../../../../platform/media-assets/application/media.service.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
-import type { MediaService } from '../../../media-assets/application/media.service.js';
 import { DEFAULT_CONFIDENCE_POLICY } from '../../domain/diagnosis.js';
 import type { DiagnosisRepository } from '../../domain/diagnosis.repository.js';
 import type { DiagnosisSafetyReadPort } from '../../domain/diagnosis-safety.port.js';

@@ -1,0 +1,252 @@
+{
+  "feature_name": "subscription-plans-admin",
+  "created_at": "2026-12-24T03:58:40Z",
+  "updated_at": "2026-12-24T04:28:31Z",
+  "language": "vi",
+  "status": "in_progress",
+  "phase": "tasks",
+  "current_phase": "tasks",
+  "priority": "P1",
+  "effort": null,
+  "tags": ["billing", "quota", "admin", "auth", "migration"],
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": true,
+      "approved": false
+    },
+    "tasks": {
+      "generated": true,
+      "approved": false
+    }
+  },
+  "scope_lock": {
+    "source": "Thu phí thuê bao cho nông hộ, giới hạn số câu hỏi AI và số lần quét theo gói để tránh spam. Admin kích hoạt tay; gói 29.000đ và 49.000đ mỗi tháng, cấu hình được nhiều gói; gói miễn phí chỉ 1 lượt; trang /admin lấy kiểu từ nomo-green; admin ở bảng riêng, không dùng chung với người dùng. Chốt khi validate ngày 2026-12-24: ảnh phải chụp lại không mất lượt; mua lại khi hết lượt thì dùng ngay; chuyển luôn tài khoản biên tập sang bảng admin.",
+    "in_scope": [
+      "Gói, thuê bao, lượt dùng trong DB; ba gói mặc định",
+      "Trừ và hoàn lượt hỏi AI, lượt quét ảnh",
+      "Trần 200 lời gọi AI mỗi hộ trong 24 giờ",
+      "Màn Gói của tôi và yêu cầu mua bằng chuyển khoản",
+      "Bảng, phiên và đăng nhập admin riêng, vai trò ADMIN và EDITOR",
+      "Chuyển tài khoản và API biên tập kiến thức, tin tức, thời tiết sang AdminUser",
+      "Trang /admin: Thuê bao, Gói dịch vụ, Hộ, kiểu nomo-green",
+      "Công tắc QUOTA_ENFORCED"
+    ],
+    "out_of_scope": [
+      "Thanh toán tự động, mã QR động",
+      "Gói năm, dùng thử, hạn mức riêng từng hộ",
+      "OTP và giới hạn đăng ký theo IP (để đợt sau)",
+      "Thông báo đẩy khi duyệt hoặc sắp hết hạn",
+      "Màn hình biên tập kiến thức, tin tức trong /admin",
+      "Phân quyền chi tiết hơn ADMIN và EDITOR",
+      "Xoá cột Account.role"
+    ],
+    "expansion_policy": "requires-user-approval"
+  },
+  "dependencies": {
+    "blockedBy": [],
+    "blocks": []
+  },
+  "task_files": [
+    "tasks/task-R0-01-schema-and-config.md",
+    "tasks/task-R1-01-quota-service.md",
+    "tasks/task-R2-01-charge-questions.md",
+    "tasks/task-R2-02-charge-scans.md",
+    "tasks/task-R3-01-ai-daily-cap.md",
+    "tasks/task-R4-01-billing-api.md",
+    "tasks/task-R4-02-plan-screen.md",
+    "tasks/task-R5-01-admin-auth.md",
+    "tasks/task-R5-02-move-content-staff.md",
+    "tasks/task-R6-01-admin-billing-api.md",
+    "tasks/task-R7-01-admin-shell.md",
+    "tasks/task-R7-02-admin-screens.md",
+    "tasks/task-R9-01-integration-gate.md"
+  ],
+  "task_registry": {
+    "tasks/task-R0-01-schema-and-config.md": {
+      "id": "R0-01",
+      "title": "Schema, ba gói mặc định và cấu hình",
+      "status": "pending",
+      "dependencies": [],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R1-01-quota-service.md": {
+      "id": "R1-01",
+      "title": "QuotaService: trừ, hoàn và xem lượt",
+      "status": "pending",
+      "dependencies": ["tasks/task-R0-01-schema-and-config.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R2-01-charge-questions.md": {
+      "id": "R2-01",
+      "title": "Trừ lượt hỏi AI",
+      "status": "pending",
+      "dependencies": ["tasks/task-R1-01-quota-service.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R2-02-charge-scans.md": {
+      "id": "R2-02",
+      "title": "Trừ lượt quét ảnh",
+      "status": "pending",
+      "dependencies": ["tasks/task-R1-01-quota-service.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R3-01-ai-daily-cap.md": {
+      "id": "R3-01",
+      "title": "Trần 200 lời gọi AI mỗi hộ trong 24 giờ",
+      "status": "pending",
+      "dependencies": ["tasks/task-R2-01-charge-questions.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R4-01-billing-api.md": {
+      "id": "R4-01",
+      "title": "API gói cho nông hộ",
+      "status": "pending",
+      "dependencies": ["tasks/task-R1-01-quota-service.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R4-02-plan-screen.md": {
+      "id": "R4-02",
+      "title": "Màn \"Gói của tôi\" và nút \"Xem gói\"",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R2-01-charge-questions.md",
+        "tasks/task-R2-02-charge-scans.md",
+        "tasks/task-R3-01-ai-daily-cap.md",
+        "tasks/task-R4-01-billing-api.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R5-01-admin-auth.md": {
+      "id": "R5-01",
+      "title": "Đăng nhập admin bằng bảng riêng",
+      "status": "pending",
+      "dependencies": ["tasks/task-R0-01-schema-and-config.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R5-02-move-content-staff.md": {
+      "id": "R5-02",
+      "title": "Chuyển biên tập viên kiến thức, tin tức, thời tiết sang `AdminUser`",
+      "status": "pending",
+      "dependencies": ["tasks/task-R5-01-admin-auth.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R6-01-admin-billing-api.md": {
+      "id": "R6-01",
+      "title": "API admin cho gói, thuê bao và hộ",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R4-01-billing-api.md",
+        "tasks/task-R5-01-admin-auth.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R7-01-admin-shell.md": {
+      "id": "R7-01",
+      "title": "Khung `/admin`, đăng nhập và kiểu theo `nomo-green`",
+      "status": "pending",
+      "dependencies": ["tasks/task-R5-01-admin-auth.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R7-02-admin-screens.md": {
+      "id": "R7-02",
+      "title": "Ba màn Thuê bao, Gói dịch vụ, Hộ",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R6-01-admin-billing-api.md",
+        "tasks/task-R7-01-admin-shell.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    },
+    "tasks/task-R9-01-integration-gate.md": {
+      "id": "R9-01",
+      "title": "Nghiệm thu đầu cuối và tài liệu phát hành",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R2-01-charge-questions.md",
+        "tasks/task-R2-02-charge-scans.md",
+        "tasks/task-R3-01-ai-daily-cap.md",
+        "tasks/task-R4-02-plan-screen.md",
+        "tasks/task-R7-02-admin-screens.md",
+        "tasks/task-R5-02-move-content-staff.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-24T04:27:49Z"
+    }
+  },
+  "blocker": null,
+  "progress": {
+    "init": "done",
+    "requirements": "done",
+    "research": "done",
+    "design": "done",
+    "tasks": "done",
+    "code": "pending",
+    "test": "pending",
+    "review": "pending"
+  },
+  "timestamps": {
+    "init": "2026-12-24T03:58:40Z",
+    "requirements_done": "2026-12-24T03:58:40Z",
+    "research_done": "2026-12-24T03:58:40Z",
+    "design_done": "2026-12-24T03:58:40Z",
+    "tasks_done": "2026-12-24T04:27:49Z",
+    "code_done": null,
+    "test_done": null,
+    "review_done": "2026-12-24T04:28:31Z",
+    "validation_done": "2026-12-24T04:28:31Z"
+  },
+  "design_context": {
+    "discovery_mode": "full",
+    "discovery_reason": "Có đăng nhập mới, schema mới và chặn chi phí AI; cần khảo sát code và giá nhà cung cấp.",
+    "validation_recommended": true
+  },
+  "validation": {
+    "status": "completed",
+    "session_count": 1,
+    "questions_asked": 4,
+    "last_validated_at": "2026-12-24T04:28:31Z"
+  },
+  "ready_for_implementation": false
+}

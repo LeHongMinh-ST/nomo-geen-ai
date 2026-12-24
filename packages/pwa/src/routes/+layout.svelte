@@ -14,19 +14,24 @@
 	import QueryProvider from '#lib/query/query-provider.svelte';
 	import { dev } from '$app/env';
 	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	let OfflineShell = $state<Component | null>(null);
 	let screenElement: HTMLDivElement | undefined = $state();
 	let screenDirection: RouteDirection | null = null;
+	const isAdminPath = (pathname: string) =>
+		pathname === '/admin' || pathname.startsWith('/admin/');
+	const isAdmin = $derived(isAdminPath(page.url.pathname));
 
 	onMount(unlockSpeechPlayer);
 
 	// Lazy shell chunk keeps the offline banner/queue sheet out of every route's first-load budget.
-	onMount(() => {
+	$effect(() => {
+		if (isAdmin) return;
 		let cancelled = false;
-		void import('#lib/features/pwa').then((module) => {
+		void import('#lib/pwa').then((module) => {
 			if (!cancelled) OfflineShell = module.PwaOfflineShell;
 		});
 		return () => {
@@ -35,9 +40,14 @@
 	});
 
 	onNavigate((navigation) => {
-		screenDirection = noteNavigationDirection(navigation);
+		const target = navigation.to?.url.pathname ?? '';
+		screenDirection = isAdminPath(target) ? null : noteNavigationDirection(navigation);
 	});
 	$effect(() => {
+		if (isAdmin) {
+			applyTextScale(false);
+			return;
+		}
 		const session = authState.session;
 		if (session) markOnboardingSeen();
 		const household = session?.household;
@@ -49,7 +59,7 @@
 	// SvelteKit chỉ tự kiểm tra SW khi full navigation/error recovery.
 	// Chủ động gọi registration.update() sau mỗi điều hướng client để nhận bản deploy mới.
 	afterNavigate((navigation) => {
-		const direction = screenDirection;
+		const direction = isAdminPath(navigation.to?.url.pathname ?? '') ? null : screenDirection;
 		screenDirection = null;
 		if (direction) animateScreen(screenElement, direction);
 
@@ -68,9 +78,9 @@
 	});
 </script>
 
-{#if OfflineShell}
-	<OfflineShell />
-{/if}
+	{#if !isAdmin && OfflineShell}
+		<OfflineShell />
+	{/if}
 <QueryProvider>
 	<div class="app-screen" bind:this={screenElement}>
 		{@render children()}

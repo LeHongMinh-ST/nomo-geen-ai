@@ -16,10 +16,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
-import { CurrentAccount, Public } from '../../../shared/auth/decorators.js';
-import { AuthService } from '../application/auth.service.js';
-import type { AuthTokens } from '../application/token.service.js';
-import { LoginDto, RegisterDto } from './auth.dto.js';
 import {
   assertCsrf,
   buildAuthCookies,
@@ -32,7 +28,11 @@ import {
   readCsrfToken,
   readRefreshToken,
   requireRefreshToken,
-} from './auth-cookies.js';
+} from '../../../shared/auth/auth-cookies.js';
+import { CurrentAccount, Public } from '../../../shared/auth/decorators.js';
+import { AuthService } from '../application/auth.service.js';
+import type { AuthTokens } from '../application/token.service.js';
+import { LoginDto, RegisterDto } from './auth.dto.js';
 
 const CSRF_HEADER_DESCRIPTION = `Double-submit token; must match the readable ${CSRF_COOKIE_NAME} cookie.`;
 
