@@ -20,6 +20,7 @@ import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import {
   ASSISTANT_POLICY_VERSION,
   type AssistantAnswer,
+  type AssistantAnswerKind,
   type AssistantResponse,
   type AssistantScreenContext,
   type SendAssistantMessageInput,
@@ -478,4 +479,63 @@ export function isUniqueViolation(error: unknown): boolean {
     'code' in error &&
     error.code === 'P2002'
   );
+}
+
+export const MIXED_CHOICE_QUESTION =
+  'Mình thấy bạn vừa có câu hỏi vừa muốn ghi nhận việc. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
+
+export function policyAnswer(
+  text: string,
+  answerKind: AssistantAnswerKind,
+  source?: { citations: unknown[]; policyVersion: string },
+): RoutedAnswer {
+  return {
+    core: {
+      kind: 'ANSWER',
+      policyVersion: source?.policyVersion ?? ASSISTANT_POLICY_VERSION,
+      answer: { text, citations: source?.citations ?? [], answerKind },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-garden-check.v1',
+    kbVersion: source ? `safety:${source.policyVersion}` : 'none',
+  };
+}
+
+export function clarifyPicker(): RoutedAnswer {
+  return {
+    core: {
+      kind: 'CLARIFY',
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      clarification: {
+        question:
+          'Bạn muốn hỏi thông tin hay ghi nhận việc chăm sóc cây trồng, vật nuôi?',
+        options: [
+          { value: 'ask_question', label: 'Hỏi thông tin' },
+          { value: 'capture', label: 'Ghi nhận việc chăm sóc' },
+        ],
+      },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-clarify.v1',
+    kbVersion: 'none',
+  };
+}
+
+export function mixedChoicePicker(): RoutedAnswer {
+  return {
+    core: {
+      kind: 'CLARIFY',
+      policyVersion: ASSISTANT_POLICY_VERSION,
+      clarification: {
+        question: MIXED_CHOICE_QUESTION,
+        options: [
+          { value: 'ask_question', label: 'Trả lời câu hỏi' },
+          { value: 'capture', label: 'Ghi nhận việc này' },
+        ],
+      },
+    },
+    modelVersion: 'policy.v1',
+    promptVersion: 'assistant-clarify.v1',
+    kbVersion: 'none',
+  };
 }

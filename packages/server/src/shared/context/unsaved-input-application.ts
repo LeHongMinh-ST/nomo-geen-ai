@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../../shared/database/prisma.service.js';
+import type { PrismaService } from '../database/prisma.service.js';
 
 /** True while an unconfirmed input application draft exists for this unit. */
 export async function hasUnsavedInputApplication(

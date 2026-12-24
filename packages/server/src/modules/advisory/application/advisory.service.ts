@@ -5,13 +5,16 @@ import type {
   MessageModality,
 } from '@prisma/client';
 import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
+import { hasUnsavedInputApplication } from '../../../shared/context/unsaved-input-application.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { badRequest, notFound } from '../../../shared/errors/domain-error.js';
-import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
+import {
+  chemicalUseSignals,
+  UNSAVED_SPRAY_ANSWER,
+} from '../../../shared/safety/safety-text.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import type { LlmAnswer, LlmPort } from '../../ai-gateway/domain/ai.ports.js';
 import { LLM_PORT } from '../../ai-gateway/domain/ai.tokens.js';
-import { hasUnsavedInputApplication } from '../../capture/application/unsaved-application.js';
 import { KnowledgeService } from '../../knowledge/application/knowledge.service.js';
 import { ReferenceCatalogService } from '../../knowledge/application/reference-catalog.service.js';
 import type { KnowledgeSearchPort } from '../../knowledge/domain/knowledge-search.port.js';
@@ -32,7 +35,6 @@ import {
   describeKnowledgeScope,
   FALLBACK_ANSWER,
   isNationalScope,
-  mentionsChemicalUse,
   SAFETY_CONCLUSION_REFUSAL_ANSWER,
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
@@ -500,7 +502,8 @@ export class AdvisoryService {
       if (focus && general) {
         if (
           validated &&
-          mentionsChemicalUse([validated.conclusion, ...validated.steps])
+          chemicalUseSignals([validated.conclusion, ...validated.steps])
+            .mentions
         ) {
           validated = null;
         }

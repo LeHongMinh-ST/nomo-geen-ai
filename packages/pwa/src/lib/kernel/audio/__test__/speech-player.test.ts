@@ -15,7 +15,8 @@ it('mở khóa đúng trình phát sẽ đọc câu trả lời, chờ tới cú
 	await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
 	expect(play.mock.contexts).toEqual([speechPlayer(), speechPlayer()]);
 
-	await new Promise((resolve) => setTimeout(resolve));
+	// Listener removal runs in the successful play() fulfillment microtask.
+	await Promise.resolve();
 	document.dispatchEvent(new Event('click'));
 	expect(play).toHaveBeenCalledTimes(2);
 	stop();

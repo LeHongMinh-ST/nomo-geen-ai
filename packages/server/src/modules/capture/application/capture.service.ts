@@ -16,16 +16,11 @@ import {
   conflict,
   notFound,
 } from '../../../shared/errors/domain-error.js';
-import {
-  HOUSEHOLD_PROFILE_ERRORS,
-  HOUSEHOLD_PROFILE_MAX_CHIPS,
-  HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
-} from '../../../shared/household/household-profile.js';
+import { HOUSEHOLD_PROFILE_ERRORS } from '../../../shared/household/household-profile.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { isEditIntent } from '../../../shared/text/edit-command.js';
 import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
 import {
-  addDaysToDateString,
   dateStringToUtcDate,
   isValidDateString,
 } from '../../../shared/time/vietnam-time.js';
@@ -84,7 +79,6 @@ import {
   plantingScaleReply,
 } from '../domain/planting-scale.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
-import { careTaskLinkOptions } from './capture-care-task-link.js';
 import { confirmCapture } from './capture-confirm.js';
 import { recordHarvest } from './capture-harvest-recorder.js';
 import {
@@ -94,19 +88,19 @@ import {
   missingSlotLabels,
   presentCaptureSession,
 } from './capture-presenters.js';
+import { CapturePromptOptions } from './capture-prompt-options.js';
+import { sanitizeSessionContext } from './capture-session-context.js';
 import { CaptureDraftBuilder } from './drafting/capture-draft-builder.js';
 import { renameAutoNamedSite } from './drafting/capture-draft-pure.js';
 import {
   correctEditField,
   isEditDraft,
-  openTaskOptions,
 } from './drafting/capture-edit-draft.js';
 import {
   deferPlannedStart,
   releasePlannedStart,
 } from './drafting/capture-garden-link.js';
 import {
-  askedAbout,
   askForMissingSlot,
   gardenFieldQuestion,
   plannedStartQuestion,
@@ -134,6 +128,7 @@ const WHICH_SPECIES = 'Bạn muốn trồng/nuôi loại nào';
 @Injectable()
 export class CaptureService {
   private readonly drafts: CaptureDraftBuilder;
+  private readonly promptOptions: CapturePromptOptions;
 
   constructor(
     @Inject(CAPTURE_REPOSITORY)
@@ -147,7 +142,7 @@ export class CaptureService {
     private readonly households: HouseholdService,
     private readonly records: FarmRecordsService,
     private readonly carePlanning: CarePlanningService,
-    private readonly products: ProductCatalogService,
+    products: ProductCatalogService,
     private readonly safety: SafetyDecisionService,
   ) {
     this.drafts = new CaptureDraftBuilder(
@@ -157,6 +152,12 @@ export class CaptureService {
       records,
       households,
       safety,
+    );
+    this.promptOptions = new CapturePromptOptions(
+      catalog,
+      carePlanning,
+      products,
+      records,
     );
   }
 
@@ -277,7 +278,7 @@ export class CaptureService {
     if (householdIntent && qLimit !== null) {
       const candidate = input.pendingField ?? summary.nextSlot;
       if (candidate && qAsked < qLimit) {
-        const options = await this.optionsForMissing(
+        const options = await this.promptOptions.forMissing(
           actor.householdId,
           [candidate, ...missing],
           carePlanUnitId(nextDrafts),
@@ -288,7 +289,11 @@ export class CaptureService {
         const prompt = askForMissingSlot(
           [candidate],
           options,
-          await this.askedAbout(actor.householdId, nextDrafts, candidate),
+          await this.promptOptions.askedAbout(
+            actor.householdId,
+            nextDrafts,
+            candidate,
+          ),
         );
         if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
           assertTransition(session.state, 'CLARIFYING');
@@ -337,7 +342,7 @@ export class CaptureService {
           : `Mình đã hỏi tối đa ${qLimit} câu. Bạn bổ sung thêm: ${labels} (?).`;
         const options = deferredMissing
           ? []
-          : await this.optionsForMissing(
+          : await this.promptOptions.forMissing(
               actor.householdId,
               remaining.length > 0 ? remaining : missing,
               carePlanUnitId(nextDrafts),
@@ -514,7 +519,7 @@ export class CaptureService {
 
     const options =
       missing.length > 0
-        ? await this.optionsForMissing(
+        ? await this.promptOptions.forMissing(
             actor.householdId,
             missing,
             carePlanUnitId(nextDrafts),
@@ -573,7 +578,11 @@ export class CaptureService {
       askForMissingSlot(
         missing,
         options,
-        await this.askedAbout(actor.householdId, nextDrafts, missing[0]),
+        await this.promptOptions.askedAbout(
+          actor.householdId,
+          nextDrafts,
+          missing[0],
+        ),
       );
     const slot = scalePrompt ? PLANTING_SCALE_SLOT : missing[0];
     const assistantQuestion =
@@ -693,7 +702,7 @@ export class CaptureService {
       const slot = summary.nextSlot ?? missing[0] ?? '';
       const prompt = askForMissingSlot(
         [slot],
-        await this.optionsForMissing(
+        await this.promptOptions.forMissing(
           actor.householdId,
           [slot, ...missing],
           carePlanUnitId(input.drafts),
@@ -701,7 +710,11 @@ export class CaptureService {
           householdProvinceHint(input.drafts, existingHousehold),
           input.drafts,
         ),
-        await this.askedAbout(actor.householdId, input.drafts, slot),
+        await this.promptOptions.askedAbout(
+          actor.householdId,
+          input.drafts,
+          slot,
+        ),
       );
       await this.appendAssistant(
         session.id,
@@ -1017,8 +1030,9 @@ export class CaptureService {
       });
     }
 
-    const units = await this.loadUnits(actor.householdId);
-    const context = await this.sanitizeSessionContext(
+    const units = await this.promptOptions.loadUnits(actor.householdId);
+    const context = await sanitizeSessionContext(
+      this.prisma,
       actor.householdId,
       asRecord(session.context) as CaptureSessionContext,
       units,
@@ -1391,7 +1405,7 @@ export class CaptureService {
       missing.includes('species') &&
       modality !== 'CHIP' &&
       text.trim()
-        ? await this.suggestSpecies(nextDrafts, text)
+        ? await this.promptOptions.suggestSpecies(nextDrafts, text)
         : [];
     if (nextDrafts.length > 0) {
       return this.respondWithPlan(actor, session, turns, nextDrafts, {
@@ -1416,16 +1430,6 @@ export class CaptureService {
       currentTurns,
       currentDrafts,
     );
-  }
-
-  /** A reply about something else keeps suggesting from the first sentence. */
-  private async suggestSpecies(drafts: CaptureDraftInput[], text: string) {
-    const note = drafts
-      .map((draft) => asRecord(draft.payload.body).note)
-      .find((value) => typeof value === 'string');
-    const named = await this.catalog.resolveSpeciesText(text);
-    const said = named.length === 0 && typeof note === 'string' ? note : text;
-    return this.catalog.suggestSpecies(said, HOUSEHOLD_PROFILE_MAX_CHIPS);
   }
 
   async correctField(
@@ -1726,7 +1730,7 @@ export class CaptureService {
       const slot = summary.nextSlot ?? missing[0] ?? '';
       const prompt = askForMissingSlot(
         [slot],
-        await this.optionsForMissing(
+        await this.promptOptions.forMissing(
           actor.householdId,
           [slot, ...missing],
           carePlanUnitId(inputs),
@@ -1734,7 +1738,7 @@ export class CaptureService {
           householdProvinceHint(inputs, existingHousehold),
           inputs,
         ),
-        await this.askedAbout(actor.householdId, inputs, slot),
+        await this.promptOptions.askedAbout(actor.householdId, inputs, slot),
       );
       question = prompt.question;
       options = prompt.options;
@@ -1880,176 +1884,6 @@ export class CaptureService {
       await this.repo.updateDraft(draft.id, { status: 'DISCARDED' });
     }
     return this.getSession(actor, sessionId);
-  }
-
-  private async optionsForMissing(
-    householdId: string,
-    missing: string[],
-    excludeUnitId?: string,
-    speciesHints: SpeciesCandidate[] = [],
-    provinceHint?: string,
-    drafts: CaptureDraftInput[] = [],
-  ): Promise<Array<{ value: string; label: string }>> {
-    const first = missing[0];
-    if (first === 'careTaskLink') {
-      return careTaskLinkOptions(drafts, this.carePlanning.todayDate());
-    }
-    const templateOptions = (
-      key: keyof typeof HOUSEHOLD_PROFILE_QUESTION_TEMPLATES,
-    ) =>
-      HOUSEHOLD_PROFILE_QUESTION_TEMPLATES[key].chips.map((chip) => ({
-        value: chip.value,
-        label: chip.label,
-      }));
-    const locationOptions = async () => {
-      const provinceCode = provinceHint?.trim().toUpperCase();
-      if (!provinceCode) return [];
-      const [communes, provinces] = await Promise.all([
-        this.catalog.list('COMMUNE'),
-        this.catalog.list('PROVINCE'),
-      ]);
-      const provinceNames = new Map(
-        provinces.map((entry) => [entry.code ?? '', entry.name]),
-      );
-      return communes
-        .filter(
-          (entry) =>
-            (entry.parentCode ?? '').trim().toUpperCase() === provinceCode,
-        )
-        .slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS)
-        .map((entry) => ({
-          value: `${entry.parentCode ?? ''}|${entry.code ?? ''}`,
-          label: `${entry.name}${entry.parentCode && provinceNames.get(entry.parentCode) ? `, ${provinceNames.get(entry.parentCode)}` : ''}`,
-        }));
-    };
-    if (first === 'householdLocation') {
-      return locationOptions();
-    }
-    if (first === 'productionScale') return templateOptions('productionScale');
-    if (first === 'productionStart') return templateOptions('productionStart');
-    if (first === 'goals') return templateOptions('goals');
-    if (first === 'sensitiveGroups') return templateOptions('sensitiveGroups');
-    if (first === 'householdProfileUpdate') {
-      return templateOptions('householdProfileUpdate');
-    }
-    if (first === 'displayName') return [];
-    if (first === 'careTask') {
-      return openTaskOptions(
-        await this.carePlanning.listOpenTasks(householdId),
-      );
-    }
-    if (first === 'dueDate') {
-      const today = this.carePlanning.todayDate();
-      return [
-        ['Ngày mai', 1],
-        ['Ngày kia', 2],
-        ['Tuần sau', 7],
-      ].map(([label, days]) => ({
-        value: addDaysToDateString(today, Number(days)),
-        label: String(label),
-      }));
-    }
-    if (first === 'species' || missing.includes('species')) {
-      const species = await this.catalog.listSpecies(false);
-      const ordered = new Map<string, string>();
-      for (const item of [...speciesHints, ...species]) {
-        if (!ordered.has(item.speciesId))
-          ordered.set(item.speciesId, item.name);
-      }
-      return [...ordered.entries()]
-        .slice(0, HOUSEHOLD_PROFILE_MAX_CHIPS)
-        .map(([value, label]) => ({ value, label }));
-    }
-    if (missing.includes('householdLocation')) {
-      return locationOptions();
-    }
-    if (missing.includes('target')) {
-      const units = await this.loadUnits(householdId);
-      return units.slice(0, 5).map((item) => ({
-        value: item.id,
-        label: `${item.speciesLabel} - ${item.site.name}`,
-      }));
-    }
-    if (missing.includes('template')) {
-      const units = (await this.loadUnits(householdId)).filter(
-        (item) => item.id !== excludeUnitId,
-      );
-      return units.slice(0, 5).map((item) => ({
-        value: item.id,
-        label: `${item.speciesLabel} - ${item.site.name}`,
-      }));
-    }
-    if (missing.includes('product')) {
-      const products = await this.products.listApprovedProducts();
-      const latest = new Map<string, (typeof products)[number]>();
-      for (const product of products) {
-        if (!latest.has(product.productKey)) {
-          latest.set(product.productKey, product);
-        }
-      }
-      return [...latest.values()].slice(0, 5).map((product) => ({
-        value: product.productKey,
-        label: product.name,
-      }));
-    }
-    return [];
-  }
-
-  /** Never trust client-sent screen context ids without household ownership. */
-  private async sanitizeSessionContext(
-    householdId: string,
-    context: CaptureSessionContext,
-    units: Array<{ id: string; siteId: string }>,
-  ): Promise<CaptureSessionContext> {
-    const cleaned: CaptureSessionContext = { ...context };
-    if (cleaned.unitId && !units.some((unit) => unit.id === cleaned.unitId)) {
-      delete cleaned.unitId;
-    }
-    if (cleaned.siteId) {
-      const ownedByUnit = units.some((unit) => unit.siteId === cleaned.siteId);
-      const owned =
-        ownedByUnit ||
-        Boolean(
-          await this.prisma.site.findFirst({
-            where: {
-              id: cleaned.siteId,
-              farm: { householdId },
-            },
-          }),
-        );
-      if (!owned) delete cleaned.siteId;
-    }
-    if (cleaned.farmId) {
-      const owned = await this.prisma.farm.findFirst({
-        where: { id: cleaned.farmId, householdId },
-      });
-      if (!owned) delete cleaned.farmId;
-    }
-    return cleaned;
-  }
-
-  private askedAbout(
-    householdId: string,
-    drafts: CaptureDraftInput[],
-    slot = '',
-  ) {
-    return askedAbout(drafts, slot, () => this.loadUnits(householdId));
-  }
-
-  private async loadUnits(householdId: string) {
-    const units = await this.records.listUnits(householdId);
-    return units.map((unit) => ({
-      id: unit.id,
-      speciesLabel: unit.speciesLabel,
-      siteId: unit.siteId,
-      domain: unit.domain,
-      status: unit.status,
-      site: {
-        id: unit.site.id,
-        name: unit.site.name,
-        type: unit.site.type,
-      },
-    }));
   }
 
   private async persistDrafts(

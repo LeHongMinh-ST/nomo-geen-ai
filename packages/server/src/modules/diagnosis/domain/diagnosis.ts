@@ -5,8 +5,8 @@ import type {
 } from '@prisma/client';
 import { badRequest } from '../../../shared/errors/domain-error.js';
 import { unsafeAiTextReason } from '../../../shared/safety/ai-output-safety.js';
+import { chemicalUseSignals } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import { mentionsChemicalUse } from '../../advisory/domain/advisory-policy.js';
 import type {
   VisionObservation,
   VisionPhotoIssue,
@@ -87,7 +87,7 @@ const UNKNOWN_DISEASE_GUIDANCE = {
 function safePhotoLine(line: string, max: number): string {
   const trimmed = line.trim();
   return trimmed.length <= max &&
-    !mentionsChemicalUse([trimmed]) &&
+    !chemicalUseSignals([trimmed]).mentions &&
     !unsafeAiTextReason(trimmed)
     ? trimmed
     : '';

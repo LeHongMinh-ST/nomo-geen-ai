@@ -77,3 +77,67 @@ export const SAFETY_BLOCK_PATTERN = new RegExp(
 /** Fixed answer while an input application draft is still unconfirmed. */
 export const UNSAVED_SPRAY_ANSWER =
   'Còn lần bón phân hoặc dùng thuốc chưa lưu nên mình chưa nói được bao giờ thu hoạch được. Bạn lưu lần đó trước nhé.';
+
+export interface ChemicalUseSignals {
+  doses: string[];
+  mentions: boolean;
+}
+
+/**
+ * Doses and chemical-use wording in one pass. Chemical use written for one
+ * crop must not be passed on to another.
+ */
+export function chemicalUseSignals(
+  input: string | string[],
+): ChemicalUseSignals {
+  const text = Array.isArray(input) ? input.join('\n') : input;
+  const doses = doseTokens(text);
+  return {
+    doses,
+    mentions:
+      doses.length > 0 ||
+      /\b(phun|hoat chat|thuoc (?:tru|diet|dac tri|goc|hoa hoc|bao ve|bvtv))\b/.test(
+        normalizeText(text),
+      ),
+  };
+}
+
+const DOSE_UNIT_SOURCE =
+  'ml|lit|l|kg|g|gam|mg|goi|chai|binh|nap|thia|muong|bao|tan';
+const DOSE_TOKEN_PATTERN = new RegExp(
+  `\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)\\s*(${DOSE_UNIT_SOURCE})\\b`,
+  'g',
+);
+
+function canonicalDoseNumber(raw: string): string {
+  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(raw.replace(/\s+/g, ' '));
+  if (fraction?.[1] && fraction[2]) {
+    const denominator = Number(fraction[2]);
+    if (!denominator) return raw;
+    return String(Number((Number(fraction[1]) / denominator).toFixed(4)));
+  }
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) {
+    return String(Number(raw.replace(/\./g, '').replace(',', '.')));
+  }
+  return String(Number(raw.replace(',', '.')));
+}
+
+function canonicalDoseUnit(unit: string): string {
+  if (unit === 'lit' || unit === 'l') return 'l';
+  if (unit === 'gam' || unit === 'g') return 'g';
+  return unit;
+}
+
+function doseTokens(text: string): string[] {
+  const normalized = normalizeText(text);
+  const tokens: string[] = [];
+  for (const match of normalized.matchAll(DOSE_TOKEN_PATTERN)) {
+    const rawNumber = match[1];
+    const rawUnit = match[2];
+    if (!rawNumber || !rawUnit) continue;
+    const number = canonicalDoseNumber(rawNumber);
+    if (number === 'NaN') continue;
+    tokens.push(`${number}${canonicalDoseUnit(rawUnit)}`);
+  }
+  return tokens;
+}

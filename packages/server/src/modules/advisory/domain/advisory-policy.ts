@@ -5,6 +5,7 @@ import {
   unsafeAiTextReason,
 } from '../../../shared/safety/ai-output-safety.js';
 import {
+  chemicalUseSignals,
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
 } from '../../../shared/safety/safety-text.js';
@@ -148,61 +149,10 @@ export function validateGroundedAnswer(input: {
   };
 }
 
-/** Chemical use written for one crop must not be passed on to another. */
-export function mentionsChemicalUse(lines: string[]): boolean {
-  const text = lines.join('\n');
-  return (
-    doseTokens(text).length > 0 ||
-    /\b(phun|hoat chat|thuoc (?:tru|diet|dac tri|goc|hoa hoc|bao ve|bvtv))\b/.test(
-      normalizeText(text),
-    )
-  );
-}
-
 export function asksForTreatment(question: string): boolean {
   return /\b(chua|tri|dieu tri|xu ly|khac phuc|phong|phong tru|phong ngua|lam sao|lam gi|the nao)\b/.test(
     normalizeText(question),
   );
-}
-
-const DOSE_UNIT_SOURCE =
-  'ml|lit|l|kg|g|gam|mg|goi|chai|binh|nap|thia|muong|bao|tan';
-const DOSE_TOKEN_PATTERN = new RegExp(
-  `\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)\\s*(${DOSE_UNIT_SOURCE})\\b`,
-  'g',
-);
-
-function canonicalDoseNumber(raw: string): string {
-  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(raw.replace(/\s+/g, ' '));
-  if (fraction?.[1] && fraction[2]) {
-    const denominator = Number(fraction[2]);
-    if (!denominator) return raw;
-    return String(Number((Number(fraction[1]) / denominator).toFixed(4)));
-  }
-  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) {
-    return String(Number(raw.replace(/\./g, '').replace(',', '.')));
-  }
-  return String(Number(raw.replace(',', '.')));
-}
-
-function canonicalDoseUnit(unit: string): string {
-  if (unit === 'lit' || unit === 'l') return 'l';
-  if (unit === 'gam' || unit === 'g') return 'g';
-  return unit;
-}
-
-function doseTokens(text: string): string[] {
-  const normalized = normalizeText(text);
-  const tokens: string[] = [];
-  for (const match of normalized.matchAll(DOSE_TOKEN_PATTERN)) {
-    const rawNumber = match[1];
-    const rawUnit = match[2];
-    if (!rawNumber || !rawUnit) continue;
-    const number = canonicalDoseNumber(rawNumber);
-    if (number === 'NaN') continue;
-    tokens.push(`${number}${canonicalDoseUnit(rawUnit)}`);
-  }
-  return tokens;
 }
 
 function answerDosesGrounded(
@@ -210,13 +160,15 @@ function answerDosesGrounded(
   steps: string[],
   citedItems: RetrievedKnowledge[],
 ): boolean {
-  const answerTokens = doseTokens([conclusion, ...steps].join('\n'));
+  const answerTokens = chemicalUseSignals(
+    [conclusion, ...steps].join('\n'),
+  ).doses;
   if (answerTokens.length === 0) return true;
   const sourceTokens = new Set<string>();
   for (const item of citedItems) {
-    for (const token of doseTokens(
+    for (const token of chemicalUseSignals(
       `${item.title}\n${item.summary}\n${item.excerpt}`,
-    )) {
+    ).doses) {
       sourceTokens.add(token);
     }
   }
