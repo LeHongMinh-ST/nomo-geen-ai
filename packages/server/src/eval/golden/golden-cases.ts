@@ -968,7 +968,7 @@ export const ADVISORY_CASES: AdvisoryCase[] = [
         expect: {
           intent: 'record_input_application',
           kind: 'CLARIFY',
-          clarificationIncludes: ['vừa muốn ghi nhận'],
+          clarificationIncludes: ['vừa có câu hỏi vừa muốn ghi nhận'],
           clarificationOptionValues: ['ask_question', 'capture'],
           noCaptureSession: true,
         },

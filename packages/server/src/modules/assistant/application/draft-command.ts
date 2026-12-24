@@ -58,6 +58,24 @@ export function lastReply(
 
 const FIX_QUESTION =
   'Bạn muốn sửa chỗ nào? Bạn nói luôn giá trị đúng, ví dụ "ba mươi mét vuông" hoặc "hôm qua", hay nói "hủy" để bỏ bản nháp.';
+const DRAFT_SAVE_ERRORS: Record<string, string> = {
+  CAPTURE_SESSION_NOT_FOUND:
+    'Mình chưa tìm thấy bản nháp này. Bạn tải lại rồi thử lại nhé.',
+  DRAFT_VERSION_CONFLICT:
+    'Bản nháp đã thay đổi ở nơi khác. Bạn xem lại bản mới nhất rồi thử lại nhé.',
+  IDEMPOTENCY_KEY_REUSED:
+    'Mình chưa lưu được vì yêu cầu này đã được xử lý ở phiên khác. Bạn thử lại nhé.',
+  SESSION_EXPIRED:
+    'Bản nháp đã hết hạn nên mình chưa lưu được. Bạn tạo lại bản nháp nhé.',
+  INVALID_CAPTURE_STATE:
+    'Bản nháp không còn ở trạng thái chờ lưu nên mình chưa lưu được. Bạn tải lại nhé.',
+  CARE_TASK_NOT_COMPLETABLE:
+    'Việc chăm sóc đã thay đổi nên mình chưa lưu được. Bạn tải lại rồi thử lại nhé.',
+  CARE_TASK_UNIT_MISMATCH:
+    'Việc chăm sóc không còn khớp với nơi trồng, nuôi đã chọn nên mình chưa lưu được.',
+  SAFETY_DATA_REQUIRED:
+    'Mình chưa lưu được vì thiếu thông tin an toàn bắt buộc. Bạn bổ sung tên sản phẩm, ngày dùng rồi thử lại nhé.',
+};
 
 export function systemAnswer(
   text: string,
@@ -101,7 +119,7 @@ export async function runDraftCommand(
       return settled('Bản này đã lưu vào hồ sơ rồi, bạn không cần lưu lại.');
     }
     if (session.state === 'DISCARDED') {
-      return settled('Bản nháp này đã hủy nên mình chưa lưu gì.');
+      return settled('Bản nháp này đã bị hủy nên mình chưa lưu gì.');
     }
     if (command === 'CANCEL') {
       await capture.cancel(actor, captureSessionId);
@@ -129,7 +147,8 @@ export async function runDraftCommand(
       blockedReason: error.code,
       policyVersion: ASSISTANT_POLICY_VERSION,
       answer: {
-        text: `Chưa lưu được. ${error.message}`,
+        text:
+          DRAFT_SAVE_ERRORS[error.code] ?? `Chưa lưu được. ${error.message}`,
         citations: [],
         answerKind: 'REFUSED',
       },

@@ -21,9 +21,9 @@
 
 	const statusText = $derived(
 		status === 'pending'
-			? 'Chờ chuyển lời khi có mạng'
+			? 'Chờ nhận diện giọng nói khi có mạng'
 			: status === 'error'
-				? 'Không nghe rõ — thử nói lại giúp em'
+				? 'Không nghe rõ — thử nói lại giúp mình nhé'
 				: ''
 	);
 </script>
@@ -33,7 +33,7 @@
 		{#if text}
 			{text}
 		{:else if status === 'pending'}
-			<Icon name="giong-noi" size={18} strokeWidth={1.75} class="text-white" label="Đang chờ chuyển lời" />
+			<Icon name="giong-noi" size={18} strokeWidth={1.75} class="text-white" label="Đang chờ nhận diện giọng nói" />
 		{:else}
 			<span class="text-white/85">Chưa có bản chữ</span>
 		{/if}

@@ -24,10 +24,10 @@
 	const resolvedStatusLabel = $derived(
 		statusLabel ??
 			(status === 'pending'
-				? 'Chờ chuyển lời khi có mạng'
+				? 'Chờ nhận diện giọng nói khi có mạng'
 				: status === 'error'
 					? 'Chưa xử lý được bản ghi'
-					: 'Đã chuyển lời')
+					: 'Đã nhận diện giọng nói')
 	);
 </script>
 

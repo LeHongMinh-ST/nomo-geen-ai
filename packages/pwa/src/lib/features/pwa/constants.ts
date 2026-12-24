@@ -5,7 +5,7 @@ export const pwaComponentsCopy = {
 		careReschedule: (title: string, date: string, time: string) =>
 			`Dời lịch: ${title} → ${date}${time ? ` ${time}` : ''}`,
 		confirm: 'Xác nhận bản nháp',
-		voice: 'Bản ghi âm chờ chuyển lời',
+		voice: 'Bản ghi âm chờ nhận diện giọng nói',
 		photo: 'Ảnh chẩn đoán',
 		turn: (text: string) => (text ? `Lời nhập: ${text}` : 'Lượt nhập chờ gửi'),
 		other: 'Mục chờ đồng bộ',

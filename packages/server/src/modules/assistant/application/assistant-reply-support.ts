@@ -160,7 +160,7 @@ export function answerHouseholdDataQuestion(
       return fallback('nhóm người cần chú ý');
     }
     return grounded(
-      `Hồ sơ hộ ghi nhận nhóm cần chú ý: ${groups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}.`,
+      `Trong hồ sơ hộ, nhóm cần chú ý gồm: ${groups.map((group) => sensitiveGroupLabel(String(group)).toLowerCase()).join(', ')}.`,
       ['household.sensitiveGroups'],
     );
   }
@@ -169,7 +169,7 @@ export function answerHouseholdDataQuestion(
     if (!Array.isArray(goals) || goals.length === 0)
       return fallback('mục tiêu sản xuất');
     return grounded(
-      `Mục tiêu hiện tại của hộ: ${goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}.`,
+      `Mục tiêu hiện tại của hộ là: ${goals.map((goal) => householdGoalLabel(String(goal)).toLowerCase()).join(', ')}.`,
       ['household.goals'],
     );
   }
@@ -186,7 +186,7 @@ export function answerHouseholdDataQuestion(
       return fallback('địa bàn');
     }
     return grounded(
-      `Hồ sơ hộ đang ghi nhận địa bàn mã ${household.communeCode}, ${household.provinceCode}.`,
+      `Địa bàn trong hồ sơ hộ đang ghi nhận mã xã ${household.communeCode}, tỉnh ${household.provinceCode}.`,
       ['household.provinceCode', 'household.communeCode'],
     );
   }
@@ -198,7 +198,7 @@ export function answerHouseholdDataQuestion(
   }
   if (isHouseholdNameQuestion) {
     if (!household.displayName) return fallback('tên hộ');
-    return grounded(`Hồ sơ hộ ghi nhận tên là ${household.displayName}.`, [
+    return grounded(`Tên hộ trong hồ sơ là ${household.displayName}.`, [
       'household.displayName',
     ]);
   }
@@ -262,10 +262,14 @@ export function askWhichUnit(
   check: GardenCheckState,
   choices: Array<{ value: string; label: string }>,
 ): RoutedAnswer {
-  return gardenCheckClarify('Bạn đang hỏi cho cây hay con nào?', choices, {
-    ...check,
-    awaiting: 'UNIT',
-  });
+  return gardenCheckClarify(
+    'Bạn đang hỏi về cây trồng hay vật nuôi nào?',
+    choices,
+    {
+      ...check,
+      awaiting: 'UNIT',
+    },
+  );
 }
 
 /** The only crop is used for harvest questions, but not for "trồng" another. */

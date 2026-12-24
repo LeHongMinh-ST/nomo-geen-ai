@@ -72,7 +72,7 @@ export const cameraCopy = {
 	},
 	analysis: {
 		title: 'Đang phân tích ảnh',
-		subtitle: 'Em đang nhận diện cây, triệu chứng và đối chiếu dữ liệu bệnh.',
+		subtitle: 'Mình đang nhận diện cây, triệu chứng và đối chiếu dữ liệu bệnh.',
 		steps: ['Nhận diện cây', 'Phân tích triệu chứng', 'Đối chiếu dữ liệu bệnh'],
 		progressLabel: 'Tiến độ phân tích',
 		cancel: 'Hủy phân tích',

@@ -23,10 +23,10 @@ export const FALLBACK_ANSWER =
   'Mình chưa có thông tin chắc chắn để trả lời câu này. Bạn hỏi cán bộ khuyến nông hoặc thú y ở xã nhé.';
 
 export const ACTION_ESCALATE_ANSWER =
-  'Câu này là câu hỏi nên mình chưa ghi gì. Muốn ghi, bạn kể việc đã làm, xem lại rồi bấm lưu.';
+  'Đây là câu hỏi nên mình chưa ghi gì. Nếu muốn ghi việc, bạn kể việc đã làm, xem lại rồi bấm lưu nhé.';
 
 export const SAFETY_REFUSAL_ANSWER =
-  'Mình không kê liều thuốc. Bạn chỉ dùng loại được phép, làm đúng nhãn trên bao bì, hoặc hỏi cán bộ khuyến nông, thú y ở xã.';
+  'Mình không kê liều thuốc. Bạn chỉ dùng loại được phép, làm đúng theo nhãn trên bao bì, hoặc hỏi cán bộ khuyến nông, thú y ở xã nhé.';
 
 export const SAFETY_CONCLUSION_REFUSAL_ANSWER =
   'Mình chưa đủ thông tin để nói bao giờ thu hoạch được. Bạn xem lại tên thuốc và ngày dùng đã ghi, hoặc hỏi cán bộ khuyến nông, thú y.';

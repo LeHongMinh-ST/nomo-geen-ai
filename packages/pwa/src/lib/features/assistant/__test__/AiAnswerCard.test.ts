@@ -68,7 +68,7 @@ describe('AiAnswerCard', () => {
 			},
 		});
 
-		expect(getByText('Em chưa trả lời được câu này')).toBeTruthy();
+		expect(getByText('Mình chưa trả lời được câu này')).toBeTruthy();
 		expect(getByText('Mất kết nối tới kho tri thức')).toBeTruthy();
 		await fireEvent.click(getByRole('button', { name: 'Thử lại' }));
 		expect(onRetry).toHaveBeenCalledOnce();

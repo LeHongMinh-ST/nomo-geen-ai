@@ -288,7 +288,7 @@ test.describe('Design System interactions', () => {
 	}) => {
 		await page.goto('/design-system');
 		await expect(page.getByText('Form & chọn liệu')).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeAttached();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeAttached();
 
 		await page.getByRole('button', { name: 'Mở ActionSheet mẫu' }).click();
 		const actionSheet = page.getByRole('dialog');

@@ -255,7 +255,7 @@ export function askForMissingSlot(
   }
   if (slot === 'template') {
     return {
-      question: `Mình chưa có lịch chăm sóc cho ${name || 'loài này'}. Bạn muốn lập lịch cho cây, con khác không?`,
+      question: `Mình chưa có lịch chăm sóc cho ${name || 'loài này'}. Bạn có muốn lập lịch cho cây hay con khác không?`,
       options,
     };
   }
@@ -280,7 +280,7 @@ export function askForMissingSlot(
   if (slot === 'product') {
     return {
       question:
-        'Bạn đã dùng sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
+        'Bạn đã dùng sản phẩm nào? Đọc tên in trên bao bì giúp mình nhé.',
       options,
     };
   }
@@ -302,5 +302,5 @@ export function askForMissingSlot(
         }
       : { question: 'Bạn sẽ thu hoạch thứ gì?', options: OUTPUT_OPTIONS };
   }
-  return { question: 'Bạn cần bổ sung thông tin gì thêm?', options: [] };
+  return { question: 'Bạn còn thông tin gì cần bổ sung không?', options: [] };
 }

@@ -314,7 +314,7 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   displayName: {
-    question: 'Tên hiển thị của hộ là gì ạ?',
+    question: 'Tên hộ hiển thị là gì ạ?',
     chip_source: 'none',
     chips: [],
     max_chips: HOUSEHOLD_PROFILE_MAX_CHIPS,
@@ -342,7 +342,7 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   productionStart: {
-    question: 'Cây hoặc con bắt đầu từ lúc nào ạ?',
+    question: 'Bạn bắt đầu trồng hoặc nuôi từ khi nào ạ?',
     chip_source: 'static',
     chips: [
       { value: 'today', label: 'Hôm nay' },
@@ -353,7 +353,8 @@ export const HOUSEHOLD_PROFILE_QUESTION_TEMPLATES = {
     allow_skip: true,
   },
   productionScale: {
-    question: 'Quy mô bao nhiêu ạ (diện tích hoặc số con)?',
+    question:
+      'Bạn trồng hoặc nuôi quy mô khoảng bao nhiêu ạ? (diện tích hoặc số con)',
     chip_source: 'static',
     chips: [
       { value: '~10 m²', label: '~10 m²' },

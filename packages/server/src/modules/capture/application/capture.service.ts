@@ -1290,7 +1290,7 @@ export class CaptureService {
 
         if (!changed && !blockedOnly && nextDrafts.length === 0) {
           assistantQuestion =
-            'Mình chưa nghe rõ việc bạn muốn làm. Bạn muốn trồng cây hay ghi chăm sóc?';
+            'Mình chưa nghe rõ ý bạn. Bạn muốn trồng cây hay ghi việc chăm sóc?';
           options = [
             { value: 'trồng cây', label: 'Trồng cây' },
             { value: 'ghi chăm sóc', label: 'Ghi chăm sóc' },

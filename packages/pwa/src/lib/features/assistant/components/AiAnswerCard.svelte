@@ -129,7 +129,7 @@
 		: undefined}
 >
 	{#if error}
-		<InlineBanner tone="danger" title="Em chưa trả lời được câu này" description={error} />
+		<InlineBanner tone="danger" title="Mình chưa trả lời được câu này" description={error} />
 		{#if onRetry}
 			<Button variant="primary" size="m" full onclick={onRetry}>Thử lại</Button>
 		{/if}

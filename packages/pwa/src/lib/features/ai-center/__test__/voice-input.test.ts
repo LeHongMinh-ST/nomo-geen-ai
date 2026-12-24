@@ -101,7 +101,7 @@ describe('AI Center voice input', () => {
 		await voice.start();
 		voice.stop();
 
-		await vi.waitFor(() => expect(voice.error).toMatch(/Không thể kết nối|Chưa chuyển lời/));
+		await vi.waitFor(() => expect(voice.error).toMatch(/Không thể kết nối|Chưa nhận diện/));
 		expect(voice.status).toBe('idle');
 		expect(onTranscript).not.toHaveBeenCalled();
 	});
@@ -303,7 +303,7 @@ describe('AI Center voice input', () => {
 		await voice.start();
 		voice.stop();
 
-		await vi.waitFor(() => expect(voice.error).toMatch(/Em chưa nghe rõ/));
+		await vi.waitFor(() => expect(voice.error).toMatch(/Mình chưa nghe rõ/));
 		expect(voice.status).toBe('idle');
 	});
 });

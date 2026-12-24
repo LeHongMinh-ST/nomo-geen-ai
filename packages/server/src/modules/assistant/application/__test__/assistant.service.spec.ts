@@ -436,7 +436,9 @@ describe('AssistantService mode routing', () => {
     const first = await h.assistant.sendMessage(ACTOR, { text: mixed });
 
     expect(first.kind).toBe('CLARIFY');
-    expect(first.clarification?.question).toContain('vừa muốn ghi nhận');
+    expect(first.clarification?.question).toContain(
+      'vừa có câu hỏi vừa muốn ghi nhận',
+    );
     expect(first.clarification?.options.map((option) => option.value)).toEqual([
       'ask_question',
       'capture',

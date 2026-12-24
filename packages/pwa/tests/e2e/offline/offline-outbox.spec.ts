@@ -50,7 +50,7 @@ async function createProposal(page: Page): Promise<void> {
 		'Hôm nay tôi trồng 1 luống cải ngọt diện tích 10 m2',
 	);
 	expect(sent.body.kind).toBe('PROPOSAL');
-	await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 }
 
 test.describe('Offline outbox cho hội thoại /voice', () => {
@@ -127,7 +127,7 @@ test.describe('Offline outbox cho hội thoại /voice', () => {
 		);
 		await page.getByRole('button', { name: 'Cải ngọt' }).click();
 		expect((await assistantBody<{ kind: string }>(await proposalPromise)).kind).toBe('PROPOSAL');
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await page.getByRole('button', { name: 'Đúng, lưu' }).click();
 		await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible({ timeout: 15_000 });
 		await expect

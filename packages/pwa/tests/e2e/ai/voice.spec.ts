@@ -191,7 +191,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		await expect(page.getByText(/rộng khoảng bao nhiêu mét vuông/).first()).toBeVisible();
 		await page.getByRole('button', { name: '~10 m²' }).click();
 
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible({
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByText('Loài: Cải ngọt').first()).toBeVisible();
@@ -266,7 +266,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		const proposalBody = await readAssistantBody<{ kind: string }>(proposalResponse); // proposal
 		expect(proposalBody.kind).toBe('PROPOSAL');
 
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Loài: Cải ngọt').first()).toBeVisible();
 		await expect(page.getByText('Gõ tay').first()).toBeVisible();
 
@@ -308,7 +308,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		);
 		await page.getByRole('button', { name: 'Cải ngọt' }).click();
 		await proposalPromise;
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 
 		const cancelPromise = page.waitForResponse(
 			(response) =>
@@ -378,7 +378,7 @@ test.describe('Nhập liệu bằng giọng nói/nhập chữ trên /voice', () 
 		expect(blocked.body.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
 		await expect(page.getByText('Không thể thực hiện')).toBeVisible();
 		await expect(page.getByText(/không kê liều/i)).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toHaveCount(0);
 		expect(
 			await apiList<unknown[]>(page.request, authSession.accessToken, '/farm-records/events'),
 		).toHaveLength(0);

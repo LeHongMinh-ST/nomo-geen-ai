@@ -55,7 +55,7 @@ describe('OfflineCaptureQueue', () => {
 		});
 
 		expect(getByText('Chờ mạng')).toBeTruthy();
-		expect(getByText('Đã chuyển lời')).toBeTruthy();
+		expect(getByText('Đã nhận diện giọng nói')).toBeTruthy();
 		expect(getByText('Đã lưu')).toBeTruthy();
 		expect(getByText('Lỗi đồng bộ')).toBeTruthy();
 

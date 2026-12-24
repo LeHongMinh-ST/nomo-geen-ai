@@ -12,7 +12,7 @@ export const voiceLogCopy = {
 	metaDescription: 'Nói với NomoGreen để ghi nhật ký hoặc hỏi nhanh việc trồng trọt, chăn nuôi.',
 	backLabel: 'Quay lại',
 	listening: 'Đang nghe bạn nói…',
-	listeningHint: 'Bạn cứ nói việc vừa làm, em sẽ tạo bản nháp và xin xác nhận trước khi lưu.',
+	listeningHint: 'Bạn cứ nói việc vừa làm, mình sẽ tạo bản nháp và xin xác nhận trước khi lưu.',
 	stopHint: 'Bấm để dừng khi nói xong',
 	stopLabel: 'Dừng ghi âm và gửi',
 	processing: 'Đang hiểu bạn nói…',

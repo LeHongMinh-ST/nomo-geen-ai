@@ -12,21 +12,22 @@ export const captureCopy = {
 		processing: {
 			tone: 'info',
 			message: 'Đang xử lý bản ghi…',
-			detail: 'Em đang chuyển lời và phân tích câu nói.',
+			detail: 'Đang nhận diện giọng nói và phân tích câu nói.',
 		},
 		unclear: {
 			tone: 'warn',
-			message: 'Em chưa nghe rõ',
-			detail: 'Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em.',
+			message: 'Mình chưa nghe rõ',
+			detail: 'Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp mình nhé.',
 		},
 		offline: {
 			tone: 'warn',
 			message: 'Chưa lưu — đang chờ mạng',
-			detail: 'Bản ghi sẽ được chuyển lời khi có mạng và chưa được lưu cho tới khi bạn xác nhận.',
+			detail:
+				'Bản ghi sẽ được nhận diện giọng nói khi có mạng và chưa được lưu cho tới khi bạn xác nhận.',
 		},
 		transcribed: {
 			tone: 'info',
-			message: 'Đã chuyển lời',
+			message: 'Đã nhận diện giọng nói',
 			detail: 'Mời bạn xem lại nội dung và xác nhận trước khi lưu.',
 		},
 		saved: {
@@ -37,7 +38,7 @@ export const captureCopy = {
 		failed: {
 			tone: 'danger',
 			message: 'Chưa thể lưu',
-			detail: 'Kiểm tra kết nối rồi thử lại giúp em.',
+			detail: 'Kiểm tra kết nối rồi thử lại giúp mình nhé.',
 		},
 	},
 	actions: {
@@ -50,12 +51,12 @@ export const captureCopy = {
 		pending: 'Chờ mạng',
 		transcribing: 'Đang xử lý',
 		syncing: 'Đang đồng bộ',
-		transcribed: 'Đã chuyển lời',
+		transcribed: 'Đã nhận diện giọng nói',
 		saved: 'Đã lưu',
 		failed: 'Lỗi đồng bộ',
 	},
 	draft: {
-		title: 'Em sẽ lưu',
+		title: 'Mình sẽ lưu',
 		confirmLabel: 'Đúng, lưu',
 		editLabel: 'Sửa',
 		cancelLabel: 'Hủy',

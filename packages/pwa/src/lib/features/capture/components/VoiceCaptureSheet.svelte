@@ -256,7 +256,7 @@
 			<InlineBanner
 				tone="warn"
 				title="Chưa có mạng"
-				description="Bạn vẫn nói được; bản ghi sẽ chờ chuyển lời khi có mạng và chưa được lưu."
+				description="Bạn vẫn nói được; bản ghi sẽ chờ nhận diện giọng nói khi có mạng và chưa được lưu."
 			/>
 		{/if}
 
@@ -266,7 +266,7 @@
 					<Icon name="giong-noi" size={28} strokeWidth={1.75} />
 				</span>
 				<p class="m-0 text-15 font-medium text-ink">Đang xử lý bản ghi…</p>
-				<p class="m-0 type-caption text-ink-2">Em đang chuyển lời và phân tích câu nói.</p>
+				<p class="m-0 type-caption text-ink-2">Đang nhận diện giọng nói và phân tích câu nói.</p>
 			</div>
 		{:else if phase === 'recorded'}
 			<div class="flex flex-col gap-3 rounded-block border border-line-soft bg-mint-50 p-4">
@@ -302,8 +302,8 @@
 		{:else if asrLow}
 			<InlineBanner
 				tone="warn"
-				title="Em chưa nghe rõ"
-				description="Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp em."
+				title="Mình chưa nghe rõ"
+				description="Bạn thử nói lại ngắn hơn hoặc chọn chip/gõ tay giúp mình nhé."
 			/>
 		{:else if phase === 'recording'}
 			<div

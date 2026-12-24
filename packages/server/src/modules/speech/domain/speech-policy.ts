@@ -101,7 +101,7 @@ export function assertVietnameseTranscript(transcript: string): void {
   if (!isVietnamese(transcript)) {
     throw unprocessable(
       'SPEECH_NOT_RECOGNIZED',
-      'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp em.',
+      'Mình chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp mình nhé.',
     );
   }
 }

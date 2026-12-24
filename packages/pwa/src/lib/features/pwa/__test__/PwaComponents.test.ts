@@ -14,7 +14,7 @@ const queue: SyncQueueEntry[] = [
 		title: 'Ghi âm: cho gà ăn 3 kg cám',
 		kind: 'voice',
 		status: 'pending',
-		subtitle: 'Chờ chuyển lời',
+		subtitle: 'Chờ nhận diện giọng nói',
 	},
 	{
 		id: 'q2',
@@ -76,7 +76,7 @@ describe('SyncQueueSheet', () => {
 		expect(getByText('Lỗi đồng bộ')).toBeTruthy();
 		expect(getByText('Đã đồng bộ')).toBeTruthy();
 
-		expect(getByText('Chờ chuyển lời')).toBeTruthy();
+		expect(getByText('Chờ nhận diện giọng nói')).toBeTruthy();
 
 		await fireEvent.click(getAllByRole('button', { name: 'Thử lại' })[0]);
 		expect(onRetry).toHaveBeenCalledWith('q1');

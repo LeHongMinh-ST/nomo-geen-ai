@@ -138,13 +138,13 @@ type AnswerKindEnum = AnswerKind;
 const CAPTURE_MODE_AUTO_CONFIDENCE = 0.85;
 const CAPTURE_MODE_ASK_CONFIDENCE = 0.6;
 const MIXED_CHOICE_QUESTION =
-  'Mình thấy bạn vừa muốn ghi nhận vừa có câu hỏi. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
+  'Mình thấy bạn vừa có câu hỏi vừa muốn ghi nhận việc. Bạn muốn mình trả lời câu hỏi hay ghi nhận việc này trước?';
 const OPEN_DRAFT_REMINDER =
   'Bạn còn bản nháp hồ sơ chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const OPEN_DRAFT_GENERIC_REMINDER =
   'Bạn còn bản nháp chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const TOPIC_QUESTION =
-  'Bạn đang hỏi về bệnh hay vấn đề gì, ở cây hay con nào? Bạn có thể nói tên, tả dấu hiệu hoặc gửi ảnh.';
+  'Bạn đang hỏi về bệnh hay vấn đề gì ở cây trồng hay vật nuôi nào? Bạn nói tên, tả dấu hiệu hoặc gửi ảnh cũng được.';
 const PHOTO_RESULT_MISSING_QUESTION =
   'Ảnh bạn gửi chưa có kết quả chẩn đoán nên mình chưa biết đó là bệnh gì. Bạn chờ có kết quả hoặc chụp lại ảnh rõ hơn rồi hỏi tiếp nhé.';
 const ASK_OFFICER =
@@ -168,7 +168,7 @@ const UNSAVED_SPRAY_NOTE =
 const UNSUPPORTED_ANSWER =
   'Mình chưa làm được việc đó. Bạn có thể hỏi kiến thức, xem lịch hoặc kể việc chăm sóc để mình tạo bản nháp trước khi lưu.';
 const RATE_LIMITED_ANSWER =
-  'Bạn đã gửi nhiều câu trong thời gian ngắn. Mình tạm nghỉ một lát, bạn vui lòng thử lại sau nhé.';
+  'Bạn gửi hơi nhanh nên mình tạm nghỉ một chút. Bạn thử lại sau ít phút nhé.';
 const PLAN_FALLBACK_CODES: Record<string, true> = {
   AI_CAPABILITY_UNSUPPORTED: true,
   AI_TIMEOUT: true,
@@ -1121,7 +1121,7 @@ export class AssistantService {
           : undefined;
         if (!unit) {
           return this.policyAnswer(
-            'Bạn muốn kiểm tra sản phẩm cho luống nào? Bạn nói tên luống giúp mình.',
+            'Bạn muốn kiểm tra sản phẩm cho luống, ao hay chuồng nào? Nói tên giúp mình nhé.',
             'FALLBACK',
           ).core;
         }
@@ -1133,7 +1133,7 @@ export class AssistantService {
             policyVersion: ASSISTANT_POLICY_VERSION,
             clarification: {
               question:
-                'Bạn đang dùng loại phân hay sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
+                'Bạn đang dùng loại phân, thuốc hay sản phẩm nào? Đọc tên in trên bao bì giúp mình nhé.',
               options: [],
             },
           };
@@ -1354,7 +1354,7 @@ export class AssistantService {
           policyVersion: ASSISTANT_POLICY_VERSION,
           clarification: {
             question:
-              'Bạn nói việc này cho luống, ao hay chuồng nào? Bạn chọn hoặc nói tên giúp mình.',
+              'Việc này áp dụng cho luống, ao hay chuồng nào? Bạn chọn hoặc nói tên giúp mình nhé.',
             options: plan.unitChoices,
           },
         },
@@ -1718,7 +1718,7 @@ export class AssistantService {
     const product = check.product ?? productNamedIn(check.question);
     if (!product) {
       return gardenCheckClarify(
-        'Bạn đang dùng loại phân hay sản phẩm nào? Bạn đọc tên in trên bao bì giúp mình.',
+        'Bạn đang dùng loại phân, thuốc hay sản phẩm nào? Đọc tên in trên bao bì giúp mình nhé.',
         [],
         { ...check, unitId: unit.id, awaiting: 'PRODUCT' },
       );
@@ -2044,7 +2044,7 @@ export class AssistantService {
             blockedReason: 'FARM_PROFILE_UNAVAILABLE',
             policyVersion: 'profile.fallback.v1',
             answer: {
-              text: 'Mình chưa hỗ trợ khai báo/cập nhật hồ sơ vườn qua trợ lý ở phiên bản này. Bạn có thể dùng mẫu hồ sơ vườn khi được bật.',
+              text: 'Mình chưa hỗ trợ khai báo hay cập nhật hồ sơ vườn qua trò chuyện ở phiên bản này. Bạn có thể khai báo trong mục Hồ sơ sản xuất nhé.',
               citations: [],
               answerKind: 'FALLBACK',
             },
@@ -2140,7 +2140,7 @@ export class AssistantService {
           clarification: {
             question:
               session.assistantQuestion ??
-              'Bạn bổ sung thêm thông tin cho đề xuất kế hoạch nhé?',
+              'Bạn bổ sung thêm thông tin cho đề xuất kế hoạch nhé.',
             options: session.options,
           },
         },

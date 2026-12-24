@@ -46,7 +46,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		expect(body.captureSessionId).toBeTruthy();
 
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Loài: Cải ngọt').first()).toBeVisible();
 		await expect(page.getByText('Gõ tay').first()).toBeVisible();
 		await expect(page.getByText('Đã lưu', { exact: true })).toHaveCount(0);
@@ -151,7 +151,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		const second = await sendAssistantMessage(page, 'Cải ngọt');
 		expect(second.body.kind).toBe('PROPOSAL');
 		expect(second.body.captureSessionId).toBe(first.body.captureSessionId);
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Loài: Cải ngọt').first()).toBeVisible();
 	});
 
@@ -265,7 +265,7 @@ test.describe('Trợ lý AI /voice thật qua Assistant API', () => {
 		expect(nextBody.kind).toBe('PROPOSAL');
 		expect(nextBody.conversationId).toBe(first.body.conversationId);
 		expect(nextBody.captureSessionId).toBe(first.body.captureSessionId);
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
 
 		await page.getByRole('button', { name: 'Hội thoại mới' }).click();
@@ -477,7 +477,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect(proposal.body.kind).toBe('PROPOSAL');
 		expect(proposal.body.captureSessionId).toBe(started.body.captureSessionId);
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Mục tiêu: Bán ra thị trường').first()).toBeVisible();
 		await expect(page.getByText('Nhóm cần chú ý: Trẻ nhỏ').first()).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Nghe đọc thẻ xác nhận' })).toBeVisible();
@@ -623,7 +623,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect(started.response.status()).toBe(200);
 		expect(started.body.kind).toBe('CLARIFY');
 		expect(started.body.captureSessionId).toBeTruthy();
-		await expect(page.getByText(/Quy mô bao nhiêu/)).toBeVisible();
+		await expect(page.getByText(/trồng hoặc nuôi quy mô/)).toBeVisible();
 
 		const scaleResponse = page.waitForResponse((res) =>
 			isApiResponse(res, '/assistant/messages', 'POST'),
@@ -646,7 +646,7 @@ test.describe('Hồ sơ hộ bằng hội thoại (onboarding + sửa từ Cá n
 		expect((await groupsSkipResponse).status()).toBe(200);
 
 		await expect(page.getByText('Chưa lưu', { exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Em sẽ lưu' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Mình sẽ lưu' })).toBeVisible();
 		await expect(page.getByText('Mục tiêu: ?', { exact: true })).toBeVisible();
 		await expect(page.getByText('Nhóm cần chú ý: ?', { exact: true })).toBeVisible();
 		expect(

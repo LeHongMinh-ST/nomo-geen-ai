@@ -25,9 +25,10 @@ export const aiCenterCopy = {
 	emptyDescription:
 		'Nói hoặc gõ việc bạn muốn làm: khai báo hồ sơ vườn, ghi nhật ký chăm sóc hoặc hỏi kiến thức nông nghiệp.',
 	greetingTitle: 'Trợ lý NomoGreen',
-	greeting: 'Xin chào! Em là trợ lý NomoGreen. Bạn nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
+	greeting:
+		'Xin chào! Mình là trợ lý NomoGreen. Bạn nói hoặc gõ điều muốn hỏi, mình trả lời ngay nhé.',
 	greetingSpeech:
-		'Xin chào! Em là trợ lý NomoGreen. Bạn nói hoặc gõ việc cần hỏi, em sẽ trả lời ngay.',
+		'Xin chào! Mình là trợ lý NomoGreen. Bạn nói hoặc gõ điều muốn hỏi, mình trả lời ngay nhé.',
 	starterTitle: 'Thử một câu:',
 	starterQuestions: [
 		{
@@ -53,7 +54,7 @@ export const aiCenterCopy = {
 		stopLabel: 'Dừng ghi âm và gửi',
 		recording: 'Đang nghe bạn nói…',
 		recordingHint: 'Bấm nút mic hoặc nút Dừng để gửi câu nói.',
-		transcribing: 'Đang chuyển lời…',
+		transcribing: 'Đang nhận diện giọng nói…',
 		requesting: 'Đang mở mic…',
 		errorTitle: 'Chưa nhập được bằng giọng nói',
 	},
@@ -82,9 +83,9 @@ export const aiCenterCopy = {
 			SAFETY_VERDICT_C: 'Kết quả kiểm tra an toàn không cho phép thực hiện hành động này.',
 			SAFETY_DECISION_UNAVAILABLE: 'Chưa đủ thông tin để nói là an toàn.',
 			SAFETY_DATA_INCOMPLETE: 'Còn thiếu dữ liệu an toàn bắt buộc để kết luận.',
-			CAPTURE_SESSION_DISCARDED: 'Phiên nhập liệu đã bị hủy hoặc hết hạn nên chưa lưu gì.',
+			CAPTURE_SESSION_DISCARDED: 'Bản nháp đã bị hủy hoặc hết hạn nên chưa lưu gì.',
 			POLICY_REFUSED: 'Câu hỏi này thuộc phạm vi trợ lý không được trả lời.',
-			FARM_PROFILE_UNAVAILABLE: 'Chưa hỗ trợ khai báo/cập nhật hồ sơ vườn qua trợ lý.',
+			FARM_PROFILE_UNAVAILABLE: 'Chưa hỗ trợ khai báo hay cập nhật hồ sơ vườn qua trò chuyện.',
 		} as Record<string, string>,
 	},
 	offline: {
@@ -114,7 +115,7 @@ export const aiCenterCopy = {
 		retry: 'Thử lại',
 		voiceEditTitle: 'Nói để sửa',
 		voiceEditContext: (field: string) => `Đang sửa: ${field}`,
-		voiceEditUnclear: 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ tay giúp em.',
+		voiceEditUnclear: 'Mình chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp mình nhé.',
 		fieldPickerTitle: 'Chọn thông tin cần sửa',
 		fieldPickerDescription: 'Chọn trường bạn muốn sửa trong bản nháp.',
 		editTitle: 'Sửa thông tin',
@@ -131,9 +132,9 @@ export const aiCenterCopy = {
 		unavailable: 'Thiết bị chưa hỗ trợ ghi âm. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
 		denied: 'Chưa được cấp quyền mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
 		openFailed: 'Không mở được mic. Bạn có thể gõ chữ hoặc chọn câu gợi ý bên dưới.',
-		offline: 'Chưa có mạng để chuyển lời. Bạn có thể gõ chữ hoặc thử lại khi có mạng.',
-		empty: 'Em chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp em.',
-		asrFailed: 'Chưa chuyển lời được. Bạn có thể gõ chữ hoặc thử lại.',
+		offline: 'Chưa có mạng để nhận diện giọng nói. Bạn có thể gõ chữ hoặc thử lại khi có mạng.',
+		empty: 'Mình chưa nghe rõ. Bạn thử nói lại hoặc gõ chữ giúp mình nhé.',
+		asrFailed: 'Chưa nhận diện được giọng nói. Bạn có thể gõ chữ hoặc thử lại.',
 	} as const,
 	draftEdit: {
 		householdName: 'Họ và tên',
@@ -206,7 +207,7 @@ export const aiCenterCopy = {
 		greetingReplay: 'Nghe lại lời chào',
 		sendQuestion: 'Gửi câu hỏi',
 		stopAndSend: 'Dừng và gửi',
-		transcribing: 'Đang chuyển lời',
+		transcribing: 'Đang nhận diện giọng nói',
 		startSpeaking: 'Bắt đầu nói',
 		typingLabel: 'Gõ câu hỏi',
 		listeningLabel: (time: string) => `Đang nghe · ${time}`,

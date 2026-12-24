@@ -58,7 +58,7 @@ describe('DraftConfirmationCard', () => {
 			props: { draft, contextLabel: 'Vườn nhà cô Lan (Uy Nỗ)' },
 		});
 
-		expect(getByText('Em sẽ lưu')).toBeTruthy();
+		expect(getByText('Mình sẽ lưu')).toBeTruthy();
 		expect(getByText('Nơi trồng')).toBeTruthy();
 		expect(getAllByText(/Cây trồng/).length).toBeGreaterThan(0);
 		expect(getByText('Nhật ký')).toBeTruthy();
