@@ -283,4 +283,96 @@ describeDb('Capture checklist follow-up integration', () => {
     expect(shortAnswer.drafts[0]?.payload.soilType).toBe('đất thịt');
     expect(shortAnswer.assistantQuestion).toMatch(/phân bón hay thuốc/i);
   });
+
+  const plantingTool = {
+    mode: 'LOG' as const,
+    confidence: 1,
+    items: [
+      {
+        intent: 'create_crop_planting',
+        slots: { planned: true, speciesLabel: 'cải ngọt' },
+        confidence: 1,
+      },
+    ],
+    ...modelMeta,
+  };
+
+  it('keeps the 20 m² of a bed just planted and never asks for the garden size', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const text =
+      'hôm nay tôi vừa trồng một luống rau cải ngọt hai mươi mét vuông.';
+    const result = await capture.submitTurn(
+      actor,
+      session.sessionId,
+      { modality: 'VOICE', text },
+      { preExtracted: plantingTool },
+    );
+    expect(result.state).toBe('CONFIRMING');
+    expect(
+      result.drafts.find((draft) => draft.entityType === 'SITE')?.payload,
+    ).toMatchObject({ siteType: 'LUONG', areaM2: 20 });
+    expect(
+      result.drafts.some((draft) => draft.entityType === 'EVENT_LOG'),
+    ).toBe(true);
+  });
+
+  it('only asks when for a planned bed whose size was told', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const first = await capture.submitTurn(
+      actor,
+      session.sessionId,
+      {
+        modality: 'VOICE',
+        text: 'tôi muốn trồng một luống cải ngọt hai mươi mét vuông',
+      },
+      { preExtracted: plantingTool },
+    );
+    expect(first.assistantQuestion).toMatch(/dự kiến trồng khi nào/i);
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const second = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'VOICE',
+      text: 'ngày mai',
+    });
+    expect(second.state).toBe('CONFIRMING');
+    expect(
+      second.drafts.find((draft) => draft.entityType === 'SITE')?.payload
+        .areaM2,
+    ).toBe(20);
+  });
+
+  it('takes a bare number as the garden size when that was the question', async () => {
+    const h = await createHousehold();
+    const actor = { householdId: h.householdId, accountId: h.accountId };
+    extractMock.mockResolvedValueOnce({
+      items: [
+        {
+          intent: 'declare_farm_profile',
+          slots: {
+            displayName: 'Vườn Nhà',
+            provinceCode: '01',
+            communeCode: '00004',
+          },
+          confidence: 0.9,
+        },
+      ],
+      ...modelMeta,
+    });
+    const session = await capture.createSession(actor, { screen: 'voice' });
+    const first = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'VOICE',
+      text: 'Khai báo hồ sơ vườn Vườn Nhà ở Hà Nội Ba Đình',
+    });
+    expect(first.assistantQuestion).toMatch(/Diện tích khu vườn/i);
+    extractMock.mockResolvedValueOnce({ items: [], ...modelMeta });
+    const second = await capture.submitTurn(actor, session.sessionId, {
+      modality: 'VOICE',
+      text: 'khoảng hai mươi.',
+    });
+    expect(second.assistantQuestion).not.toMatch(/Diện tích khu vườn/i);
+    expect(second.drafts[0]?.payload.areaM2).toBe(20);
+  });
 });

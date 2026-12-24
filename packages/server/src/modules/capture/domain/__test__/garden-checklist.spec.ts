@@ -108,4 +108,10 @@ describe('gardenChecklist', () => {
     });
     expect(gardenChecklist([herd], {})).toBeNull();
   });
+
+  it('không hỏi diện tích cả vườn khi chỉ dự định trồng một luống', () => {
+    expect(
+      gardenChecklist([CROP_A], { provinceCode: '01', communeCode: '00004' }),
+    ).toBeNull();
+  });
 });

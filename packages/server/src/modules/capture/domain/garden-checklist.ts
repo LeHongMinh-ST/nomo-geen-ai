@@ -77,7 +77,9 @@ function plannedStartDeferred(drafts: CaptureDraftInput[]): boolean {
 /**
  * Derives the seven garden-profile items from the open drafts, without
  * persisting anything. Returns null for sessions that are not declaring a
- * garden (for example a single-area edit on an existing farm).
+ * garden (for example a single-area edit on an existing farm). The answers live
+ * in the garden draft, so without one there is nothing to ask: a planned bed
+ * alone must not be asked for the size of the whole garden.
  */
 export function gardenChecklist(
   drafts: CaptureDraftInput[],
@@ -94,11 +96,11 @@ export function gardenChecklist(
     const domain = String(draft.payload.domain ?? 'CROP').toUpperCase();
     return domain !== 'LIVESTOCK' && domain !== 'AQUA';
   });
-  const hasChecklist =
-    (farmDraft?.operation === 'CREATE' &&
-      farmDraft.payload.intent === 'declare_farm_profile') ||
-    plannedCrops;
-  if (!hasChecklist) return null;
+  if (!farmDraft) return null;
+  const declaresFarm =
+    farmDraft.operation === 'CREATE' &&
+    farmDraft.payload.intent === 'declare_farm_profile';
+  if (!declaresFarm && !plannedCrops) return null;
 
   const units = drafts.filter(
     (draft) =>
@@ -109,14 +111,14 @@ export function gardenChecklist(
     ? (existingFarm.crops as unknown[]).filter((item) => nonEmpty(item))
     : [];
   const farmHas = (field: string): boolean => {
-    const value = farmDraft?.payload[field];
+    const value = farmDraft.payload[field];
     if (nonEmpty(value)) return true;
     const saved = existingFarm?.[field];
     return nonEmpty(saved);
   };
   const hasLocation =
-    (nonEmpty(farmDraft?.payload.provinceCode) &&
-      nonEmpty(farmDraft?.payload.communeCode)) ||
+    (nonEmpty(farmDraft.payload.provinceCode) &&
+      nonEmpty(farmDraft.payload.communeCode)) ||
     (nonEmpty(existingFarm?.provinceCode) &&
       nonEmpty(existingFarm?.communeCode));
 
@@ -140,7 +142,7 @@ export function gardenChecklist(
 
   const plannedRequired =
     plannedCrops ||
-    farmDraft?.missingRequired?.includes('plannedStart') === true;
+    farmDraft.missingRequired?.includes('plannedStart') === true;
   const plannedComplete =
     farmHas('expectedStartAt') ||
     units.some((draft) => nonEmpty(draft.payload.startDate)) ||

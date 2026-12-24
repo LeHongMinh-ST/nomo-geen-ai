@@ -147,7 +147,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'propose_planting',
     kind: 'PROPOSE',
     description:
-      'Đề xuất ghi dự định trồng/gieo cây mới hoặc nuôi con mới theo lời người dùng. Không dùng cho việc chăm sóc đã làm.',
+      'Đề xuất ghi cây mới trồng/gieo hoặc con mới nuôi theo lời người dùng, dù vừa làm xong hay mới dự định. Không dùng cho việc chăm sóc đã làm.',
     args: { speciesText: nullText },
   }),
   tool({
@@ -541,6 +541,8 @@ function mapSlots(
     case 'propose_planting': {
       const species = support(args.speciesText);
       return {
+        // The sentence has the last word: guardPlannedCrops drops this when it
+        // says the planting is done.
         planned: true,
         ...(species ? { speciesLabel: species } : {}),
       };

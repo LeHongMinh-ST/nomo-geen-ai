@@ -8,7 +8,11 @@ import {
 } from '../../../shared/text/text.util.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import { matchSpecies } from '../../knowledge/domain/species-matcher.js';
-import { declaresGarden, isPlantingPlan } from './planned-crop.js';
+import {
+  declaresGarden,
+  isPlantingPlan,
+  reportsPlanted,
+} from './planned-crop.js';
 
 const CATALOG = SPECIES_SEED.map((species) => ({
   ...species,
@@ -196,9 +200,31 @@ function guardPlannedCropItems(
   };
 }
 
+/**
+ * "Tôi vừa trồng một luống cải" is planted, whatever the model or the planting
+ * tool says; as a plan it would lose its diary entry.
+ */
+function guardPlantedCrops(
+  text: string,
+  result: IntentExtractionResult,
+): IntentExtractionResult {
+  if (!reportsPlanted(text)) return result;
+  return {
+    ...result,
+    items: result.items.map((item) => {
+      if (item.intent !== 'create_crop_planting') return item;
+      const { planned: _, ...slots } = item.slots;
+      return { ...item, slots };
+    }),
+  };
+}
+
 export function guardPlannedCrops(
   text: string,
   result: IntentExtractionResult,
 ): IntentExtractionResult {
-  return guardAnimalProduction(text, guardPlannedCropItems(text, result));
+  return guardPlantedCrops(
+    text,
+    guardAnimalProduction(text, guardPlannedCropItems(text, result)),
+  );
 }

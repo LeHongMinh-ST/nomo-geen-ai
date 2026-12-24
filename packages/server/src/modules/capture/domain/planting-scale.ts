@@ -148,6 +148,15 @@ export const BARE_NUMBER = new RegExp(
   `^(?:(?:da|vang|khoang|chung|tam|co|chac|la|do) )*${VI_NUMBER_TOKEN_SOURCE}(?: (?:thoi|a|nhe|nha))*$`,
 );
 
+/** "Khoảng 20" or "20 mét", right after being asked for an area. */
+export function withAreaUnit(text: string): string {
+  const number = text
+    .trim()
+    .replace(/[.!,;]+$/, '')
+    .replace(/\s*(?:mét|met|m)$/iu, '');
+  return BARE_NUMBER.test(normalizeText(number)) ? `${number} mét vuông` : text;
+}
+
 /**
  * The size a sentence gives for the planting being declared, and the drafts it
  * belongs to. Null when the sentence is about anything else: "cho 30 con gà ăn"
@@ -163,12 +172,8 @@ export function plantingScaleReply(
   const { site, unit, missing } = planting;
   let said = text.trim().replace(/[.!,;]+$/, '');
   if (asked && missing.length === 1) {
-    // "Khoảng 30", or "20 mét" for an area, right after being asked.
-    const area = missing[0] === 'areaM2';
-    const number = area ? said.replace(/\s*(?:mét|met|m)$/iu, '') : said;
-    if (BARE_NUMBER.test(normalizeText(number))) {
-      said = `${number} ${area ? 'mét vuông' : 'con'}`;
-    }
+    if (missing[0] === 'areaM2') said = withAreaUnit(said);
+    else if (BARE_NUMBER.test(normalizeText(said))) said = `${said} con`;
   }
   const area = parseAreaFromText(said);
   const count = parseCountFromText(said);

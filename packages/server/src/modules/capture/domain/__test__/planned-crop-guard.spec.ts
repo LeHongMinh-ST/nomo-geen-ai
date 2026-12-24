@@ -92,4 +92,41 @@ describe('guardPlannedCrops', () => {
       ]),
     );
   });
+
+  const fromPlantingTool = (text: string) =>
+    guardPlannedCrops(text, {
+      mode: 'LOG',
+      confidence: 1,
+      items: [
+        {
+          intent: 'create_crop_planting',
+          slots: { planned: true, speciesLabel: 'cải ngọt' },
+          confidence: 1,
+          rawQuote: text,
+        },
+      ],
+      modelVersion: 'test',
+      promptVersion: 'test',
+    }).items[0]?.slots.planned;
+
+  it.each([
+    'hôm nay tôi vừa trồng một luống rau cải ngọt hai mươi mét vuông.',
+    'Tôi đã gieo cải ngọt',
+    'Tôi trồng cải ngọt xong rồi',
+    'Hôm qua tôi trồng cải ngọt',
+    'toi vua trong mot luong cai ngot',
+    'Tôi mới thả ba mươi con gà',
+  ])('reads "%s" as already planted', (text) => {
+    expect(fromPlantingTool(text)).toBeUndefined();
+  });
+
+  it.each([
+    'Tôi muốn trồng một luống cải ngọt hai mươi mét vuông',
+    'Ngày mai tôi trồng cải ngọt',
+    'Tôi định trồng cải ngọt ở luống mới',
+    'Trồng cải ngọt ở luống mới',
+    'Tôi chưa trồng cải ngọt',
+  ])('keeps "%s" as a plan', (text) => {
+    expect(fromPlantingTool(text)).toBe(true);
+  });
 });

@@ -50,6 +50,7 @@ import { plannedStartFromText } from '../../domain/planned-crop.js';
 import {
   PLANTING_SCALE_SLOT,
   plantingScaleReply,
+  withAreaUnit,
 } from '../../domain/planting-scale.js';
 import {
   applyCareTaskChoice,
@@ -1084,7 +1085,7 @@ export class CaptureDraftBuilder {
         !missing.includes('profileUpdate') &&
         (await this.addToldProfileFacts(
           profileDraft,
-          text,
+          askedSlot === 'areaM2' ? withAreaUnit(text) : text,
           source,
           extractedItems,
           askedSlot,
