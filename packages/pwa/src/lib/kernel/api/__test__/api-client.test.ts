@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, toHouseholdProfile } from '../client';
 import { CSRF_COOKIE_NAME, clearCsrfToken, getCsrfToken } from '../csrf';
-import { ApiError, apiErrorFromBody } from '../errors';
+import { ApiError, apiErrorFromBody, toApiError } from '../errors';
 import { clearAccessToken, getAccessToken, setAccessToken } from '../token-store';
 import type {
 	AuthResponse,
@@ -640,5 +640,22 @@ describe('API client', () => {
 			goals: [],
 			sensitiveGroups: [],
 		});
+	});
+});
+
+describe('thông báo lỗi luôn là tiếng Việt', () => {
+	it.each([
+		[apiErrorFromBody({ code: 'SOME_NEW_CODE', message: 'Something broke' }, 500)],
+		[apiErrorFromBody({ code: 'X_CODE', message: ['name must be a string'] }, 400)],
+		[apiErrorFromBody({ code: 'X_CODE', message: 'Media phải có purpose CAPTURE_AUDIO' }, 400)],
+		[toApiError(new Error('Failed to decode audio'))],
+	])('%s', (error) => {
+		expect(error.message).toMatch(/[À-ỹ]/);
+		expect(error.message).not.toMatch(/broke|must be|CAPTURE_AUDIO|decode/);
+	});
+
+	it('giữ nguyên câu tiếng Việt của máy chủ', () => {
+		const error = apiErrorFromBody({ code: 'X_CODE', message: 'Gói đã hết hạn.' }, 409);
+		expect(error.message).toBe('Gói đã hết hạn.');
 	});
 });

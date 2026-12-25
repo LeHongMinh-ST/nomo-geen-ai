@@ -37,7 +37,6 @@ function speechResponse(url = '/api/v1/media-assets/media-1/content?expires=1&to
 			urlExpiresAt: '2026-12-17T12:00:00.000Z',
 		},
 		cached: false,
-		meta: {},
 	};
 }
 

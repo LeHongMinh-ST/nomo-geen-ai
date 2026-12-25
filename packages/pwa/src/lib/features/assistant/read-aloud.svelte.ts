@@ -1,5 +1,6 @@
 import type { SpeechTtsStatusResponse } from '#lib/kernel/api';
 import type { ApiClient } from '#lib/kernel/api/client';
+import { vietnameseOr } from '#lib/kernel/api/errors';
 import { isPlaybackBlocked, speechPlayer } from '#lib/kernel/audio/speech-player';
 import type { VoiceRegion } from '#lib/kernel/settings/app-settings';
 import { loadAppSettings } from '#lib/kernel/settings/app-settings';
@@ -389,9 +390,7 @@ export function createReadAloud(
 			if (index === 0) followed = '';
 			error = isPlaybackBlocked(cause)
 				? BLOCKED_ERROR
-				: cause instanceof Error && cause.message
-					? cause.message
-					: PLAYBACK_ERROR;
+				: vietnameseOr(cause instanceof Error && cause.message, PLAYBACK_ERROR);
 		};
 		reading.current = index;
 		const synthesis = clip(index);
@@ -467,7 +466,7 @@ export function createReadAloud(
 		} catch (cause) {
 			if (requestId !== requestSeq) return;
 			finish();
-			error = cause instanceof Error && cause.message ? cause.message : PLAYBACK_ERROR;
+			error = vietnameseOr(cause instanceof Error && cause.message, PLAYBACK_ERROR);
 		}
 	}
 

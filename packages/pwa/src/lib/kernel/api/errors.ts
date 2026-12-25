@@ -111,27 +111,25 @@ function statusMessage(status: number): string {
 	return 'Không xử lý được yêu cầu. Vui lòng thử lại.';
 }
 
+/**
+ * Text from the server or the browser is shown only when it is Vietnamese and
+ * carries no internal code; anything else becomes the fallback.
+ */
+export function vietnameseOr(text: unknown, fallback: string): string {
+	return typeof text === 'string' && /[À-ỹ]/.test(text) && !/\b[A-Z]+_[A-Z_]+\b/.test(text)
+		? text.trim()
+		: fallback;
+}
+
 function uiMessageFor(code: string | undefined, backendMessage: unknown, status = 0): string {
 	if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
 	// A missing code is usually a framework/proxy error (e.g. "Cannot POST ...").
 	// Never show its raw message to the user.
 	if (!code) return status > 0 ? statusMessage(status) : CODE_MESSAGES.VALIDATION_FAILED;
-	if (Array.isArray(backendMessage)) {
-		const joined = backendMessage
-			.filter((item): item is string => typeof item === 'string')
-			.join(' ');
-		if (joined) return joined;
-	}
-	// The server's catch-all for unexpected faults is English and says nothing useful.
-	if (
-		typeof backendMessage === 'string' &&
-		backendMessage.trim() &&
-		backendMessage !== 'Internal server error'
-	) {
-		return backendMessage;
-	}
-	if (status > 0) return statusMessage(status);
-	return CODE_MESSAGES.VALIDATION_FAILED;
+	return vietnameseOr(
+		Array.isArray(backendMessage) ? backendMessage.join(' ') : backendMessage,
+		status > 0 ? statusMessage(status) : CODE_MESSAGES.VALIDATION_FAILED,
+	);
 }
 
 /** Build an ApiError from the parsed backend envelope `{ code, message }`. */
@@ -157,7 +155,7 @@ export function toApiError(error: unknown): ApiError {
 		return new ApiError('NETWORK_ERROR', uiMessageFor('NETWORK_ERROR', undefined), 0);
 	}
 	if (error instanceof Error) {
-		return new ApiError('UNKNOWN_ERROR', error.message || uiMessageFor(undefined, undefined), 0);
+		return new ApiError('UNKNOWN_ERROR', vietnameseOr(error.message, statusMessage(0)), 0);
 	}
 	return new ApiError('UNKNOWN_ERROR', uiMessageFor(undefined, undefined), 0);
 }

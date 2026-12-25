@@ -158,12 +158,7 @@
 			<ul class="m-0 flex list-none flex-col gap-2 p-0">
 				{#each result.reasons as reason, index (reason.id ?? `${reason.code}-${index}`)}
 					<li class="rounded-block border border-card-border-soft bg-white p-3">
-						<div class="flex flex-wrap items-center gap-1.5">
-							<span class="rounded-md bg-surface-fill px-1.5 py-0.5 text-12 font-medium text-ink-2">
-								{reason.code}
-							</span>
-							<span class="text-14 font-medium text-ink">{reason.label}</span>
-						</div>
+						<span class="text-14 font-medium text-ink">{reason.label}</span>
 						{#if reason.remediation}
 							<p class="m-0 mt-1 type-caption text-green-700">
 								{safetyCopy.verdict.ruleRemediation} {reason.remediation}

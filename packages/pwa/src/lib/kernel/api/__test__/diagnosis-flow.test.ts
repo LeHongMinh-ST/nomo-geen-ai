@@ -28,7 +28,6 @@ const diagnosisCase = {
 	candidates: [],
 	disclaimer: 'Tham khảo',
 	disclaimerVersion: null,
-	modelVersion: null,
 	kbVersion: null,
 	policyVersion: null,
 	errorCode: null,

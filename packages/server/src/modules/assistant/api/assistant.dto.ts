@@ -127,12 +127,6 @@ export class AssistantAnswerDto implements AssistantAnswer {
   answerKind!: AssistantAnswer['answerKind'];
 
   @ApiPropertyOptional()
-  modelVersion?: string;
-
-  @ApiPropertyOptional()
-  promptVersion?: string;
-
-  @ApiPropertyOptional()
   kbVersion?: string;
 }
 

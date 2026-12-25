@@ -56,12 +56,11 @@
 	const criteriaMeta = $derived.by(() => {
 		if (!result) return null;
 		if (result.criteriaKey) {
-			return { key: result.criteriaKey, version: result.criteriaVersion };
+			return { version: result.criteriaVersion };
 		}
 		const ref = (result.evidenceRefs ?? []).find((item) => item.type === 'STANDARDS_CRITERIA');
 		if (!ref) return null;
 		return {
-			key: typeof ref.key === 'string' ? ref.key : undefined,
 			version: typeof ref.version === 'number' ? ref.version : undefined,
 		};
 	});
@@ -143,17 +142,21 @@
 		return item.description;
 	}
 
+	/** Only reasons with a Vietnamese wording are shown, never the code. */
+	function reasonLabels(codes: string[]): string[] {
+		const labels: Record<string, string> = copy.reasonLabels;
+		return [...new Set(codes.flatMap((code) => labels[code] ?? []))];
+	}
+
 	function formatEvidenceRef(ref: Record<string, unknown>): string {
 		const type = typeof ref.type === 'string' ? ref.type : '';
 		const label =
-			(copy.evidenceTypeLabels[type as keyof typeof copy.evidenceTypeLabels] ?? type) || 'Nguồn';
+			copy.evidenceTypeLabels[type as keyof typeof copy.evidenceTypeLabels] ?? 'Nguồn';
 		const parts: string[] = [];
 		if (typeof ref.id === 'string' && ref.id) {
 			parts.push(ref.id);
-		} else if (typeof ref.key === 'string' && ref.key) {
-			parts.push(
-				typeof ref.version === 'number' ? `${ref.key} v${ref.version}` : ref.key,
-			);
+		} else if (typeof ref.version === 'number') {
+			parts.push(`${copy.versionLabel} ${ref.version}`);
 		} else if (Array.isArray(ref.targetUseIds) && ref.targetUseIds.length > 0) {
 			parts.push(ref.targetUseIds.map(String).join(', '));
 		}
@@ -286,7 +289,7 @@
 								)}
 								onclick={() => (selectedRunId = run.id)}
 							>
-								{run.unitLabel} · {formatTime(run.checkedAt)} · {copy.verdictLabels[run.result.verdict] ?? run.result.verdict}
+								{run.unitLabel} · {formatTime(run.checkedAt)} · {copy.verdictLabels[run.result.verdict] ?? copy.unknown}
 							</button>
 						{/each}
 					</div>
@@ -297,26 +300,16 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<Badge tone={overall.tone} compact>{overall.label}</Badge>
 					<span class="type-caption text-ink-2">
-						{copy.verdictLabels[result.verdict] ?? result.verdict}
+						{copy.verdictLabels[result.verdict] ?? copy.unknown}
 					</span>
 				</div>
 				<p class="m-0 type-body text-ink">{overall.description}</p>
 				<span class="type-caption text-ink-2">
 					{selectedRun.unitLabel} · {copy.runAt} {formatTime(selectedRun.checkedAt)}
 				</span>
-				{#if criteriaMeta?.key}
+				{#if criteriaMeta?.version !== undefined}
 					<span class="type-caption text-ink-2">
-						{copy.criteriaLabel}: {criteriaMeta.key}
-						{#if criteriaMeta.version !== undefined}
-							· {copy.versionLabel} {criteriaMeta.version}
-						{/if}
-						· {copy.policyLabel} {result.policyVersion}
-						· {copy.rulePackLabel} {result.rulePackVersion}
-					</span>
-				{:else}
-					<span class="type-caption text-ink-2">
-						{copy.policyLabel} {result.policyVersion} · {copy.rulePackLabel}
-						{result.rulePackVersion}
+						{copy.criteriaLabel} {copy.versionLabel} {criteriaMeta.version}
 					</span>
 				{/if}
 				<DataCompletenessMeter
@@ -324,13 +317,13 @@
 					label={copy.completenessLabel}
 					hint={`${result.dataCompleteness}% dữ liệu cần thiết đã có.`}
 				/>
-				{#if result.reasonCodes.length > 0}
+				{#if reasonLabels(result.reasonCodes).length > 0}
 					<div class="flex flex-col gap-1">
 						<span class="type-caption font-medium text-ink-2">{copy.reasonCodesLabel}</span>
 						<ul class="m-0 flex list-none flex-wrap gap-1.5 p-0">
-							{#each result.reasonCodes as code (code)}
+							{#each reasonLabels(result.reasonCodes) as label (label)}
 								<li>
-									<Badge tone="neutral" compact showIcon={false}>{code}</Badge>
+									<Badge tone="neutral" compact showIcon={false}>{label}</Badge>
 								</li>
 							{/each}
 						</ul>
@@ -355,10 +348,7 @@
 								data-status={item.status}
 							>
 								<div class="flex items-start justify-between gap-2">
-									<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-										<span class="text-15 font-semibold text-ink">{item.title}</span>
-										<span class="type-caption text-ink-2">Mã: {item.key}</span>
-									</div>
+									<span class="min-w-0 flex-1 text-15 font-semibold text-ink">{item.title}</span>
 									<Badge tone={statusTone(item.status)} compact>{item.status}</Badge>
 								</div>
 								{#if item.description}
@@ -369,14 +359,14 @@
 										{copy.guidancePrefix} {hint}
 									</p>
 								{/if}
-								{#if item.reasonCodes.length > 0}
+								{#if reasonLabels(item.reasonCodes).length > 0}
 									<ul class="m-0 flex list-none flex-wrap gap-1.5 p-0">
-										{#each item.reasonCodes as code (code)}
+										{#each reasonLabels(item.reasonCodes) as label (label)}
 											<li>
 												<span
 													class="rounded-md bg-surface-fill px-1.5 py-0.5 text-12 font-medium text-ink-2"
 												>
-													{code}
+													{label}
 												</span>
 											</li>
 										{/each}

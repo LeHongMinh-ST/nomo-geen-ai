@@ -222,7 +222,7 @@ export function buildDraftEditTargets(
 			fieldLabel:
 				key === 'displayName' && draft.entityType === 'HOUSEHOLD_PROFILE'
 					? aiCenterCopy.draftEdit.householdName
-					: (FIELD_LABELS[key] ?? key),
+					: (FIELD_LABELS[key] ?? 'Thông tin khác'),
 			value: fieldValue(draft, key),
 			allowText: !(
 				options.length > 0 &&

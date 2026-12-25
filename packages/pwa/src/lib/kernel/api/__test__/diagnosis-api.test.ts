@@ -39,7 +39,6 @@ const diagnosisCase: DiagnosisCaseResponse = {
 	candidates: [],
 	disclaimer: 'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.',
 	disclaimerVersion: null,
-	modelVersion: null,
 	kbVersion: null,
 	policyVersion: null,
 	errorCode: null,

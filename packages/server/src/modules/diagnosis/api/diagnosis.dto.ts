@@ -176,9 +176,6 @@ export class DiagnosisCaseResponseDto {
   disclaimerVersion!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
-  modelVersion!: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
   kbVersion!: string | null;
 
   @ApiPropertyOptional({ nullable: true })

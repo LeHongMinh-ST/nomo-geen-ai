@@ -257,22 +257,15 @@ export interface CaptureCommitResponse {
 export interface SpeechTranscriptionResponse {
 	transcript: string;
 	confidence?: number;
-	meta?: Record<string, unknown>;
 	media?: Record<string, unknown>;
 }
 
 export interface SpeechAsrStatusResponse {
-	providerId: string;
-	providerKind: string;
 	localFallback: boolean;
-	modelVersion: string;
 }
 
 export interface SpeechTtsStatusResponse {
-	providerId: string;
-	providerKind: string;
 	localFallback: boolean;
-	modelVersion: string;
 	regionVoices?: {
 		bac?: string;
 		trung?: string;
@@ -636,7 +629,6 @@ export interface DiagnosisCaseResponse {
 	candidates: DiagnosisCandidateApi[];
 	disclaimer: string;
 	disclaimerVersion: string | null;
-	modelVersion: string | null;
 	kbVersion: string | null;
 	policyVersion: string | null;
 	errorCode: string | null;
@@ -724,8 +716,6 @@ export interface AskAdvisoryQuestionResponse {
 		text: string;
 		answerKind: AdvisoryAnswerKind;
 		citations: AdvisoryCitation[];
-		modelVersion: string;
-		promptVersion: string;
 		kbVersion: string;
 		quota?: QuotaState;
 	};
@@ -782,8 +772,6 @@ export interface AssistantAnswer {
 	text: string;
 	citations: unknown[];
 	answerKind: AssistantAnswerKind;
-	modelVersion?: string;
-	promptVersion?: string;
 	kbVersion?: string;
 	quota?: QuotaState;
 }
@@ -1318,7 +1306,6 @@ export interface SpeechSynthesisResponse {
 		urlExpiresAt: string;
 	};
 	cached: boolean;
-	meta: Record<string, unknown>;
 }
 
 type JsonResponse<T> = {

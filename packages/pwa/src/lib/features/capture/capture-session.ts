@@ -1,4 +1,4 @@
-import { ApiError } from '#lib/kernel/api/errors';
+import { ApiError, vietnameseOr } from '#lib/kernel/api/errors';
 import type {
 	CaptureDraft,
 	CaptureFieldProvenance,
@@ -158,15 +158,7 @@ function fieldKeyFromPath(path: string): string {
 
 function messageFrom(record: Record<string, unknown>, fallback: string): string {
 	const raw = record.message ?? record.constraints ?? record.error;
-	if (typeof raw === 'string' && raw.trim()) return raw.trim();
-	if (Array.isArray(raw)) {
-		const joined = raw
-			.filter((item): item is string => typeof item === 'string')
-			.join(' ')
-			.trim();
-		if (joined) return joined;
-	}
-	return fallback;
+	return vietnameseOr(Array.isArray(raw) ? raw.join(' ') : raw, fallback);
 }
 
 function parseSlotErrorItem(item: unknown, fallbackMessage: string): DraftSlotError | null {

@@ -106,7 +106,7 @@
 				</td>
 				<td data-label={copy.columns.status}>
 					<AdminStatusBadge
-						label={adminPlanStatusLabel[plan.status] ?? plan.status}
+						label={adminPlanStatusLabel[plan.status] ?? 'Chưa rõ'}
 						tone={planStatusTone(plan.status)}
 					/>
 				</td>

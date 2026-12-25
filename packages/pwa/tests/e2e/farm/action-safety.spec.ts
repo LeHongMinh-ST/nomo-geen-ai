@@ -25,7 +25,7 @@ test.describe('Kiểm tra trước hành động & an toàn thực phẩm', () =
 		await demo.getByRole('button', { name: 'Kiểm tra với AI' }).click();
 		await expect(demo.getByText('Mức A', { exact: true })).toBeVisible();
 		await expect(demo.getByText('Phù hợp', { exact: true }).first()).toBeVisible();
-		await expect(demo.getByText('BR-DC-07')).toBeVisible();
+		await expect(demo.getByText('BR-DC-07')).toHaveCount(0);
 		await expect(demo.getByText(/22\/12 07:30/).first()).toBeVisible();
 
 		await demo.getByRole('button', { name: 'Xác nhận & ghi nhật ký' }).click();
@@ -59,7 +59,7 @@ test.describe('Kiểm tra trước hành động & an toàn thực phẩm', () =
 
 		await expect(demo.getByText('Mức B', { exact: true })).toBeVisible();
 		await expect(demo.getByText('Cần cân nhắc', { exact: true })).toBeVisible();
-		await expect(demo.getByText('BR-DC-06')).toBeVisible();
+		await expect(demo.getByText('BR-DC-06')).toHaveCount(0);
 		await expect(demo.getByText(/nên phun sáng mai/)).toBeVisible();
 
 		await demo.getByRole('button', { name: 'Làm lại mẫu kiểm tra' }).click();

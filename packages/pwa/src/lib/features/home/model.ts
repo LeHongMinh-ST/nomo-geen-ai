@@ -224,7 +224,7 @@ function dateDisplayParts(value: string): { weekday: string; date: string } {
 
 export function weatherImpactSeverityLabel(severity: string): string {
 	const normalized = severity.trim().toUpperCase();
-	return weatherImpactSeverityLabels[normalized] ?? severity;
+	return weatherImpactSeverityLabels[normalized] ?? 'Chưa rõ';
 }
 
 function weatherImpactViews(response: WeatherCurrentResponse): {

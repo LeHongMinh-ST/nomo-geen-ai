@@ -159,8 +159,6 @@ export const diagnosisCopy = {
 	result: {
 		sourceTitle: 'Nguồn kết quả',
 		candidateSource: 'Nguồn',
-		versionsTitle: 'Phiên bản xử lý',
-		versionsEmpty: 'Chưa có thông tin phiên bản.',
 		disclaimerTitle: 'Lưu ý an toàn',
 		newPhoto: 'Chụp ảnh mới',
 		selectCandidate: 'Chọn kết quả này',

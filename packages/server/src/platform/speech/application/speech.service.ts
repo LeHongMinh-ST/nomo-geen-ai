@@ -55,10 +55,7 @@ export class SpeechService {
       (item) => item.id === route?.primary,
     );
     return {
-      providerId: provider?.id ?? 'unknown',
-      providerKind: provider?.kind ?? 'local',
       localFallback: provider?.kind === 'local',
-      modelVersion: provider?.asrModel ?? provider?.model ?? 'unknown',
     };
   }
 
@@ -73,10 +70,7 @@ export class SpeechService {
       nam: this.config.get<string>('AI_TTS_VOICE_NAM'),
     };
     return {
-      providerId: provider?.id ?? 'unknown',
-      providerKind: provider?.kind ?? 'local',
       localFallback: provider?.kind === 'local',
-      modelVersion: provider?.ttsModel ?? provider?.model ?? 'unknown',
       ...(Object.values(regionVoices).some(Boolean) ? { regionVoices } : {}),
     };
   }
@@ -171,7 +165,6 @@ export class SpeechService {
         return {
           audio: reused.audio,
           cached: true,
-          meta: cached.meta,
         };
       }
       this.cache.delete(cacheKey);
@@ -237,7 +230,6 @@ export class SpeechService {
         urlExpiresAt: signed.expiresAt,
       },
       cached: false,
-      meta,
     };
   }
 
@@ -277,11 +269,6 @@ export class SpeechService {
       ...(result.confidence !== undefined
         ? { confidence: result.confidence }
         : {}),
-      meta: {
-        ...(result.provider ? { provider: result.provider } : {}),
-        modelVersion: result.modelVersion,
-        promptVersion: result.promptVersion,
-      },
       media: {
         mediaId: asset.mediaId,
         purpose: asset.purpose,

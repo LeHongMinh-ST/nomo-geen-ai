@@ -28,7 +28,6 @@ export {
 } from './media';
 export {
 	candidateSourceLabel,
-	caseVersionSummary,
 	confidencePercent,
 	diagnosisCaseStatusLabel,
 	diagnosisFieldForDomain,

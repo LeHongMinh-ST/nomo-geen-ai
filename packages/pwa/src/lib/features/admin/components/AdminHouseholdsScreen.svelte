@@ -524,7 +524,7 @@
 						</td>
 						<td data-label={detailCopy.historyColumns.status}>
 							<AdminStatusBadge
-								label={adminSubscriptionStatusLabel[item.status] ?? item.status}
+								label={adminSubscriptionStatusLabel[item.status] ?? 'Chưa rõ'}
 								tone={subscriptionStatusTone(item.status)}
 							/>
 						</td>

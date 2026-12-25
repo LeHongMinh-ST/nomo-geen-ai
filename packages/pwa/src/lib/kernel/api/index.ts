@@ -16,7 +16,7 @@ export {
 	type DiagnosisSubmissionResult,
 	uploadAndCreateDiagnosisCase,
 } from './diagnosis-flow';
-export { ApiError, apiErrorMessage, toApiError } from './errors';
+export { ApiError, apiErrorMessage, toApiError, vietnameseOr } from './errors';
 export { clearAccessToken, getAccessToken, setAccessToken } from './token-store';
 export type {
 	AccountRole,

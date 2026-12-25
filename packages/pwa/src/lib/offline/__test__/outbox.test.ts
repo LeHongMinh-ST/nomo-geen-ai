@@ -65,7 +65,6 @@ function diagnosisCase(mediaId: string): DiagnosisCaseResponse {
 		candidates: [],
 		disclaimer: '',
 		disclaimerVersion: null,
-		modelVersion: null,
 		kbVersion: null,
 		policyVersion: null,
 		errorCode: null,

@@ -157,11 +157,7 @@ describe('SpeechService ASR', () => {
 
     expect(result.transcript).toBe('Hôm nay trồng 2 luống cải ngọt');
     expect(result.confidence).toBe(0.91);
-    expect(result.meta).toEqual({
-      provider: 'test-provider',
-      modelVersion: 'asr-model',
-      promptVersion: 'asr.v1',
-    });
+    expect(result).not.toHaveProperty('meta');
     expect(result.media.purpose).toBe('CAPTURE_AUDIO');
     expect(result.media.mime).toBe('audio/webm');
     expect(result.media.mediaId).toMatch(
@@ -380,11 +376,7 @@ describe('SpeechService TTS', () => {
       `/api/v1/media-assets/${first.audio.mediaId}/content?`,
     );
     expect(first.audio.urlExpiresAt).toBeTruthy();
-    expect(first.meta).toEqual({
-      provider: 'test-provider',
-      modelVersion: 'tts-model',
-      promptVersion: 'tts.v1',
-    });
+    expect(first).not.toHaveProperty('meta');
     expect(first.audio.ttlAt).toBeInstanceOf(Date);
     expect(second.cached).toBe(true);
     expect(second.audio.mediaId).toBe(first.audio.mediaId);

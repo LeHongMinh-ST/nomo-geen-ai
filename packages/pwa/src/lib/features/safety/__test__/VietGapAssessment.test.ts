@@ -128,9 +128,12 @@ describe('VietGapAssessment', () => {
 
 	it('chạy SafetyCheck STANDARDS cho unit đã chọn và render checklist, bằng chứng, version, completeness, disclaimer', async () => {
 		apiMock.evaluateSafetyCheck.mockResolvedValue(fullResult);
-		const { getByRole, getByText, getAllByText, findByText } = render(VietGapAssessment, {
-			props: { units },
-		});
+		const { container, getByRole, getByText, getAllByText, queryByText, findByText } = render(
+			VietGapAssessment,
+			{
+				props: { units },
+			},
+		);
 
 		const runButton = getByRole('button', { name: 'Đánh giá VietGAP nội bộ' });
 		await waitFor(() => expect(runButton.hasAttribute('disabled')).toBe(false));
@@ -151,12 +154,11 @@ describe('VietGapAssessment', () => {
 		expect(getAllByText('Đạt').length).toBeGreaterThan(0);
 		expect(getByText('Nhật ký: event-planting-1')).toBeTruthy();
 		expect(getAllByText('Kiểm tra an toàn: check-pre-action-1').length).toBeGreaterThan(0);
-		expect(getByText(/VIETGAP_INTERNAL/)).toBeTruthy();
-		expect(getByText(/phiên bản 1/)).toBeTruthy();
+		expect(queryByText(/VIETGAP_INTERNAL/)).toBeNull();
+		expect(getByText('Bộ tiêu chí phiên bản 1')).toBeTruthy();
 		expect(getByText('100%')).toBeTruthy();
-		expect(getByText('STANDARDS_ALL_PASSED')).toBeTruthy();
-		expect(getByText(/safety\.mvp1\.1/)).toBeTruthy();
-		expect(getByText(/safety-rules\.mvp1/)).toBeTruthy();
+		expect(getByText('Đạt tất cả tiêu chí')).toBeTruthy();
+		expect(container.textContent).not.toMatch(/[A-Z]+_[A-Z]+|mvp1/);
 		expect(getByText(/không phải chứng nhận VietGAP/)).toBeTruthy();
 		expect(getByRole('button', { name: 'Chạy lại đánh giá' })).toBeTruthy();
 	});
@@ -176,7 +178,7 @@ describe('VietGapAssessment', () => {
 		expect(queryByText('Tất cả tiêu chí đạt theo dữ liệu đã ghi')).toBeNull();
 		expect(getAllByText('Chưa đủ dữ liệu').length).toBeGreaterThan(0);
 		expect(getByText('Thiếu')).toBeTruthy();
-		expect(getByText('JOURNAL_EMPTY')).toBeTruthy();
+		expect(getByText('Nhật ký chưa có hoạt động nào')).toBeTruthy();
 		expect(getByText(/Gợi ý bổ sung: Ghi ít nhất một hoạt động vào nhật ký/)).toBeTruthy();
 		expect(getByText(/cửa sổ cách ly còn hiệu lực/)).toBeTruthy();
 		expect(getAllByText('Chưa có nguồn dẫn chứng.').length).toBeGreaterThan(0);

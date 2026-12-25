@@ -71,6 +71,27 @@ function detailsOf(exception: HttpException): unknown {
   return response.details;
 }
 
+/** Framework errors ("Cannot GET /x", "Unauthorized") are in English. */
+function isVietnamese(message: string | string[]): boolean {
+  return /[À-ỹ]/.test(String(message));
+}
+
+function statusMessage(status: number): string {
+  if (status === 401) return 'Phiên đăng nhập đã hết hạn. Bạn đăng nhập lại.';
+  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+  if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu.';
+  if (status === 413) return 'Tệp gửi lên quá lớn.';
+  if (status === 415) return 'Định dạng gửi lên không được hỗ trợ.';
+  if (status === 429) return 'Bạn thao tác quá nhanh. Bạn thử lại sau nhé.';
+  if (status >= 500) return 'Máy chủ đang gặp sự cố. Bạn thử lại sau nhé.';
+  return 'Yêu cầu không hợp lệ.';
+}
+
+/** AI errors written for the user; the others name the provider and model. */
+const PLAIN_AI_ERRORS = new Set(['AI_DAILY_LIMIT', 'AI_TTS_EMPTY']);
+const AI_ERROR_MESSAGE =
+  'Trợ lý đang bận hoặc gặp trục trặc. Bạn thử lại sau ít phút nhé.';
+
 /** The error envelope every endpoint returns; unexpected faults stay vague. */
 export function toErrorBody(
   exception: unknown,
@@ -78,14 +99,19 @@ export function toErrorBody(
   method = 'POST',
 ): ErrorBody {
   let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
-  let message: string | string[] = 'Internal server error';
+  let message: string | string[] = '';
   let code: string | undefined;
   let details: unknown;
   if (exception instanceof DomainError) {
     status = exception.httpStatus;
-    message = exception.message;
     code = exception.code;
-    details = exception.details;
+    if (code.startsWith('AI_') && !PLAIN_AI_ERRORS.has(code)) {
+      logger.warn(`${method} ${path} — ${code}: ${exception.message}`);
+      message = AI_ERROR_MESSAGE;
+    } else {
+      message = exception.message;
+      details = exception.details;
+    }
   } else if (exception instanceof HttpException) {
     status = exception.getStatus();
     message = messageOf(exception);
@@ -100,7 +126,7 @@ export function toErrorBody(
   return {
     statusCode: status,
     error: HttpStatus[status] ?? 'Error',
-    message,
+    message: isVietnamese(message) ? message : statusMessage(status),
     ...(code ? { code } : {}),
     ...(details !== undefined ? { details } : {}),
     path,

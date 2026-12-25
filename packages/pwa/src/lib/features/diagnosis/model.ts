@@ -102,17 +102,6 @@ export function candidateSourceLabel(candidate: DiagnosisCandidateApi): string {
 	return `${diagnosisCopy.result.candidateSource}: ${parts.join(' · ')}`;
 }
 
-/** Version metadata of the backend analysis run; never fabricated client-side. */
-export function caseVersionSummary(diagnosisCase: DiagnosisCaseResponse): string {
-	const parts: string[] = [];
-	if (diagnosisCase.modelVersion) parts.push(`Mô hình ${diagnosisCase.modelVersion}`);
-	if (diagnosisCase.kbVersion && diagnosisCase.kbVersion !== 'none') {
-		parts.push(`Tri thức ${diagnosisCase.kbVersion}`);
-	}
-	if (diagnosisCase.policyVersion) parts.push(`Chính sách ${diagnosisCase.policyVersion}`);
-	return parts.join(' · ');
-}
-
 export function sortedCandidates(diagnosisCase: DiagnosisCaseResponse): DiagnosisCandidateApi[] {
 	return [...diagnosisCase.candidates].sort(
 		(a, b) => a.rank - b.rank || b.confidence - a.confidence,
@@ -198,7 +187,7 @@ export function retakeViewForCase(diagnosisCase: DiagnosisCaseResponse): RetakeV
 export function qualityFlagLabels(quality: DiagnosisQualityApi | null): string[] {
 	const flags = quality?.flags ?? [];
 	const labels = diagnosisCopy.retake.flags as Record<string, string>;
-	return flags.map((flag) => labels[flag] ?? flag);
+	return flags.flatMap((flag) => labels[flag] ?? []);
 }
 
 export function failureMessageForCase(diagnosisCase: DiagnosisCaseResponse): string {

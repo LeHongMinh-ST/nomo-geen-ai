@@ -4,7 +4,6 @@
 	import { diagnosisCopy } from '../constants';
 	import {
 		candidateSourceLabel,
-		caseVersionSummary,
 		confidencePercent,
 		sortedCandidates,
 	} from '../model';
@@ -27,7 +26,6 @@
 
 	const copy = diagnosisCopy.result;
 	const candidates = $derived(sortedCandidates(diagnosisCase));
-	const versionSummary = $derived(caseVersionSummary(diagnosisCase));
 	const selectedCandidateId = $derived(diagnosisCase.selectedCandidateId ?? '');
 	const selectBusy = $derived(Boolean(selectingCandidateId));
 </script>
@@ -87,8 +85,4 @@
 			onAction={onRetrySelect}
 		/>
 	{/if}
-	<div class="rounded-block bg-surface-tint p-3">
-		<p class="m-0 type-caption font-semibold text-ink-2">{copy.versionsTitle}</p>
-		<p class="m-0 type-body text-ink">{versionSummary || copy.versionsEmpty}</p>
-	</div>
 </section>

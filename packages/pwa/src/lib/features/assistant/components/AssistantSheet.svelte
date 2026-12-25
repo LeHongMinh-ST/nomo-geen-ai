@@ -11,6 +11,7 @@
 		type AdvisoryConversationMessage,
 		type ApiClient,
 		api,
+		vietnameseOr,
 	} from '#lib/kernel/api';
 	import { cn } from '#lib/utils/cn';
 	import {
@@ -104,7 +105,7 @@
 	onDestroy(() => readAloud.stop());
 
 	function errorMessage(error: unknown, fallback: string): string {
-		return error instanceof Error && error.message ? error.message : fallback;
+		return vietnameseOr(error instanceof Error && error.message, fallback);
 	}
 
 	function choose(actionId: string): void {

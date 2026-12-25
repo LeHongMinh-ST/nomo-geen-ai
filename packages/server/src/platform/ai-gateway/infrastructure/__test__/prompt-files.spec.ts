@@ -37,6 +37,14 @@ describe('system prompt standard', () => {
     },
   );
 
+  it.each(['advisory', 'webAdvisory'] as const)(
+    '%s never tells which model is used',
+    (name) =>
+      expect(openAiSystemPrompts[name].text).toContain(
+        'không xác nhận hay phủ nhận tên mô hình',
+      ),
+  );
+
   it('plan uses the measured sections and leaves the output to the tool definitions', () => {
     const prompt = openAiSystemPrompts.plan.text;
     let previous = -1;

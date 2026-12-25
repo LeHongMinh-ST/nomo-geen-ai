@@ -118,7 +118,6 @@ function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCase
 		],
 		disclaimer: 'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.',
 		disclaimerVersion: 'mvp1.disclaimer.1',
-		modelVersion: 'vision-e2e',
 		kbVersion: 'profile-1@2',
 		policyVersion: 'confidence.mvp1.1',
 		errorCode: null,
@@ -249,7 +248,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 	});
 
-	it('polls GET /diagnosis/cases/:id until COMPLETED and renders candidates, confidence, source, versions and disclaimer', async () => {
+	it('polls GET /diagnosis/cases/:id until COMPLETED and renders candidates, confidence, source and disclaimer without internal versions', async () => {
 		apiMock.uploadMediaAsset.mockResolvedValue(mediaAsset);
 		const analyzing = makeCase({ status: 'ANALYZING', candidates: [], completedAt: null });
 		apiMock.createDiagnosisCase.mockResolvedValue(analyzing);
@@ -272,11 +271,7 @@ describe('DiagnosisScreen real backend flow', () => {
 		expect((await view.findAllByText('Sâu tơ')).length).toBeGreaterThan(0);
 		expect(await view.findByText('Đốm vòng')).toBeTruthy();
 		expect(await view.findByText('Nguồn: hồ sơ đã duyệt · phiên bản 2')).toBeTruthy();
-		expect(
-			await view.findByText(
-				'Mô hình vision-e2e · Tri thức profile-1@2 · Chính sách confidence.mvp1.1',
-			),
-		).toBeTruthy();
+		expect(view.queryByText(/profile-1@2|mvp1/)).toBeNull();
 		expect(
 			await view.findByText('Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.'),
 		).toBeTruthy();

@@ -79,7 +79,6 @@ export const aiCenterCopy = {
 	blocked: {
 		title: 'Không thể thực hiện',
 		fallback: 'Yêu cầu này chưa được hỗ trợ nên trợ lý không trả lời và chưa lưu gì.',
-		reasonCode: (code: string) => `Mã lý do: ${code}`,
 		reasons: {
 			PRESCRIPTION_NOT_ALLOWED: 'Không hỗ trợ kê liều, phác đồ hoặc hướng dẫn dùng thuốc/hóa chất.',
 			SAFETY_VERDICT_C: 'Kết quả kiểm tra an toàn không cho phép thực hiện hành động này.',

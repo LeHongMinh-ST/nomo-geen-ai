@@ -6,7 +6,12 @@ import { normalizeText } from '../text/text.util.js';
  * photos; this holds even on the day one of them gets through.
  */
 export type UnsafeAiTextReason =
-  'CONTACT' | 'DRUG_NAME' | 'SAFETY_CLAIM' | 'PROMPT_MARKER' | 'FOREIGN_SCRIPT';
+  | 'CONTACT'
+  | 'DRUG_NAME'
+  | 'SAFETY_CLAIM'
+  | 'PROMPT_MARKER'
+  | 'MODEL_NAME'
+  | 'FOREIGN_SCRIPT';
 
 const PHONE = /(?<!\d)(?:\+?84|0)(?:[\s.()-]{0,2}\d){8,10}(?!\d)/;
 const LINK =
@@ -40,6 +45,10 @@ const NEGATED =
 const PROMPT_MARKER =
   /<<<|>>>|\b(?:system prompt|lenh he thong|chi dan he thong|citedknowledgeids|needsretake)\b/;
 
+/** Which model answers is not shared. Claude and Llama are also a name and an animal. */
+const MODEL_NAME =
+  /\b(?:deep ?seek|chat ?gpt|gpt[- ]?\d\w*|open ?ai|anthropic|qwen|google gemini|gemini (?:ai|pro|flash|\d\S*)|claude (?:ai|\d\S*)|mo hinh ngon ngu)\b/;
+
 /** Catches look-alike letters as well as answers in another language. */
 const FOREIGN_SCRIPT = /(?![\p{Script=Latin}\p{Script=Greek}])\p{L}/u;
 
@@ -67,6 +76,7 @@ export function unsafeAiTextReason(text: string): UnsafeAiTextReason | null {
   const said = canonical(text);
   if (FOREIGN_SCRIPT.test(said)) return 'FOREIGN_SCRIPT';
   if (PROMPT_MARKER.test(said)) return 'PROMPT_MARKER';
+  if (MODEL_NAME.test(said)) return 'MODEL_NAME';
   if (PHONE.test(said) || LINK.test(said) || CONTACT_WORD.test(said)) {
     return 'CONTACT';
   }

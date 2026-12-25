@@ -64,7 +64,7 @@ describe('PreHarvestCheckFlow', () => {
 	it('Cần chú ý: tách người lớn/trẻ nhỏ, completeness, disclaimer và CTA hái/nhắc ngày', async () => {
 		const onHarvestForAdults = vi.fn();
 		const onRemindSafeDate = vi.fn();
-		const { getByText, getByRole } = render(PreHarvestCheckFlow, {
+		const { getByText, queryByText, getByRole } = render(PreHarvestCheckFlow, {
 			props: { result: cautionResult, onHarvestForAdults, onRemindSafeDate },
 		});
 		expect(getByText('Cần chú ý')).toBeTruthy();
@@ -72,7 +72,7 @@ describe('PreHarvestCheckFlow', () => {
 		expect(getByText('Người lớn dùng được từ 15/12')).toBeTruthy();
 		expect(getByText('Trẻ nhỏ dùng từ 17/12')).toBeTruthy();
 		expect(getByText('Nhật ký vụ này đầy đủ 80%')).toBeTruthy();
-		expect(getByText('BR-HV-06')).toBeTruthy();
+		expect(queryByText('BR-HV-06')).toBeNull();
 		expect(getByText(/không thay thế xét nghiệm dư lượng/)).toBeTruthy();
 
 		await fireEvent.click(getByRole('button', { name: 'Hái cho người lớn & ghi nhận' }));

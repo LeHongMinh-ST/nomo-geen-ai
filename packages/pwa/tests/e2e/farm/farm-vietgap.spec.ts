@@ -216,7 +216,7 @@ test.describe('Đánh giá VietGAP nội bộ trên /farm (G-10)', () => {
 		await expect(block.getByText('Không còn thời gian cách ly hiệu lực')).toBeVisible();
 		await expect(block.getByText('Chưa đủ dữ liệu').first()).toBeVisible();
 		await expect(block.getByText(/Gợi ý bổ sung:/).first()).toBeVisible();
-		await expect(block.getByText(/VIETGAP_INTERNAL/)).toBeVisible();
+		await expect(block.getByText(/VIETGAP_INTERNAL/)).toHaveCount(0);
 		await expect(block.getByText(/không phải chứng nhận VietGAP/)).toBeVisible();
 		await expect(block.getByRole('button', { name: 'Chạy lại đánh giá' })).toBeVisible();
 
@@ -246,7 +246,7 @@ test.describe('Đánh giá VietGAP nội bộ trên /farm (G-10)', () => {
 		await expect(block.getByText('Tất cả tiêu chí đạt theo dữ liệu đã ghi')).toBeVisible();
 		await expect(block.getByText('Các lần đánh giá gần đây trong phiên')).toBeVisible();
 		await expect(block.getByText('100%', { exact: true })).toBeVisible();
-		await expect(block.getByText('STANDARDS_ALL_PASSED')).toBeVisible();
+		await expect(block.getByText('Đạt tất cả tiêu chí')).toBeVisible();
 		await expect(block.getByText(/không phải chứng nhận VietGAP/)).toBeVisible();
 
 		const otherApi = await playwrightRequest.newContext({ baseURL: API_BASE_URL });

@@ -21,6 +21,8 @@ describe('AssistantController contract', () => {
         text: 'Theo tri thức đã duyệt.',
         citations: [],
         answerKind: 'GROUNDED',
+        modelVersion: 'secret-model',
+        promptVersion: 'secret-prompt.v1',
       },
       policyVersion: 'assistant.mvp1.1',
     });
@@ -69,6 +71,16 @@ describe('AssistantController contract', () => {
       conversationId: 'conv-1',
       answer: { answerKind: 'GROUNDED' },
     });
+    const streamed = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assistant/messages',
+      headers: { accept: 'text/event-stream' },
+      payload: { text: 'Sâu tơ trên cải ngọt xử lý thế nào?' },
+    });
+    expect(streamed.body).toContain('"type":"done"');
+    for (const sent of [response.body, streamed.body]) {
+      expect(sent).not.toMatch(/secret-|modelVersion|promptVersion/);
+    }
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ householdId: 'hh-1' }),
       expect.objectContaining({

@@ -398,7 +398,7 @@ export function provenanceBadge(
 	const label =
 		productionProfileCopy.provenance[
 			entry.source as keyof typeof productionProfileCopy.provenance
-		] ?? entry.source;
+		] ?? 'Chưa rõ';
 	const tone: BadgeTone =
 		entry.source === 'photo_ocr' ? 'info' : entry.source === 'context' ? 'neutral' : 'neutral';
 	return { label, tone };
@@ -485,7 +485,7 @@ export function eventToLogEntry(
 		title:
 			productionProfileCopy.care.eventTitles[
 				event.eventType as keyof typeof productionProfileCopy.care.eventTitles
-			] ?? event.eventType,
+			] ?? 'Hoạt động khác',
 		// A day-only entry stores a placeholder hour the farmer never said.
 		occurredAtLabel:
 			event.timePrecision === 'DAY'
@@ -512,7 +512,7 @@ export function unitToProductionUnitData(
 	const statusLabel =
 		productionProfileCopy.care.seasonLabels[
 			unit.status as keyof typeof productionProfileCopy.care.seasonLabels
-		] ?? unit.status;
+		] ?? 'Chưa rõ';
 	const status: ProductionUnitData['status'] = unit.status === 'CLOSED' ? 'warning' : 'ok';
 	return {
 		id: unit.id,
@@ -647,7 +647,7 @@ export function healthStatusMeta(status: string): { label: string; tone: BadgeTo
 	const label =
 		productionProfileCopy.health.statusLabels[
 			status as keyof typeof productionProfileCopy.health.statusLabels
-		] ?? status;
+		] ?? 'Chưa rõ';
 	const tone: BadgeTone =
 		status === 'COMPLETED'
 			? 'safe'
@@ -665,7 +665,7 @@ export function healthRiskMeta(riskLevel: string): { label: string; tone: BadgeT
 	const label =
 		productionProfileCopy.health.riskLabels[
 			riskLevel as keyof typeof productionProfileCopy.health.riskLabels
-		] ?? riskLevel;
+		] ?? 'Chưa rõ';
 	const tone: BadgeTone =
 		riskLevel === 'HIGH'
 			? 'danger'
@@ -703,7 +703,7 @@ export function healthWarningLabel(code: string): string {
 	return (
 		productionProfileCopy.health.warningLabels[
 			code as keyof typeof productionProfileCopy.health.warningLabels
-		] ?? code
+		] ?? 'Có điểm cần theo dõi'
 	);
 }
 
@@ -711,7 +711,7 @@ export function healthFeedbackLabel(rating: string): string {
 	return (
 		productionProfileCopy.health.ratingLabels[
 			rating as keyof typeof productionProfileCopy.health.ratingLabels
-		] ?? rating
+		] ?? 'Chưa rõ'
 	);
 }
 
@@ -745,7 +745,7 @@ export function safetyVerdictLabel(status: { verdict: string } | null | undefine
 	return (
 		productionProfileCopy.safety.verdictLabels[
 			status.verdict as keyof typeof productionProfileCopy.safety.verdictLabels
-		] ?? status.verdict
+		] ?? 'Chưa rõ'
 	);
 }
 

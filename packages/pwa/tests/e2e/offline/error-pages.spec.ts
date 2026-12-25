@@ -9,7 +9,7 @@ test.describe('Trang lỗi 400, 404, 500', () => {
 		test(`${status} hiện đúng nội dung và về được Trang chủ`, async ({ page }) => {
 			await page.goto(url);
 			await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-			await expect(page.getByText(`Mã lỗi ${status}`)).toBeVisible();
+			await expect(page.getByText('Mã lỗi')).toHaveCount(0);
 			await expect(page.getByRole('link', { name: /Gọi hỗ trợ/ })).toHaveAttribute(
 				'href',
 				'tel:18006868',
@@ -59,7 +59,9 @@ test.describe('Trang lỗi 400, 404, 500', () => {
 		const reloaded = page.waitForEvent('load');
 		await page.getByRole('button', { name: 'Thử lại' }).click();
 		await reloaded;
-		await expect(page.getByText('Mã lỗi 500')).toBeVisible();
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'NomoGreen đang gặp trục trặc' }),
+		).toBeVisible();
 
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		expect(await drop.evaluate((path) => getComputedStyle(path).animationPlayState)).toBe('paused');

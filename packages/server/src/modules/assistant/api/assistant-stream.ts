@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { toErrorBody } from '../../../shared/errors/http-exception.filter.js';
+import { hideModel } from '../../../shared/http/hide-model.js';
 import type { AssistantResponse } from '../domain/assistant.types.js';
 
 /**
@@ -13,7 +14,8 @@ export function streamReply(
   const stream = new Readable({ read() {} });
   const send = (event: Record<string, unknown>) => {
     // The turn is still saved when the listener has gone.
-    if (!stream.destroyed) stream.push(`data: ${JSON.stringify(event)}\n\n`);
+    if (stream.destroyed) return;
+    stream.push(`data: ${JSON.stringify(event, hideModel)}\n\n`);
   };
   void run((text) => send({ type: 'partial', text }))
     .then((response) => send({ type: 'done', response }))

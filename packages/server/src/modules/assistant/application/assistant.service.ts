@@ -184,6 +184,7 @@ const CAPABILITIES =
 const SMALL_TALK: Record<SmallTalk, string> = {
   GREETING: `Chào bạn! ${CAPABILITIES}`,
   HELP: CAPABILITIES,
+  IDENTITY: `Mình là trợ lý AI của NomoGreen. Thông tin về mô hình và công nghệ bên trong thì mình không chia sẻ được. ${CAPABILITIES}`,
   THANKS: 'Không có gì. Cần hỏi hay ghi việc gì, bạn cứ nói với mình nhé.',
   REPEAT: `Mình chưa nói gì trong cuộc trò chuyện này. ${CAPABILITIES}`,
 };

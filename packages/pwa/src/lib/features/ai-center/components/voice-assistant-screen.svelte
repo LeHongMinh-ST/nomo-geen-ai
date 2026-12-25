@@ -1070,10 +1070,9 @@
 								title={aiCenterCopy.blocked.title}
 								description={blockedDescription(turn)}
 							/>
-							{#if turn.blockedReason}
+							{#if blockedReasonLabel(turn.blockedReason)}
 								<p style="margin:0;font-size:13px;color:#5F6F66;">
-									{blockedReasonLabel(turn.blockedReason) ??
-										aiCenterCopy.blocked.reasonCode(turn.blockedReason)}
+									{blockedReasonLabel(turn.blockedReason)}
 								</p>
 							{/if}
 							{@render listenButton(turn)}

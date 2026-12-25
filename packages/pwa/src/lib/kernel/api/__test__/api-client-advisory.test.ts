@@ -32,8 +32,6 @@ describe('API client advisory + speech', () => {
 							text: 'Trả lời',
 							answerKind: 'GROUNDED',
 							citations: [],
-							modelVersion: 'm',
-							promptVersion: 'p',
 							kbVersion: 'kb',
 						},
 					},
@@ -103,7 +101,6 @@ describe('API client advisory + speech', () => {
 						urlExpiresAt: '2026-12-17T11:00:00.000Z',
 					},
 					cached: false,
-					meta: { modelVersion: 'local-tts-v1' },
 				},
 				200,
 			);

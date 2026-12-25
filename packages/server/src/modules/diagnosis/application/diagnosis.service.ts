@@ -395,7 +395,6 @@ export class DiagnosisService {
       })),
       disclaimer: DISCLAIMER_TEXT,
       disclaimerVersion: diagnosisCase.disclaimerVersion,
-      modelVersion: diagnosisCase.modelVersion,
       kbVersion: diagnosisCase.kbVersion,
       policyVersion: diagnosisCase.policyVersion,
       errorCode: diagnosisCase.errorCode,

@@ -90,7 +90,6 @@
 		</div>
 
 		<footer>
-			<span>Mã lỗi {status}</span>
 			<a href={supportHotline.href}>
 				{@render line(
 					'M6.6 3H4.5A1.5 1.5 0 0 0 3 4.6C3.6 13.3 10.7 20.4 19.4 21a1.5 1.5 0 0 0 1.6-1.5v-3.2l-4.7-1.9-2 2.2a13 13 0 0 1-6.9-6.9l2.2-2z',

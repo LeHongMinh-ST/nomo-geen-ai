@@ -1,4 +1,7 @@
-import { hasQuestionCue } from '../../../shared/text/text.util.js';
+import {
+  hasQuestionCue,
+  normalizeText,
+} from '../../../shared/text/text.util.js';
 
 /**
  * Whole-sentence replies understood without the model. Every pattern must
@@ -8,7 +11,7 @@ import { hasQuestionCue } from '../../../shared/text/text.util.js';
  * them, and mistaking one for another would save what the user refused.
  */
 export type DraftCommand = 'CONFIRM' | 'CANCEL' | 'REJECT';
-export type SmallTalk = 'GREETING' | 'THANKS' | 'HELP' | 'REPEAT';
+export type SmallTalk = 'GREETING' | 'THANKS' | 'HELP' | 'REPEAT' | 'IDENTITY';
 
 const POLITE =
   'dạ|ạ|à|ơi|nhé|nha|nhá|nào|đi|rồi|thế|vậy|này|luôn|giúp|giùm|hộ|cho|tôi|mình|em|bạn|trợ lý|ai';
@@ -51,6 +54,31 @@ const REPEAT = whole(
   'hãy|làm ơn|câu vừa rồi|câu trả lời|câu đó|lần nữa|một lần nữa|được không|xem',
 );
 
+/** "Bạn dùng model gì?", "Có phải ChatGPT không?", "Ai tạo ra bạn?" */
+const SELF =
+  '(?:ban|tro ly|he thong|ung dung|app|chatbot|bot|nomo ?green)(?: (?:nay|ai))?';
+const MODEL =
+  '(?:model|mo hinh|cong nghe|nen tang|phien ban|llm|ai)(?: (?:ai|ngon ngu|lon|tri tue nhan tao))*';
+const USES =
+  '(?:(?:hien|dang|duoc|co) )*(?:dung|su dung|xai|chay|la|xay dung|phat trien)(?: (?:bang|tren|tu|con|loai))*';
+const VENDOR =
+  '(?:chat ?gpt|gpt(?: \\d\\w*)?|open ?ai|deep ?seek|gemini|claude|anthropic|qwen|grok|llama|copilot)';
+const TAIL = '(?: (?:vay|the|nhi|a|ha|day|do|nao|nhe|hien tai|hien nay))*';
+const MAKES = '(?:da )?(?:tao ra|lam ra|phat trien|viet ra|dao tao|xay dung)';
+const MAKER = '(?:ai|(?:cong ty|hang|ben|don vi) nao)';
+const IDENTITY = new RegExp(
+  `^(?:${[
+    `${SELF} la ai`,
+    `${SELF} ${USES} ${MODEL} (?:gi|nao|may)`,
+    `(?:${USES} )?(?:model|llm|mo hinh (?:ai|ngon ngu)(?: lon)?) (?:gi|nao)`,
+    `${MAKER} ${MAKES} ${SELF}`,
+    `${SELF} (?:do|duoc) ${MAKER} ${MAKES}`,
+    `${SELF} (?:do|duoc) ${MAKES} boi ${MAKER}`,
+    // Nothing but the assistant and AI brands: "bạn là DeepSeek hay GPT-4".
+    `(?:(?:${SELF}|${USES}|model|mo hinh|ai|api|cua|day|co|phai|that ra|hay|hoac) )*${VENDOR}(?: (?:${VENDOR}|hay|hoac|khong|phai|dung|cua))*`,
+  ].join('|')})${TAIL}$`,
+);
+
 function spoken(text: string): string {
   return text
     .normalize('NFC')
@@ -75,6 +103,10 @@ export function draftCommand(
 
 export function smallTalk(text: string): SmallTalk | null {
   const said = spoken(text);
+  // "mày" (you) and "máy" (a machine) read alike without accents.
+  if (IDENTITY.test(normalizeText(said.replace(/mày/g, 'bạn')))) {
+    return 'IDENTITY';
+  }
   if (REPEAT.test(said)) return 'REPEAT';
   if (HELP.test(said)) return 'HELP';
   if (THANKS.test(said)) return 'THANKS';

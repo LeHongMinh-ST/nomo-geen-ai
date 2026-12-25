@@ -148,7 +148,7 @@ describe('ActionCheckWizard', () => {
 	it('kết luận A hiển thị mức, lý do và cửa sổ an toàn; xác nhận ghi nhật ký', async () => {
 		const onConfirm = vi.fn();
 		const onSecondaryAction = vi.fn();
-		const { getByText, getByRole } = render(ActionCheckWizard, {
+		const { getByText, queryByText, getByRole } = render(ActionCheckWizard, {
 			props: {
 				step: 4,
 				actionValue: 'spray',
@@ -163,7 +163,7 @@ describe('ActionCheckWizard', () => {
 		expect(getByText('Phù hợp')).toBeTruthy();
 		expect(getByText('Mức A')).toBeTruthy();
 		expect(getByText(/phun đúng liều/)).toBeTruthy();
-		expect(getByText('BR-DC-07')).toBeTruthy();
+		expect(queryByText('BR-DC-07')).toBeNull();
 		expect(getByText(/Hướng khắc phục:/)).toBeTruthy();
 		expect(getByText(/22\/12 07:30/)).toBeTruthy();
 		expect(getByText(/AbaGreen 3\.6EC/)).toBeTruthy();
@@ -236,8 +236,8 @@ describe('ActionCheckWizard', () => {
 });
 
 describe('RuleCheckList', () => {
-	it('hiển thị mã lý do, hướng khắc phục và trạng thái rỗng/loading/lỗi', async () => {
-		const { getByText, rerender } = render(RuleCheckList, {
+	it('hiển thị lý do không kèm mã, hướng khắc phục và trạng thái rỗng/loading/lỗi', async () => {
+		const { getByText, queryByText, rerender } = render(RuleCheckList, {
 			props: {
 				items: [
 					{
@@ -250,7 +250,7 @@ describe('RuleCheckList', () => {
 				],
 			},
 		});
-		expect(getByText('BR-DC-06')).toBeTruthy();
+		expect(queryByText('BR-DC-06')).toBeNull();
 		expect(getByText('Dự báo mưa trong 24h')).toBeTruthy();
 		expect(getByText(/Lùi sang sáng 18\/12\./)).toBeTruthy();
 

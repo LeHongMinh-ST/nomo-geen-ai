@@ -67,7 +67,7 @@
 		const status =
 			productionProfileCopy.care.seasonLabels[
 				unit.status as keyof typeof productionProfileCopy.care.seasonLabels
-			] ?? unit.status;
+			] ?? '';
 		const age = unit.status === 'ACTIVE' ? unitAgeDays(unit.startDate, now) : null;
 		return [
 			unit.variety ? copy.variety(unit.variety) : '',
@@ -95,7 +95,7 @@
 	function farmStatusLabel(): string {
 		if (!farm) return copy.notUpdated;
 		return (
-			copy.statusLabels[farm.status as keyof typeof copy.statusLabels] ?? farm.status
+			copy.statusLabels[farm.status as keyof typeof copy.statusLabels] ?? copy.notUpdated
 		);
 	}
 </script>

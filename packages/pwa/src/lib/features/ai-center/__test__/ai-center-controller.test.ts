@@ -338,6 +338,10 @@ describe('AI Center controller', () => {
 		expect(turn?.answer?.sources).toBeUndefined();
 	});
 
+	it('không có câu tiếng Việt cho mã lý do thì không hiện gì thay vì hiện mã', () => {
+		expect(blockedReasonLabel('UNSUPPORTED')).toBeUndefined();
+	});
+
 	it('maps BLOCKED without answer text to a friendly message instead of the raw code', () => {
 		const known = turnFromAssistantResponse({
 			kind: 'BLOCKED',

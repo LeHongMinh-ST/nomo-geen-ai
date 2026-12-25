@@ -65,12 +65,7 @@
 						<Icon name={style.icon} size={14} strokeWidth={2.5} />
 					</span>
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<div class="flex flex-wrap items-center gap-1.5">
-							<span class="rounded-md bg-surface-fill px-1.5 py-0.5 text-12 font-medium text-ink-2">
-								{item.code}
-							</span>
-							<span class="text-15 font-medium text-ink">{item.label}</span>
-						</div>
+						<span class="text-15 font-medium text-ink">{item.label}</span>
 						{#if item.detail}
 							<p class="m-0 type-caption text-ink-2">{item.detail}</p>
 						{/if}

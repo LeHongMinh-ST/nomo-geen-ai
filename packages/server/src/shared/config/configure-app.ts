@@ -7,6 +7,7 @@ import {
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { HttpExceptionFilter } from '../errors/http-exception.filter.js';
+import { hideModel } from '../http/hide-model.js';
 
 function flattenValidationErrors(
   errors: ValidationError[],
@@ -60,6 +61,10 @@ function acceptEmptyBodies(app: NestFastifyApplication): void {
 
 export function configureApp(app: NestFastifyApplication): void {
   acceptEmptyBodies(app);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .setReplySerializer((payload) => JSON.stringify(payload, hideModel));
   app.setGlobalPrefix('api/v1', {
     exclude: ['health', 'health/ready'],
   });

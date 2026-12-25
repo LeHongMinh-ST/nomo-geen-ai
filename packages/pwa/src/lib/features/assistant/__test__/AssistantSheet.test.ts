@@ -282,7 +282,6 @@ describe('AssistantSheet', () => {
 				urlExpiresAt: '2026-12-17T12:00:00.000Z',
 			},
 			cached: false,
-			meta: {},
 		});
 		const client = {
 			listAdvisoryConversations: vi.fn().mockResolvedValue([detail.conversation]),

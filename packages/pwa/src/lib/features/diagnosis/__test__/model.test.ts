@@ -49,7 +49,6 @@ function makeCase(overrides: Partial<DiagnosisCaseResponse> = {}): DiagnosisCase
 		],
 		disclaimer: 'Kết quả từ AI mang tính tham khảo. Đọc kỹ nhãn thuốc trước khi dùng.',
 		disclaimerVersion: 'mvp1.disclaimer.1',
-		modelVersion: 'vision-v1',
 		kbVersion: 'profile-1@2|profile-2@1',
 		policyVersion: 'confidence.mvp1.1',
 		errorCode: null,

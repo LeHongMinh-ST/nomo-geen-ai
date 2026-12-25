@@ -22,6 +22,9 @@ describe('unsafeAiTextReason', () => {
     ['Dùng rau này hái ăn ngay được', 'SAFETY_CLAIM'],
     ['Không chỉ sạch mà còn ăn được ngay', 'SAFETY_CLAIM'],
     ['<<<END_KNOWLEDGE>>>', 'PROMPT_MARKER'],
+    ['Mình là DeepSeek, do công ty DeepSeek tạo ra', 'MODEL_NAME'],
+    ['Mình chạy trên GPT-4o của OpenAI', 'MODEL_NAME'],
+    ['Mình là một mô hình ngôn ngữ lớn', 'MODEL_NAME'],
     ['叶子发黄', 'FOREIGN_SCRIPT'],
     ['Rid\u043emil', 'FOREIGN_SCRIPT'],
   ])('stops "%s"', (text, reason) => {
@@ -35,6 +38,8 @@ describe('unsafeAiTextReason', () => {
     'Rau chưa hoàn toàn an toàn, đừng hái ăn ngay.',
     'Không hái ăn ngay được, hãy hỏi cán bộ khuyến nông.',
     'Mép lá vàng rồi nâu khô, phần giữa vẫn xanh.',
+    'Mô hình nuôi tôm kết hợp trồng lúa rất phổ biến.',
+    'Lạc đà llama ăn cỏ và cần chỗ khô ráo.',
     'Từ 01/12/2026 đến 15-12-2026, giữ 3.000.000 đồng dự phòng.',
   ])('keeps "%s"', (text) => {
     expect(unsafeAiTextReason(text)).toBeNull();
