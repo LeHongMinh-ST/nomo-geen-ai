@@ -22,7 +22,11 @@ describe('Advisory policy', () => {
     expect(
       classifyQuestion('Tôi đã bón phân hôm qua, khi nào thu hoạch được?'),
     ).toBe('SAFETY_CHECK');
-    expect(classifyQuestion('Bón phân loại nào cho cải?')).toBe('SAFETY');
+    // The kind of fertilizer may come from an article, its dose may not.
+    expect(classifyQuestion('Bón phân loại nào cho cải?')).toBe('QUESTION');
+    expect(classifyQuestion('Bón phân loại nào, mấy ký cho cải?')).toBe(
+      'SAFETY',
+    );
     expect(classifyQuestion('Thuốc gì trị sâu tơ?')).toBe('SAFETY');
   });
 

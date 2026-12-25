@@ -25,6 +25,7 @@ import {
 import {
   chemicalUseSignals,
   UNSAVED_SPRAY_ANSWER,
+  withoutFertilizerDoses,
 } from '../../../shared/safety/safety-text.js';
 import {
   hasExplicitWeatherPhrase,
@@ -927,7 +928,10 @@ export class AdvisoryService {
           kbVersion,
         },
       );
-      const text = answer.conclusion.trim();
+      const text = withoutFertilizerDoses(
+        input.question,
+        answer.conclusion.trim(),
+      );
       if (!text) return null;
       if (isScopeRefusalText(text)) {
         return {

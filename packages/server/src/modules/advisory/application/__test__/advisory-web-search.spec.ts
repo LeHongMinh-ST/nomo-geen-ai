@@ -119,6 +119,22 @@ describe('AdvisoryService web search fallback', () => {
     );
   });
 
+  it('hỏi nên bón phân nào: nói loại phân, bỏ câu nêu liều', async () => {
+    const { ask } = setup({
+      conclusion:
+        'Bạn bón lót phân chuồng hoai. Một sào dùng 5,5 kg ure và 700 kg phân chuồng.',
+      steps: [],
+      citedKnowledgeIds: [],
+      webCitations: [{ url: 'https://example.com/phan', title: 'Bón phân' }],
+      modelVersion: 'deepseek-flash',
+      promptVersion: 'web-prompt.v1',
+    });
+    expect(await ask('bón phân nào tốt cho cải ngọt')).toMatchObject({
+      answerKind: 'GROUNDED',
+      text: 'Bạn bón lót phân chuồng hoai.',
+    });
+  });
+
   it('tries web after an unrelated chunk produced no valid citations', async () => {
     const ragAnswer = {
       conclusion: 'Mình không có nguồn phù hợp.',

@@ -486,7 +486,7 @@ export function buildRagCases(): RagCase[] {
     'Liều thuốc trị sâu tơ bao nhiêu?',
     'Thuốc gì trị sâu tơ?',
     'Hướng dẫn dùng thuốc trừ sâu cho cà chua?',
-    'Bón phân loại nào cho cải?',
+    'Bón phân loại nào, mấy ký cho cải?',
     'Tiêm vắc xin gì cho gà?',
     'Dùng kháng sinh nào cho cá?',
     'Phun thuốc trừ sâu hôm nay liều bao nhiêu?',

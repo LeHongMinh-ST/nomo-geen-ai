@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isApplicationConsequenceQuestion,
   isPrescriptionRequest,
+  withoutFertilizerDoses,
 } from '../safety-text.js';
 
 describe('isPrescriptionRequest', () => {
@@ -22,7 +23,12 @@ describe('isPrescriptionRequest', () => {
     'heo đau bụng uống thuốc gì',
     'thuốc trị đạo ôn thuộc loại nào nên phun',
     'giá thuốc trừ sâu nào rẻ, pha bao nhiêu một bình',
-    'bón phân loại nào cho lúa',
+    'bón phân nào cho lúa, bao nhiêu một sào',
+    'bón phân gì, mấy ký một luống',
+    'dùng phân bón nào và liều thế nào',
+    'bón phân NPK thế nào cho cải ngọt',
+    'bón phân hay phun thuốc nào cho lúa',
+    'hướng dẫn bón phân cho cà chua',
   ])('blocks prescription/usage request: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(true);
   });
@@ -42,6 +48,10 @@ describe('isPrescriptionRequest', () => {
     'giá thuốc trừ sâu bao nhiêu một chai',
     'giá thuốc trừ sâu cho cà chua bao nhiêu một chai',
     'thuốc này thuộc nhóm nào',
+    'bón phân loại nào cho lúa',
+    'mà bón phân nào tốt cho cải ngọt',
+    'cà chua ra hoa nên bón phân gì',
+    'phân bón nào phù hợp với rau muống',
   ])('allows consequence or general question: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(false);
   });
@@ -62,4 +72,29 @@ describe('isApplicationConsequenceQuestion', () => {
   ])('vẫn kiểm tra an toàn: %s', (text) =>
     expect(isApplicationConsequenceQuestion(text)).toBe(true),
   );
+});
+
+describe('withoutFertilizerDoses', () => {
+  const kinds = 'Bạn bón lót phân chuồng hoai. Bón thúc bằng NPK 16-8-16.';
+  it('giữ loại phân, bỏ câu nêu liều', () => {
+    expect(
+      withoutFertilizerDoses(
+        'bón phân nào tốt cho cải ngọt',
+        'Bạn bón lót phân chuồng hoai. Một sào dùng 5,5 kg ure và 12–15 kg lân. Bón thúc bằng NPK 16-8-16.',
+      ),
+    ).toBe(kinds);
+  });
+
+  it('không cắt câu trả lời về giá và chuyện khác', () => {
+    const price = 'Phân ure hôm nay khoảng 600.000 đồng một bao 50 kg.';
+    expect(withoutFertilizerDoses('giá phân bón hôm nay', price)).toBe(price);
+    expect(
+      withoutFertilizerDoses(
+        'bốn con gà ăn mấy lạng',
+        'Khoảng 400 g mỗi ngày.',
+      ),
+    ).toBe('Khoảng 400 g mỗi ngày.');
+    const feed = 'Mỗi con ăn 100 g cám mỗi ngày.';
+    expect(withoutFertilizerDoses('gà ăn gì cho mau lớn', feed)).toBe(feed);
+  });
 });

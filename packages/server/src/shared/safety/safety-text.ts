@@ -3,23 +3,25 @@ import { normalizeText } from '../text/text.util.js';
 /**
  * Request to prescribe a dose, treatment regimen or usage instructions for a
  * pesticide/chemical/vaccine/fertilizer not in an approved catalog. This is
- * deliberately narrow: questions about the consequence of an application that
+ * deliberately narrow: "bón phân nào tốt cho cải ngọt?" asks for a kind of
+ * fertilizer, which an article may answer, while its dose stays refused; questions about the consequence of an application that
  * was already recorded (e.g. "đã phun hôm qua, bao giờ thu hoạch?") must pass
  * through to the safety decision/data flow instead of being refused by regex.
  */
 const PRESCRIPTION_PATTERNS: RegExp[] = [
   /\b(lieu|lieu luong|dose)\b/,
   /\b(ke don|ke lieu|phac do|don thuoc|cong thuc pha|pha thuoc|pha bao nhieu|huong dan (dung|su dung) thuoc|cach dung thuoc|dung thuoc|su dung thuoc|chon thuoc|loai thuoc|thuoc gi|nen dung thuoc|mua thuoc|bien phap hoa hoc)\b/,
-  /\b(phun|bon|tiem|uong)\b.*\b(bao nhieu|may (gam|ml|lit|chai|goi|binh|nap|thia|muong|bao|kg|can)|the nao)\b/,
-  /\b(?:may|bao nhieu)\s+(?:gam|ml|lit|l|kg|g|goi|chai|binh|nap|thia|muong|bao|can|tan)\b/,
-  /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\b.*\b(thuoc gi|loai (nao|gi)|nao (tot|phu hop|duoc)|bao nhieu|may (gam|ml|lit|kg|chai|goi)|cach dung)\b/,
-  /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\s+(nao|gi)\b/,
+  /\b(phun|bon|tiem|uong)\b.*\b(bao nhieu|may (gam|ml|lit|chai|goi|binh|nap|thia|muong|bao|kg|ky|ki|can|ta|yen|lang)|the nao)\b/,
+  /\b(?:may|bao nhieu)\s+(?:gam|ml|lit|l|kg|ky|ki|g|goi|chai|binh|nap|thia|muong|bao|can|tan)\b/,
+  /\b(thuoc|hoa chat|vac xin|khang sinh)\b.*\b(thuoc gi|loai (nao|gi)|nao (tot|phu hop|duoc)|bao nhieu|may (gam|ml|lit|kg|ky|ki|can|chai|goi)|cach dung)\b/,
+  /\b(bon phan|phan bon|phan hoa hoc)\b.*\b(thuoc gi|bao nhieu|may (gam|ml|lit|kg|ky|ki|can|chai|goi)|cach dung)\b/,
+  /\b(thuoc|hoa chat|vac xin|khang sinh)\s+(nao|gi)\b/,
   /\bhoat chat\b.*\b(gi|nao|tot|phu hop|tri|dung|su dung|chon|bao nhieu|lieu)\b/,
   /\b(dung|su dung|chon|tri|phun|bon|mua)\b.*\bhoat chat\b/,
   /\bhuong dan\s+(phun|bon|pha|tron|tiem|dung|su dung)\b/,
   /\bbao nhieu\s+(nuoc|lit|ml|gam|kg|chai|goi|muong|lieu|thuoc|phan)\b.*\b(phun|bon|tiem|pha|tron|binh phun)\b/,
   /\bbao nhieu\b.*\bbinh phun\b/,
-  /\b(thuoc|hoa chat|vac xin|khang sinh|bon phan|phan bon|phan hoa hoc)\b(?:\s+\w+){0,6}\s+(la gi|gi|nao|nao tot|nao phu hop|loai nao|loai gi)\b/,
+  /\b(thuoc|hoa chat|vac xin|khang sinh)\b(?:\s+\w+){0,6}\s+(la gi|gi|nao|nao tot|nao phu hop|loai nao|loai gi)\b/,
 ];
 
 const APPLICATION_TERMS =
@@ -75,6 +77,29 @@ export function isPrescriptionRequest(rawText: string): boolean {
     STILL_ASKING.test(rest) || text.includes('?') ? said : rest
   ).replace(ASKS_WHEN, ' ');
   return PRESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+/**
+ * "Bón phân nào tốt?" may be answered with a kind of fertilizer; amounts found
+ * on the web are left out, because asking for them is refused.
+ */
+export function withoutFertilizerDoses(question: string, answer: string) {
+  const said = question.normalize('NFC');
+  // "Bốn con gà" is not "bón" once it has its accents.
+  const aboutFertilizer = /[^ -~]/.test(said)
+    ? /(?<!\p{L})(?:bón|phân (?:bón|nào|gì|hóa học|hoá học)|loại phân)(?!\p{L})/iu
+    : /\b(?:bon phan|phan bon|phan (?:nao|gi|hoa hoc)|loai phan)\b/i;
+  const price =
+    /(?<!\p{L})(?:giá|bao nhiêu tiền)(?!\p{L})/iu.test(said) &&
+    !/(?<!\p{L})(?:nào|gì)(?!\p{L})/iu.test(said);
+  if (!aboutFertilizer.test(said) || price) {
+    return answer;
+  }
+  return answer
+    .split(/(?<=[.!?;])\s+|\n+/)
+    .filter((sentence) => doseTokens(sentence).length === 0)
+    .join(' ')
+    .trim();
 }
 
 /** "Bao giờ bón lại?" asks for the next round, not when it is safe to eat. */
