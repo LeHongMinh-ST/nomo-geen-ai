@@ -45,7 +45,8 @@ export class PrismaAdvisoryRepository implements AdvisoryRepository {
   listMessages(conversationId: string) {
     return this.prisma.conversationMessage.findMany({
       where: { conversationId },
-      orderBy: { createdAt: 'asc' },
+      // A question and its answer are often saved within one millisecond.
+      orderBy: [{ createdAt: 'asc' }, { role: 'asc' }],
     });
   }
 
