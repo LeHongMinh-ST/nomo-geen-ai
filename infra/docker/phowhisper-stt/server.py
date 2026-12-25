@@ -6,6 +6,7 @@ import hmac
 import io
 import logging
 import os
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -16,6 +17,8 @@ import soundfile as sf
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 from faster_whisper import WhisperModel
+from faster_whisper.audio import pad_or_trim
+from faster_whisper.tokenizer import Tokenizer
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -32,6 +35,13 @@ API_KEY = os.getenv("PHO_WHISPER_API_KEY", "")
 MAX_AUDIO_BYTES = int(os.getenv("PHO_WHISPER_MAX_AUDIO_BYTES", str(8 * 1024 * 1024)))
 MAX_AUDIO_SECONDS = float(os.getenv("PHO_WHISPER_MAX_AUDIO_SECONDS", "120"))
 TARGET_SAMPLE_RATE = 16_000
+# Whisper pads every clip to 30 s, so a two-second sentence costs as much as a
+# long one. Short clips get a 15 s window instead (about 2.5x faster). Tighter
+# windows make the model repeat itself.
+SHORT_WINDOW_SECONDS = 15
+SHORT_CLIP_SECONDS = 10
+FRAMES_PER_SECOND = 100
+REPEATED_PHRASE = re.compile(r"\b(\w+(?: \w+){3,})\W+\1\b")
 
 model: Optional[WhisperModel] = None
 _infer_lock = threading.Lock()
@@ -131,6 +141,53 @@ def decode_audio(data: bytes) -> np.ndarray:
     return mono
 
 
+def transcribe_short(audio: np.ndarray, language: str) -> Optional[str]:
+    """Decode with the short window; None when the result cannot be trusted."""
+    duration = len(audio) / TARGET_SAMPLE_RATE
+    if duration > SHORT_CLIP_SECONDS:
+        return None
+    tokenizer = Tokenizer(
+        model.hf_tokenizer, True, task="transcribe", language=language
+    )
+    prompt = model.get_prompt(tokenizer, [], without_timestamps=True)
+    features = pad_or_trim(
+        model.feature_extractor(audio), SHORT_WINDOW_SECONDS * FRAMES_PER_SECOND
+    )
+    # More than anyone can say in that time: past it the model is looping.
+    max_tokens = int(15 + duration * 12)
+    tokens = (
+        model.model.generate(
+            model.encode(features),
+            [prompt],
+            beam_size=BEAM_SIZE,
+            # CTranslate2 only lets Whisper write half of max_length.
+            max_length=2 * max_tokens,
+            suppress_tokens=[-1],
+        )[0]
+        .sequences_ids[0]
+    )
+    text = tokenizer.decode(tokens).strip()
+    if len(tokens) >= max_tokens or REPEATED_PHRASE.search(text.lower()):
+        log.warning("short window looped duration=%.2fs, using 30s", duration)
+        return None
+    return text
+
+
+def transcribe_full(audio: np.ndarray, language: str) -> str:
+    segments, _info = model.transcribe(
+        audio,
+        language=language,
+        task="transcribe",
+        beam_size=BEAM_SIZE,
+        vad_filter=False,
+        condition_on_previous_text=False,
+        # PhoWhisper is not trained on timestamps; asking for them makes it
+        # loop or invent words after the sentence (up to 89 s on medium).
+        without_timestamps=True,
+    )
+    return "".join(segment.text for segment in segments).strip()
+
+
 @app.post("/v1/audio/transcriptions", response_model=None)
 async def transcriptions(
     file: UploadFile = File(...),
@@ -154,18 +211,9 @@ async def transcriptions(
     started = time.perf_counter()
     try:
         with _infer_lock:
-            segments, _info = model.transcribe(
-                audio,
-                language=lang,
-                task="transcribe",
-                beam_size=BEAM_SIZE,
-                vad_filter=False,
-                condition_on_previous_text=False,
-                # PhoWhisper is not trained on timestamps; asking for them makes it
-                # loop or invent words after the sentence (up to 89 s on medium).
-                without_timestamps=True,
-            )
-            text = "".join(segment.text for segment in segments).strip()
+            text = transcribe_short(audio, lang)
+            if text is None:
+                text = transcribe_full(audio, lang)
     except Exception as exc:
         log.exception(
             "transcription failed bytes=%d duration=%.2fs",
