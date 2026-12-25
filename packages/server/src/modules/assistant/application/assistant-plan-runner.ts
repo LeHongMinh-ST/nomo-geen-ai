@@ -9,10 +9,10 @@ import type { ContextSnapshot } from '../../../shared/context/context-snapshot.j
 import type { PrismaService } from '../../../shared/database/prisma.service.js';
 import { DomainError } from '../../../shared/errors/domain-error.js';
 import { UNSAVED_SPRAY_ANSWER } from '../../../shared/safety/safety-text.js';
-import { OUT_OF_SCOPE_ANSWER } from '../../../shared/scope/assistant-scope.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
+import { OUT_OF_SCOPE_ANSWER } from '../../advisory/domain/assistant-scope.js';
 import type { TurnCharge } from '../../billing/domain/quota.types.js';
 import {
   type PlannedSession,

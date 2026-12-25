@@ -1,4 +1,4 @@
-import { badRequest } from '../errors/domain-error.js';
+import { badRequest } from '../../../shared/errors/domain-error.js';
 
 /** A crop that is only planned may start later, but not years ahead. */
 export function assertPlannedStartDate(date: Date, now = new Date()): void {

@@ -11,8 +11,6 @@ import {
 } from '../../../platform/ai-gateway/domain/ai.tokens.js';
 import type { IntentMode } from '../../../platform/ai-gateway/domain/intent.js';
 import type { AuthenticatedActor } from '../../../shared/auth/auth.types.js';
-import type { ContextSnapshot } from '../../../shared/context/context-snapshot.js';
-import { hasUnsavedInputApplication } from '../../../shared/context/unsaved-input-application.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
@@ -26,11 +24,6 @@ import {
   isPrescriptionRequest,
   UNSAVED_SPRAY_ANSWER,
 } from '../../../shared/safety/safety-text.js';
-import {
-  ASSISTANT_SCOPE_POLICY_VERSION,
-  asksHumanMedicine,
-  OUT_OF_SCOPE_ANSWER,
-} from '../../../shared/scope/assistant-scope.js';
 import {
   asksHowTo,
   hasQuestionCue,
@@ -47,10 +40,11 @@ import {
   ADVISORY_REPOSITORY,
   type AdvisoryRepository,
 } from '../../advisory/domain/advisory.repository.js';
+import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
 import {
-  SAFETY_CONCLUSION_REFUSAL_ANSWER,
-  SAFETY_REFUSAL_ANSWER,
-} from '../../advisory/domain/advisory-policy.js';
+  ASSISTANT_SCOPE_POLICY_VERSION,
+  OUT_OF_SCOPE_ANSWER,
+} from '../../advisory/domain/assistant-scope.js';
 import { QuotaService } from '../../billing/application/quota.service.js';
 import {
   createTurnCharge,
@@ -93,6 +87,7 @@ import {
   type SessionContext,
   sessionTurns,
 } from '../domain/follow-up.js';
+import { asksHumanMedicine } from '../domain/human-medicine.js';
 import {
   draftCommand,
   type SmallTalk,
@@ -158,8 +153,17 @@ import {
   unitAskedAbout,
   unitLabel,
 } from './garden-check.js';
+import { harvestSafetyResult } from './harvest-safety-result.js';
 import { answerScheduleQuestion } from './schedule-question.js';
 import { SessionContextService } from './session-context.service.js';
+import {
+  advanceUseNow,
+  answerWithUseNowContext,
+  pendingUseNow,
+  USE_NOW_INTERRUPT_INTENTS,
+  USE_NOW_SKIP_OPTIONS,
+  type UseNowState,
+} from './use-now.js';
 
 type AnswerKindEnum = AnswerKind;
 
@@ -192,28 +196,12 @@ const GARDEN_PENDING_FIELDS: Record<string, true> = {
   baselineInputNote: true,
   purpose: true,
 };
-const USE_NOW_SKIP_OPTIONS = [{ value: 'tra_loi_luon', label: 'Trả lời luôn' }];
-const USE_NOW_INTERRUPT_INTENTS = new Set([
-  'safety_check',
-  'request_care_plan',
-  'onboarding_conversation',
-  'update_household_profile',
-  'declare_farm_profile',
-  'update_farm_profile',
-  'update_production_unit',
-  'reschedule_care_task',
-]);
-
-interface UseNowState {
-  originalQuestion: string;
-  answers: string[];
-  pendingQuestion: number;
-}
-
 @Injectable()
 export class AssistantService {
   private readonly planRunner: AssistantPlanRunner;
   private readonly history: AssistantConversationHistory;
+  private readonly advise = (request: AdvisoryRequest) =>
+    this.advisoryWithDraftReminder(request);
 
   constructor(
     @Inject(ADVISORY_REPOSITORY)
@@ -242,10 +230,15 @@ export class AssistantService {
       planner,
       capture,
       safety,
-      advisoryWithDraftReminder: (request) =>
-        this.advisoryWithDraftReminder(request),
+      advisoryWithDraftReminder: this.advise,
       harvestSafetyResult: (actor, question, unitId, siteId) =>
-        this.harvestSafetyResult(actor, question, unitId, siteId),
+        harvestSafetyResult(
+          { prisma, safety },
+          actor,
+          question,
+          unitId,
+          siteId,
+        ),
       clarifyPicker,
       planFlow: (route) => this.planFlow(route),
       captureFlow: (captureInput, snapshot, sessionId) =>
@@ -962,14 +955,14 @@ export class AssistantService {
           primaryIntent = 'safety_check';
           primaryMode = 'SAFETY_CHECK';
         }
-        const pendingUseNow = this.pendingUseNow(session);
+        const useNow = pendingUseNow(session);
         const useNowQuestion = input.choice
           ? { triggered: false, question: text }
           : stripUseNowTrigger(text);
         const skipUseNowContext =
           choiceValue === 'tra_loi_luon' || isUseNowSkipReply(text);
         if (
-          pendingUseNow &&
+          useNow &&
           !USE_NOW_INTERRUPT_INTENTS.has(primaryIntent) &&
           primaryMode !== 'SAFETY_CHECK' &&
           (skipUseNowContext || !hasQuestionCue(text))
@@ -977,11 +970,11 @@ export class AssistantService {
           primaryIntent = 'ask_question';
           primaryMode = 'ASK';
           const routed = skipUseNowContext
-            ? await this.answerWithUseNowContext({
+            ? await answerWithUseNowContext(this.advise, {
                 actor,
                 conversationId: conversation.id,
-                originalQuestion: pendingUseNow.originalQuestion,
-                answers: pendingUseNow.answers,
+                originalQuestion: useNow.originalQuestion,
+                answers: useNow.answers,
                 snapshot,
                 screenContext: input.screenContext,
                 captureSessionId: input.captureSessionId,
@@ -989,11 +982,11 @@ export class AssistantService {
                 requestedSiteId: built.requestedSiteId,
                 charge,
               })
-            : await this.advanceUseNow({
+            : await advanceUseNow(this.advise, {
                 actor,
                 conversationId: conversation.id,
                 text,
-                state: pendingUseNow,
+                state: useNow,
                 snapshot,
                 screenContext: input.screenContext,
                 captureSessionId: input.captureSessionId,
@@ -1020,7 +1013,7 @@ export class AssistantService {
             HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
           );
           if (mentionsSpecies(useNowQuestion.question) || questionLimit === 0) {
-            const routed = await this.answerWithUseNowContext({
+            const routed = await answerWithUseNowContext(this.advise, {
               actor,
               conversationId: conversation.id,
               originalQuestion: useNowQuestion.question,
@@ -1274,127 +1267,6 @@ export class AssistantService {
     return plan;
   }
 
-  /** One place for the pre-harvest conclusion and its unsaved-spray guard. */
-  private async harvestSafetyResult(
-    actor: AuthenticatedActor,
-    question: string,
-    unitId?: string,
-    siteId?: string,
-  ): Promise<RoutedAnswer> {
-    if (
-      await hasUnsavedInputApplication(this.prisma, actor.householdId, unitId)
-    ) {
-      return {
-        ...policyAnswer(UNSAVED_SPRAY_ANSWER, 'FALLBACK'),
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: 'safety:unsaved-application',
-      };
-    }
-    const evaluation = await this.safety.evaluatePreHarvest({
-      householdId: actor.householdId,
-      question,
-      unitId,
-      siteId,
-    });
-    const policyVersion = evaluation.policyVersion || 'safety.unknown.v1';
-    if (
-      evaluation.available &&
-      evaluation.dataCompleteness === 'COMPLETE' &&
-      evaluation.verdict &&
-      evaluation.verdict !== 'C' &&
-      evaluation.safeFrom
-    ) {
-      const remaining =
-        evaluation.remainingDays !== undefined
-          ? ` Còn khoảng ${evaluation.remainingDays} ngày.`
-          : '';
-      return {
-        core: {
-          kind: 'ANSWER',
-          policyVersion,
-          answer: {
-            text: `Theo dữ liệu đã ghi, có thể thu hoạch an toàn từ ${evaluation.safeFrom}.${remaining}`,
-            citations: evaluation.evidenceRefs.map((ref) => ({
-              source: 'safety_decision',
-              type: ref.type,
-              id: ref.id,
-            })),
-            answerKind: 'GROUNDED',
-            modelVersion: 'policy.v1',
-            promptVersion: 'assistant-safety.v1',
-            kbVersion: `safety:${policyVersion}`,
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: `safety:${policyVersion}`,
-      };
-    }
-    if (evaluation.verdict === 'C') {
-      return {
-        core: {
-          kind: 'BLOCKED',
-          blockedReason: 'SAFETY_VERDICT_C',
-          policyVersion,
-          answer: {
-            text:
-              evaluation.message ??
-              'Mình chưa thể nói là thu hoạch được. Bạn chờ hết thời gian cách ly nhé.',
-            citations: evaluation.evidenceRefs.map((ref) => ({
-              source: 'safety_decision',
-              type: ref.type,
-              id: ref.id,
-            })),
-            answerKind: 'REFUSED',
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: `safety:${policyVersion}`,
-      };
-    }
-    if (!evaluation.available) {
-      return {
-        core: {
-          kind: 'BLOCKED',
-          blockedReason: 'SAFETY_DECISION_UNAVAILABLE',
-          policyVersion,
-          answer: {
-            text: SAFETY_CONCLUSION_REFUSAL_ANSWER,
-            citations: [],
-            answerKind: 'FALLBACK',
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-safety.v1',
-        kbVersion: `safety:${policyVersion}`,
-      };
-    }
-    return {
-      core: {
-        kind: 'CLARIFY',
-        blockedReason: 'SAFETY_DATA_INCOMPLETE',
-        policyVersion,
-        clarification: {
-          question:
-            evaluation.message ??
-            'Mình chưa rõ tên sản phẩm và thời gian cách ly của lần dùng này. Bạn cho mình biết tên sản phẩm và ngày dùng nhé.',
-          options: [
-            {
-              value: 'record_application',
-              label: 'Ghi nhận sản phẩm/ngày phun',
-            },
-            { value: 'ask_safety', label: 'Hỏi cán bộ khuyến nông' },
-          ],
-        },
-      },
-      modelVersion: 'policy.v1',
-      promptVersion: 'assistant-safety.v1',
-      kbVersion: `safety:${policyVersion}`,
-    };
-  }
-
   private async route(input: RouteInput): Promise<RoutedAnswer> {
     const { actor, text, snapshot, primaryIntent, extraction } = input;
     const screen = input.screenContext;
@@ -1425,7 +1297,8 @@ export class AssistantService {
       if (!unit && !input.requestedSiteId && choices.length > 1) {
         return askWhichUnit({ kind: 'HARVEST', question: text }, choices);
       }
-      return this.harvestSafetyResult(
+      return harvestSafetyResult(
+        { prisma: this.prisma, safety: this.safety },
         actor,
         text,
         unit?.id ?? input.requestedUnitId,
@@ -1805,134 +1678,6 @@ export class AssistantService {
       kbVersion: 'none',
       ...about,
     };
-  }
-
-  private pendingUseNow({ messages }: SessionContext): UseNowState | null {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message?.role !== 'ASSISTANT') continue;
-      const metadata = asRecord(message.metadata);
-      const state = asRecord(metadata.useNow);
-      if (
-        typeof state.originalQuestion === 'string' &&
-        typeof state.pendingQuestion === 'number'
-      ) {
-        return {
-          originalQuestion: state.originalQuestion,
-          pendingQuestion: state.pendingQuestion,
-          answers: Array.isArray(state.answers)
-            ? state.answers.map((answer) => String(answer))
-            : [],
-        };
-      }
-      return null;
-    }
-    return null;
-  }
-
-  private async advanceUseNow(input: {
-    actor: AuthenticatedActor;
-    conversationId: string;
-    text: string;
-    state: UseNowState;
-    snapshot: ContextSnapshot;
-    screenContext?: AssistantScreenContext;
-    captureSessionId?: string;
-    requestedUnitId?: string;
-    requestedSiteId?: string;
-    charge?: TurnCharge;
-  }): Promise<{
-    core: CoreAnswer;
-    modelVersion: string;
-    promptVersion: string;
-    kbVersion: string;
-    useNowState?: UseNowState;
-  }> {
-    const answers = [...input.state.answers, input.text.trim()];
-    const questionLimit = Math.min(
-      HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.q_max,
-      HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions.length,
-    );
-    const nextQuestion = input.state.pendingQuestion + 1;
-    if (nextQuestion < questionLimit) {
-      return {
-        core: {
-          kind: 'CLARIFY',
-          policyVersion: ASSISTANT_POLICY_VERSION,
-          clarification: {
-            question:
-              HOUSEHOLD_PROFILE_USE_NOW_TEMPLATES.questions[nextQuestion] ?? '',
-            options: USE_NOW_SKIP_OPTIONS,
-          },
-        },
-        modelVersion: 'policy.v1',
-        promptVersion: 'assistant-use-now.v1',
-        kbVersion: 'none',
-        useNowState: {
-          originalQuestion: input.state.originalQuestion,
-          answers,
-          pendingQuestion: nextQuestion,
-        },
-      };
-    }
-    return this.answerWithUseNowContext({
-      actor: input.actor,
-      conversationId: input.conversationId,
-      originalQuestion: input.state.originalQuestion,
-      answers,
-      snapshot: input.snapshot,
-      screenContext: input.screenContext,
-      captureSessionId: input.captureSessionId,
-      requestedUnitId: input.requestedUnitId,
-      requestedSiteId: input.requestedSiteId,
-      charge: input.charge,
-    });
-  }
-
-  private async answerWithUseNowContext(input: {
-    actor: AuthenticatedActor;
-    conversationId: string;
-    originalQuestion: string;
-    answers: string[];
-    snapshot: ContextSnapshot;
-    screenContext?: AssistantScreenContext;
-    captureSessionId?: string;
-    requestedUnitId?: string;
-    requestedSiteId?: string;
-    charge?: TurnCharge;
-  }): Promise<{
-    core: CoreAnswer;
-    modelVersion: string;
-    promptVersion: string;
-    kbVersion: string;
-    useNowState?: UseNowState;
-  }> {
-    const question =
-      input.answers.length > 0
-        ? `${input.originalQuestion}\nNgữ cảnh từ người dùng: ${input.answers.join('; ')}`
-        : input.originalQuestion;
-    const routed = await this.advisoryWithDraftReminder({
-      actor: input.actor,
-      conversationId: input.conversationId,
-      question,
-      screenContext: input.screenContext,
-      snapshot: input.snapshot,
-      captureSessionId: input.captureSessionId,
-      requestedUnitId: input.requestedUnitId,
-      requestedSiteId: input.requestedSiteId,
-      charge: input.charge,
-    });
-    if (routed.core.answer?.quota) return routed;
-    if (
-      routed.core.kind === 'ANSWER' &&
-      routed.core.answer?.answerKind === 'GROUNDED'
-    ) {
-      routed.core.answer = {
-        ...routed.core.answer,
-        text: `${routed.core.answer.text}\n\nBạn kể đang trồng hoặc nuôi gì để mình tư vấn sát hơn nhé.`,
-      };
-    }
-    return routed;
   }
 
   /**

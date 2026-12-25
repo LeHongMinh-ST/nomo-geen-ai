@@ -11,10 +11,7 @@ import type {
   IntentExtractionResult,
 } from '../../../platform/ai-gateway/domain/ai.ports.js';
 import { INTENT_EXTRACTION_PORT } from '../../../platform/ai-gateway/domain/ai.tokens.js';
-import type {
-  CaptureDraftInput,
-  FieldProvenance,
-} from '../../../shared/context/capture-draft.js';
+import type { CaptureDraftInput } from '../../../shared/context/capture-draft.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import {
   badRequest,
@@ -22,16 +19,9 @@ import {
   DomainError,
   notFound,
 } from '../../../shared/errors/domain-error.js';
-import { HOUSEHOLD_PROFILE_ERRORS } from '../../../shared/household/household-profile.js';
 import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { isEditIntent } from '../../../shared/text/edit-command.js';
-import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
-import {
-  dateStringToUtcDate,
-  isValidDateString,
-} from '../../../shared/time/vietnam-time.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
-import { normalizeHouseholdProfilePatch } from '../../access-household/domain/household.js';
 import { CarePlanningService } from '../../care-planning/application/care-planning.service.js';
 import { FarmRecordsService } from '../../farm-records/application/farm-records.service.js';
 import { ProductCatalogService } from '../../knowledge/application/product-catalog.service.js';
@@ -70,7 +60,6 @@ import {
   isReviewReplyText,
   isSoftDeferReplyText,
   markSlotDeferred,
-  sameHouseholdValue,
 } from '../domain/household-planner.js';
 import { guardPlannedCrops } from '../domain/planned-crop-guard.js';
 import {
@@ -84,6 +73,10 @@ import {
   captureDraftVersionConflict,
   confirmCapture,
 } from './capture-confirm.js';
+import {
+  applyFieldCorrection,
+  type FieldCorrection,
+} from './capture-field-correction.js';
 import { recordHarvest } from './capture-harvest-recorder.js';
 import {
   householdProvinceHint,
@@ -99,15 +92,8 @@ import {
   recordSessionAuditVersions,
 } from './capture-session-log.js';
 import { CaptureDraftBuilder } from './drafting/capture-draft-builder.js';
-import { renameAutoNamedSite } from './drafting/capture-draft-pure.js';
-import {
-  correctEditField,
-  isEditDraft,
-} from './drafting/capture-edit-draft.js';
-import {
-  deferPlannedStart,
-  releasePlannedStart,
-} from './drafting/capture-garden-link.js';
+import { isEditDraft } from './drafting/capture-edit-draft.js';
+import { deferPlannedStart } from './drafting/capture-garden-link.js';
 import {
   ASK_CANCEL,
   applyPlannedTurn,
@@ -122,20 +108,11 @@ import {
 } from './drafting/capture-prompts.js';
 import {
   asRecord,
-  canonicalGoalValues,
-  canonicalSensitiveGroupValues,
   carePlanUnitId,
   compactContext,
   describeDrafts,
   draftsToInputs,
-  invalidateCropDependents,
   isCorrection,
-  removeDraftField,
-  SITE_TYPE_LABEL,
-  setNestedValue,
-  setProfileDraftField,
-  siteDraftForUnit,
-  speciesCatalogStatus,
 } from './drafting/capture-support.js';
 
 const WHICH_SPECIES = 'Bạn muốn trồng/nuôi loại nào';
@@ -1730,12 +1707,7 @@ export class CaptureService {
   async correctField(
     actor: { householdId: string },
     sessionId: string,
-    input: {
-      draftId: string;
-      path: string;
-      value: unknown;
-      source?: 'user_text' | 'user_chip' | 'user_voice';
-    },
+    input: FieldCorrection & { draftId: string },
   ) {
     const session = await this.requireSession(actor, sessionId);
     if (!['CLARIFYING', 'CONFIRMING'].includes(session.state)) {
@@ -1754,247 +1726,22 @@ export class CaptureService {
     if (!targetInput) {
       throw notFound('DRAFT_NOT_FOUND', 'Không tìm thấy bản nháp.');
     }
-    const source = input.source ?? 'user_text';
     const existingHousehold = await householdSnapshot(
       this.households,
       actor.householdId,
     );
-    if (targetInput.entityType === 'HOUSEHOLD_PROFILE') {
-      const isHouseholdUpdate =
-        targetInput.payload.intent === 'update_household_profile';
-      const setHouseholdField = (
-        path: string,
-        value: unknown,
-        status: FieldProvenance['status'] = 'confirmed',
-      ): void => {
-        if (
-          isHouseholdUpdate &&
-          sameHouseholdValue(path, value, existingHousehold)
-        ) {
-          removeDraftField(targetInput, path);
-          return;
-        }
-        setProfileDraftField(targetInput, path, value, source, status);
-      };
-      const setHouseholdLocationPart = (path: string, value: string): void => {
-        // Equal-to-existing clearing only applies to full location pairs or
-        // non-location fields. A single component can still form a changed
-        // province/commune pair with the other draft side.
-        setProfileDraftField(targetInput, path, value, source, 'confirmed');
-      };
-      const setHouseholdPair = (pair: {
-        provinceCode: string;
-        communeCode: string;
-      }): void => {
-        if (
-          isHouseholdUpdate &&
-          sameHouseholdValue(
-            'provinceCode',
-            pair.provinceCode,
-            existingHousehold,
-          ) &&
-          sameHouseholdValue('communeCode', pair.communeCode, existingHousehold)
-        ) {
-          removeDraftField(targetInput, 'provinceCode');
-          removeDraftField(targetInput, 'communeCode');
-          return;
-        }
-        setProfileDraftField(
-          targetInput,
-          'provinceCode',
-          pair.provinceCode,
-          source,
-          'confirmed',
-        );
-        setProfileDraftField(
-          targetInput,
-          'communeCode',
-          pair.communeCode,
-          source,
-          'confirmed',
-        );
-      };
-      if (
-        input.path === 'location' ||
-        input.path === 'provinceCode' ||
-        input.path === 'communeCode'
-      ) {
-        if (input.path === 'location' || typeof input.value === 'string') {
-          const raw = String(input.value ?? '').trim();
-          const looksLikeCodes =
-            /^[A-Za-z0-9_-]+$/.test(raw) && raw.length <= 10;
-          const pairMatch = /^([A-Za-z0-9]{1,10})\|([A-Za-z0-9]{1,10})$/.exec(
-            raw,
-          );
-          if (input.path !== 'location' && looksLikeCodes) {
-            setHouseholdLocationPart(input.path, raw.toUpperCase());
-          } else {
-            let resolved: { provinceCode: string; communeCode: string } | null =
-              null;
-            if (pairMatch?.[1] && pairMatch[2]) {
-              if (
-                await this.catalog.isLocationPairValid(
-                  pairMatch[1],
-                  pairMatch[2],
-                )
-              ) {
-                resolved = {
-                  provinceCode: pairMatch[1].toUpperCase(),
-                  communeCode: pairMatch[2].toUpperCase(),
-                };
-              }
-            } else {
-              resolved = await this.drafts.resolveLocationFromText(raw);
-            }
-            if (!resolved) {
-              const { code, message } =
-                HOUSEHOLD_PROFILE_ERRORS.locationNotFound;
-              throw badRequest(code, message);
-            }
-            setHouseholdPair(resolved);
-          }
-        } else {
-          const { code, message } =
-            HOUSEHOLD_PROFILE_ERRORS.locationCodeInvalid;
-          throw badRequest(code, message);
-        }
-      } else if (input.path === 'goals') {
-        const values = canonicalGoalValues(input.value);
-        setHouseholdField(
-          'goals',
-          normalizeHouseholdProfilePatch({ goals: values }).goals ?? [],
-        );
-      } else if (input.path === 'sensitiveGroups') {
-        const values = canonicalSensitiveGroupValues(input.value);
-        setHouseholdField(
-          'sensitiveGroups',
-          normalizeHouseholdProfilePatch({ sensitiveGroups: values })
-            .sensitiveGroups ?? [],
-        );
-      } else if (
-        input.path === 'displayName' ||
-        input.path === 'provinceCode' ||
-        input.path === 'communeCode'
-      ) {
-        setHouseholdField(input.path, input.value);
-      } else {
-        const { code, message } = HOUSEHOLD_PROFILE_ERRORS.invalidField;
-        throw badRequest(code, message);
-      }
-      refreshMissingRequired(inputs, existingHousehold);
-      // Continue through the shared persist/recompute block below.
-    } else if (isEditDraft(targetInput)) {
-      correctEditField(
-        targetInput,
-        input.path,
-        input.value,
-        source,
-        this.carePlanning.todayDate(),
-      );
-    } else if (
-      input.path === 'startDate' &&
-      targetInput.entityType === 'CARE_PLAN'
-    ) {
-      const day = String(input.value ?? '').slice(0, 10);
-      if (!isValidDateString(day)) {
-        throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
-      }
-      assertPlannedStartDate(dateStringToUtcDate(day));
-      const { payload, fieldProvenance, missingRequired, warnings } =
-        await this.carePlanning.buildCaptureDraft({
-          householdId: actor.householdId,
-          requestedUnitId: String(targetInput.payload.unitId ?? ''),
-          startDate: day,
-          source,
-        });
-      // Every task moves with the first day, so the card shows the new dates.
-      Object.assign(targetInput, {
-        payload,
-        fieldProvenance,
-        missingRequired,
-        warnings,
-      });
-    } else if (
-      input.path === 'speciesId' &&
-      targetInput.payload.intent === 'create_crop_planting'
-    ) {
-      const entries = await this.catalog.resolveAlias(String(input.value));
-      const speciesEntry = entries.find((entry) => entry.kind === 'SPECIES');
-      if (!speciesEntry) {
-        throw badRequest(
-          'SPECIES_NOT_FOUND',
-          'Không tìm thấy loài trong danh mục.',
-        );
-      }
-      invalidateCropDependents(inputs, targetInput, 'species');
-      setProfileDraftField(
-        targetInput,
-        'speciesId',
-        speciesEntry.code ?? speciesEntry.id,
-        source,
-        'confirmed',
-        { confidence: 1, rawValue: input.value },
-      );
-      setProfileDraftField(
-        targetInput,
-        'speciesLabel',
-        speciesEntry.name,
-        source,
-        'confirmed',
-        { confidence: 1, rawValue: input.value },
-      );
-      targetInput.payload.catalogStatus = speciesCatalogStatus(true);
-      const siteDraft = siteDraftForUnit(inputs, targetInput);
-      if (siteDraft && typeof siteDraft.payload.siteType === 'string') {
-        setProfileDraftField(
-          siteDraft,
-          'name',
-          `${SITE_TYPE_LABEL[siteDraft.payload.siteType] ?? 'Luống'} ${speciesEntry.name}`,
-          source,
-          'confirmed',
-          { confidence: 1, rawValue: input.value },
-        );
-      }
-    } else {
-      if (
-        input.path === 'areaM2' ||
-        input.path === 'stockCount' ||
-        input.path === 'headCount'
-      ) {
-        invalidateCropDependents(inputs, targetInput, 'scale');
-      } else if (input.path === 'speciesLabel') {
-        invalidateCropDependents(inputs, targetInput, 'species');
-      }
-      if (input.path === 'expectedStartAt') {
-        const day = String(input.value ?? '').slice(0, 10);
-        if (!isValidDateString(day)) {
-          throw badRequest('INVALID_START_DATE', 'Ngày bắt đầu không hợp lệ.');
-        }
-        assertPlannedStartDate(dateStringToUtcDate(day));
-        releasePlannedStart(inputs, targetInput.payload.expectedStartAt);
-      }
-      setNestedValue(targetInput.payload, input.path, input.value);
-      const existing = targetInput.fieldProvenance.find(
-        (entry) => entry.path === input.path,
-      );
-      const entry: FieldProvenance = {
-        path: input.path,
-        value: input.value,
-        source,
-        status: 'confirmed',
-        // The old quote ("2 sào") no longer explains the new number.
-        rawValue: input.value,
-      };
-      if (existing) Object.assign(existing, entry);
-      else targetInput.fieldProvenance.push(entry);
-      if (input.path === 'siteType') renameAutoNamedSite(inputs, targetInput);
-    }
-    if (input.path === 'unitId') {
-      delete targetInput.payload.siteId;
-    }
-    if (input.path === 'siteId') {
-      delete targetInput.payload.unitId;
-    }
+    await applyFieldCorrection(
+      {
+        catalog: this.catalog,
+        carePlanning: this.carePlanning,
+        drafts: this.drafts,
+      },
+      actor.householdId,
+      inputs,
+      targetInput,
+      input,
+      existingHousehold,
+    );
     await this.drafts.linkGarden(actor.householdId, inputs);
     await validateCaptureDrafts(inputs, {
       locationPairExists: (provinceCode, communeCode) =>

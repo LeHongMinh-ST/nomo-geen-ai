@@ -5,7 +5,7 @@ import type { DiagnosisDomain, PestDiseaseProfile } from '@prisma/client';
  * approved profiles, infer the crop only when the winning profile belongs to
  * exactly one species of the diagnosis domain.
  */
-export function inferSpeciesFromVisionCandidates(
+function inferSpeciesFromVisionCandidates(
   candidates: Array<{ profileId?: string | null }>,
   profiles: Array<Pick<PestDiseaseProfile, 'id' | 'domain' | 'speciesIds'>>,
   subjectDomain: DiagnosisDomain,
@@ -38,10 +38,13 @@ export function inferSpeciesFromVisionCandidates(
   return matching.length === 1 ? matching[0] : null;
 }
 
+/** The subject with the crop read off the photo, or undefined when unclear. */
 export function subjectRefWithInferredSpecies(
   existing: unknown,
-  speciesId: string,
-): Record<string, unknown> {
+  ...vision: Parameters<typeof inferSpeciesFromVisionCandidates>
+): Record<string, unknown> | undefined {
+  const speciesId = inferSpeciesFromVisionCandidates(...vision);
+  if (!speciesId) return undefined;
   const base =
     typeof existing === 'object' &&
     existing !== null &&

@@ -25,13 +25,7 @@ import {
 import {
   chemicalUseSignals,
   UNSAVED_SPRAY_ANSWER,
-  withoutFertilizerDoses,
 } from '../../../shared/safety/safety-text.js';
-import {
-  hasExplicitWeatherPhrase,
-  isScopeRefusalText,
-  OUT_OF_SCOPE_ANSWER,
-} from '../../../shared/scope/assistant-scope.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { HouseholdService } from '../../access-household/application/household.service.js';
 import { QuotaService } from '../../billing/application/quota.service.js';
@@ -67,6 +61,10 @@ import {
   SAFETY_REFUSAL_ANSWER,
   validateGroundedAnswer,
 } from '../domain/advisory-policy.js';
+import {
+  hasExplicitWeatherPhrase,
+  OUT_OF_SCOPE_ANSWER,
+} from '../domain/assistant-scope.js';
 import { modelContext } from '../domain/model-context.js';
 import {
   AnswerCache,
@@ -74,6 +72,7 @@ import {
   answerCacheKey,
   isGeneralQuestion,
 } from './answer-cache.js';
+import { isScopeRefusalText, withoutFertilizerDoses } from './web-answer.js';
 
 const ASK_SPECIES_HINT =
   'Bạn vui lòng nêu rõ cây trồng hoặc vật nuôi đang hỏi để mình tìm đúng hướng dẫn.';

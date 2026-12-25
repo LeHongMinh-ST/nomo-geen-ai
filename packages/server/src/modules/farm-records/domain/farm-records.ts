@@ -6,8 +6,8 @@ import {
 } from '@prisma/client';
 import { badRequest, conflict } from '../../../shared/errors/domain-error.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
-import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
 import { validateLocation } from '../../access-household/domain/household.js';
+import { assertPlannedStartDate } from '../../care-planning/domain/planned-start-date.js';
 
 export const ALLOWED_EVENT_TYPES: Record<string, true> = {
   [EventType.PLANTING]: true,

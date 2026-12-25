@@ -23,7 +23,6 @@ import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { displayDate } from '../../../shared/text/display-date.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
-import { assertPlannedStartDate } from '../../../shared/time/planned-start-date.js';
 import {
   addDaysToDateString,
   dateStringToUtcDate,
@@ -51,6 +50,7 @@ import {
 } from '../domain/care-planning.js';
 import { suggestCareTaskAdjustments } from '../domain/care-weather-adjustments.js';
 import { daysBetweenDateStrings, growthOf } from '../domain/growth-stage.js';
+import { assertPlannedStartDate } from '../domain/planned-start-date.js';
 import { parseDailyForecast } from './care-forecast.js';
 import { CareReminderScheduler } from './care-reminder.scheduler.js';
 import { vietnamDayRangeUtc } from './care-reminder-time.js';

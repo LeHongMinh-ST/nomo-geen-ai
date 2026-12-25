@@ -21,10 +21,7 @@ import { OutboxService } from '../../../shared/outbox/outbox.service.js';
 import { OutboxHandlers } from '../../../shared/outbox/outbox-handlers.js';
 import { QuotaService } from '../../billing/application/quota.service.js';
 import { PestDiseaseService } from '../../knowledge/application/pest-disease.service.js';
-import {
-  inferSpeciesFromVisionCandidates,
-  subjectRefWithInferredSpecies,
-} from '../domain/crop-routing.js';
+import { subjectRefWithInferredSpecies } from '../domain/crop-routing.js';
 import {
   buildDiagnosisWebSuggestion,
   DISCLAIMER_VERSION,
@@ -179,20 +176,15 @@ export class DiagnosisAnalysisHandler implements OnModuleInit {
         outcome.status === 'NEEDS_RETAKE' && effectiveIssue === 'OUT_OF_CATALOG'
           ? await this.searchWebSuggestion(diagnosisCase, images, caseId)
           : null;
-      const inferredSpeciesId =
+      const subjectRefUpdate =
         !speciesId && outcome.status === 'COMPLETED'
-          ? inferSpeciesFromVisionCandidates(
+          ? subjectRefWithInferredSpecies(
+              diagnosisCase.subjectRef,
               outcome.candidates,
               profiles,
               diagnosisCase.subjectDomain,
             )
-          : null;
-      const subjectRefUpdate = inferredSpeciesId
-        ? subjectRefWithInferredSpecies(
-            diagnosisCase.subjectRef,
-            inferredSpeciesId,
-          )
-        : undefined;
+          : undefined;
       const kbVersion =
         mapped.length > 0
           ? mapped

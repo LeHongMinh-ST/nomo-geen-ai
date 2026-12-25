@@ -79,29 +79,6 @@ export function isPrescriptionRequest(rawText: string): boolean {
   return PRESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
-/**
- * "Bón phân nào tốt?" may be answered with a kind of fertilizer; amounts found
- * on the web are left out, because asking for them is refused.
- */
-export function withoutFertilizerDoses(question: string, answer: string) {
-  const said = question.normalize('NFC');
-  // "Bốn con gà" is not "bón" once it has its accents.
-  const aboutFertilizer = /[^ -~]/.test(said)
-    ? /(?<!\p{L})(?:bón|phân (?:bón|nào|gì|hóa học|hoá học)|loại phân)(?!\p{L})/iu
-    : /\b(?:bon phan|phan bon|phan (?:nao|gi|hoa hoc)|loai phan)\b/i;
-  const price =
-    /(?<!\p{L})(?:giá|bao nhiêu tiền)(?!\p{L})/iu.test(said) &&
-    !/(?<!\p{L})(?:nào|gì)(?!\p{L})/iu.test(said);
-  if (!aboutFertilizer.test(said) || price) {
-    return answer;
-  }
-  return answer
-    .split(/(?<=[.!?;])\s+|\n+/)
-    .filter((sentence) => doseTokens(sentence).length === 0)
-    .join(' ')
-    .trim();
-}
-
 /** "Bao giờ bón lại?" asks for the next round, not when it is safe to eat. */
 const NEXT_ROUND =
   /\b(?:phun|bon|tiem|xit)(?: phan| thuoc)? (?:lai|tiep|them|lan (?:hai|2|nua|sau|tiep))\b/;

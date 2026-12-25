@@ -12,11 +12,11 @@ import {
   badRequest,
   serviceUnavailable,
 } from '../../../../shared/errors/domain-error.js';
-import { OUT_OF_SCOPE_ANSWER } from '../../../../shared/scope/assistant-scope.js';
 import { toVietnamDateString } from '../../../../shared/time/vietnam-time.js';
 import type { HouseholdService } from '../../../access-household/application/household.service.js';
 import type { AdvisoryService } from '../../../advisory/application/advisory.service.js';
 import type { AdvisoryRepository } from '../../../advisory/domain/advisory.repository.js';
+import { OUT_OF_SCOPE_ANSWER } from '../../../advisory/domain/assistant-scope.js';
 import type { CaptureService } from '../../../capture/application/capture.service.js';
 import type { DiagnosisHealthReadPort } from '../../../diagnosis/domain/diagnosis-health.port.js';
 import type { PestDiseaseService } from '../../../knowledge/application/pest-disease.service.js';
