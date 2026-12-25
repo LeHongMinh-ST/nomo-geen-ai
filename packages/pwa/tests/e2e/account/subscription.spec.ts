@@ -83,7 +83,7 @@ test.describe('Thuê bao và hạn mức AI', () => {
 		await expect(page).toHaveURL(/\/profile\/plan$/);
 		await expect(page.getByRole('heading', { name: 'Gói của tôi' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Các gói dịch vụ' })).toBeVisible();
-		await expect(page.getByText('70 câu hỏi · 50 lượt quét')).toBeVisible();
+		await expect(page.getByText('20 câu hỏi · 30 lượt quét')).toBeVisible();
 		await expect(
 			page.getByText(
 				'Để đăng ký hoặc đổi gói, vui lòng liên hệ quản trị viên NomoGreen qua hotline 1800 6868.',

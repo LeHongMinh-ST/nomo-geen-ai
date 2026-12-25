@@ -22,7 +22,7 @@ Thêm gói thuê bao cho nông hộ, giới hạn số câu hỏi AI và số l�
 
 #### Acceptance Criteria
 
-1. The Billing Service shall có sẵn ba gói sau migration: `FREE` (0đ, 1 câu hỏi, 1 lần quét), `CO-BAN` (29.000đ/tháng, 70 câu hỏi, 50 lần quét), `NANG-CAO` (49.000đ/tháng, 130 câu hỏi, 80 lần quét)
+1. The Billing Service shall có sẵn ba gói sau migration: `FREE` (0đ, 1 câu hỏi, 1 lần quét), `CO-BAN` (29.000đ/tháng, 20 câu hỏi, 30 lần quét), `NANG-CAO` (49.000đ/tháng, 60 câu hỏi, 100 lần quét)
 2. The Billing Service shall coi hạn mức `null` là không giới hạn và hạn mức `0` là tắt tính năng
 3. While hộ không có thuê bao còn hạn, the Billing Service shall áp gói `FREE`
 4. While hộ dùng gói `FREE`, the Billing Service shall đếm lượt trọn đời, không cấp lại theo ngày hay tháng
