@@ -267,6 +267,7 @@ export class CaptureService {
       planned: { changed, problems, emptied },
     });
     await this.drafts.linkGarden(actor.householdId, drafts);
+    await this.drafts.placeGarden(drafts, existingHousehold, input.text);
     refreshMissingRequired(drafts, existingHousehold);
     await validateCaptureDrafts(drafts, {
       locationPairExists: (provinceCode, communeCode) =>
@@ -1671,6 +1672,7 @@ export class CaptureService {
 
     if (nextDrafts.length > 0) {
       await this.drafts.linkGarden(actor.householdId, nextDrafts);
+      await this.drafts.placeGarden(nextDrafts, existingHousehold, text);
       refreshMissingRequired(nextDrafts, existingHousehold);
     }
     await validateCaptureDrafts(nextDrafts, {

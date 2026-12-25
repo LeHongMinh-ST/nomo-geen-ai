@@ -121,6 +121,69 @@ function linkPlannedStart(drafts: CaptureDraftInput[]): void {
   );
 }
 
+/** "Ở sau nhà", "ở luống 2" are spots at home, not another commune. */
+const NAMES_PLACE =
+  /(?<!\p{L})(?:(?:ở|tại)\s+(?!(?:nhà|đây|đó|sau|trước|cạnh|gần|trong|ngoài|trên|dưới|bên|đầu|cuối|góc|khu|luống|vườn|ruộng|chậu|ao|chuồng)(?!\p{L}))\p{L}|(?:tỉnh|thành phố|huyện|quận|thị trấn|xã|phường)\s+\p{L})/u;
+
+export function namesPlace(text: string): boolean {
+  return NAMES_PLACE.test(text.normalize('NFC').toLowerCase());
+}
+
+/** The garden draft whose address nobody told, only borrowed from the home. */
+export function hasBorrowedLocation(draft: CaptureDraftInput): boolean {
+  return draft.fieldProvenance.some(
+    ({ path, source }) => path === 'communeCode' && source === 'context',
+  );
+}
+
+/**
+ * A new garden is at home until told otherwise. A place that was named but not
+ * recognised is asked about; only "để sau" lets the home address stand in.
+ */
+export function borrowHomeLocation(
+  drafts: CaptureDraftInput[],
+  home: { provinceCode?: string | null; communeCode?: string | null },
+  unknownPlace: string | null,
+): void {
+  const farm = drafts.find(
+    ({ payload }) => payload.intent === 'declare_farm_profile',
+  );
+  if (!farm) return;
+  const told =
+    farm.payload.provinceCode &&
+    farm.payload.communeCode &&
+    !hasBorrowedLocation(farm);
+  const without = (...paths: string[]) =>
+    farm.fieldProvenance.filter(({ path }) => !paths.includes(path));
+  if (told) {
+    farm.fieldProvenance = without('location');
+    return;
+  }
+  if (unknownPlace) {
+    delete farm.payload.provinceCode;
+    delete farm.payload.communeCode;
+    farm.fieldProvenance = [
+      ...without('provinceCode', 'communeCode', 'location'),
+      {
+        path: 'location',
+        value: null,
+        rawValue: unknownPlace,
+        source: 'user_text',
+        status: 'unknown',
+      },
+    ];
+    return;
+  }
+  const asked = farm.fieldProvenance.some(
+    ({ path, status }) => path === 'location' && status === 'unknown',
+  );
+  if (asked || !home.provinceCode || !home.communeCode) return;
+  farm.fieldProvenance = without('provinceCode', 'communeCode', 'location');
+  for (const path of ['provinceCode', 'communeCode'] as const) {
+    setProfileDraftField(farm, path, home[path], 'context', 'auto');
+  }
+}
+
 const START_WARNING = 'Chưa rõ ngày trồng';
 
 /** "Chưa biết khi nào": a week ahead stands in, and the card says so. */

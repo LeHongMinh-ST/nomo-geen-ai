@@ -81,7 +81,13 @@ import {
   isEditDraft,
 } from './capture-edit-draft.js';
 import { buildFarmProfileDrafts } from './capture-farm-profile-draft.js';
-import { applySiteChoice, linkGardenDrafts } from './capture-garden-link.js';
+import {
+  applySiteChoice,
+  borrowHomeLocation,
+  hasBorrowedLocation,
+  linkGardenDrafts,
+  namesPlace,
+} from './capture-garden-link.js';
 import {
   applyHarvestReply,
   buildHarvestDraft,
@@ -177,6 +183,31 @@ export class CaptureDraftBuilder {
       },
       new Date(),
     );
+  }
+
+  /** Settles where a new garden is after `text` was read into the drafts. */
+  async placeGarden(
+    drafts: CaptureDraftInput[],
+    existing: ExistingHouseholdProfile,
+    text: string,
+  ): Promise<void> {
+    if (
+      !drafts.some(({ payload }) => payload.intent === 'declare_farm_profile')
+    ) {
+      return;
+    }
+    const unknownPlace =
+      !(await this.resolveLocationFromText(text)) &&
+      (namesPlace(text) || (await this.namesProvince(text)));
+    borrowHomeLocation(drafts, existing, unknownPlace ? text : null);
+  }
+
+  private async namesProvince(text: string): Promise<boolean> {
+    const said = ` ${normalizeText(text).replace(/[^a-z0-9]+/g, ' ')} `;
+    return (await this.catalog.list('PROVINCE')).some(({ name }) => {
+      const plain = normalizeText(name).replace(/^(?:tinh|thanh pho) /, '');
+      return said.includes(` ${plain} `);
+    });
   }
 
   /** The card says "Cải ngọt - Luống A", not an id nobody can check. */
@@ -1077,7 +1108,7 @@ export class CaptureDraftBuilder {
           changed = true;
         }
       }
-      if (missing.includes('location')) {
+      if (missing.includes('location') || hasBorrowedLocation(profileDraft)) {
         const resolved = await this.resolveLocationFromText(text);
         if (resolved) {
           setProfileDraftField(

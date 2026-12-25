@@ -485,6 +485,16 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           ? `Cập nhật hồ sơ vườn${details.length ? `: ${details.join(', ')}` : ''}.`
           : `Lưu hồ sơ vườn ${name}${details.length ? ` (${details.join(', ')})` : ''}.`,
       );
+      if (
+        draft.operation === 'CREATE' &&
+        draft.fieldProvenance.some(
+          ({ path, source }) => path === 'communeCode' && source === 'context',
+        )
+      ) {
+        lines.push(
+          'Địa chỉ vườn mình lấy theo nhà bạn, vườn ở chỗ khác thì bạn nói nhé.',
+        );
+      }
     } else if (payload.intent === 'record_input_application') {
       const action =
         payload.eventType === 'fertilizing'

@@ -239,7 +239,20 @@ describeDb('trả lời và sửa bản nháp đang mở', () => {
       /^Mình đặt tên vườn là "Vườn nhà".*\?/,
     );
     expect(named.clarification?.question).not.toContain('đặt tên hồ sơ vườn');
-    expect((await c.payloads())[0]).toMatchObject({ displayName: 'Vườn nhà' });
+    // Where the garden is was never asked: it follows the household.
+    const { provinceCode, communeCode } = c.home;
+    expect((await c.payloads())[0]).toMatchObject({
+      displayName: 'Vườn nhà',
+      provinceCode,
+      communeCode,
+    });
+    const card = await c.say('xem lại');
+    expect(card.kind).toBe('PROPOSAL');
+    expect(card.answer?.text).toContain('Địa chỉ vườn mình lấy theo nhà bạn');
+    expect((await c.say('lưu đi')).answer?.text).toContain('Đã lưu');
+    expect(
+      await prisma.farm.findFirst({ where: { householdId } }),
+    ).toMatchObject({ displayName: 'Vườn nhà', provinceCode, communeCode });
   });
 
   it('một nhãn đang hiện, để sau và xem lại thẻ không gọi LLM', async () => {

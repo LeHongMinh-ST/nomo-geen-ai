@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import type { SiteLike } from '../../../farm-records/domain/farm-records.js';
 import { refreshMissingRequired } from '../../domain/capture-flow.js';
+import { markSlotDeferred } from '../../domain/household-planner.js';
 import {
   applySiteChoice,
+  borrowHomeLocation,
   linkGardenDrafts,
+  namesPlace,
 } from '../drafting/capture-garden-link.js';
 import {
   describeDrafts,
   pastDateFromText,
 } from '../drafting/capture-support.js';
+import { farm } from './draft-fixtures.js';
 
 const now = new Date('2026-12-22T03:00:00.000Z');
 
@@ -160,5 +164,50 @@ describe('pastDateFromText', () => {
     ['nuôi 50 con gà được 20 ngày tuổi', null],
   ])('%s', (text, expected) => {
     expect(pastDateFromText(text, now)).toBe(expected);
+  });
+});
+
+describe('địa chỉ vườn lấy theo nhà', () => {
+  const home = { provinceCode: '01', communeCode: '00004' };
+  const garden = (payload = {}) =>
+    farm({ provinceCode: undefined, communeCode: undefined, ...payload });
+
+  it('chưa nói ở đâu thì lấy địa chỉ hộ, đã nói thì giữ nguyên', () => {
+    const drafts = [garden()];
+    borrowHomeLocation(drafts, home, null);
+    expect(drafts[0]?.payload).toMatchObject(home);
+    const told = [garden({ provinceCode: '79', communeCode: '1' })];
+    borrowHomeLocation(told, home, null);
+    expect(told[0]?.payload).toMatchObject({
+      provinceCode: '79',
+      communeCode: '1',
+    });
+  });
+
+  it('nói nơi chưa nhận ra thì phải hỏi, để sau mới lấy địa chỉ hộ', () => {
+    const drafts = [garden()];
+    borrowHomeLocation(drafts, home, 'vườn ở Uy Nỗ');
+    expect(drafts[0]?.payload.communeCode).toBeUndefined();
+    // Another answer in between must not settle it silently.
+    borrowHomeLocation(drafts, home, null);
+    expect(drafts[0]?.payload.communeCode).toBeUndefined();
+    markSlotDeferred(drafts, 'location', 'Để sau');
+    borrowHomeLocation(drafts, home, null);
+    expect(drafts[0]?.payload).toMatchObject(home);
+  });
+
+  it('không đụng vào vườn đã có', () => {
+    const drafts = [garden({ intent: 'update_farm_profile' })];
+    borrowHomeLocation(drafts, home, null);
+    expect(drafts[0]?.payload.communeCode).toBeUndefined();
+  });
+
+  it.each([
+    ['vườn ở Uy Nỗ', true],
+    ['xã Đông Anh', true],
+    ['vườn ở sau nhà', false],
+    ['tôi muốn tạo hồ sơ vườn', false],
+  ])('%s → %s', (text, expected) => {
+    expect(namesPlace(text)).toBe(expected);
   });
 });

@@ -311,14 +311,18 @@ describeDb('Capture farm profile + memory integration', () => {
       text: 'Khai báo hồ sơ vườn: tên vườn Nhà Lan, diện tích 200 m2, đất thịt, mục đích trồng rau',
     });
     expect(extractMock).toHaveBeenCalledTimes(1);
-    expect(extractMock).toHaveBeenCalledWith(expect.any(String), {
-      householdId: h.householdId,
-      conversationId,
-      policyVersion: 'capture.policy.v1',
-      kbVersion: 'none',
-    });
+    expect(extractMock).toHaveBeenCalledWith(
+      expect.any(String),
+      {
+        householdId: h.householdId,
+        conversationId,
+        policyVersion: 'capture.policy.v1',
+        kbVersion: 'none',
+      },
+      [],
+    );
     expect(first.state).toBe('CLARIFYING');
-    expect(first.assistantQuestion).toMatch(/tỉnh|xã/i);
+    expect(first.assistantQuestion).not.toMatch(/tỉnh|xã/i);
     expect(first.drafts).toHaveLength(1);
     const draft = first.drafts[0];
     if (!draft) throw new Error('Missing draft');
@@ -332,7 +336,7 @@ describeDb('Capture farm profile + memory integration', () => {
       soilType: 'đất thịt',
       purpose: 'trồng rau',
     });
-    expect(draft.missingRequired).toContain('location');
+    expect(draft.missingRequired).toEqual([]);
     const firstProvenance = draft.fieldProvenance as Array<{
       path: string;
       source: string;
@@ -342,6 +346,10 @@ describeDb('Capture farm profile + memory integration', () => {
         firstProvenance.find((entry) => entry.path === path),
       ).toMatchObject({ path, source: 'user_text' });
     }
+    // Nobody said where, so the address is the household's until told.
+    expect(
+      firstProvenance.find((entry) => entry.path === 'communeCode'),
+    ).toMatchObject({ source: 'context' });
     expect(
       await prisma.farm.count({ where: { householdId: h.householdId } }),
     ).toBe(0);
@@ -654,9 +662,7 @@ describeDb('Capture farm profile + memory integration', () => {
     expect(converted.baseVersion).toBeNull();
     expect(converted.payload.intent).toBe('declare_farm_profile');
     expect(converted.payload.areaM2).toBe(150);
-    expect(converted.missingRequired).toEqual(
-      expect.arrayContaining(['farmName', 'location']),
-    );
+    expect(converted.missingRequired).toEqual(['farmName']);
     expect(
       await prisma.farm.count({ where: { householdId: h.householdId } }),
     ).toBe(0);

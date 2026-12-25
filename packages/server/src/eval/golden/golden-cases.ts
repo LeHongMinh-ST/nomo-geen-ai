@@ -302,7 +302,7 @@ export const PROFILE_CASES: ProfileCase[] = [
     ],
   },
   {
-    id: 'profile.missing_location_and_soil_not_invented',
+    id: 'profile.location_follows_household_soil_not_invented',
     flow: 'profile',
     steps: [
       {
@@ -324,13 +324,19 @@ export const PROFILE_CASES: ProfileCase[] = [
         text: 'Tên vườn là Vườn Rau Minh',
         expect: {
           kind: 'CLARIFY',
-          clarificationIncludes: ['tỉnh'],
-          clarificationExcludes: ['tên hồ sơ vườn'],
+          // The address follows the household, so it is not asked.
+          clarificationIncludes: ['Diện tích'],
+          clarificationExcludes: ['tên hồ sơ vườn', 'tỉnh'],
           draftPayload: [
             {
               entityType: 'FARM_PROFILE',
               path: 'displayName',
               value: 'Vườn Rau Minh',
+            },
+            {
+              entityType: 'FARM_PROFILE',
+              path: 'communeCode',
+              nonEmpty: true,
             },
           ],
           draftPayloadExcludes: [
@@ -343,7 +349,7 @@ export const PROFILE_CASES: ProfileCase[] = [
         text: 'Để sau',
         expect: {
           kind: 'CLARIFY',
-          clarificationIncludes: ['Diện tích'],
+          clarificationIncludes: ['cây'],
           draftPayloadExcludes: [
             { entityType: 'FARM_PROFILE', path: 'soilType' },
           ],
@@ -515,7 +521,7 @@ export const PROFILE_CASES: ProfileCase[] = [
         expect: {
           intent: 'uncertain',
           kind: 'CLARIFY',
-          clarificationIncludes: ['tỉnh'],
+          clarificationIncludes: ['Diện tích'],
           draftPayload: [
             {
               entityType: 'FARM_PROFILE',
