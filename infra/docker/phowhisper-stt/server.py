@@ -1,4 +1,4 @@
-"""OpenAI-compatible Vietnamese ASR endpoint backed by PhoWhisper-small (CPU)."""
+"""OpenAI-compatible Vietnamese ASR endpoint backed by PhoWhisper-medium (CPU)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("phowhisper.stt")
 
-MODEL_ID = os.getenv("PHO_WHISPER_MODEL", "qbsmlabs/PhoWhisper-small")
+MODEL_ID = os.getenv("PHO_WHISPER_MODEL", "qbsmlabs/PhoWhisper-medium")
 DEFAULT_LANGUAGE = os.getenv("PHO_WHISPER_LANGUAGE", "vi")
 THREADS = max(1, int(os.getenv("PHO_WHISPER_THREADS", "4")))
 BEAM_SIZE = max(1, int(os.getenv("PHO_WHISPER_BEAM_SIZE", "1")))
@@ -63,7 +63,7 @@ async def lifespan(_app: FastAPI):
         model = None
 
 
-app = FastAPI(title="PhoWhisper-small local STT", lifespan=lifespan)
+app = FastAPI(title="PhoWhisper-medium local STT", lifespan=lifespan)
 
 
 def require_api_key(authorization: Optional[str] = Header(default=None)) -> None:
@@ -161,6 +161,9 @@ async def transcriptions(
                 beam_size=BEAM_SIZE,
                 vad_filter=False,
                 condition_on_previous_text=False,
+                # PhoWhisper is not trained on timestamps; asking for them makes it
+                # loop or invent words after the sentence (up to 89 s on medium).
+                without_timestamps=True,
             )
             text = "".join(segment.text for segment in segments).strip()
     except Exception as exc:

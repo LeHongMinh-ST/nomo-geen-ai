@@ -2,7 +2,7 @@
 
 `infra/compose.yml` is the local development stack: **PostgreSQL 16 + pgvector**
 in Docker (with optional `tts` and `stt` profiles for local VieNeu-TTS and
-PhoWhisper-small). The API (`packages/server`) and PWA (`packages/pwa`) run
+PhoWhisper-medium). The API (`packages/server`) and PWA (`packages/pwa`) run
 directly on the host so their native watch/HMR workflows stay unchanged
 (`pnpm start:dev`, `pnpm dev`).
 Every `make` target runs Compose with `--project-directory .`, so `.env` and
@@ -34,11 +34,11 @@ pnpm --dir packages/server start:dev
 pnpm --dir packages/pwa dev
 ```
 
-### Local PhoWhisper-small STT
+### Local PhoWhisper-medium STT
 
 Start the CPU OpenAI-compatible STT container when the API should use local
-`speech.asr` (default port `8132`, model `qbsmlabs/PhoWhisper-small`, the public
-CTranslate2 conversion of VinAI's `vinai/PhoWhisper-small`). `HF_TOKEN` is
+`speech.asr` (default port `8132`, model `qbsmlabs/PhoWhisper-medium`, the public
+CTranslate2 conversion of VinAI's `vinai/PhoWhisper-medium`). `HF_TOKEN` is
 optional and only needed when overriding to a gated/private model:
 
 ```bash
@@ -117,7 +117,7 @@ Cloudflare Tunnel on the host points at the published loopback ports.
 
 Files:
 
-- `compose.prod.yml` — PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano, PhoWhisper-small STT and NestJS API. Only loopback ports are published (`127.0.0.1:${POSTGRES_PORT}`, `:${VIENEU_TTS_PORT}`, `:${PHO_WHISPER_PORT}`, `:${PORT}`).
+- `compose.prod.yml` — PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano, PhoWhisper-medium STT and NestJS API. Only loopback ports are published (`127.0.0.1:${POSTGRES_PORT}`, `:${VIENEU_TTS_PORT}`, `:${PHO_WHISPER_PORT}`, `:${PORT}`).
 - `packages/server/Dockerfile` — API runtime image (Prisma CLI + `tsx` included for migrations/seeds/RAG scripts).
 - `ecosystem.config.cjs` — PM2 app `nomogreen-frontend` serving `packages/pwa/build` via `scripts/preview.mjs` on `FRONTEND_HOST:FRONTEND_PORT` (default `127.0.0.1:3005`).
 - `.env.prod.example` — production template; copy to `.env.prod` and replace every `change-me-*` value (`.env.prod` is gitignored).

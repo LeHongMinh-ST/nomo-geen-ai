@@ -1,5 +1,5 @@
 # Production Docker stack: PostgreSQL 16 + pgvector, VieNeu-TTS v3 Nano,
-# PhoWhisper-small STT and NestJS API. The static PWA is built on the host and
+# PhoWhisper-medium STT and NestJS API. The static PWA is built on the host and
 # served by PM2
 # (ecosystem.config.cjs) on 127.0.0.1:3005.
 #
@@ -76,7 +76,7 @@ services:
       start_period: 300s
     logging: *default-logging
 
-  # OpenAI-compatible Vietnamese STT (PhoWhisper-small, CPU).
+  # OpenAI-compatible Vietnamese STT (PhoWhisper-medium, CPU).
   # First start downloads model weights into phowhisper_models_prod; allow up
   # to several minutes before the healthcheck becomes ready.
   phowhisper-stt:
@@ -88,7 +88,7 @@ services:
     ports:
       - "127.0.0.1:${PHO_WHISPER_PORT:-8133}:8000"
     environment:
-      PHO_WHISPER_MODEL: "${PHO_WHISPER_MODEL:-qbsmlabs/PhoWhisper-small}"
+      PHO_WHISPER_MODEL: "${PHO_WHISPER_MODEL:-qbsmlabs/PhoWhisper-medium}"
       PHO_WHISPER_LANGUAGE: "${PHO_WHISPER_LANGUAGE:-vi}"
       PHO_WHISPER_THREADS: "${PHO_WHISPER_THREADS:-4}"
       PHO_WHISPER_BEAM_SIZE: "${PHO_WHISPER_BEAM_SIZE:-1}"
