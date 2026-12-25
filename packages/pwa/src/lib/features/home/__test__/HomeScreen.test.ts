@@ -44,6 +44,7 @@ vi.mock('#lib/features/auth', () => ({
 	refreshHousehold: vi.fn().mockResolvedValue(undefined),
 }));
 
+import WeatherScreen from '../components/WeatherScreen.svelte';
 import HomeScreenHarness from './HomeScreenHarness.svelte';
 
 function createClient(): QueryClient {
@@ -128,6 +129,39 @@ describe('HomeScreen notification deep link', () => {
 		expect(await screen.findByText('24.5°C')).toBeTruthy();
 	});
 
+	it('shows skeletons until weather and care have loaded', async () => {
+		let sendWeather = (_: unknown) => {};
+		let sendCare = (_: unknown) => {};
+		apiMocks.currentWeather.mockReturnValue(
+			new Promise((resolve) => {
+				sendWeather = resolve;
+			}),
+		);
+		apiMocks.getCareToday.mockReturnValue(
+			new Promise((resolve) => {
+				sendCare = resolve;
+			}),
+		);
+		render(HomeScreenHarness, { props: { client: createClient() } });
+
+		expect(screen.getByRole('status', { name: 'Đang tải thời tiết' })).toBeTruthy();
+		expect(screen.getByRole('status', { name: 'Đang tải lịch chăm sóc' })).toBeTruthy();
+		expect(screen.queryByText(/--|Chưa có việc chăm sóc/)).toBeNull();
+
+		await waitFor(() => expect(apiMocks.currentWeather).toHaveBeenCalled());
+		sendWeather({ available: false });
+		sendCare(careToday);
+		expect(await screen.findByText('Kiểm tra độ ẩm đất')).toBeTruthy();
+		await waitFor(() => expect(screen.queryByRole('status', { name: /Đang tải/ })).toBeNull());
+	});
+
+	it('says care failed to load instead of claiming there is no work', async () => {
+		apiMocks.getCareToday.mockRejectedValue(new Error('down'));
+		render(HomeScreenHarness, { props: { client: createClient() } });
+		expect(await screen.findByText(/Chưa tải được lịch chăm sóc/)).toBeTruthy();
+		expect(screen.queryByText(/Chưa có việc chăm sóc/)).toBeNull();
+	});
+
 	it('reuses cached weather, care and notifications when Home remounts', async () => {
 		const client = createClient();
 		const first = render(HomeScreenHarness, { props: { client } });
@@ -140,5 +174,22 @@ describe('HomeScreen notification deep link', () => {
 		expect(apiMocks.currentWeather).toHaveBeenCalledTimes(1);
 		expect(apiMocks.getCareToday).toHaveBeenCalledTimes(1);
 		expect(apiMocks.listNotifications).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('WeatherScreen', () => {
+	it('shows a skeleton while loading, then the retry card when weather is unavailable', async () => {
+		let sendWeather = (_: unknown) => {};
+		apiMocks.currentWeather.mockReturnValue(
+			new Promise((resolve) => {
+				sendWeather = resolve;
+			}),
+		);
+		render(HomeScreenHarness, { props: { client: createClient(), screen: WeatherScreen } });
+		expect(screen.getByRole('status', { name: 'Đang tải thời tiết' })).toBeTruthy();
+		await waitFor(() => expect(apiMocks.currentWeather).toHaveBeenCalled());
+		sendWeather({ available: false });
+		expect(await screen.findByText('Không tải được thời tiết')).toBeTruthy();
+		expect(screen.queryByRole('status', { name: 'Đang tải thời tiết' })).toBeNull();
 	});
 });

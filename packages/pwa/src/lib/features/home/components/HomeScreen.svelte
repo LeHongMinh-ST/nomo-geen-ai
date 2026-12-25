@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { HeaderLandscape, PrimaryBottomNav, StatusEdge } from '#lib/components';
 	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { authState } from '#lib/features/auth';
 	import { notificationsQueryOptions } from '#lib/features/notifications';
 	import { apiErrorMessage } from '#lib/kernel/api';
@@ -289,6 +290,22 @@
 					</svg>
 				</button>
 			</div>
+			{#if weatherQuery.isPending}
+			<div role="status" aria-label="Đang tải thời tiết" class="motion-safe:animate-pulse">
+				<div class="flex min-h-[57px] items-center gap-2.5">
+					<Skeleton class="size-[52px] shrink-0 bg-line" />
+					<div class="flex flex-1 flex-col gap-2.5">
+						<Skeleton class="h-7 w-24 bg-line" />
+						<Skeleton class="h-3.5 w-32 bg-line" />
+					</div>
+					<div class="flex flex-col items-end gap-2">
+						<Skeleton class="h-3.5 w-20 bg-line" />
+						<Skeleton class="h-3.5 w-16 bg-line" />
+					</div>
+				</div>
+				<Skeleton class="mt-3 h-[41px] w-full rounded-block-sm! bg-line" />
+			</div>
+			{:else}
 			<div style="display:flex;align-items:center;gap:10px;">
 				<svg aria-hidden="true" width="52" height="52" viewBox="0 0 40 40">
 					<circle cx="15" cy="14" r="7" fill="#F5A623" />
@@ -300,7 +317,7 @@
 				<span style="flex:1;display:flex;flex-direction:column;min-width:0;">
 					<b style="font-size:34px;line-height:40px;font-weight:500;">{weather?.temp ?? '--°C'}</b>
 					<span style="font-size:14px;line-height:normal;color:#3F5560;">
-						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
+						{weather?.summary ?? weatherError}
 					</span>
 					{#if locationPresentation.failureNote}
 						<span style="font-size:12px;line-height:16px;color:#9A5B00;">
@@ -340,10 +357,11 @@
 					{:else if weather?.available}
 						Hiện không có cảnh báo thời tiết.
 					{:else}
-						{weather?.summary ?? (weatherError || 'Đang tải thời tiết…')}
+						{weather?.summary ?? weatherError}
 					{/if}
 				</span>
 			</div>
+			{/if}
 		</section>
 
 		<section
@@ -493,6 +511,19 @@
 					</svg>
 				</button>
 			</div>
+			{#if careQuery.isPending}
+			<div role="status" aria-label="Đang tải lịch chăm sóc" class="motion-safe:animate-pulse">
+				{#each { length: 3 } as _, index (index)}
+					<div class="flex min-h-[62px] items-center gap-3">
+						<Skeleton class="size-10 shrink-0 rounded-thumb! bg-line" />
+						<div class="flex flex-1 flex-col gap-2">
+							<Skeleton class="h-4 w-3/5 bg-line" />
+							<Skeleton class="h-3 w-4/5 bg-line" />
+						</div>
+					</div>
+				{/each}
+			</div>
+			{:else}
 			{#each careGroups as group (group.key)}
 			<h3
 				style="margin:8px 0 0;font-size:14px;line-height:20px;font-weight:600;color:{group.key === 'overdue'
@@ -537,9 +568,12 @@
 			{/each}
 			{:else}
 				<p style="margin:4px 0 10px;font-size:13px;line-height:normal;color:#5F6F66;">
-					Chưa có việc chăm sóc hôm nay và ngày mai.
+					{careQuery.isError
+						? 'Chưa tải được lịch chăm sóc. Kéo xuống để thử lại.'
+						: 'Chưa có việc chăm sóc hôm nay và ngày mai.'}
 				</p>
 			{/each}
+			{/if}
 		</section>
 	</main>
 

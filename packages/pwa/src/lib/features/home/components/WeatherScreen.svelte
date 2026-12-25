@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import StatusEdge from '#lib/components/StatusEdge.svelte';
 	import { authState } from '#lib/features/auth';
 	import { apiErrorMessage } from '#lib/kernel/api';
@@ -126,11 +127,39 @@
 			</div>
 		{/if}
 		{#if loading}
-			<div
-				role="status"
-				style="padding:16px;border-radius:22px;background:linear-gradient(160deg, #E6F4FB 0%, #DDF0E4 100%);font-size:15px;line-height:normal;color:#3F5560;"
-			>
-				Đang tải thời tiết…
+			<div role="status" aria-label="Đang tải thời tiết" class="motion-safe:animate-pulse">
+				<div
+					style="padding:16px;border-radius:22px;background:linear-gradient(160deg, #E6F4FB 0%, #DDF0E4 100%);"
+				>
+					<Skeleton class="h-4 w-1/2 bg-white/75" />
+					<div class="mt-3 flex min-h-[68px] items-center gap-3">
+						<Skeleton class="size-16 shrink-0 bg-white/75" />
+						<div class="flex flex-1 flex-col gap-3">
+							<Skeleton class="h-9 w-28 bg-white/75" />
+							<Skeleton class="h-4 w-40 bg-white/75" />
+						</div>
+					</div>
+					<div class="mt-3 grid grid-cols-3 gap-2">
+						{#each { length: 3 } as _, index (index)}
+							<Skeleton class="h-[52px] rounded-block-sm! bg-white/75" />
+						{/each}
+					</div>
+				</div>
+				<Skeleton class="mt-3 h-[45px] w-full rounded-block! bg-line" />
+				<div
+					style="margin-top:12px;padding:4px 16px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 2px rgba(16,38,26,0.05), 0 6px 18px rgba(16,38,26,0.07);"
+				>
+					{#each { length: 7 } as _, index (index)}
+						<div
+							class="grid min-h-16 grid-cols-[68px_28px_minmax(0,1fr)_60px] items-center gap-2"
+						>
+							<Skeleton class="h-4 w-14 bg-line" />
+							<Skeleton class="size-7 bg-line" />
+							<Skeleton class="h-4 w-4/5 bg-line" />
+							<Skeleton class="h-4 w-full bg-line" />
+						</div>
+					{/each}
+				</div>
 			</div>
 		{:else if weatherError || !weather || !weather.available}
 			<div
