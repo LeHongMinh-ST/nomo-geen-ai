@@ -296,6 +296,41 @@ export function describeGardenUnits(
   return `${lead}: ${lines.join('; ')}${more > 0 ? `; và ${more} nơi khác` : ''}.`;
 }
 
+/**
+ * The planner already decided this is about the household's own records, so
+ * the reply always says what they hold instead of "no such information".
+ */
+export function describeGarden(
+  text: string,
+  snapshot: ContextSnapshot,
+  today?: string,
+): { text: string; answerKind: 'GROUNDED' | 'FALLBACK' } {
+  const asked = describeGardenUnits(text, snapshot, today);
+  if (asked) return { text: asked, answerKind: 'GROUNDED' };
+  const { farm } = snapshot;
+  const facts = [
+    farm?.areaM2 ? `diện tích ${farm.areaM2} m²` : '',
+    farm?.soilType ? `loại đất ${farm.soilType}` : '',
+    farm?.waterSource ? `nguồn nước ${farm.waterSource}` : '',
+    farm?.purpose ? `mục đích ${farm.purpose}` : '',
+  ].filter(Boolean);
+  const about = facts.length > 0 ? ` Về vườn: ${facts.join(', ')}.` : '';
+  const units = describeGardenUnits('nhà tôi có những gì', snapshot, today);
+  if (!units) {
+    return {
+      text: `Hồ sơ của bạn chưa ghi cây hay con nào đang trồng, đang nuôi.${about} Bạn nói ví dụ "tôi nuôi 50 con gà từ đầu tháng" để mình ghi vào hồ sơ nhé.`,
+      answerKind: 'FALLBACK',
+    };
+  }
+  const general = /\b(?:thong tin|ho so|tong quan|vuon)\b/.test(
+    normalizeText(text),
+  );
+  return {
+    text: `${general ? '' : 'Mình chưa thấy đúng mục bạn hỏi. '}${units}${about}`,
+    answerKind: general ? 'GROUNDED' : 'FALLBACK',
+  };
+}
+
 export interface RouteInput {
   actor: AuthenticatedActor;
   conversationId: string;

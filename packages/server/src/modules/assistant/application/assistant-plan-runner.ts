@@ -41,7 +41,7 @@ import {
   AI_DAILY_LIMIT_ANSWER,
   answerHouseholdDataQuestion,
   type CoreAnswer,
-  describeGardenUnits,
+  describeGarden,
   mentionsSpecies,
   policyAnswer,
   type RoutedAnswer,
@@ -260,12 +260,8 @@ export class AssistantPlanRunner {
       case 'read_garden': {
         const answer = answerHouseholdDataQuestion(readText, snapshot);
         if (answer) return answer.core;
-        const units = describeGardenUnits(readText, snapshot);
-        if (units) return policyAnswer(units, 'GROUNDED').core;
-        return policyAnswer(
-          'Mình chưa có thông tin đó trong hồ sơ vườn. Bạn nói để mình bổ sung nhé.',
-          'FALLBACK',
-        ).core;
+        const garden = describeGarden(readText, snapshot);
+        return policyAnswer(garden.text, garden.answerKind).core;
       }
       case 'read_schedule': {
         const dayText =
