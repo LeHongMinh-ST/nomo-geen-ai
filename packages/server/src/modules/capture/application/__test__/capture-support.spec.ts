@@ -8,6 +8,7 @@ import {
   correctedPart,
   describeDrafts,
   detectInputEventType,
+  farmNameFromReply,
   isCorrection,
   parseAppliedAtFromText,
   parseQuantityFromText,
@@ -79,6 +80,22 @@ describe('Capture support parsing', () => {
       },
     ]);
     expect(text).toContain('21/12/2026');
+  });
+});
+
+describe('tên vườn', () => {
+  it.each([
+    ['tôi chưa nghĩ ra tên.', 'Vườn nhà'],
+    ['tôi chưa nghĩ ra tên bạn có thể tự đặt cho tôi được không.', 'Vườn nhà'],
+    ['Chưa nghĩ ra, bạn đặt giúp tôi', 'Vườn nhà'],
+    ['tên gì cũng được', 'Vườn nhà'],
+    ['tùy bạn', 'Vườn nhà'],
+    ['Tuyết Mai', 'Tuyết Mai'],
+    ['Vườn Từ Đạt', 'Vườn Từ Đạt'],
+    ['Vườn bà Tư', 'Vườn bà Tư'],
+    ['chưa trồng gì', null],
+  ])('%s → %s', (text, expected) => {
+    expect(farmNameFromReply(text)).toBe(expected);
   });
 });
 

@@ -54,6 +54,7 @@ import {
 } from '../domain/garden-checklist.js';
 import {
   askedSlotFromTurns,
+  DEFAULT_FARM_NAME,
   type ExistingHouseholdProfile,
   type HouseholdProfileFieldFocus,
   isInfoRefusalText,
@@ -645,6 +646,14 @@ export class CaptureService {
             ? ((await this.promptOptions.locationClarification(input.text)) ??
               prompt.question)
             : prompt.question;
+        if (
+          summary.askedSlot === 'farmName' &&
+          nextDrafts.some(
+            ({ payload }) => payload.displayName === DEFAULT_FARM_NAME,
+          )
+        ) {
+          assistantQuestion = `Mình đặt tên vườn là "${DEFAULT_FARM_NAME}", muốn đổi thì bạn cứ nói nhé. ${assistantQuestion}`;
+        }
         options = prompt.options;
         slot = nextField;
       } else {

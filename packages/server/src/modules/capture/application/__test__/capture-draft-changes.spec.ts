@@ -416,6 +416,27 @@ describe('applyDraftChanges theo bảng ô thông tin', () => {
     );
   });
 
+  it('chưa nghĩ ra tên vườn thì đặt tạm, không hỏi lại mãi', async () => {
+    const asked = { text: 'tôi chưa nghĩ ra tên.', askedSlot: 'farmName' };
+    for (const change of [
+      { field: 'name', action: 'DEFER' } as const,
+      set('name', 'bạn có thể tự đặt cho tôi được không'),
+    ]) {
+      const { result, payloads } = await apply([farm()], [change], asked);
+      expect(result).toMatchObject({ changed: true, problems: [] });
+      expect(payloads[0]).toMatchObject({ displayName: 'Vườn nhà' });
+    }
+  });
+
+  it('để sau không đổi tên vườn đã có', async () => {
+    const later: DraftChange = { field: 'name', action: 'DEFER' };
+    const named = await apply([farm({ displayName: 'Vườn bà Tư' })], [later]);
+    expect(named.payloads[0]?.displayName).toBe('Vườn bà Tư');
+    const update = farm({ intent: 'update_farm_profile' });
+    const { payloads } = await apply([update], [later]);
+    expect(payloads[0]).not.toHaveProperty('displayName');
+  });
+
   it('species: điền khi chưa biết loài', async () => {
     const drafts = plan({
       speciesId: undefined,

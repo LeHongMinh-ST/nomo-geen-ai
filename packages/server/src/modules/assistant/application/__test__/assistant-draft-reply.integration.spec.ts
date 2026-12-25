@@ -216,6 +216,32 @@ describeDb('trả lời và sửa bản nháp đang mở', () => {
     });
   });
 
+  it.each([
+    ['tôi chưa nghĩ ra tên bạn có thể tự đặt cho tôi được không.', true],
+    ['Để sau', false],
+  ])('%s: tự đặt tên vườn rồi hỏi mục kế tiếp', async (reply, asksModel) => {
+    const c = await conversation();
+    const { householdId } = c.home;
+    await prisma.eventLog.deleteMany({ where: { householdId } });
+    await prisma.productionUnit.deleteMany({
+      where: { site: { farm: { householdId } } },
+    });
+    await prisma.site.deleteMany({ where: { farm: { householdId } } });
+    await prisma.farm.deleteMany({ where: { householdId } });
+    const text = 'tôi muốn tạo hồ sơ vườn';
+    const asked = await c.say(text, call('propose_garden_profile', text));
+    expect(asked.clarification?.question).toContain('đặt tên hồ sơ vườn');
+    const named = await c.say(
+      reply,
+      ...(asksModel ? [change({ field: 'name', action: 'DEFER' })] : []),
+    );
+    expect(named.clarification?.question).toMatch(
+      /^Mình đặt tên vườn là "Vườn nhà".*\?/,
+    );
+    expect(named.clarification?.question).not.toContain('đặt tên hồ sơ vườn');
+    expect((await c.payloads())[0]).toMatchObject({ displayName: 'Vườn nhà' });
+  });
+
   it('một nhãn đang hiện, để sau và xem lại thẻ không gọi LLM', async () => {
     const c = await conversation();
     await fertilised(c);

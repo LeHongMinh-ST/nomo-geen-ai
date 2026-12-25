@@ -34,6 +34,7 @@ import {
   CARE_LABEL,
   type CaptureSessionContext,
 } from '../../domain/capture.types.js';
+import { DEFAULT_FARM_NAME } from '../../domain/household-planner.js';
 
 type DbDraft = EntityDraft;
 
@@ -635,6 +636,22 @@ export function isAffirmativeReply(text: string): boolean {
   );
 }
 
+/** "Tôi chưa nghĩ ra tên", "bạn tự đặt giúp tôi": no name was given. */
+export function declinesFarmName(text: string): boolean {
+  const said = normalizeText(text)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return (
+    /^(?:(?:da|a|u|oi|thoi|toi|minh|em|anh|chi|van|cung|thi) )*(?:chua (?:biet|co|dat|nghi)|khong (?:biet|co|can|nghi)|tuy(?: (?:ban|em|y))?$|(?:ten |dat )?(?:gi|sao) cung duoc|bo qua|khong$)/.test(
+      said,
+    ) ||
+    // Accents matter here: "Từ Đạt" is a name, "tự đặt" is a request.
+    /(?<!\p{L})(?:tự đặt|bạn đặt|(?:đặt|nghĩ|chọn)\s+(?:tên\s+)?(?:giúp|hộ|giùm|dùm|cho\s+(?:tôi|mình|em|anh|chị)))(?!\p{L})/u.test(
+      text.normalize('NFC').toLowerCase(),
+    )
+  );
+}
+
 export function farmNameFromReply(text: string): string | null {
   const explicit = extractProfileSlots(text).slots.displayName;
   if (typeof explicit === 'string' && explicit.trim()) {
@@ -646,6 +663,9 @@ export function farmNameFromReply(text: string): string | null {
     .replace(/[.!?]+$/g, '')
     .trim();
   if (!cleaned) return null;
+  // Not wanting to choose must not ask the same question forever; the name is
+  // shown on the card and can still be changed there.
+  if (declinesFarmName(cleaned)) return DEFAULT_FARM_NAME;
   if (/[,;:]/.test(cleaned)) {
     // "Vườn nhà, ở Hà Nội": the name comes first, the rest answers other slots.
     const first = cleaned.split(/[,;:]/)[0]?.trim() ?? '';
@@ -656,15 +676,6 @@ export function farmNameFromReply(text: string): string | null {
       : null;
   }
   const normalized = normalizeText(cleaned);
-  // Not wanting to choose must not ask the same question forever; the name is
-  // shown on the card and can still be changed there.
-  if (
-    /^(?:chua (?:biet|co|dat|nghi ra)|khong (?:biet|co|can)|tuy|gi cung duoc|bo qua|khong$)/.test(
-      normalized,
-    )
-  ) {
-    return 'Vườn nhà';
-  }
   // Facts about the garden told out of turn are not its name.
   if (
     /^(?:du kien|truoc day|truoc kia|da tung|chua|dat (?:thit|set|cat|phu sa|chua|phen|man|bazan))\b|\b(?:tuan|thang) (?:sau|toi|nay|truoc)\b|\b(?:ngay mai|hom nay|hom qua)\b/.test(

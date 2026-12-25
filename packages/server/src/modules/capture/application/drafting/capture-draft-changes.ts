@@ -70,6 +70,7 @@ import {
 import {
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
+  declinesFarmName,
   inferOutputTypeFromDomain,
   inferProductOutputType,
   parseAppliedAtFromText,
@@ -804,6 +805,9 @@ async function writeField(
     }
     case 'name': {
       if (kind !== 'farm' && kind !== 'household') return 'UNSUPPORTED_FIELD';
+      if (kind === 'farm' && declinesFarmName(text)) {
+        return markSlotDeferred(drafts, 'farmName', text) ? 'OK' : 'UNREADABLE';
+      }
       const words = plainWords(text, 100);
       if (!words) return 'UNREADABLE';
       set('displayName', words);

@@ -361,6 +361,29 @@ function markDeferredPath(
   return addDeferredEntry(draft, path, rawText);
 }
 
+/** Used until the user names the garden; the card still lets them change it. */
+export const DEFAULT_FARM_NAME = 'Vườn nhà';
+
+/** A garden cannot be saved unnamed, so putting its name off picks one. */
+function nameForNow(farmDraft: CaptureDraftInput): boolean {
+  const { payload } = farmDraft;
+  if (payload.intent !== 'declare_farm_profile') return false;
+  if (typeof payload.displayName === 'string' && payload.displayName.trim()) {
+    return false;
+  }
+  payload.displayName = DEFAULT_FARM_NAME;
+  farmDraft.fieldProvenance = [
+    ...farmDraft.fieldProvenance.filter(({ path }) => path !== 'displayName'),
+    {
+      path: 'displayName',
+      value: DEFAULT_FARM_NAME,
+      source: 'default',
+      status: 'confirmed',
+    },
+  ];
+  return true;
+}
+
 export function markSlotDeferred(
   drafts: CaptureDraftInput[],
   slot: string,
@@ -376,6 +399,12 @@ export function markSlotDeferred(
   const unitDraft = unitDrafts[0];
   const siteDraft = drafts.find((draft) => draft.entityType === 'SITE');
   let changed = false;
+  if (
+    farmDraft &&
+    (slot === 'farmName' || (slot === 'displayName' && !householdDraft))
+  ) {
+    return nameForNow(farmDraft);
+  }
   if (slot === 'householdLocation' || slot === 'location') {
     if (householdDraft) {
       const hasProvince =
