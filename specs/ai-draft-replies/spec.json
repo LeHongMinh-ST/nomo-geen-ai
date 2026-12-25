@@ -1,0 +1,159 @@
+{
+  "feature_name": "ai-draft-replies",
+  "created_at": "2026-12-25T04:13:38Z",
+  "updated_at": "2026-12-25T04:48:14Z",
+  "language": "vi",
+  "status": "in_progress",
+  "phase": "tasks",
+  "current_phase": "tasks",
+  "priority": "P1",
+  "effort": null,
+  "tags": ["assistant", "voice", "capture", "function-calling"],
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": true,
+      "approved": false
+    },
+    "tasks": {
+      "generated": true,
+      "approved": false
+    }
+  },
+  "scope_lock": {
+    "source": "Bước 1 trong đề xuất ngày 2026-12-25: cho AI đọc cả câu sửa lời và câu trả lời khi trợ lý đang hỏi dở, thay cho luật từ khoá. Code vẫn giữ việc đọc số, ngày, tra danh mục, chặn an toàn và bắt xác nhận trước khi lưu.",
+    "in_scope": [
+      "Vá sáu lỗi có sẵn của bản nháp mà phần mới dựa vào (R4-01)",
+      "LLM đọc câu trả lời, câu sửa và câu hoãn khi có bản nháp đang mở",
+      "Điền, sửa, bỏ và thêm việc trong bản nháp",
+      "Giữ bản nháp khi người dùng hỏi chuyện khác, và nhận câu trả lời ở lượt sau",
+      "Đường dự phòng bằng luật khi LLM lỗi hoặc hết lượt",
+      "Bộ đo từ sendMessage với LLM thật"
+    ],
+    "out_of_scope": [
+      "So khớp danh mục có dấu trước (bước 2)",
+      "Gỡ luật đoán ý (bước 3)",
+      "LLM tự chuẩn hoá số hoặc ngày",
+      "Đổi giao diện, STT, model hoặc nhà cung cấp AI",
+      "Luồng /capture/sessions/{id}/turns PWA gọi trực tiếp",
+      "Dọn lại applyClarificationReply",
+      "Đổi ngày hoặc mẫu kế hoạch chăm sóc bằng câu sửa",
+      "Nới bước chặn kê đơn"
+    ],
+    "expansion_policy": "requires-user-approval"
+  },
+  "dependencies": {
+    "blockedBy": [],
+    "blocks": []
+  },
+  "task_files": [
+    "tasks/task-R1-01-update-draft-tool.md",
+    "tasks/task-R2-01-apply-draft-changes.md",
+    "tasks/task-R3-01-planned-capture-turn.md",
+    "tasks/task-R3-02-route-draft-replies.md",
+    "tasks/task-R4-01-fix-existing-draft-safety.md",
+    "tasks/task-R7-01-live-eval-and-gate.md"
+  ],
+  "task_registry": {
+    "tasks/task-R4-01-fix-existing-draft-safety.md": {
+      "id": "R4-01",
+      "title": "Vá lỗi an toàn có sẵn của bản nháp",
+      "status": "done",
+      "dependencies": [],
+      "blocker": null,
+      "started_at": "2026-12-25T04:48:14Z",
+      "completed_at": "2026-12-25T04:48:14Z",
+      "last_updated_at": "2026-12-25T04:48:14Z"
+    },
+    "tasks/task-R1-01-update-draft-tool.md": {
+      "id": "R1-01",
+      "title": "Công cụ update_draft và ngữ cảnh bản nháp",
+      "status": "pending",
+      "dependencies": [],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-25T04:35:22Z"
+    },
+    "tasks/task-R2-01-apply-draft-changes.md": {
+      "id": "R2-01",
+      "title": "Đặt từng ô của bản nháp",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R4-01-fix-existing-draft-safety.md",
+        "tasks/task-R1-01-update-draft-tool.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-25T04:35:22Z"
+    },
+    "tasks/task-R3-01-planned-capture-turn.md": {
+      "id": "R3-01",
+      "title": "Lượt capture theo kế hoạch của LLM",
+      "status": "pending",
+      "dependencies": ["tasks/task-R2-01-apply-draft-changes.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-25T04:35:22Z"
+    },
+    "tasks/task-R3-02-route-draft-replies.md": {
+      "id": "R3-02",
+      "title": "Đưa câu trả lời và câu sửa qua LLM",
+      "status": "pending",
+      "dependencies": ["tasks/task-R3-01-planned-capture-turn.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-25T04:35:22Z"
+    },
+    "tasks/task-R7-01-live-eval-and-gate.md": {
+      "id": "R7-01",
+      "title": "Đo với LLM thật và chốt điều kiện lên main",
+      "status": "pending",
+      "dependencies": ["tasks/task-R3-02-route-draft-replies.md"],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-12-25T04:35:22Z"
+    }
+  },
+  "blocker": null,
+  "progress": {
+    "init": "done",
+    "requirements": "done",
+    "research": "done",
+    "design": "done",
+    "tasks": "done",
+    "code": "in_progress",
+    "test": "pending",
+    "review": "pending"
+  },
+  "timestamps": {
+    "init": "2026-12-25T04:13:38Z",
+    "requirements_done": "2026-12-25T04:35:22Z",
+    "research_done": "2026-12-25T04:35:22Z",
+    "design_done": "2026-12-25T04:35:22Z",
+    "tasks_done": "2026-12-25T04:35:22Z",
+    "code_done": null,
+    "test_done": null,
+    "review_done": "2026-12-25T04:35:22Z",
+    "validation_done": null
+  },
+  "design_context": {
+    "discovery_mode": "light",
+    "discovery_reason": "Mở rộng bước lập kế hoạch và capture sẵn có; đã đo với LLM thật.",
+    "validation_recommended": true
+  },
+  "validation": {
+    "status": "in_progress",
+    "session_count": 1,
+    "questions_asked": 2,
+    "last_validated_at": "2026-12-25T04:48:14Z"
+  },
+  "ready_for_implementation": false
+}
