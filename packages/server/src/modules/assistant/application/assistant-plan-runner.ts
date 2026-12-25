@@ -437,6 +437,13 @@ export class AssistantPlanRunner {
     }
   }
 
+  /** Checked before the turn limit and before any shortcut into a draft. */
+  refuseUnsupported(text: string): PlannedTurnResult | null {
+    const { planner } = this.deps;
+    if (!planner || planner.isConfigured?.() === false) return null;
+    return isUnsupportedRequest(text) ? this.unsupportedResult() : null;
+  }
+
   async tryPlanTurn(
     input: AssistantPlanInput,
   ): Promise<PlannedTurnResult | null> {
@@ -466,9 +473,6 @@ export class AssistantPlanRunner {
     }
     const { planner } = this.deps;
     if (!planner || planner.isConfigured?.() === false) return null;
-    if (isUnsupportedRequest(input.text)) {
-      return this.unsupportedResult();
-    }
     const readTurn = () =>
       planTurn({
         planner,

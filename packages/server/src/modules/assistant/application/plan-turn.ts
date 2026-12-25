@@ -137,7 +137,10 @@ function plain(text: string): string {
 }
 
 export function isUnsupportedRequest(text: string): boolean {
-  const value = plain(text);
+  // Without accents "đúng" and "dùng" read as "dừng": "phun đúng hướng dẫn".
+  const value = plain(
+    text.normalize('NFC').replace(/(?<!\p{L})(?:đúng|dùng)(?!\p{L})/giu, ' '),
+  );
   return UNSUPPORTED_REQUESTS.some((pattern) => pattern.test(value));
 }
 

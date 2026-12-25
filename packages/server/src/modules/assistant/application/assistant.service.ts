@@ -386,8 +386,14 @@ export class AssistantService {
     const draft = input.choice ? null : currentDraft;
     const command =
       draft && draftCommand(text, draft.awaitingFix ? 'PROPOSAL' : draft.kind);
+    const humanMedicine = asksHumanMedicine(text);
+    const prescription = asksForPrescription(text);
+    const unsupported = command
+      ? null
+      : this.planRunner.refuseUnsupported(text);
+    const refused = humanMedicine || prescription || unsupported;
     const fixing =
-      draft?.awaitingFix && !command && !hasQuestionCue(text)
+      draft?.awaitingFix && !command && !refused && !hasQuestionCue(text)
         ? await this.capture.findContinuableSession(
             actor,
             conversation.id,
@@ -463,7 +469,7 @@ export class AssistantService {
               text.trim().split(/\s+/).length <= 14))),
     );
 
-    if (asksHumanMedicine(text)) {
+    if (humanMedicine) {
       primaryMode = 'ASK';
       core = {
         kind: 'BLOCKED',
@@ -476,7 +482,7 @@ export class AssistantService {
         },
       };
       promptVersion = ASSISTANT_SCOPE_POLICY_VERSION;
-    } else if (asksForPrescription(text)) {
+    } else if (prescription) {
       primaryMode = 'SAFETY_CHECK';
       core = {
         kind: 'BLOCKED',
@@ -494,6 +500,13 @@ export class AssistantService {
       core = await runDraftCommand(this.capture, actor, draft, command);
       promptVersion = 'assistant-draft-command.v1';
       extraMetadata = { awaitingFix: core.kind === 'CLARIFY' };
+    } else if (unsupported) {
+      core = unsupported.core;
+      modelVersion = unsupported.modelVersion;
+      promptVersion = unsupported.promptVersion;
+      primaryIntent = unsupported.primaryIntent;
+      primaryMode = unsupported.primaryMode;
+      extraMetadata = unsupported.extraMetadata;
     } else if (fixed && fixed.core.draftVersion !== draft?.draftVersion) {
       primaryIntent = 'draft_command';
       core = fixed.core;

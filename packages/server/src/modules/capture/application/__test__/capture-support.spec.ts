@@ -173,3 +173,82 @@ describe('sửa bằng lời', () => {
     expect(pastDateFromText('mùng một tháng mười hai', now)).toBe('2026-12-01');
   });
 });
+
+describe('ngày của việc đã làm', () => {
+  it.each([
+    ['2026-12-25', 'phun ngày 30/12', null],
+    ['2026-12-25', 'phun ngày 26/12', null],
+    ['2026-12-25', 'phun ngày 5/1', null],
+    ['2026-12-25', 'phun ngày 30/12/2026', null],
+    ['2026-12-25', 'phun ngày 2027-01-02', null],
+    ['2026-12-25', 'phun ngày 25/12', '2026-12-25'],
+    ['2026-12-25', 'phun ngày 1/2', '2026-02-01'],
+    ['2027-01-05', 'phun ngày 30/12', '2026-12-30'],
+  ])('hôm nay %s, "%s" → %s', (today, text, value) => {
+    const applied = parseAppliedAtFromText(
+      text,
+      new Date(`${today}T03:00:00.000Z`),
+    );
+    expect(applied?.value ?? null).toBe(value);
+  });
+
+  it.each([
+    ['thứ hai tuần trước', null],
+    ['chủ nhật tuần trước', null],
+    ['mùng 3 tháng trước', null],
+    ['ngày 3 tháng trước', null],
+    ['hai tuần trước', '2026-12-11'],
+    ['3 tháng trước', '2026-09-26'],
+    ['tuần trước', '2026-12-18'],
+    ['từ tuần trước', '2026-12-18'],
+  ])('"%s" → %s', (text, value) => {
+    expect(pastDateFromText(text, new Date('2026-12-25T03:00:00.000Z'))).toBe(
+      value,
+    );
+  });
+});
+
+describe('câu xác nhận dùng vật tư', () => {
+  const say = (payload: Record<string, unknown>) =>
+    describeDrafts([
+      {
+        operation: 'CREATE',
+        entityType: 'EVENT_LOG',
+        payload: {
+          intent: 'record_input_application',
+          eventType: 'pesticide_application',
+          productText: 'AbaGreen 3.6EC',
+          appliedAt: '2026-12-24',
+          unitLabel: 'Cải ngọt - Luống A',
+          outputType: 'PRODUCE',
+          ...payload,
+        },
+        fieldProvenance: [],
+        missingRequired: [],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      },
+    ]);
+
+  it('đọc số lượng nên 5 kg khác 50 kg', () => {
+    expect(say({ quantity: '5 kg' })).toContain('(5 kg)');
+    expect(say({ quantity: '50 kg' })).toContain('(50 kg)');
+    expect(say({ quantity: '2 muong' })).toContain('(2 muỗng)');
+    expect(say({})).not.toContain('(');
+  });
+
+  it('gọi đúng việc tiêm và nói loại nông sản của vật nuôi', () => {
+    const text = say({
+      eventType: 'vaccination',
+      productText: 'vắc xin cúm',
+      unitLabel: 'Gà - Chuồng 1',
+      outputType: 'EGG',
+    });
+    expect(text).toContain('Ghi nhận tiêm vắc xin cúm');
+    expect(text).not.toContain('phun');
+    expect(text).toContain('lấy trứng');
+    expect(say({ outputType: 'AQUA' })).toContain('lấy thủy sản');
+    expect(say({})).not.toContain('lấy ');
+  });
+});

@@ -296,13 +296,15 @@ describe('CaptureDraftBuilder new planting', () => {
 describe('CaptureDraftBuilder replies said in plain words', () => {
   const NOW = '2026-12-25T03:00:00.000Z';
   const units = [
-    ['unit-1', 'Rau muống'],
-    ['unit-2', 'Cải ngọt'],
-  ].map(([id, speciesLabel]) => ({
+    ['unit-1', 'Rau muống', 'CROP'],
+    ['unit-2', 'Cải ngọt', 'CROP'],
+    ['unit-3', 'Gà đẻ', 'LIVESTOCK'],
+    ['unit-4', 'Cá chép', 'AQUA'],
+  ].map(([id, speciesLabel, domain]) => ({
     id: String(id),
     speciesLabel: String(speciesLabel),
     siteId: `site-${id}`,
-    domain: 'CROP',
+    domain: String(domain),
     site: { id: `site-${id}`, name: `Luống ${speciesLabel}`, type: 'LUONG' },
   }));
   const catalog = {
@@ -429,6 +431,67 @@ describe('CaptureDraftBuilder replies said in plain words', () => {
     spray.payload.eventType = 'pesticide_application';
     spray.payload.productText = 'phun thuốc';
     expect(await reply([spray], 'thuốc lạ', 'product')).toBe(false);
+  });
+
+  const spraying = (payload: Record<string, unknown>): CaptureDraftInput => ({
+    ...base,
+    fieldProvenance: [],
+    entityType: 'EVENT_LOG',
+    payload: {
+      intent: 'record_input_application',
+      eventType: 'pesticide_application',
+      unitId: 'unit-1',
+      siteId: 'site-unit-1',
+      productKey: 'p',
+      productText: 'P',
+      appliedAt: '2026-12-24',
+      outputType: 'PRODUCE',
+      careTaskId: 'task-old',
+      careTaskIds: ['task-old'],
+      careTaskLabel: 'Phun (24/12)',
+      ...payload,
+    },
+  });
+
+  it.each([
+    ['rau sang gà thì hỏi lại', {}, 'nhầm, gà đẻ', 'unit-3', undefined],
+    [
+      'gà thịt sang gà đẻ thì hỏi lại',
+      { unitId: 'unit-9', outputType: 'MEAT' },
+      'nhầm, gà đẻ',
+      'unit-3',
+      undefined,
+    ],
+    ['rau sang ao cá', {}, 'nhầm, cá chép', 'unit-4', 'AQUA'],
+    [
+      'gà sang rau',
+      { unitId: 'unit-3', outputType: 'EGG' },
+      'nhầm, cải ngọt',
+      'unit-2',
+      'PRODUCE',
+    ],
+  ])('đổi nơi dùng thuốc: %s', async (_, payload, text, unitId, outputType) => {
+    const draft = spraying(payload);
+    expect(await reply([draft], text)).toBe(true);
+    expect(draft.payload.unitId).toBe(unitId);
+    expect(draft.payload.outputType).toBe(outputType);
+    expect(draft.missingRequired.includes('outputType')).toBe(!outputType);
+    expect(draft.payload).not.toHaveProperty('careTaskId');
+    expect(draft.payload).not.toHaveProperty('careTaskIds');
+    expect(draft.payload).not.toHaveProperty('careTaskLabel');
+  });
+
+  it('trả lời nơi còn thiếu thì giữ loại nông sản đã nói', async () => {
+    const draft = spraying({
+      unitId: undefined,
+      siteId: undefined,
+      outputType: 'EGG',
+    });
+    expect(await reply([draft], 'gà đẻ', 'target')).toBe(true);
+    expect(draft.payload).toMatchObject({
+      unitId: 'unit-3',
+      outputType: 'EGG',
+    });
   });
 
   it('nhận diện tích và ngày đã trồng khi đang hỏi ngày dự kiến', async () => {

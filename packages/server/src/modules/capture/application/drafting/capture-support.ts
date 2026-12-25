@@ -19,7 +19,10 @@ import {
   parseVietnameseNumber,
   VI_NUMBER_TOKEN_SOURCE,
 } from '../../../../shared/text/text.util.js';
-import { addDaysToDateString } from '../../../../shared/time/vietnam-time.js';
+import {
+  addDaysToDateString,
+  yearlessDate,
+} from '../../../../shared/time/vietnam-time.js';
 import {
   DAY_MS,
   formatVnDateTime,
@@ -354,6 +357,21 @@ export function invalidateCropDependents(
 /** Start of the over-area warning; also how a stale one is recognised. */
 export const AREA_WARNING = 'Tổng diện tích nơi trồng, nuôi';
 
+const OUTPUT_LABEL: Record<string, string> = {
+  MEAT: 'thịt',
+  EGG: 'trứng',
+  MILK: 'sữa',
+  AQUA: 'thủy sản',
+};
+/** parseQuantityFromText keeps units without accents; people read and hear this. */
+const QUANTITY_UNIT_LABEL: Record<string, string> = {
+  lit: 'lít',
+  muong: 'muỗng',
+  nap: 'nắp',
+  binh: 'bình',
+  goi: 'gói',
+};
+
 export function describeDrafts(drafts: CaptureDraftInput[]): string {
   const lines: string[] = [];
   for (const draft of drafts) {
@@ -475,7 +493,11 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
       );
     } else if (payload.intent === 'record_input_application') {
       const action =
-        String(payload.eventType) === 'fertilizing' ? 'bón phân' : 'phun thuốc';
+        payload.eventType === 'fertilizing'
+          ? 'bón phân'
+          : payload.eventType === 'vaccination'
+            ? 'tiêm'
+            : 'phun thuốc';
       const productLabel =
         typeof payload.productText === 'string'
           ? payload.productText
@@ -486,8 +508,14 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
         typeof payload.unitLabel === 'string'
           ? payload.unitLabel
           : 'nơi đã chọn';
+      const quantity =
+        typeof payload.quantity === 'string'
+          ? ` (${payload.quantity.replace(/[a-z]+$/, (unit) => QUANTITY_UNIT_LABEL[unit] ?? unit)})`
+          : '';
+      // The waiting time differs between meat, eggs and milk.
+      const output = OUTPUT_LABEL[String(payload.outputType)];
       lines.push(
-        `Ghi nhận ${action} ${action === 'bón phân' ? productLabel.replace(/^phân /iu, '') : productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho ${unitLabel}.`,
+        `Ghi nhận ${action} ${action === 'bón phân' ? productLabel.replace(/^phân /iu, '') : productLabel}${quantity} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho ${unitLabel}${output ? `, lấy ${output}` : ''}.`,
       );
     } else if (draft.entityType === 'CARE_PLAN') {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
@@ -806,12 +834,14 @@ export function parseQuantityFromText(text: string): string | undefined {
   return `${value} ${match[2]}`;
 }
 
+/** When finished work happened; null when no day is named or it is still ahead. */
 export function parseAppliedAtFromText(
   text: string,
   now: Date,
 ): { value: string; at: Date; timePrecision: 'EXACT' | 'DAY' } | null {
   const normalized = normalizeText(text);
-  let dateStr: string | undefined;
+  const today = toVnDateString(now);
+  let dateStr: string | null | undefined;
   if (/\b(?:hom|toi|sang|chieu|trua)\s+qua\b/.test(normalized)) {
     dateStr = toVnDateString(new Date(now.getTime() - DAY_MS));
   } else if (/\b(?:hom|toi|sang|chieu|trua)\s+kia\b/.test(normalized)) {
@@ -844,28 +874,15 @@ export function parseAppliedAtFromText(
         const hasDateCue =
           /\b(?:ngay|hom|toi|sang|chieu|trua|vao|tu|den|thang)\b/.test(before);
         if (!hasYear && (followedByMeasure || !hasDateCue)) continue;
-        const day = dmy[1].padStart(2, '0');
-        const month = dmy[2].padStart(2, '0');
-        const rawYear = dmy[3];
-        let year = rawYear
-          ? rawYear.length === 2
-            ? `20${rawYear}`
-            : rawYear
-          : toVnDateString(now).slice(0, 4);
-        const candidate = `${year}-${month}-${day}`;
-        const parsed = new Date(`${candidate}T00:00:00+07:00`);
-        if (
-          !Number.isNaN(parsed.getTime()) &&
-          parsed.getTime() > now.getTime() + DAY_MS
-        ) {
-          year = String(Number(year) - 1);
-        }
-        dateStr = `${year}-${month}-${day}`;
+        const year = dmy[3];
+        dateStr = year
+          ? `${year.length === 2 ? `20${year}` : year}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`
+          : yearlessDate(today, Number(dmy[1]), Number(dmy[2]));
         break;
       }
     }
   }
-  if (!dateStr) return null;
+  if (!dateStr || dateStr > today) return null;
   const timeMatch =
     /\b(\d{1,2})\s*(?::|h(?![a-z])|gio(?![a-z]))\s*(\d{1,2})?/.exec(normalized);
   if (timeMatch?.[1]) {
@@ -926,6 +943,15 @@ export function pastDateFromText(text: string, now: Date): string | null {
   const normalized = normalizeText(
     text.normalize('NFC').replace(/(?<!\p{L})từ(?!\p{L})/giu, ' '),
   );
+  // "Thứ hai tuần trước" and "mùng 3 tháng trước" are not two weeks or three
+  // months ago; no day is better than the wrong one.
+  if (
+    new RegExp(
+      `\\b(?:(?:thu|mung|mong|ngay)\\s+(?:${VI_NUMBER_TOKEN_SOURCE})|chu\\s+nhat)\\s+(?:tuan|thang)\\s+truoc\\b`,
+    ).test(normalized)
+  ) {
+    return null;
+  }
   const today = toVnDateString(now);
   const ago = new RegExp(
     `\\b(?:(?:cach day|duoc)\\s+(${VI_NUMBER_TOKEN_SOURCE})\\s*(ngay|tuan|thang)(?!\\s*tuoi)|(${VI_NUMBER_TOKEN_SOURCE})\\s*(ngay|tuan|thang)\\s+truoc)\\b`,

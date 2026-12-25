@@ -67,6 +67,7 @@ import {
   applySpeciesToDrafts,
   applyStartDateFromReply,
   markPlanted,
+  moveToUnit,
 } from './capture-draft-pure.js';
 import {
   applyEditReply,
@@ -89,7 +90,6 @@ import {
   correctedPart,
   farmNameFromReply,
   HARVEST_WARNING,
-  inferOutputTypeFromDomain,
   inferProductOutputType,
   isAffirmativeReply,
   isCorrection,
@@ -512,31 +512,7 @@ export class CaptureDraftBuilder {
             draft.payload.unitId !== undefined
           ) {
             if (draft.payload.unitId !== matched.id) {
-              draft.payload.unitId = matched.id;
-              draft.payload.siteId = matched.siteId;
-              const existingUnit = draft.fieldProvenance.find(
-                (entry) => entry.path === 'unitId',
-              );
-              if (existingUnit) {
-                existingUnit.value = matched.id;
-                existingUnit.source = source;
-                existingUnit.status = 'confirmed';
-              } else {
-                draft.fieldProvenance.push({
-                  path: 'unitId',
-                  value: matched.id,
-                  source,
-                  status: 'confirmed',
-                });
-              }
-              const existingSite = draft.fieldProvenance.find(
-                (entry) => entry.path === 'siteId',
-              );
-              if (existingSite) {
-                existingSite.value = matched.siteId;
-                existingSite.source = source;
-                existingSite.status = 'confirmed';
-              }
+              moveToUnit(draft, matched, source);
               changed = true;
             }
           }
@@ -661,37 +637,7 @@ export class CaptureDraftBuilder {
       );
       const matched = matchCareUnitByText(units, text);
       if (eventDraft && matched) {
-        eventDraft.payload.unitId = matched.id;
-        eventDraft.payload.siteId = matched.siteId;
-        eventDraft.fieldProvenance.push(
-          {
-            path: 'unitId',
-            value: matched.id,
-            source,
-            status: 'confirmed',
-          },
-          {
-            path: 'siteId',
-            value: matched.siteId,
-            source,
-            status: 'confirmed',
-          },
-        );
-        if (
-          eventDraft.payload.intent === 'record_input_application' &&
-          !eventDraft.payload.outputType
-        ) {
-          const outputType = inferOutputTypeFromDomain(matched.domain);
-          if (outputType) {
-            eventDraft.payload.outputType = outputType;
-            eventDraft.fieldProvenance.push({
-              path: 'outputType',
-              value: outputType,
-              source: 'context',
-              status: 'auto',
-            });
-          }
-        }
+        moveToUnit(eventDraft, matched, source);
         changed = true;
       }
     }
@@ -1711,29 +1657,7 @@ export class CaptureDraftBuilder {
         (draft) => draft.entityType === 'EVENT_LOG',
       );
       if (!eventDraft) return false;
-      eventDraft.payload.unitId = unit.id;
-      eventDraft.payload.siteId = unit.siteId;
-      eventDraft.fieldProvenance.push(
-        {
-          path: 'unitId',
-          value: unit.id,
-          source: 'user_chip',
-          status: 'confirmed',
-        },
-        {
-          path: 'siteId',
-          value: unit.siteId,
-          source: 'user_chip',
-          status: 'confirmed',
-        },
-      );
-      if (
-        eventDraft.payload.intent === 'record_input_application' &&
-        !eventDraft.payload.outputType
-      ) {
-        const outputType = inferOutputTypeFromDomain(unit.domain);
-        if (outputType) eventDraft.payload.outputType = outputType;
-      }
+      moveToUnit(eventDraft, unit, 'user_chip');
       refreshMissingRequired(drafts, existing);
       return true;
     }

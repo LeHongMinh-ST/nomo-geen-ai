@@ -1,5 +1,5 @@
-import { toVietnamDateString } from '../time/vietnam-time.js';
-import { parseVietnameseDate } from './edit-command.js';
+import { toVietnamDateString, yearlessDate } from '../time/vietnam-time.js';
+import { digitsInSpokenDates, parseVietnameseDate } from './edit-command.js';
 import { hasQuestionCue, normalizeText } from './text.util.js';
 
 /**
@@ -72,10 +72,32 @@ const COMPLETED = /\b(?:đã|rồi|vừa|mới)\b/iu;
 const ABSOLUTE_DATE =
   /\b(?:ngày|mùng|mong)\s+\d{1,2}(?:\s+tháng\s+\d{1,2})?\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/iu;
 
+/** Applied to normalized text; the cue keeps "bón 1/2 bao" from being a day. */
+const NAMED_DAY =
+  /\b(?:ngay|hom|mung|mong|vao)\s+(\d{1,2})(?:\s*[/-]\s*|\s+thang\s+)(\d{1,2})(?:(?:\s*[/-]\s*|\s+nam\s+)(\d{4}))?\b/;
+
+/** "Phun ngày 30/12" said on 25/12: that day has not come yet. */
+function namesFutureDay(clause: string): boolean {
+  const match = NAMED_DAY.exec(digitsInSpokenDates(normalizeText(clause)));
+  if (!match?.[1] || !match[2]) return false;
+  const today = toVietnamDateString();
+  const day = match[3]
+    ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`
+    : yearlessDate(today, Number(match[1]), Number(match[2]));
+  return day !== null && day > today;
+}
+
+/** "Ngày 30/12, tôi phun thuốc": the day belongs to the work after the comma. */
+const LEADING_DAY =
+  /((?:^|[.!?;\n])\s*(?:vào\s+)?(?:ngày|mùng|mồng)\s+[\p{L}\p{N}\s/-]{1,40}?)\s*,/giu;
+
 /** Split a sentence into clauses, keeping the words that negate each action. */
 function splitActionClauses(text: string): string[] {
   return text
     .normalize('NFC')
+    .replace(LEADING_DAY, (match, lead: string) =>
+      hasAction(lead) ? match : `${lead} `,
+    )
     .split(/[.!?;,\n]+|\b(?:nhưng|chứ|mà|song)\b/iu)
     .map((clause) => clause.trim())
     .filter(Boolean);
@@ -130,6 +152,7 @@ function saidNotDone(clause: string, action?: string): boolean {
   const prefix = prefixBefore(value, action) || value;
   if (hasWord(NEGATION, prefix)) return true;
   if (hasWord(INTENTION, prefix)) return true;
+  if (namesFutureDay(value)) return true;
   // "tưới rồi" or "ngày 20 tháng 12 tôi đã phun" reports completed work.
   if (COMPLETED.test(value)) return false;
   if (FUTURE_RELATIVE.test(value)) return true;

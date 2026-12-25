@@ -18,6 +18,7 @@ import {
   reportsPlanted,
 } from '../../domain/planned-crop.js';
 import {
+  inferOutputTypeFromDomain,
   invalidateCropDependents,
   parseAppliedAtFromText,
   pastDateFromText,
@@ -257,6 +258,50 @@ export function applyStartDateFromReply(
     rawValue: rawText.trim(),
   });
   return true;
+}
+
+/**
+ * Puts recorded work on another bed, herd or pond. What was true only of the
+ * old place goes with it: the produce type decides the waiting time, and the
+ * linked task belongs to the old plan.
+ */
+export function moveToUnit(
+  draft: CaptureDraftInput,
+  unit: { id: string; siteId: string; domain?: string },
+  source: FieldProvenance['source'],
+): void {
+  const { payload } = draft;
+  const moved =
+    typeof payload.unitId === 'string' && payload.unitId !== unit.id;
+  setProfileDraftField(draft, 'unitId', unit.id, source, 'confirmed');
+  setProfileDraftField(draft, 'siteId', unit.siteId, source, 'confirmed');
+  if (moved) {
+    for (const key of [
+      'careTaskId',
+      'careTaskIds',
+      'careTaskLabel',
+      'careTaskChoice',
+      'careTaskOptions',
+    ]) {
+      delete payload[key];
+    }
+  }
+  if (
+    payload.intent !== 'record_input_application' ||
+    (payload.outputType && !moved)
+  ) {
+    return;
+  }
+  const outputType = inferOutputTypeFromDomain(unit.domain);
+  if (outputType) {
+    setProfileDraftField(draft, 'outputType', outputType, 'context', 'auto');
+  } else {
+    // Meat, eggs or milk: only the user knows, so it is asked again.
+    delete payload.outputType;
+    draft.fieldProvenance = draft.fieldProvenance.filter(
+      (entry) => entry.path !== 'outputType',
+    );
+  }
 }
 
 /** "Không phải hôm nay, hôm qua": when the recorded work really happened. */

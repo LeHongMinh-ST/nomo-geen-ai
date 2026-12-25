@@ -1564,6 +1564,37 @@ describeDb('Unified Assistant API + ContextBuilder integration', () => {
     );
   });
 
+  it('does not save on a yes that answers "what should I fix?"', async () => {
+    const harness = createHarness(prisma);
+    const a = await seedHousehold({
+      displayName: 'Hộ Sửa',
+      goals: ['family_food'],
+    });
+    await seedGarden(a.householdId);
+    const saved = () =>
+      prisma.eventLog.count({ where: { householdId: a.householdId } });
+    const before = await saved();
+    const first = await harness.assistant.sendMessage(a.actor, {
+      text: 'Hôm qua tôi tưới nước cho cải ngọt',
+      modality: 'VOICE',
+    });
+    expect(first.kind).toBe('PROPOSAL');
+    const say = (text: string) =>
+      harness.assistant.sendMessage(a.actor, {
+        conversationId: first.conversationId,
+        text,
+        modality: 'VOICE',
+      });
+    expect((await say('Sai rồi')).kind).toBe('CLARIFY');
+    const again = await say('Ừ');
+    expect(again.kind).toBe('PROPOSAL');
+    expect(again.answer?.text).toContain('chưa lưu');
+    expect(again.answer?.text).toContain('tưới');
+    expect(await saved()).toBe(before);
+    await say('Ừ');
+    expect(await saved()).toBe(before + 1);
+  });
+
   it('refuses an unsupported request without data changes or planner call', async () => {
     const plan = vi.fn(async () => ({
       modelVersion: 'plan-model',

@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportedNotDone } from '../not-done.js';
 
 describe('reportedNotDone', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-25T03:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each([
     'hôm nay tôi không tưới luống rau muống',
     'chiều nay tôi sẽ bón phân cho rau muống',
@@ -20,6 +28,10 @@ describe('reportedNotDone', () => {
     'tôi chưa cho gà uống thuốc',
     'mai tôi trộn thuốc vào cám cho lợn',
     'tôi chưa thay nước ao',
+    'tôi phun thuốc ngày 30/12',
+    'ngày 30 tháng 12 tôi đã phun thuốc',
+    'Ngày ba mươi tháng mười hai, tôi phun thuốc',
+    'tôi phun thuốc ngày 1/6/2027',
   ])('bỏ việc chưa xảy ra: %s', (text) => {
     expect(reportedNotDone(text, text)).toBe(true);
   });
@@ -37,6 +49,9 @@ describe('reportedNotDone', () => {
     'tôi vừa xuất chuồng 20 con gà',
     'sáng nay cho gà ăn rồi',
     'nhặt 30 quả trứng',
+    'tôi phun thuốc ngày 1/2',
+    'tôi phun thuốc ngày 28/12/2025',
+    'hôm nay bón 1/1 bao phân',
   ])('giữ việc đã làm hoặc câu hỏi: %s', (text) => {
     expect(reportedNotDone(text, text)).toBe(false);
   });

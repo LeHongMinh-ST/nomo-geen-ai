@@ -128,6 +128,23 @@ export async function runDraftCommand(
     if (command === 'REJECT') {
       return askWhatToFix(captureSessionId, session.draftVersion);
     }
+    if (draft.awaitingFix) {
+      // "Ừ" answers "sửa chỗ nào?", not the card: show it and ask once more.
+      if (session.state !== 'CONFIRMING') {
+        return askWhatToFix(captureSessionId, session.draftVersion);
+      }
+      return {
+        kind: 'PROPOSAL',
+        policyVersion: ASSISTANT_POLICY_VERSION,
+        captureSessionId,
+        draftVersion: session.draftVersion,
+        answer: {
+          text: `Mình chưa sửa gì và chưa lưu. ${session.assistantQuestion ?? 'Bạn xem lại bản nháp rồi xác nhận lưu nhé.'}`,
+          citations: [],
+          answerKind: 'ESCALATE',
+        },
+      };
+    }
     const { planSuggestions } = await capture.confirm(actor, captureSessionId, {
       draftVersion: session.draftVersion,
       // Saying yes twice must not save twice.
