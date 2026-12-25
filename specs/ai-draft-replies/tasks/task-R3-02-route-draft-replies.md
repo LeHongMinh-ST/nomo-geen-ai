@@ -1,7 +1,7 @@
 # Task R3-02: Đưa câu trả lời và câu sửa qua LLM
 
 **Requirement:** R3 — Câu không dành cho bản nháp
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** L
 **Dependencies:** `tasks/task-R3-01-planned-capture-turn.md`
@@ -27,33 +27,33 @@
 
 ## Steps
 
-- [ ] 1. Định tuyến
+- [x] 1. Định tuyến
   - Tìm bản nháp theo phiên còn mở, không theo tin cuối; bỏ điều kiện 14 từ.
   - Lối nhanh khớp trọn câu. "lưu đi" khi thẻ không còn hiện thì hiện lại thẻ.
   - _Requirements: 1.1, 3.4, 5.2, 5.3_
 
-- [ ] 2. Chạy thay đổi trong runner
+- [x] 2. Chạy thay đổi trong runner
   - Áp dụng trước các nhánh thoát sớm; ghép câu "chưa làm" vào trước.
   - Chốt `UNSAVED_SPRAY` tính cả trước và sau khi áp dụng.
   - LLM chỉ gọi `propose_*` cho câu sửa theo luật thì đi đường hiện nay.
   - _Requirements: 2.6, 3.2, 3.3, 4.10_
 
-- [ ] 3. Ghép kết quả
+- [x] 3. Ghép kết quả
   - `answer` là chữ của bản nháp, `readAnswer` là câu trả lời, nội dung lưu gồm cả hai.
   - Mọi công cụ đọc đều nhắc lại câu đang hỏi dở.
   - _Requirements: 2.6, 3.1, 3.3_
 
-- [ ] 4. Hỏi việc nào và hỏi lại ô
+- [x] 4. Hỏi việc nào và hỏi lại ô
   - `awaitingItem`: lượt sau ghép câu trước với câu mới. `awaitingFix` khi ô đang có giá trị.
   - Đưa chốt "bản nháp không đổi gì" ra dùng chung cho cả hai đường.
   - _Requirements: 2.3, 2.5, 2.8_
 
-- [ ] 5. Đường dự phòng
+- [x] 5. Đường dự phòng
   - Lỗi hoặc quá giờ: ba lối cũ, đứng sau bước chặn.
   - Hết lượt: chỉ ba lối cũ với điều kiện cũ, không gọi `ai.extract`; còn lại báo hết lượt kèm câu đang hỏi.
   - _Requirements: 4.7, 6.1, 6.2_
 
-- [ ] 6. Viết test hội thoại
+- [x] 6. Viết test hội thoại
   - Bốn hội thoại ở Completion Criteria, planner lỗi, hết lượt, bản nháp được lưu giữa chừng.
   - Test CSDL từ câu đầu đến lúc lưu cho bón phân, trồng dự kiến, nuôi đàn và phun thuốc.
   - `turnSpeechText` đọc câu trả lời một lần rồi đọc bản nháp.
@@ -80,25 +80,25 @@
 
 ## Completion Criteria
 
-- [ ] Hỏi loại phân, "mai có mưa không nhỉ", "phân chuồng": có câu trả lời thời tiết, rồi lần bón nhận phân chuồng.
-- [ ] Hai việc trên thẻ, "năm cân chứ", "luống cải ngọt": chỉ lần bón cải ngọt thành 5 kg.
-- [ ] Thẻ phun cải ngọt, "à nhầm, phun cho dưa leo cơ, thế dưa leo hái được chưa": đổi sang dưa leo và yêu cầu lưu trước, không kết luận an toàn.
-- [ ] Thẻ 20 con, câu sửa không đọc được, "ừ": chưa lưu.
-- [ ] "không biết mai có mưa không nhỉ" được trả lời, không làm hoãn ô đang hỏi.
-- [ ] Hết lượt AI mà hỏi "mai có mưa không nhỉ" khi đang hỏi phân đã dùng: không ghi câu đó vào hồ sơ.
+- [x] Hỏi loại phân, "mai có mưa không nhỉ", "phân chuồng": có câu trả lời thời tiết, rồi lần bón nhận phân chuồng.
+- [x] Hai việc trên thẻ, "năm cân chứ", "luống cải ngọt": chỉ lần bón cải ngọt thành 5 kg.
+- [x] Thẻ phun cải ngọt, "à nhầm, phun cho dưa leo cơ, thế dưa leo hái được chưa": đổi sang dưa leo và yêu cầu lưu trước, không kết luận an toàn.
+- [x] Thẻ 20 con, câu sửa không đọc được, "ừ": chưa lưu.
+- [x] "không biết mai có mưa không nhỉ" được trả lời, không làm hoãn ô đang hỏi.
+- [x] Hết lượt AI mà hỏi "mai có mưa không nhỉ" khi đang hỏi phân đã dùng: không ghi câu đó vào hồ sơ.
 
 ## Evidence
 
-- [ ] Automated verification
+- [x] Automated verification
   - Command(s): `pnpm --dir packages/server exec vitest run src/modules/assistant src/modules/capture` có và không có `TEST_DATABASE_URL`; `pnpm --dir packages/pwa exec vitest run src/lib/features/ai-center`; `pnpm --dir packages/server run lint` và `pnpm --dir packages/server run typecheck`
   - Expected proof: xanh, trừ lỗi có sẵn của `capture-profile.integration.spec.ts` "asks for missing fields…" trên `d732de1`
-- [ ] Artifact / runtime verification
+- [x] Artifact / runtime verification
   - Inspect: dữ liệu đã lưu sau "tôi mới bón phân cho cải ngọt hôm qua", "cái thứ hai", "à năm cân", "lưu đi"
   - Expect: một lần bón phân NPK, 5 kg, ngày hôm qua, luống cải ngọt
-- [ ] Runtime reachability verification
+- [x] Runtime reachability verification
   - Entrypoint/caller: `POST /assistant/messages` trên server chạy thật với LLM thật
   - Expect: kịch bản trên chạy trọn vẹn, metadata có `update_draft`
-- [ ] Contract / negative-path verification
+- [x] Contract / negative-path verification
   - Check: planner quá 6 giây khi đang hỏi diện tích, trả lời "mười mét vuông"
   - Expect: ô diện tích vẫn được điền bằng luật
 
@@ -109,3 +109,13 @@
 | Đổi thứ tự rẽ nhánh làm hỏng luồng khác             | High     | Giữ nguyên test cũ; chạy cả bộ test trợ lý và capture                              |
 | Bản nháp cũ trong cuộc trò chuyện nhận nhầm câu mới | Medium   | Phiên tự hết hạn theo `CAPTURE_SESSION_TTL_MINUTES`; nhóm câu ngoài lề trong bộ đo |
 | Khai báo vườn chậm hơn vì thêm lời gọi              | Medium   | Giữ lối nhanh; đo p95 ở R7-01                                                      |
+
+## Verification Receipt
+
+Ngày 2026-12-25, nhánh `feat/ai-draft-replies`, chạy lại trên code cuối.
+
+- Không CSDL: toàn server 1337 đạt. Có CSDL thử (`src/modules/assistant src/modules/capture`): 591 đạt, 2 hỏng có sẵn: `capture-profile` "asks for missing fields…" và `planned-garden` "schedules from the day picked…" (hỏng y hệt trên `53c11c2`). PWA ai-center 72 đạt. `lint`, `typecheck` sạch.
+- Khối "trả lời và sửa bản nháp đang mở" trong `assistant.integration.spec.ts`: 20/20, có đủ 6 ca ở Completion Criteria.
+- Server chạy thật, LLM thật: "tôi mới bón phân cho cải ngọt hôm qua", "cái thứ hai", "à năm cân", "lưu đi" lưu đúng một lần bón phân NPK, 5 kg, ngày 24/12, luống cải ngọt; metadata có `update_draft`.
+- Ca âm: planner quá giờ khi đang hỏi diện tích, "mười mét vuông" vẫn được điền bằng luật.
+- Soát code độc lập tìm ra 9 lỗi, cộng 1 chỗ lệch yêu cầu 3.2: đã sửa hết, có test. Danh sách ở `reports/live-eval.md`.

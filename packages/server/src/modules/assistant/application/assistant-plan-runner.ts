@@ -14,6 +14,12 @@ import { normalizeText } from '../../../shared/text/text.util.js';
 import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import { SAFETY_REFUSAL_ANSWER } from '../../advisory/domain/advisory-policy.js';
 import type { TurnCharge } from '../../billing/domain/quota.types.js';
+import {
+  type PlannedSession,
+  type PlannedTurn,
+  problemPrompt,
+} from '../../capture/application/drafting/capture-planned-turn.js';
+import { isCorrection } from '../../capture/application/drafting/capture-support.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import type { SafetyDecisionPort } from '../../safety-decision/domain/safety-decision.port.js';
 import type { WeatherService } from '../../weather/application/weather.service.js';
@@ -42,6 +48,13 @@ import {
   type RouteInput,
 } from './assistant-reply-support.js';
 import { isPlanRateLimited } from './authorize-call.js';
+import { draftRefusal } from './draft-command.js';
+import {
+  askDraftAgain,
+  type OpenDraft,
+  openDraftReminder,
+  withNote,
+} from './draft-turn.js';
 import {
   asksForPrescription,
   productNamedIn,
@@ -52,6 +65,7 @@ import { answerScheduleQuestion } from './schedule-question.js';
 
 const NOT_DONE_ANSWER =
   'Việc này chưa làm nên mình chưa ghi. Làm xong bạn nói mình ghi nhé.';
+const NOT_DONE_NOTE = 'Việc chưa làm thì mình chưa ghi.';
 const UNSAVED_SPRAY_NOTE =
   'Lưu lần dùng này xong mình mới tính được ngày thu hoạch.';
 const RATE_LIMITED_ANSWER =
@@ -76,7 +90,15 @@ export interface PlannedTurnResult {
   primaryIntent: string;
   primaryMode: IntentMode;
   extraMetadata: Record<string, unknown>;
+  /** The reply already says what became of the open draft. */
+  draftHandled?: boolean;
 }
+
+/** The household has no reading left; only the local rules may still help. */
+export const OUT_OF_TURNS: Record<string, true> = {
+  rate_limited: true,
+  ai_daily_limit: true,
+};
 
 export interface AssistantPlanInput {
   actor: AuthenticatedActor;
@@ -85,12 +107,7 @@ export interface AssistantPlanInput {
   modality: MessageModality;
   snapshot: ContextSnapshot;
   session: SessionContext;
-  openCapture: {
-    sessionId: string;
-    draftEntityTypes?: string[];
-    draftFields?: string[];
-    pendingSlot?: string;
-  } | null;
+  openCapture: OpenDraft | null;
   draftSessionId?: string;
   screenContext?: AssistantScreenContext;
   captureSessionId?: string;
@@ -110,6 +127,8 @@ export interface CaptureFlowInput {
   extraction: IntentExtractionResult;
   screenContext?: AssistantScreenContext;
   captureSessionId?: string;
+  /** Checked changes to the open draft; replaces reading the sentence. */
+  planned?: PlannedTurn;
 }
 
 export interface CaptureFlowResult {
@@ -118,6 +137,12 @@ export interface CaptureFlowResult {
   promptVersion: string;
   kbVersion: string;
   intent?: string;
+  /** Every kind of work now in the draft. */
+  intents?: string[];
+  planned?: PlannedSession['planned'] & {
+    /** Nothing is missing, so what could not be read was a correction. */
+    complete: boolean;
+  };
 }
 
 export interface AssistantPlanRunnerDeps {
@@ -152,6 +177,7 @@ export interface AssistantPlanRunnerDeps {
   captureFlow(
     input: CaptureFlowInput,
     snapshot: ContextSnapshot,
+    existingSessionId?: string,
   ): Promise<CaptureFlowResult>;
   weather?: Pick<WeatherService, 'getCurrent'>;
 }
@@ -222,6 +248,7 @@ export class AssistantPlanRunner {
       requestedSiteId?: string;
       onPartial?: (text: string) => void;
       charge?: TurnCharge;
+      skipDraftReminder?: boolean;
     },
   ): Promise<CoreAnswer> {
     const { actor, snapshot } = input;
@@ -331,6 +358,7 @@ export class AssistantPlanRunner {
             requestedSiteId: input.requestedSiteId,
             onPartial: input.onPartial,
             charge: input.charge,
+            skipDraftReminder: input.skipDraftReminder,
             weather: true,
           })
         ).core;
@@ -363,6 +391,7 @@ export class AssistantPlanRunner {
           requestedSiteId: input.requestedSiteId,
           onPartial: input.onPartial,
           charge: input.charge,
+          skipDraftReminder: input.skipDraftReminder,
           skipWeatherDetection: true,
         });
         return routed.core;
@@ -437,11 +466,17 @@ export class AssistantPlanRunner {
     }
   }
 
+  /** Without a model the local rules read every reply. */
+  get ready(): boolean {
+    const { planner } = this.deps;
+    return planner !== undefined && planner.isConfigured?.() !== false;
+  }
+
   /** Checked before the turn limit and before any shortcut into a draft. */
   refuseUnsupported(text: string): PlannedTurnResult | null {
-    const { planner } = this.deps;
-    if (!planner || planner.isConfigured?.() === false) return null;
-    return isUnsupportedRequest(text) ? this.unsupportedResult() : null;
+    return this.ready && isUnsupportedRequest(text)
+      ? this.unsupportedResult()
+      : null;
   }
 
   async tryPlanTurn(
@@ -485,6 +520,8 @@ export class AssistantPlanRunner {
               entityTypes: input.openCapture.draftEntityTypes,
               fields: input.openCapture.draftFields,
               pendingSlot: input.openCapture.pendingSlot,
+              items: input.openCapture.draftItems,
+              options: input.openCapture.options,
             }
           : null,
         auditContext: {
@@ -605,7 +642,16 @@ export class AssistantPlanRunner {
         },
       };
     }
-    if (plan.ask === 'UNSUPPORTED') {
+    const open = input.openCapture;
+    const asksHarvest = plan.audit.some(
+      (entry) => entry.tool === 'check_harvest_safety',
+    );
+    // Read before the draft changes: fixing a spray does not make it saved.
+    const inputBefore =
+      open && asksHarvest ? await this.draftHasInput(input, open) : false;
+    const drafted = open ? await this.changeDraft(input, plan, open) : null;
+
+    if (plan.ask === 'UNSUPPORTED' && !drafted) {
       return {
         ...this.unsupportedResult(['NOT_ALLOWED']),
         modelVersion: plan.modelVersion,
@@ -616,13 +662,15 @@ export class AssistantPlanRunner {
         },
       };
     }
-    if (plan.ask === 'NOT_DONE_YET') {
+    if (plan.ask === 'NOT_DONE_YET' && !drafted) {
       return {
         core: {
           kind: 'ANSWER',
           policyVersion: ASSISTANT_POLICY_VERSION,
           answer: {
-            text: NOT_DONE_ANSWER,
+            text: open
+              ? `${NOT_DONE_ANSWER}\n\n${openDraftReminder(open)}`
+              : NOT_DONE_ANSWER,
             citations: [],
             answerKind: 'FALLBACK',
           },
@@ -638,7 +686,7 @@ export class AssistantPlanRunner {
         },
       };
     }
-    if (plan.needsUnitChoice) {
+    if (plan.needsUnitChoice && !drafted) {
       return {
         core: {
           kind: 'CLARIFY',
@@ -661,9 +709,10 @@ export class AssistantPlanRunner {
       };
     }
 
-    const harvestCheckRequested = plan.reads.some(
-      (read) => read.tool === 'check_harvest_safety',
-    );
+    const harvestCheckRequested = drafted
+      ? asksHarvest
+      : plan.reads.some((read) => read.tool === 'check_harvest_safety');
+    const draftSessionId = open?.sessionId ?? input.draftSessionId;
     let unsavedSpray = false;
     if (harvestCheckRequested) {
       const harvestUnitId = plan.unit?.id;
@@ -673,12 +722,17 @@ export class AssistantPlanRunner {
           (!item.unitId || !harvestUnitId || item.unitId === harvestUnitId),
       );
       let openInput = false;
-      if (!sameTurnInput && input.draftSessionId) {
+      if (drafted) {
+        // Whatever the bed: the change and the question may be about both.
+        openInput =
+          inputBefore ||
+          (drafted.intents ?? []).includes('record_input_application');
+      } else if (!sameTurnInput && draftSessionId) {
         try {
           const openDraft = await this.deps.capture.findContinuableSession(
             input.actor,
             input.conversationId,
-            input.draftSessionId,
+            draftSessionId,
             { includeDraftIntentSummary: true },
           );
           openInput = Boolean(
@@ -715,10 +769,15 @@ export class AssistantPlanRunner {
       }
     }
 
-    const capturedItems = plan.extraction.items.filter((item) =>
-      isAllowedIntent(item.intent),
-    );
-    if (unsavedSpray && plan.reads.length === 0 && capturedItems.length === 0) {
+    const capturedItems = drafted
+      ? []
+      : plan.extraction.items.filter((item) => isAllowedIntent(item.intent));
+    if (
+      !drafted &&
+      unsavedSpray &&
+      plan.reads.length === 0 &&
+      capturedItems.length === 0
+    ) {
       return {
         core: {
           kind: 'ANSWER',
@@ -744,6 +803,7 @@ export class AssistantPlanRunner {
     // "Tôi hỏi nuôi gà" already says it is a question; asking "hỏi hay ghi?"
     // back would not have listened.
     if (
+      !drafted &&
       plan.reads.length === 0 &&
       capturedItems.length === 0 &&
       SAYS_ASKING.test(normalizeText(input.text)) &&
@@ -757,15 +817,17 @@ export class AssistantPlanRunner {
         understood: input.text,
       });
     }
-    const hasWork = plan.reads.length > 0 || capturedItems.length > 0;
+    const hasWork =
+      drafted !== null || plan.reads.length > 0 || capturedItems.length > 0;
     const interpreted =
       normalizeText(plan.understoodText) !== normalizeText(input.text)
         ? plan.understoodText
         : undefined;
     if (!hasWork) {
-      const picker = this.deps.clarifyPicker(interpreted);
       return {
-        core: picker.core,
+        core: open
+          ? askDraftAgain(open)
+          : this.deps.clarifyPicker(interpreted).core,
         modelVersion: plan.modelVersion,
         promptVersion: plan.planMeta.promptVersion,
         kbVersion: 'none',
@@ -792,6 +854,8 @@ export class AssistantPlanRunner {
               requestedSiteId: input.requestedSiteId,
               onPartial: input.onPartial,
               charge: input.charge,
+              // The question of the draft is repeated once, at the end.
+              skipDraftReminder: open !== null,
             }),
           };
         } catch (error) {
@@ -882,8 +946,12 @@ export class AssistantPlanRunner {
       }
     }
 
-    let proposeCore: CoreAnswer | undefined;
-    let proposeMeta = {
+    if (open && !drafted && capturedItems.length === 0 && readCore?.answer) {
+      readCore = withNote(readCore, openDraftReminder(open), 'AFTER');
+    }
+
+    let proposeCore: CoreAnswer | undefined = drafted?.core;
+    let proposeMeta = drafted ?? {
       modelVersion: plan.modelVersion,
       promptVersion: 'assistant-plan.v1',
       kbVersion: 'none',
@@ -948,10 +1016,8 @@ export class AssistantPlanRunner {
 
     let core: CoreAnswer;
     if (proposeCore && readCore) {
-      const answer = readCore.answer ?? proposeCore.answer;
       core = {
         ...proposeCore,
-        ...(answer ? { answer } : {}),
         ...(readCore.answer ? { readAnswer: readCore.answer } : {}),
         ...(readCore.clarification && !proposeCore.clarification
           ? { clarification: readCore.clarification }
@@ -1007,16 +1073,18 @@ export class AssistantPlanRunner {
     );
     const extraMetadata = {
       ...baseExtra,
+      ...drafted?.state,
       plan: planMeta,
     };
     const primaryIntent =
-      capturedItems[0]?.intent ?? plan.reads[0]?.tool ?? 'ask_question';
-    const primaryMode: IntentMode =
-      capturedItems.length > 0
+      (drafted ? 'draft_change' : capturedItems[0]?.intent) ??
+      plan.reads[0]?.tool ??
+      'ask_question';
+    const primaryMode: IntentMode = drafted
+      ? 'LOG'
+      : capturedItems.length > 0
         ? plan.extraction.mode
-        : plan.reads.some((read) => read.tool === 'read_schedule')
-          ? 'ASK'
-          : 'ASK';
+        : 'ASK';
     return {
       core,
       modelVersion:
@@ -1031,6 +1099,129 @@ export class AssistantPlanRunner {
       primaryIntent,
       primaryMode,
       extraMetadata,
+      ...(drafted ? { draftHandled: true } : {}),
+    };
+  }
+
+  private async draftHasInput(
+    input: AssistantPlanInput,
+    open: OpenDraft,
+  ): Promise<boolean> {
+    const draft = await this.deps.capture.findContinuableSession(
+      input.actor,
+      input.conversationId,
+      open.sessionId,
+      { includeDraftIntentSummary: true },
+    );
+    return draft?.draftIntents?.includes('record_input_application') ?? false;
+  }
+
+  /**
+   * Applies what the sentence says about the open draft, before anything else
+   * is answered. Null when it says nothing about it, or when the older path
+   * reads it: a correction the model took for new work, a household profile.
+   */
+  private async changeDraft(
+    input: AssistantPlanInput,
+    plan: TurnPlan,
+    open: OpenDraft,
+  ): Promise<(CaptureFlowResult & { state: Record<string, unknown> }) | null> {
+    const { draftVersion } = open;
+    if (draftVersion === undefined) return null;
+    const newItems = plan.extraction.items.filter((item) =>
+      isAllowedIntent(item.intent),
+    );
+    if (plan.draftChanges.length === 0 && plan.draftProblems.length === 0) {
+      if (
+        newItems.length === 0 ||
+        isCorrection(plan.understoodText) ||
+        newItems.every(({ intent }) => intent === 'request_care_plan') ||
+        open.draftEntityTypes?.includes('HOUSEHOLD_PROFILE')
+      ) {
+        return null;
+      }
+    }
+    const failed = (core: CoreAnswer) => ({
+      core,
+      modelVersion: 'policy.v1',
+      promptVersion: 'assistant-capture.v1',
+      kbVersion: 'none',
+      state: {},
+    });
+    let routed: CaptureFlowResult;
+    try {
+      routed = await this.deps.captureFlow(
+        {
+          actor: input.actor,
+          conversationId: input.conversationId,
+          // A day inside a question ("hôm qua có mưa không") is not the work's.
+          text:
+            plan.reads
+              .reduce(
+                (rest, read) =>
+                  rest.replace(
+                    applyCorrections(read.heard, read.corrections),
+                    ' ',
+                  ),
+                plan.understoodText,
+              )
+              .trim() || plan.understoodText,
+          modality: input.modality,
+          extraction: plan.extraction,
+          screenContext: input.screenContext,
+          planned: {
+            draftVersion,
+            changes: plan.draftChanges,
+            newItems,
+            problems: plan.draftProblems.map(({ field }) => ({
+              field,
+              reason: 'UNREADABLE',
+            })),
+          },
+        },
+        input.snapshot,
+        open.sessionId,
+      );
+    } catch (error) {
+      return failed(
+        error instanceof DomainError
+          ? draftRefusal(error)
+          : policyAnswer(
+              'Mình chưa làm được phần ghi nhận này. Bạn thử lại nhé.',
+              'FALLBACK',
+            ).core,
+      );
+    }
+    const { changed, problems, emptied, complete } = routed.planned ?? {
+      changed: true,
+      problems: [],
+      emptied: false,
+      complete: false,
+    };
+    const notes = [
+      plan.ask === 'UNSUPPORTED' ? OUT_OF_SCOPE_ANSWER : '',
+      plan.guardReasons.includes('NOT_DONE_YET') ? NOT_DONE_NOTE : '',
+      !changed &&
+      problems.length === 0 &&
+      !emptied &&
+      routed.core.kind === 'PROPOSAL'
+        ? 'Mình chưa sửa gì và chưa lưu.'
+        : '',
+    ].filter(Boolean);
+    const core =
+      notes.length > 0
+        ? withNote(routed.core, notes.join(' '), 'BEFORE')
+        : routed.core;
+    return {
+      ...routed,
+      core,
+      state: {
+        ...(problemPrompt(problems)?.reason === 'ASK_ITEM'
+          ? { awaitingItem: true }
+          : (problems.length > 0 && complete) || emptied
+            ? { awaitingFix: true }
+            : {}),
+      },
     };
   }
 }

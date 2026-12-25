@@ -26,6 +26,14 @@ import {
   speciesCatalogStatus,
 } from './capture-support.js';
 
+/** "20 con vịt"; with "10 con gà" beside it, which one is unknown. */
+function onlyCount(text: string): number | undefined {
+  const first = parseCountFromText(text, 'con');
+  return first && !parseCountFromText(text.replace(first.quote, ' '), 'con')
+    ? first.value
+    : undefined;
+}
+
 export async function buildCropPlantingDrafts(
   ctx: BuildContext,
   catalog: ReferenceCatalogService,
@@ -73,7 +81,8 @@ export async function buildCropPlantingDrafts(
           ? Number(slots.plantCount)
           : undefined))
       : undefined;
-  const stockCountRaw = slots.stockCount ?? slots.headCount;
+  const stockCountRaw =
+    slots.stockCount ?? slots.headCount ?? onlyCount(itemText);
   const stockCount =
     // "2 chậu ớt" không phải 2 con.
     domain !== 'CROP' &&

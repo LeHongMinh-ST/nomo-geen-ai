@@ -27,6 +27,17 @@ export const CARE_EVENT_TYPES = [
 
 export type CareEventType = (typeof CARE_EVENT_TYPES)[number];
 
+export const CARE_LABEL: Record<string, string> = {
+  watering: 'tưới nước',
+  weeding: 'làm cỏ',
+  pruning: 'tỉa cành/lá',
+  manual_pest_removal: 'bắt sâu thủ công',
+  observation: 'quan sát',
+  feeding: 'cho ăn',
+  weighing: 'cân mẫu',
+  water_quality_check: 'đo nước',
+};
+
 export const INPUT_APPLICATION_EVENT_TYPES = [
   'fertilizing',
   'pesticide_application',

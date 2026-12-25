@@ -57,6 +57,10 @@ import {
   type TurnCharge,
 } from '../../billing/domain/quota.types.js';
 import { CaptureService } from '../../capture/application/capture.service.js';
+import type {
+  PlannedSession,
+  PlannedTurn,
+} from '../../capture/application/drafting/capture-planned-turn.js';
 import { isCorrection } from '../../capture/application/drafting/capture-support.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import {
@@ -95,7 +99,11 @@ import {
   smallTalk,
 } from '../domain/spoken-command.js';
 import { AssistantConversationHistory } from './assistant-conversation-history.js';
-import { AssistantPlanRunner } from './assistant-plan-runner.js';
+import {
+  AssistantPlanRunner,
+  type CaptureFlowResult,
+  OUT_OF_TURNS,
+} from './assistant-plan-runner.js';
 import {
   type AdvisoryRequest,
   AI_DAILY_LIMIT_ANSWER,
@@ -127,9 +135,18 @@ import {
   askWhatToFix,
   draftOnScreen,
   lastReply,
+  nothingFixed,
   runDraftCommand,
   systemAnswer,
 } from './draft-command.js';
+import {
+  askDraftAgain,
+  isQuickDraftReply,
+  openDraftReminder,
+  pressToFix,
+  withAwaitedSentence,
+  withNote,
+} from './draft-turn.js';
 import {
   asksForPrescription,
   asksHowToPlant,
@@ -148,10 +165,6 @@ type AnswerKindEnum = AnswerKind;
 
 const CAPTURE_MODE_AUTO_CONFIDENCE = 0.85;
 const CAPTURE_MODE_ASK_CONFIDENCE = 0.6;
-const OPEN_DRAFT_REMINDER =
-  'Bạn còn bản nháp hồ sơ chưa lưu — nói tiếp để mình hoàn tất nhé.';
-const OPEN_DRAFT_GENERIC_REMINDER =
-  'Bạn còn bản nháp chưa lưu — nói tiếp để mình hoàn tất nhé.';
 const TOPIC_QUESTION =
   'Bạn đang hỏi về bệnh hay vấn đề gì ở cây trồng hay vật nuôi nào? Bạn nói tên, tả dấu hiệu hoặc gửi ảnh cũng được.';
 const PHOTO_RESULT_MISSING_QUESTION =
@@ -235,8 +248,8 @@ export class AssistantService {
         this.harvestSafetyResult(actor, question, unitId, siteId),
       clarifyPicker,
       planFlow: (route) => this.planFlow(route),
-      captureFlow: (captureInput, snapshot) =>
-        this.captureFlow(captureInput, snapshot),
+      captureFlow: (captureInput, snapshot, sessionId) =>
+        this.captureFlow(captureInput, snapshot, sessionId),
       weather: this.weather,
     });
   }
@@ -376,10 +389,15 @@ export class AssistantService {
       conversation.id,
     );
 
+    const resumedCheck = resumeGardenCheck(
+      session,
+      snapshot,
+      text,
+      choiceValue,
+    );
     const checkKind = gardenCheckKind(text);
     const gardenCheck: GardenCheckState | null =
-      resumeGardenCheck(session, snapshot, text, choiceValue) ??
-      (checkKind ? { kind: checkKind, question: text } : null);
+      resumedCheck ?? (checkKind ? { kind: checkKind, question: text } : null);
 
     // Read without the model: it is instant and never mistaken for new work.
     const currentDraft = draftOnScreen(session);
@@ -392,13 +410,92 @@ export class AssistantService {
       ? null
       : this.planRunner.refuseUnsupported(text);
     const refused = humanMedicine || prescription || unsupported;
-    const fixing =
-      draft?.awaitingFix && !command && !refused && !hasQuestionCue(text)
+    const talk = input.choice ? null : smallTalk(text);
+    const schedule = input.choice
+      ? null
+      : answerScheduleQuestion(text, snapshot, toVietnamDateString());
+    const profileEditPrompt =
+      /^(?:(?:toi|minh|em)\s+)?(?:muon\s+)?(?:sua|cap nhat|doi|thay doi)\s+thong tin\s+ca nhan[.!?]*$/.test(
+        normalizeText(text),
+      );
+    const pendingReply = resolvePendingReply(session, text);
+    const turnRequestId = uuidv7();
+
+    // A button is pressed as it is, except the one that says which work was
+    // meant: that only makes sense together with the sentence before it.
+    const awaitingItem = currentDraft?.awaitingItem === true;
+    const openDraft =
+      !command &&
+      !refused &&
+      !talk &&
+      (currentDraft || this.planRunner.ready) &&
+      (!input.choice || awaitingItem || currentDraft?.awaitingFix)
         ? await this.capture.findContinuableSession(
             actor,
             conversation.id,
-            draft.captureSessionId,
+            currentDraft?.captureSessionId ?? input.captureSessionId,
+            {
+              includeDraftEntityTypes: true,
+              includeDraftFields: true,
+              includePendingSlot: true,
+            },
           )
+        : null;
+    const quick =
+      openDraft !== null &&
+      !awaitingItem &&
+      !schedule &&
+      !resumedCheck &&
+      !pendingReply &&
+      // Another question may have been asked since, about the very same beds.
+      isQuickDraftReply(
+        text,
+        !currentDraft && lastReply(session)?.core.kind === 'CLARIFY'
+          ? { ...openDraft, options: undefined }
+          : openDraft,
+      );
+    const viaModel =
+      openDraft !== null &&
+      (!input.choice || awaitingItem) &&
+      !quick &&
+      !schedule &&
+      !resumedCheck &&
+      !pendingReply &&
+      !profileEditPrompt;
+    if (viaModel && hasQuestionCue(text)) this.advisory.prepare(text);
+    const read = viaModel
+      ? await this.planRunner.tryPlanTurn({
+          actor,
+          conversationId: conversation.id,
+          text: awaitingItem ? withAwaitedSentence(session, text) : text,
+          modality,
+          snapshot,
+          session,
+          openCapture: openDraft,
+          screenContext: input.screenContext,
+          captureSessionId: input.captureSessionId,
+          requestedUnitId: built.requestedUnitId,
+          requestedSiteId: built.requestedSiteId,
+          householdName: household.displayName,
+          requestId: turnRequestId,
+          onPartial,
+          charge,
+        })
+      : null;
+    // Reading it a second time with the older reader would cost another call
+    // and file a correction as new work, so the local rules have the last word.
+    const modelFailed = viaModel && read === null && this.planRunner.ready;
+    const outOfTurns = read !== null && OUT_OF_TURNS[read.primaryIntent];
+    const understood = outOfTurns ? null : read;
+
+    // Only when the model could not read the reply: the local rules, taking
+    // exactly the sentences they always took.
+    const byRules = draft !== null && !understood && !quick && !awaitingItem;
+    const fixing =
+      byRules &&
+      (draft.awaitingFix || (modelFailed && isCorrection(text))) &&
+      !hasQuestionCue(text)
+        ? openDraft
         : null;
     const fixed = fixing
       ? await this.captureFlow(
@@ -417,37 +514,10 @@ export class AssistantService {
           fixing.sessionId,
         )
       : null;
-    const talk = input.choice ? null : smallTalk(text);
-    const schedule = input.choice
-      ? null
-      : answerScheduleQuestion(text, snapshot, toVietnamDateString());
-    let openCapture: {
-      sessionId: string;
-      draftEntityTypes?: string[];
-      draftFields?: string[];
-      pendingSlot?: string;
-    } | null = null;
-    if (
-      draft &&
-      !input.choice &&
-      !talk &&
-      !schedule &&
-      (isSoftDeferReplyText(text) ||
-        isReviewReplyText(text) ||
-        (!hasQuestionCue(text) && text.trim().split(/\s+/).length <= 14))
-    ) {
-      openCapture = await this.capture.findContinuableSession(
-        actor,
-        conversation.id,
-        draft.captureSessionId,
-        {
-          includeDraftEntityTypes: true,
-          includeDraftFields: true,
-          includePendingSlot: true,
-        },
-      );
-    }
-    const pendingSlot = openCapture?.pendingSlot;
+    const short = text.split(/\s+/).length <= 14 && !hasQuestionCue(text);
+    const putsOff = isSoftDeferReplyText(text) || isReviewReplyText(text);
+    const openCapture =
+      byRules && !schedule && (short || putsOff) ? openDraft : null;
     const tellsScale =
       openCapture !== null &&
       (await this.capture.tellsPlantingScale(
@@ -455,19 +525,13 @@ export class AssistantService {
         openCapture.sessionId,
         text,
       ));
-    const directCapture = Boolean(
+    const directCapture =
       tellsScale ||
-        (openCapture &&
-          pendingSlot &&
-          !input.choice &&
-          !talk &&
-          !schedule &&
-          (isSoftDeferReplyText(text) ||
-            isReviewReplyText(text) ||
-            (GARDEN_PENDING_FIELDS[pendingSlot] &&
-              !hasQuestionCue(text) &&
-              text.trim().split(/\s+/).length <= 14))),
-    );
+      Boolean(
+        openCapture?.pendingSlot &&
+          (putsOff ||
+            (GARDEN_PENDING_FIELDS[openCapture.pendingSlot] && short)),
+      );
 
     if (humanMedicine) {
       primaryMode = 'ASK';
@@ -507,6 +571,44 @@ export class AssistantService {
       primaryIntent = unsupported.primaryIntent;
       primaryMode = unsupported.primaryMode;
       extraMetadata = unsupported.extraMetadata;
+    } else if (understood && openDraft) {
+      core = understood.core;
+      modelVersion = understood.modelVersion;
+      promptVersion = understood.promptVersion;
+      kbVersion = understood.kbVersion;
+      primaryIntent = understood.primaryIntent;
+      primaryMode = understood.primaryMode;
+      extraMetadata = understood.extraMetadata;
+      if (
+        !understood.draftHandled &&
+        nothingFixed(core, openDraft, isCorrection(text))
+      ) {
+        core = askWhatToFix(openDraft.sessionId, openDraft.draftVersion);
+        extraMetadata = { ...extraMetadata, awaitingFix: true };
+      }
+    } else if (quick && openDraft) {
+      primaryIntent = 'capture';
+      primaryMode = 'LOG';
+      const planned = currentDraft?.awaitingFix
+        ? pressToFix(text, openDraft)
+        : undefined;
+      const routed = await this.captureFlow(
+        {
+          actor,
+          conversationId: conversation.id,
+          text,
+          modality,
+          extraction: askExtraction(text, 'assistant-capture-direct.v1'),
+          screenContext: input.screenContext,
+          ...(planned ? { planned } : {}),
+        },
+        snapshot,
+        openDraft.sessionId,
+      );
+      core = routed.core;
+      modelVersion = routed.modelVersion;
+      promptVersion = routed.promptVersion;
+      kbVersion = routed.kbVersion;
     } else if (fixed && fixed.core.draftVersion !== draft?.draftVersion) {
       primaryIntent = 'draft_command';
       core = fixed.core;
@@ -543,6 +645,9 @@ export class AssistantService {
           id,
         })),
       );
+      if (openDraft) {
+        core = withNote(core, openDraftReminder(openDraft), 'AFTER');
+      }
       promptVersion = 'assistant-schedule.v1';
       kbVersion = 'household:care-plan';
     } else if (gardenCheck) {
@@ -571,6 +676,31 @@ export class AssistantService {
       kbVersion = routed.kbVersion;
       // Kept so "Ghi nhận sản phẩm" still knows the sentence and the crop.
       extraMetadata = { gardenCheck: routed.gardenCheck ?? gardenCheck };
+    } else if (outOfTurns && read && openDraft && !directCapture) {
+      ({ core, modelVersion, promptVersion, kbVersion } = read);
+      ({ primaryIntent, primaryMode, extraMetadata } = read);
+      core = withNote(core, openDraftReminder(openDraft), 'AFTER');
+    } else if (
+      modelFailed &&
+      openDraft &&
+      !directCapture &&
+      !hasQuestionCue(text)
+    ) {
+      // A card with nothing left to ask can only be waiting for a correction.
+      const complete = !openDraft.pendingSlot;
+      core = complete
+        ? askWhatToFix(openDraft.sessionId, openDraft.draftVersion)
+        : askDraftAgain(openDraft);
+      promptVersion = 'assistant-draft-command.v1';
+      extraMetadata = complete ? { awaitingFix: true } : {};
+    } else if (awaitingItem && currentDraft) {
+      // Half a sentence: the rules would read the name of the work as a value.
+      core = askWhatToFix(
+        currentDraft.captureSessionId,
+        currentDraft.draftVersion,
+      );
+      promptVersion = 'assistant-draft-command.v1';
+      extraMetadata = { awaitingFix: true };
     } else if (directCapture && openCapture) {
       primaryIntent = 'capture';
       primaryMode = 'LOG';
@@ -740,16 +870,10 @@ export class AssistantService {
       promptVersion = routed.promptVersion;
       kbVersion = routed.kbVersion;
     } else {
-      const profileEditPrompt =
-        /^(?:(?:toi|minh|em)\s+)?(?:muon\s+)?(?:sua|cap nhat|doi|thay doi)\s+thong tin\s+ca nhan[.!?]*$/.test(
-          normalizeText(text),
-        );
-      const pendingReply = resolvePendingReply(session, text);
       // Search starts while the model is still reading the question.
-      if (hasQuestionCue(text)) this.advisory.prepare(text);
-      const turnRequestId = uuidv7();
+      if (!viaModel && hasQuestionCue(text)) this.advisory.prepare(text);
       const planOutcome =
-        !profileEditPrompt && !pendingReply
+        !viaModel && !profileEditPrompt && !pendingReply
           ? await this.planRunner.tryPlanTurn({
               actor,
               conversationId: conversation.id,
@@ -757,7 +881,7 @@ export class AssistantService {
               modality,
               snapshot,
               session,
-              openCapture,
+              openCapture: null,
               draftSessionId: draft?.captureSessionId,
               screenContext: input.screenContext,
               captureSessionId: input.captureSessionId,
@@ -778,39 +902,40 @@ export class AssistantService {
         primaryMode = planOutcome.primaryMode;
         extraMetadata = planOutcome.extraMetadata;
       } else {
-        let extraction: IntentExtractionResult = pendingReply
-          ? askExtraction(text, 'assistant-follow-up.v1')
-          : profileEditPrompt
-            ? {
-                mode: 'PROFILE',
-                confidence: 0.95,
-                items: [
-                  {
-                    intent: 'update_household_profile',
-                    slots: { rawText: text },
-                    confidence: 0.95,
-                    rawQuote: text,
-                  },
-                ],
-                modelVersion: 'policy.v1',
-                promptVersion: 'assistant-profile-edit.v1',
-              }
-            : guardPlannedCrops(
-                text,
-                await this.ai.extract(
+        let extraction: IntentExtractionResult =
+          pendingReply || modelFailed
+            ? askExtraction(text, 'assistant-follow-up.v1')
+            : profileEditPrompt
+              ? {
+                  mode: 'PROFILE',
+                  confidence: 0.95,
+                  items: [
+                    {
+                      intent: 'update_household_profile',
+                      slots: { rawText: text },
+                      confidence: 0.95,
+                      rawQuote: text,
+                    },
+                  ],
+                  modelVersion: 'policy.v1',
+                  promptVersion: 'assistant-profile-edit.v1',
+                }
+              : guardPlannedCrops(
                   text,
-                  {
-                    requestId: turnRequestId,
-                    householdId: actor.householdId,
-                    conversationId: conversation.id,
-                    policyVersion: ASSISTANT_POLICY_VERSION,
-                    kbVersion: 'none',
-                  },
-                  sessionTurns(session, {
-                    redactNames: [household.displayName],
-                  }),
-                ),
-              );
+                  await this.ai.extract(
+                    text,
+                    {
+                      requestId: turnRequestId,
+                      householdId: actor.householdId,
+                      conversationId: conversation.id,
+                      policyVersion: ASSISTANT_POLICY_VERSION,
+                      kbVersion: 'none',
+                    },
+                    sessionTurns(session, {
+                      redactNames: [household.displayName],
+                    }),
+                  ),
+                );
         const followUp =
           pendingReply ??
           resolveFollowUp(
@@ -963,10 +1088,14 @@ export class AssistantService {
         // sound like the correction was taken.
         if (
           draft &&
-          core.kind === 'PROPOSAL' &&
-          core.captureSessionId === draft.captureSessionId &&
-          core.draftVersion === draft.draftVersion &&
-          (draft.awaitingFix || isCorrection(text))
+          nothingFixed(
+            core,
+            {
+              sessionId: draft.captureSessionId,
+              draftVersion: draft.draftVersion,
+            },
+            draft.awaitingFix || isCorrection(text),
+          )
         ) {
           core = askWhatToFix(draft.captureSessionId, draft.draftVersion);
           extraMetadata = { awaitingFix: true };
@@ -974,11 +1103,16 @@ export class AssistantService {
       }
     }
 
-    const answerText =
+    const answerText = [
+      // Two answers in one reply: both were said, so both are remembered.
+      core.readAnswer?.text,
       core.answer?.text ??
-      core.clarification?.question ??
-      (core.kind === 'BLOCKED' ? core.blockedReason : text) ??
-      text;
+        core.clarification?.question ??
+        (core.kind === 'BLOCKED' ? core.blockedReason : text) ??
+        text,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     const logKind = core.answer
       ? (core.answer.answerKind as AnswerKindEnum)
       : null;
@@ -1498,16 +1632,11 @@ export class AssistantService {
       extraction: IntentExtractionResult;
       screenContext?: AssistantScreenContext;
       captureSessionId?: string;
+      planned?: PlannedTurn;
     },
     _snapshot: unknown,
     existingSessionId?: string,
-  ): Promise<{
-    core: CoreAnswer;
-    modelVersion: string;
-    promptVersion: string;
-    kbVersion: string;
-    intent?: string;
-  }> {
+  ): Promise<CaptureFlowResult> {
     const screen = input.screenContext;
     const continuation =
       existingSessionId ??
@@ -1545,6 +1674,7 @@ export class AssistantService {
         { text: input.text, modality },
         {
           preExtracted: input.extraction,
+          ...(input.planned ? { planned: input.planned } : {}),
           skipUserTurn: true,
           auditVersions: {
             policyVersion: ASSISTANT_POLICY_VERSION,
@@ -1576,14 +1706,28 @@ export class AssistantService {
         kbVersion: 'none',
       };
     }
-    const draftIntent = (Array.isArray(result.drafts) ? result.drafts : [])
-      .map((item) =>
-        String(
-          (item as { payload?: Record<string, unknown> } | undefined)?.payload
-            ?.intent ?? '',
-        ),
-      )
-      .find(Boolean);
+    const work = (Array.isArray(result.drafts) ? result.drafts : []).map(
+      (item) => asRecord(item),
+    );
+    const intents = work
+      .map((item) => String(asRecord(item.payload).intent ?? ''))
+      .filter(Boolean);
+    const told = (result as Partial<PlannedSession>).planned;
+    const about = {
+      ...(intents[0] ? { intent: intents[0], intents } : {}),
+      ...(told
+        ? {
+            planned: {
+              ...told,
+              complete: work.every(
+                ({ missingRequired }) =>
+                  !Array.isArray(missingRequired) ||
+                  missingRequired.length === 0,
+              ),
+            },
+          }
+        : {}),
+    };
     if (result.state === 'DISCARDED') {
       return {
         core: {
@@ -1601,7 +1745,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'capture-policy.v1',
         kbVersion: 'none',
-        ...(draftIntent ? { intent: draftIntent } : {}),
+        ...about,
       };
     }
     if (result.drafts.length > 0 && result.state === 'CONFIRMING') {
@@ -1622,7 +1766,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'assistant-capture.v1',
         kbVersion: 'none',
-        ...(draftIntent ? { intent: draftIntent } : {}),
+        ...about,
       };
     }
     if (result.drafts.length > 0) {
@@ -1642,7 +1786,7 @@ export class AssistantService {
         modelVersion: 'policy.v1',
         promptVersion: 'assistant-capture.v1',
         kbVersion: 'none',
-        ...(draftIntent ? { intent: draftIntent } : {}),
+        ...about,
       };
     }
     return {
@@ -1659,7 +1803,7 @@ export class AssistantService {
       modelVersion: 'policy.v1',
       promptVersion: 'assistant-capture.v1',
       kbVersion: 'none',
-      ...(draftIntent ? { intent: draftIntent } : {}),
+      ...about,
     };
   }
 
@@ -1870,12 +2014,14 @@ export class AssistantService {
     promptVersion: string;
     kbVersion: string;
   }> {
-    const open = await this.capture.findContinuableSession(
-      input.actor,
-      input.conversationId,
-      input.captureSessionId,
-      { includeDraftEntityTypes: true },
-    );
+    const open = input.skipDraftReminder
+      ? null
+      : await this.capture.findContinuableSession(
+          input.actor,
+          input.conversationId,
+          input.captureSessionId,
+          { includeDraftEntityTypes: true },
+        );
     let answer: AdvisoryAnswer;
     try {
       answer = await this.advisory.generateAnswer(input.actor, {
@@ -1944,17 +2090,9 @@ export class AssistantService {
     if (options?.groundedOnly && routed.core.answer.answerKind !== 'GROUNDED') {
       return routed;
     }
-    const isProfileDraft =
-      open.draftEntityTypes?.some(
-        (entityType) =>
-          entityType === 'HOUSEHOLD_PROFILE' || entityType === 'FARM_PROFILE',
-      ) ?? false;
-    const reminder = isProfileDraft
-      ? OPEN_DRAFT_REMINDER
-      : OPEN_DRAFT_GENERIC_REMINDER;
     routed.core.answer = {
       ...routed.core.answer,
-      text: `${routed.core.answer.text}\n\n${reminder}`,
+      text: `${routed.core.answer.text}\n\n${openDraftReminder(open)}`,
     };
     return routed;
   }

@@ -1,6 +1,7 @@
 import { drugNames } from '../../../shared/safety/ai-output-safety.js';
 import { hasAction, reportedNotDone } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
+import type { DraftField } from '../../capture/domain/draft-items.js';
 
 /**
  * ponytail: 0.35 is tuned from the first measured STT errors ("rời/dời" 0.33,
@@ -204,4 +205,94 @@ export function supportedBy(
     haystack.endsWith(` ${needle}`) ||
     haystack.includes(` ${needle} `);
   return bounded ? trimmed : null;
+}
+
+/** Accented on purpose: "bón năm cân" is five kilos, "bốn năm" is not. */
+const NUMBER_WORD =
+  'một|mốt|hai|ba|bốn|tư|năm|sáu|bảy|bẩy|tám|chín|mười|mươi|lăm|nhăm|linh|lẻ|chục|trăm|nghìn|ngàn|nửa|phẩy|\\d+(?:[.,/]\\d+)*';
+const PLAIN_NUMBER_WORD =
+  'mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi|lam|linh|chuc|tram|nghin|ngan|nua|phay|\\d+(?:[.,/]\\d+)*';
+const NUMBER_FIELDS: readonly DraftField[] = ['quantity', 'count', 'area'];
+/** "Bốn mét nhân năm mét", "dài 10 rộng 2": two numbers, one area. */
+const DIMENSIONS = /\d\s*[x×*]\s*\d|(?<!\p{L})(?:nhân|rộng)(?!\p{L})/iu;
+
+/** "Không phải năm cân đâu", "chứ có tưới đâu": said only to be denied. */
+const DENIED_SPANS = [
+  /(?<!\p{L})(?:không|đâu|có) phải\s+(?<denied>[^,.;!?]+?)\s*(?<!\p{L})(?:mà|đâu|chứ)(?!\p{L})/dgiu,
+  /(?<!\p{L})chứ có\s+(?<denied>[^,.;!?]+?)\s*(?<!\p{L})đâu(?!\p{L})/dgiu,
+];
+const DENIES_NEXT =
+  /(?<!\p{L})(?:chứ (?:không|có|đâu) phải|đâu có phải|đâu phải)(?: là)?\s+$/iu;
+
+/**
+ * Whether a quoted value may be used as the answer for a field. The quote must
+ * be what the user affirmed, whole: neither the denied half of a correction
+ * nor "hai kg" cut out of "mười hai kg".
+ */
+export function checkQuote(
+  understood: string,
+  said: string,
+  field: DraftField,
+): 'NOT_HEARD' | 'AMBIGUOUS_QUOTE' | null {
+  if (!supportedBy(understood, said)) return 'NOT_HEARD';
+  if (
+    /(?<!\p{L})(?:không|có|đâu) phải(?!\p{L})/iu.test(said.normalize('NFC'))
+  ) {
+    return 'AMBIGUOUS_QUOTE';
+  }
+  const text = understood.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+  const denied = DENIED_SPANS.flatMap((pattern) =>
+    [...text.matchAll(pattern)].map((match) => match.indices?.groups?.denied),
+  );
+  const words = comparable(said)
+    .split(' ')
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[^\\p{L}\\p{N}]+');
+  const quotes = text.matchAll(
+    new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'gu'),
+  );
+  const number = /[^ -~]/.test(text) ? NUMBER_WORD : PLAIN_NUMBER_WORD;
+  for (const quote of quotes) {
+    const start = quote.index ?? 0;
+    const end = start + quote[0].length;
+    if (
+      !DENIES_NEXT.test(text.slice(0, start)) &&
+      !denied.some((span) => span && start < span[1] && end > span[0]) &&
+      (!NUMBER_FIELDS.includes(field) ||
+        holdsOneNumber(text, start, end, number))
+    ) {
+      return null;
+    }
+  }
+  return 'AMBIGUOUS_QUOTE';
+}
+
+function holdsOneNumber(
+  text: string,
+  start: number,
+  end: number,
+  number: string,
+): boolean {
+  const quote = text.slice(start, end);
+  // "Bốn ký" cut out of "bốn ký rưỡi".
+  if (/^\s+(?:rư[ỡở]i|ruoi)(?!\p{L})/u.test(text.slice(end))) return false;
+  const endsInNumber = new RegExp(`(?<!\\p{L})(?:${number})$`, 'u').test(quote);
+  if (
+    new RegExp(`(?<![\\p{L}\\p{N}])(?:${number})(?:\\s+|[.,/])$`, 'u').test(
+      text.slice(0, start),
+    ) ||
+    (endsInNumber &&
+      new RegExp(`^(?:\\s+|[.,/])(?:${number})(?!\\p{L})`, 'u').test(
+        text.slice(end),
+      ))
+  ) {
+    return false;
+  }
+  const groups = quote.match(
+    new RegExp(
+      `(?<!\\p{L})(?:${number})(?:\\s+(?:${number}))*(?!\\p{L})`,
+      'gu',
+    ),
+  );
+  return (groups?.length ?? 0) <= 1 || DIMENSIONS.test(quote);
 }

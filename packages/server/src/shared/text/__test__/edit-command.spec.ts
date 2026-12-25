@@ -162,3 +162,12 @@ describe('ngày đọc bằng chữ', () => {
     expect(parseVietnameseDate(`Trồng ${text}`, '2026-12-23')).toBe(expected),
   );
 });
+
+describe('cái thứ hai', () => {
+  it('là thứ tự, không phải ngày trong tuần', () => {
+    expect(parseVietnameseDate('cái thứ hai', '2026-12-25')).toBeNull();
+    expect(parseVietnameseDate('thứ hai tuần sau', '2026-12-25')).toBe(
+      '2026-12-28',
+    );
+  });
+});

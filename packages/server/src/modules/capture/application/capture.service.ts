@@ -55,6 +55,7 @@ import {
   validateCaptureDrafts,
 } from '../domain/capture-flow.js';
 import { assertTransition } from '../domain/capture-state-machine.js';
+import { draftItems, fieldOfSlot, slotOfField } from '../domain/draft-items.js';
 import { isAllowedIntent } from '../domain/draft-validator.js';
 import {
   gardenChecklist,
@@ -79,7 +80,10 @@ import {
   plantingScaleReply,
 } from '../domain/planting-scale.js';
 import { recordCareTaskApplication } from './capture-application-recorder.js';
-import { confirmCapture } from './capture-confirm.js';
+import {
+  captureDraftVersionConflict,
+  confirmCapture,
+} from './capture-confirm.js';
 import { recordHarvest } from './capture-harvest-recorder.js';
 import {
   householdProvinceHint,
@@ -104,6 +108,13 @@ import {
   deferPlannedStart,
   releasePlannedStart,
 } from './drafting/capture-garden-link.js';
+import {
+  ASK_CANCEL,
+  applyPlannedTurn,
+  type PlannedTurn,
+  type PlannedTurnContext,
+  problemPrompt,
+} from './drafting/capture-planned-turn.js';
 import {
   askForMissingSlot,
   gardenFieldQuestion,
@@ -210,6 +221,189 @@ export class CaptureService {
     });
   }
 
+  /** Saves the draft and stays on one question. */
+  private async keepAsking(
+    actor: { householdId: string },
+    session: CaptureSession,
+    turns: CaptureTurn[],
+    nextDrafts: CaptureDraftInput[],
+    input: {
+      changed: boolean;
+      question: string;
+      options: Array<{ value: string; label: string }>;
+      slot?: string;
+      householdName?: string | null;
+      existingFarm?: Record<string, unknown>;
+    },
+  ) {
+    if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
+      assertTransition(session.state, 'CLARIFYING');
+    }
+    const saved = await this.persistDrafts(session.id, nextDrafts, 'DRAFT');
+    const updated = await this.repo.updateSession(session.id, {
+      state: 'CLARIFYING',
+      draftVersion: input.changed
+        ? session.draftVersion + 1
+        : session.draftVersion,
+      lastActivityAt: new Date(),
+    });
+    await appendSessionAssistant(
+      this.repo,
+      session.id,
+      turns.length + 1,
+      input.question,
+      input.options,
+      input.householdName,
+      input.slot ? { slot: input.slot } : undefined,
+    );
+    return this.presentSession(
+      actor.householdId,
+      updated,
+      await this.repo.listTurns(session.id),
+      saved,
+      input.question,
+      input.existingFarm,
+    );
+  }
+
+  /** One sentence the model read as answers, corrections or more work. */
+  private async submitPlannedTurn(
+    actor: { householdId: string },
+    session: CaptureSession,
+    turns: CaptureTurn[],
+    current: CaptureDraftInput[],
+    planned: PlannedTurn,
+    input: Omit<PlannedTurnContext, 'householdId'> & {
+      qAsked: number;
+      existingFarm: Record<string, unknown>;
+    },
+  ) {
+    const { existingHousehold, existingFarm, askedSlot, options } = input;
+    const outcome = await applyPlannedTurn(this.drafts, current, planned, {
+      ...input,
+      householdId: actor.householdId,
+    });
+    const { drafts, changed, problems, emptied } = outcome;
+    const answer = (view: ReturnType<typeof presentCaptureSession>) => ({
+      ...view,
+      planned: { changed, problems, emptied },
+    });
+    await this.drafts.linkGarden(actor.householdId, drafts);
+    refreshMissingRequired(drafts, existingHousehold);
+    await validateCaptureDrafts(drafts, {
+      locationPairExists: (provinceCode, communeCode) =>
+        this.catalog.isLocationPairValid(provinceCode, communeCode),
+    });
+    const asking = {
+      changed,
+      householdName: existingHousehold.displayName,
+      existingFarm,
+    };
+    if (emptied) {
+      return answer(
+        await this.keepAsking(actor, session, turns, drafts, {
+          ...asking,
+          question: ASK_CANCEL,
+          options: [],
+        }),
+      );
+    }
+    const problem = problemPrompt(problems);
+    if (problem) {
+      const prompt = await this.askAgain(actor.householdId, drafts, problem, {
+        turns,
+        askedSlot,
+        options,
+        existingHousehold,
+      });
+      return answer(
+        await this.keepAsking(actor, session, turns, drafts, {
+          ...asking,
+          ...prompt,
+        }),
+      );
+    }
+    return answer(
+      await this.respondWithPlan(actor, session, turns, drafts, {
+        text: input.text,
+        modality: input.modality,
+        changed,
+        missing: summarizeHouseholdDrafts({ drafts, existingHousehold })
+          .missing,
+        existingHousehold,
+        speciesHints: [],
+        qAsked: input.qAsked,
+        existingFarm,
+        // The card was already on screen: do not start asking optional things.
+        reviewRequested: session.state === 'CONFIRMING',
+      }),
+    );
+  }
+
+  /** The words that failed, then the question that was or would be asked. */
+  private async askAgain(
+    householdId: string,
+    drafts: CaptureDraftInput[],
+    problem: NonNullable<ReturnType<typeof problemPrompt>>,
+    asked: {
+      turns: CaptureTurn[];
+      askedSlot?: string;
+      options: Array<{ value: string; label: string }>;
+      existingHousehold: ExistingHouseholdProfile;
+    },
+  ): Promise<{
+    question: string;
+    options: Array<{ value: string; label: string }>;
+    slot?: string;
+  }> {
+    const { field, reason, text } = problem;
+    if (reason === 'ASK_ITEM') {
+      return {
+        question: text,
+        options: draftItems(drafts).map(({ label }) => ({
+          value: label,
+          label,
+        })),
+        ...(asked.askedSlot ? { slot: asked.askedSlot } : {}),
+      };
+    }
+    const same = fieldOfSlot(asked.askedSlot) === field;
+    const slot = same ? asked.askedSlot : slotOfField(field);
+    if (reason !== 'UNREADABLE') {
+      return { question: text, options: [], ...(slot ? { slot } : {}) };
+    }
+    const last = asked.turns
+      .filter((turn) => turn.role === 'ASSISTANT')
+      .at(-1)?.assistantQuestion;
+    if (same && last && !last.startsWith('Bạn muốn sửa việc nào')) {
+      return {
+        question: `${text} ${last.replace(/^Mình chưa nghe rõ [^.]+\.\s*/u, '')}`,
+        options: asked.options,
+        slot,
+      };
+    }
+    if (field !== 'product' && field !== 'unit' && field !== 'outputType') {
+      return {
+        question: `${text} Bạn nói lại giúp mình nhé.`,
+        options: [],
+        ...(slot ? { slot } : {}),
+      };
+    }
+    const prompt = askForMissingSlot(
+      [slot ?? ''],
+      await this.promptOptions.forMissing(
+        householdId,
+        [slot ?? ''],
+        undefined,
+        [],
+        householdProvinceHint(drafts, asked.existingHousehold),
+        drafts,
+      ),
+      await this.promptOptions.askedAbout(householdId, drafts, slot ?? ''),
+    );
+    return { ...prompt, question: `${text} ${prompt.question}`, slot };
+  }
+
   private async respondWithPlan(
     actor: { householdId: string },
     session: CaptureSession,
@@ -236,37 +430,15 @@ export class CaptureService {
     const existingFarm = input.existingFarm;
     this.applyGardenRecommendations(nextDrafts, existingFarm);
     if (input.infoRefusal) {
-      if (session.state !== 'CLARIFYING' && session.state !== 'COLLECTING') {
-        assertTransition(session.state, 'CLARIFYING');
-      }
-      const saved = await this.persistDrafts(sessionId, nextDrafts, 'DRAFT');
-      const nextVersion = changed
-        ? session.draftVersion + 1
-        : session.draftVersion;
-      const updated = await this.repo.updateSession(sessionId, {
-        state: 'CLARIFYING',
-        draftVersion: nextVersion,
-        lastActivityAt: new Date(),
-      });
-      const question =
-        'Mình hiểu bạn chưa muốn cung cấp thông tin này. Mình sẽ để sau, bạn có thể bổ sung khi nào thấy thoải mái.';
-      await appendSessionAssistant(
-        this.repo,
-        sessionId,
-        turns.length + 1,
-        question,
-        [],
-        existingHousehold.displayName,
-        { slot: input.infoRefusal },
-      );
-      return this.presentSession(
-        actor.householdId,
-        updated,
-        await this.repo.listTurns(sessionId),
-        saved,
-        question,
+      return this.keepAsking(actor, session, turns, nextDrafts, {
+        changed,
+        question:
+          'Mình hiểu bạn chưa muốn cung cấp thông tin này. Mình sẽ để sau, bạn có thể bổ sung khi nào thấy thoải mái.',
+        options: [],
+        slot: input.infoRefusal,
+        householdName: existingHousehold.displayName,
         existingFarm,
-      );
+      });
     }
     const summary = summarizeHouseholdDrafts({
       drafts: nextDrafts,
@@ -838,6 +1010,13 @@ export class CaptureService {
     draftEntityTypes?: string[];
     draftFields?: string[];
     pendingSlot?: string;
+    draftVersion?: number;
+    /** Names of the work in the draft, never its values. */
+    draftItems?: string[];
+    /** The buttons under the question now on screen. */
+    options?: Array<{ value: string; label: string }>;
+    /** What it still asks; absent while the draft only waits to be saved. */
+    question?: string;
     draftIntents?: string[];
     draftUnitIds?: string[];
   } | null> {
@@ -897,11 +1076,17 @@ export class CaptureService {
         ),
       ];
       let pendingSlot: string | undefined;
+      let shown: Array<{ value: string; label: string }> = [];
+      let question: string | undefined;
       if (options.includePendingSlot) {
         const turns = await this.repo.listTurns(current.id);
+        shown = latestAssistantOptions(turns);
         for (let index = turns.length - 1; index >= 0; index -= 1) {
           const turn = turns[index];
           if (turn?.role !== 'ASSISTANT') continue;
+          if (current.state !== 'CONFIRMING') {
+            question = turn.assistantQuestion ?? undefined;
+          }
           const meta = asRecord(turn.extractedSlots);
           if (typeof meta.slot === 'string' && meta.slot.trim()) {
             pendingSlot = meta.slot;
@@ -919,7 +1104,17 @@ export class CaptureService {
               ],
             }
           : {}),
-        ...(options.includeDraftFields ? { draftFields: fields } : {}),
+        draftVersion: current.draftVersion,
+        ...(options.includeDraftFields
+          ? {
+              draftFields: fields,
+              draftItems: draftItems(draftsToInputs(drafts)).map(
+                (item) => item.label,
+              ),
+            }
+          : {}),
+        ...(shown.length > 0 ? { options: shown } : {}),
+        ...(question ? { question } : {}),
         ...(pendingSlot ? { pendingSlot } : {}),
         ...(options.includeDraftIntentSummary
           ? {
@@ -992,6 +1187,8 @@ export class CaptureService {
     },
     turnOptions?: {
       preExtracted?: IntentExtractionResult;
+      /** Read by the model with the draft in view; replaces reading `text`. */
+      planned?: PlannedTurn;
       skipUserTurn?: boolean;
       auditVersions?: {
         policyVersion?: string;
@@ -1010,6 +1207,20 @@ export class CaptureService {
       if (existing) {
         return this.getSession(actor, sessionId);
       }
+    }
+    const planned = turnOptions?.planned;
+    if (
+      planned &&
+      !['COLLECTING', 'CLARIFYING', 'CONFIRMING'].includes(session.state)
+    ) {
+      throw conflict(
+        'INVALID_CAPTURE_STATE',
+        'Bản nháp này đã được lưu hoặc đã hủy.',
+        { state: session.state },
+      );
+    }
+    if (planned && planned.draftVersion !== session.draftVersion) {
+      throw await captureDraftVersionConflict(this.repo, sessionId);
     }
     if (session.state === 'DONE' || session.state === 'DISCARDED') {
       throw conflict('SESSION_CLOSED', 'Phiên nhập liệu đã kết thúc.');
@@ -1093,6 +1304,32 @@ export class CaptureService {
     const askedSlot = turnSummary.askedSlot;
     const qAsked = turnSummary.questionTurns;
     const preMissing = turnSummary.missing;
+    if (planned) {
+      await recordSessionAuditVersions(
+        this.repo,
+        sessionId,
+        turnOptions?.auditVersions ?? {},
+      );
+      return this.submitPlannedTurn(
+        actor,
+        session,
+        turns,
+        nextDrafts,
+        planned,
+        {
+          text,
+          source,
+          modality,
+          units,
+          sessionContext: context,
+          existingHousehold,
+          existingFarm,
+          qAsked,
+          ...(askedSlot ? { askedSlot } : {}),
+          options: previousOptions,
+        },
+      );
+    }
     const expectingUpdateField =
       askedSlot === 'householdProfileUpdate' ||
       (!askedSlot && preMissing.includes('householdProfileUpdate'));

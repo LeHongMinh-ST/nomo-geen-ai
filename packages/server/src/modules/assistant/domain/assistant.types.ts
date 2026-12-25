@@ -87,7 +87,13 @@ export type GuardReason =
   | 'UNKNOWN_UNIT'
   | 'UNSAVED_SPRAY'
   | 'UNSAFE_OUTPUT'
-  | 'DUPLICATE';
+  | 'DUPLICATE'
+  | 'AMBIGUOUS_QUOTE'
+  | 'NOT_AN_OPTION'
+  | 'NO_DRAFT'
+  | 'UNREADABLE'
+  | 'ASK_ITEM'
+  | 'UNSUPPORTED_FIELD';
 
 export const ASSISTANT_POLICY_VERSION = 'assistant.mvp1.1';
 export const ASSISTANT_CONTEXT_AUDIT_METADATA_KEY = 'contextVersion';

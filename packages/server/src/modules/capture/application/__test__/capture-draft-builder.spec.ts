@@ -278,6 +278,16 @@ describe('CaptureDraftBuilder new planting', () => {
     expect(unit?.missingRequired).toContain('species');
   });
 
+  it.each([
+    ['Hôm nay tôi mới nuôi 20 con vịt, chuồng 10 m2', 20],
+    ['Hôm nay tôi nuôi một đàn vịt', undefined],
+    ['Hôm nay tôi nuôi 20 con vịt với 10 con gà', undefined],
+  ])('counts the flock only when one number is said: %s', async (text, n) => {
+    const drafts = await plant(text, 'vịt', { domain: 'LIVESTOCK' });
+    const unit = drafts.find((draft) => draft.entityType === 'PRODUCTION_UNIT');
+    expect(unit?.payload.stockCount).toBe(n);
+  });
+
   it('reads the site type the user said and renames an auto-named site', async () => {
     const drafts = await plant('Tôi trồng 2 chậu ớt', 'ớt', {
       stockCount: 2,

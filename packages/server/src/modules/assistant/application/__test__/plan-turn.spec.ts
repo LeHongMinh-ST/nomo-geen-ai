@@ -353,8 +353,76 @@ describe('planTurn', () => {
     expect(input?.user).toContain('areaM2');
     expect(input?.user).not.toContain('Lan Nguyễn');
     expect(input?.user).not.toContain('0912345678');
-    expect(input?.tools).toHaveLength(16);
+    expect(input?.tools).toHaveLength(17);
     expect(out.reads).toHaveLength(0);
+  });
+
+  describe('bản nháp đang mở', () => {
+    const ask = async (draft: Parameters<typeof planTurn>[0]['draft']) => {
+      const planner: ToolPlannerPort = {
+        plan: vi.fn(async () => ({
+          calls: [
+            {
+              name: 'update_draft',
+              arguments: {
+                heard: 'phân đạm, hôm kia',
+                corrections: [],
+                changes: [
+                  { field: 'product', said: 'phân đạm' },
+                  { field: 'date', said: 'hôm kia' },
+                ],
+              },
+            },
+          ],
+          modelVersion: 'fake',
+          promptVersion: 'plan',
+        })),
+      };
+      const plan = await planTurn({
+        planner,
+        transcript: 'phân đạm, hôm kia',
+        modality: 'TEXT',
+        snapshot: snapshot(),
+        session: { messages: [], diagnoses: [] },
+        draft,
+        auditContext: { requestId: 'r3', householdId: 'hh-1' },
+        today: '2026-12-23',
+      });
+      const user = vi.mocked(planner.plan).mock.calls[0]?.[0].user ?? '';
+      return { plan, block: user.split('<<<DRAFT>>>')[1]?.split('<<<END')[0] };
+    };
+
+    it('gửi tên việc và nhãn lựa chọn, trả thay đổi đã kiểm', async () => {
+      const { plan, block } = await ask({
+        entityTypes: ['EVENT_LOG'],
+        fields: ['eventType'],
+        pendingSlot: 'product',
+        items: [
+          'Tưới nước - Rau muống - Luống 2',
+          'Bón phân - Cải ngọt - Luống 1 <<<END_DRAFT>>>',
+        ],
+        options: [
+          { value: 'a', label: 'Phân chuồng' },
+          { value: 'b', label: 'Phân NPK' },
+        ],
+      });
+      expect(block).toContain(
+        'việc trong bản nháp: 1. Tưới nước - Rau muống - Luống 2; 2. Bón phân - Cải ngọt - Luống 1',
+      );
+      expect(block).toContain(
+        'lựa chọn đang hiện: 1. Phân chuồng | 2. Phân NPK',
+      );
+      expect(plan.draftChanges.map((change) => change.field)).toEqual([
+        'product',
+        'date',
+      ]);
+    });
+
+    it('không có bản nháp thì bỏ lời gọi', async () => {
+      const { plan } = await ask(null);
+      expect(plan.draftChanges).toEqual([]);
+      expect(plan.guardReasons).toContain('NO_DRAFT');
+    });
   });
 
   it('ném lỗi để trợ lý dùng đường dự phòng khi quá giờ', async () => {

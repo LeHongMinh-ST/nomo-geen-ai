@@ -54,6 +54,26 @@ describe('turnSpeechText', () => {
 		expect(questionAt).toBeGreaterThan(answerAt);
 	});
 
+	it('đọc câu trả lời đúng một lần khi thẻ bản nháp không nhắc lại nó', () => {
+		const speech = turnSpeechText(
+			turn({
+				kind: 'PROPOSAL',
+				readAnswer: {
+					conclusion: 'Ngày mai có mưa.',
+					details: [],
+					answerKind: 'GROUNDED',
+				} as never,
+				answer: {
+					conclusion: 'Bạn xác nhận lưu: bón phân chuồng.',
+					details: [],
+					answerKind: 'ESCALATE',
+				} as never,
+			}),
+		);
+		expect(speech.split('Ngày mai có mưa')).toHaveLength(2);
+		expect(speech.indexOf('Ngày mai')).toBeLessThan(speech.indexOf('bón phân chuồng'));
+	});
+
 	it('đọc lý do chặn, câu trả lời thường và lỗi ảnh; im khi đang phân tích', () => {
 		expect(turnSpeechText(turn({ kind: 'BLOCKED', text: 'Chưa hỗ trợ.' }))).toBe('Chưa hỗ trợ.');
 		expect(turnSpeechText(turn({ text: 'Chào bạn.' }))).toBe('Chào bạn.');

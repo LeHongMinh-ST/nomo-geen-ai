@@ -13,15 +13,19 @@ import { redactPii } from '../../../shared/safety/redact.js';
 import { isPrescriptionRequest } from '../../../shared/safety/safety-text.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { CARE_EVENT_TYPES } from '../../capture/domain/capture.types.js';
+import type { DraftChange } from '../../capture/domain/draft-items.js';
 import { guardPlannedCrops } from '../../capture/domain/planned-crop-guard.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
 import type { GuardReason } from '../domain/assistant.types.js';
 import {
   ASSISTANT_TOOLS_VERSION,
   type AssistantTool,
+  applyCorrections,
+  type DraftProblem,
   findTool,
   type ProposalCall,
   type ReadCall,
+  type ToolAudit,
   toolDefinitions,
   toTurnWork,
 } from '../domain/assistant-tools.js';
@@ -45,11 +49,10 @@ export interface TurnPlan {
   extraction: IntentExtractionResult;
   ask: 'UNCLEAR' | 'UNSUPPORTED' | 'NOT_DONE_YET' | null;
   unit: { id: string; label: string; source: 'TEXT' | 'CONTEXT' } | null;
-  audit: Array<{
-    tool: string;
-    status: 'OK' | 'DROPPED';
-    reason?: GuardReason;
-  }>;
+  /** Checked answers and corrections for the open draft. */
+  draftChanges: DraftChange[];
+  draftProblems: DraftProblem[];
+  audit: ToolAudit[];
   guardReasons: GuardReason[];
   needsUnitChoice: boolean;
   unitChoices: Array<{ value: string; label: string }>;
@@ -57,11 +60,7 @@ export interface TurnPlan {
   planMeta: {
     version: string;
     promptVersion: string;
-    calls: Array<{
-      tool: string;
-      status: 'OK' | 'DROPPED';
-      reason?: GuardReason;
-    }>;
+    calls: ToolAudit[];
     corrections: Array<{ from: string; to: string }>;
     guards: GuardReason[];
   };
@@ -77,6 +76,9 @@ export interface PlanTurnInput {
     entityTypes?: string[];
     fields?: string[];
     pendingSlot?: string;
+    /** Names of the work in the draft, in the order they are numbered. */
+    items?: string[];
+    options?: Array<{ value: string; label: string }>;
   } | null;
   auditContext: AiCallContext;
   householdName?: string;
@@ -200,6 +202,16 @@ function lastAssistantQuestion(session: SessionContext): string | null {
   return null;
 }
 
+function numberedLine(
+  title: string,
+  names: string[] | undefined,
+  separator: string,
+): string[] {
+  if (!names?.length) return [];
+  const list = names.map((name, index) => `${index + 1}. ${dataBlock(name)}`);
+  return [`${title}: ${list.join(separator)}`];
+}
+
 function buildUserContext(input: {
   snapshot: ContextSnapshot;
   session: SessionContext;
@@ -234,7 +246,13 @@ function buildUserContext(input: {
         ...(input.draft.pendingSlot
           ? [`mục đang hỏi: ${input.draft.pendingSlot}`]
           : []),
-      ].join('; ')
+        ...numberedLine('việc trong bản nháp', input.draft.items, '; '),
+        ...numberedLine(
+          'lựa chọn đang hiện',
+          input.draft.options?.map((option) => option.label),
+          ' | ',
+        ),
+      ].join('\n')
     : '';
   const rawQuestion = lastAssistantQuestion(input.session);
   const question = rawQuestion
@@ -398,6 +416,8 @@ export function planFromModelOutput(input: {
       corrections: [],
       reads: [],
       extraction: emptyExtraction(plan),
+      draftChanges: [],
+      draftProblems: [],
       ask: 'UNSUPPORTED',
       unit: null,
       audit: [],
@@ -418,6 +438,7 @@ export function planFromModelOutput(input: {
     vocabulary: input.vocabulary,
     mayCorrect: input.modality === 'VOICE',
     hasFarm: Boolean(input.snapshot.farm),
+    draft: input.draft,
   });
 
   const asksUnsupported = work.asks.some((ask) => ask.reason === 'UNSUPPORTED');
@@ -433,6 +454,8 @@ export function planFromModelOutput(input: {
       corrections: work.corrections,
       reads: [],
       extraction: emptyExtraction(plan),
+      draftChanges: [],
+      draftProblems: [],
       ask: null,
       unit: null,
       audit: work.audit,
@@ -509,7 +532,7 @@ export function planFromModelOutput(input: {
   const proposals: ProposalCall[] = [];
   const decisionFor = (tool: AssistantTool, target = unit) => {
     try {
-      return authorizeCall(tool, target, input.snapshot);
+      return authorizeCall(tool, target, input.snapshot, Boolean(input.draft));
     } catch {
       return { allow: false as const, reason: 'NOT_ALLOWED' as const };
     }
@@ -526,6 +549,14 @@ export function planFromModelOutput(input: {
     }
     reads.push(read);
   }
+  const draftTool = findTool('update_draft');
+  const draftDecision = draftTool ? decisionFor(draftTool) : null;
+  const touchesDraft =
+    work.draftChanges.length > 0 || work.draftProblems.length > 0;
+  if (touchesDraft && draftDecision && !draftDecision.allow) {
+    markDropped('update_draft', draftDecision.reason);
+  }
+  const mayTouchDraft = draftDecision?.allow === true;
   const recorded = new Set<string>();
   for (const proposal of work.proposals) {
     const target = UNIT_TOOLS[proposal.tool.name]
@@ -537,7 +568,11 @@ export function planFromModelOutput(input: {
         ) ?? unit)
       : unit;
     const decision = decisionFor(proposal.tool, target);
-    if (!decision.allow) {
+    // With a draft open the capture side knows which bed was meant, or asks.
+    if (
+      !decision.allow &&
+      !(input.draft && decision.ask === 'WHICH_UNIT' && !target)
+    ) {
       markDropped(proposal.tool.name, decision.reason);
       if (decision.ask === 'WHICH_UNIT') needsUnitChoice = true;
       continue;
@@ -555,7 +590,9 @@ export function planFromModelOutput(input: {
         continue;
       }
       recorded.add(work);
-      proposal.intent.unitId = target.id;
+      if (!input.draft || target.source === 'TEXT') {
+        proposal.intent.unitId = target.id;
+      }
     }
     proposals.push(proposal);
   }
@@ -564,14 +601,31 @@ export function planFromModelOutput(input: {
     plan,
     proposals.map((proposal) => proposal.intent),
   );
-  if (extraction.items.length > 0) {
-    extraction = guardPlannedCrops(
-      work.understoodText,
+  const guarded = (text: string, items: ArticleIntents) =>
+    guardPlannedCrops(
+      text,
       guardHarvestReports(
-        work.understoodText,
-        guardEditCommands(work.understoodText, extraction),
+        text,
+        guardEditCommands(text, emptyExtraction(plan, items)),
       ),
     );
+  if (input.draft) {
+    // Each piece of work keeps its own words, so it never reads the reply that
+    // was meant for the open draft.
+    const byQuote = new Map<string, ArticleIntents>();
+    for (const { intent, heard, corrections } of proposals) {
+      const quote = applyCorrections(heard, corrections) || work.understoodText;
+      byQuote.set(quote, [
+        ...(byQuote.get(quote) ?? []),
+        { ...intent, rawQuote: quote },
+      ]);
+    }
+    extraction = emptyExtraction(
+      plan,
+      [...byQuote].flatMap(([quote, items]) => guarded(quote, items).items),
+    );
+  } else if (extraction.items.length > 0) {
+    extraction = guarded(work.understoodText, extraction.items);
   }
   const guardReasons = [
     ...new Set(
@@ -595,6 +649,8 @@ export function planFromModelOutput(input: {
     corrections: work.corrections,
     reads,
     extraction,
+    draftChanges: mayTouchDraft ? work.draftChanges : [],
+    draftProblems: mayTouchDraft ? work.draftProblems : [],
     ask,
     unit,
     audit,

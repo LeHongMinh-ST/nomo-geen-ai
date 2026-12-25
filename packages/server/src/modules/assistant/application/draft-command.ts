@@ -12,6 +12,8 @@ export interface DraftOnScreen {
   draftVersion?: number;
   /** The assistant just asked what to change in this draft. */
   awaitingFix: boolean;
+  /** The assistant just asked which piece of work was meant. */
+  awaitingItem: boolean;
 }
 
 /** The draft the last assistant message was about; only that can be confirmed. */
@@ -29,12 +31,19 @@ export function draftOnScreen(session: SessionContext): DraftOnScreen | null {
         captureSessionId,
         ...(typeof draftVersion === 'number' ? { draftVersion } : {}),
         awaitingFix: metadata.awaitingFix === true,
+        awaitingItem: metadata.awaitingItem === true,
       }
     : null;
 }
 
 /** Repeating a question must keep what it was waiting for. */
-const PENDING_STATE = ['followUp', 'gardenCheck', 'useNow', 'awaitingFix'];
+const PENDING_STATE = [
+  'followUp',
+  'gardenCheck',
+  'useNow',
+  'awaitingFix',
+  'awaitingItem',
+];
 
 /** "Nói lại đi": the last reply again, with whatever it was asking for. */
 export function lastReply(
@@ -58,6 +67,7 @@ export function lastReply(
 
 const FIX_QUESTION =
   'Bạn muốn sửa chỗ nào? Bạn nói luôn giá trị đúng, ví dụ "ba mươi mét vuông" hoặc "hôm qua", hay nói "hủy" để bỏ bản nháp.';
+const ALREADY_SAVED = 'Bản này đã lưu vào hồ sơ rồi, bạn không cần lưu lại.';
 const DRAFT_SAVE_ERRORS: Record<string, string> = {
   CAPTURE_SESSION_NOT_FOUND:
     'Mình chưa tìm thấy bản nháp này. Bạn tải lại rồi thử lại nhé.',
@@ -101,6 +111,23 @@ export function askWhatToFix(
   };
 }
 
+/**
+ * "Không phải" that changed nothing: showing the same card again would sound
+ * like the correction was taken.
+ */
+export function nothingFixed(
+  core: CoreAnswer,
+  open: { sessionId: string; draftVersion?: number },
+  wasFix: boolean,
+): boolean {
+  return (
+    wasFix &&
+    core.kind === 'PROPOSAL' &&
+    core.captureSessionId === open.sessionId &&
+    core.draftVersion === open.draftVersion
+  );
+}
+
 /** Saves, drops or reopens the draft the user has just been shown. */
 export async function runDraftCommand(
   capture: CaptureService,
@@ -114,10 +141,11 @@ export async function runDraftCommand(
     captureSessionId,
   });
   try {
-    const session = await capture.getSession(actor, captureSessionId);
-    if (session.state === 'DONE') {
-      return settled('Bản này đã lưu vào hồ sơ rồi, bạn không cần lưu lại.');
-    }
+    let session: Pick<
+      Awaited<ReturnType<CaptureService['getSession']>>,
+      'state' | 'draftVersion' | 'assistantQuestion'
+    > = await capture.getSession(actor, captureSessionId);
+    if (session.state === 'DONE') return settled(ALREADY_SAVED);
     if (session.state === 'DISCARDED') {
       return settled('Bản nháp này đã bị hủy nên mình chưa lưu gì.');
     }
@@ -130,6 +158,21 @@ export async function runDraftCommand(
     }
     if (draft.awaitingFix) {
       // "Ừ" answers "sửa chỗ nào?", not the card: show it and ask once more.
+      if (session.state === 'CLARIFYING') {
+        session = await capture.submitTurn(
+          actor,
+          captureSessionId,
+          { text: 'xem lại bản nháp' },
+          {
+            skipUserTurn: true,
+            planned: {
+              draftVersion: session.draftVersion,
+              changes: [],
+              newItems: [],
+            },
+          },
+        );
+      }
       if (session.state !== 'CONFIRMING') {
         return askWhatToFix(captureSessionId, session.draftVersion);
       }
@@ -159,16 +202,25 @@ export async function runDraftCommand(
   } catch (error) {
     // A refusal (safety rule, changed draft) must be heard, never sound saved.
     if (!(error instanceof DomainError)) throw error;
-    return {
-      kind: 'BLOCKED',
-      blockedReason: error.code,
-      policyVersion: ASSISTANT_POLICY_VERSION,
-      answer: {
-        text:
-          DRAFT_SAVE_ERRORS[error.code] ?? `Chưa lưu được. ${error.message}`,
-        citations: [],
-        answerKind: 'REFUSED',
-      },
-    };
+    return draftRefusal(error);
   }
+}
+
+/** Why the draft could not be saved or changed, in words to be heard. */
+export function draftRefusal(error: DomainError): CoreAnswer {
+  const saved =
+    error.code === 'INVALID_CAPTURE_STATE' &&
+    asRecord(error.details).state === 'DONE';
+  return {
+    kind: 'BLOCKED',
+    blockedReason: error.code,
+    policyVersion: ASSISTANT_POLICY_VERSION,
+    answer: {
+      text: saved
+        ? ALREADY_SAVED
+        : (DRAFT_SAVE_ERRORS[error.code] ?? `Chưa lưu được. ${error.message}`),
+      citations: [],
+      answerKind: 'REFUSED',
+    },
+  };
 }

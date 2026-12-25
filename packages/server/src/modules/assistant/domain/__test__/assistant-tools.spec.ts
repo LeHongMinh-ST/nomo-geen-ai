@@ -21,8 +21,8 @@ const options = {
 };
 
 describe('ASSISTANT_TOOLS', () => {
-  it('có đúng 16 công cụ mở/đọc/đề xuất/hỏi, không có lưu/xoá', () => {
-    expect(ASSISTANT_TOOLS).toHaveLength(16);
+  it('có đúng 17 công cụ mở/đọc/đề xuất/hỏi, không có lưu/xoá', () => {
+    expect(ASSISTANT_TOOLS).toHaveLength(17);
     expect(ASSISTANT_TOOLS_VERSION).toBe('assistant-tools.v1');
     for (const tool of ASSISTANT_TOOLS) {
       expect(tool.description.length).toBeLessThanOrEqual(200);
@@ -31,7 +31,7 @@ describe('ASSISTANT_TOOLS', () => {
         tool.kind === 'READ'
           ? /^(?:read_|search_|check_)/
           : tool.kind === 'PROPOSE'
-            ? /^propose_/
+            ? /^(?:propose_|update_draft$)/
             : /^ask_/,
       );
       const schema = JSON.stringify(
@@ -194,5 +194,89 @@ describe('ASSISTANT_TOOLS', () => {
     );
     expect(work.asks).toEqual([{ reason: 'UNSUPPORTED' }]);
     expect(findTool('ask_user')).toBeTruthy();
+  });
+});
+
+describe('update_draft', () => {
+  const draft = {
+    pendingSlot: 'product',
+    options: [
+      { value: 'manure', label: 'Phân chuồng' },
+      { value: 'npk', label: 'Phân NPK' },
+    ],
+  };
+  const read = (text: string, changes: unknown, open = draft) =>
+    toTurnWork(
+      [
+        {
+          name: 'update_draft',
+          arguments: { heard: text, corrections: [], changes },
+        },
+      ],
+      text,
+      { ...options, draft: open },
+    );
+
+  it('giữ hai thông tin trong một câu', () => {
+    const work = read('phân đạm, bón từ hôm kia lận', [
+      { field: 'product', said: 'phân đạm' },
+      { field: 'date', said: 'hôm kia' },
+    ]);
+    expect(work.draftChanges).toEqual([
+      { field: 'product', action: 'SET', said: 'phân đạm' },
+      { field: 'date', action: 'SET', said: 'hôm kia' },
+    ]);
+    expect(work.audit).toEqual([{ tool: 'update_draft', status: 'OK' }]);
+  });
+
+  it('bỏ riêng phần tử sai định dạng, giữ phần tử đúng', () => {
+    const work = read('phân đạm hôm kia', [
+      { field: 'plannedStart', said: 'hôm kia' },
+      { field: 'quantity', said: 'phân đạm', value: 5 },
+      { field: 'product', said: 'phân đạm' },
+    ]);
+    expect(work.draftChanges).toEqual([
+      { field: 'product', action: 'SET', said: 'phân đạm' },
+    ]);
+    expect(
+      work.audit.filter((entry) => entry.reason === 'BAD_ARGUMENTS'),
+    ).toHaveLength(2);
+    expect(() => read('phân đạm', 'không phải mảng')).not.toThrow();
+  });
+
+  it('nhãn không có trên màn hình thì bỏ nhãn, giữ lời nói', () => {
+    const wrong = read('phân bò', [
+      { field: 'product', said: 'phân bò', option: 'Phân bò' },
+    ]);
+    expect(wrong.draftChanges).toEqual([
+      { field: 'product', action: 'SET', said: 'phân bò' },
+    ]);
+    expect(wrong.audit[0]).toMatchObject({ reason: 'NOT_AN_OPTION' });
+    const right = read('cái loại chuồng ấy', [
+      { field: 'product', said: 'chuồng', option: 'phân chuồng' },
+    ]);
+    expect(right.draftChanges[0]?.option).toEqual(draft.options[0]);
+  });
+
+  it('không ghi lời nói vào dấu vết khi bỏ thay đổi', () => {
+    const work = read('không phải năm cân đâu', [
+      { field: 'quantity', said: 'năm cân' },
+    ]);
+    expect(work.draftChanges).toEqual([]);
+    expect(work.draftProblems).toEqual([
+      { field: 'quantity', reason: 'AMBIGUOUS_QUOTE' },
+    ]);
+    expect(JSON.stringify(work.audit)).not.toContain('năm');
+  });
+
+  it('để sau và bỏ việc không cần lời trích', () => {
+    const work = read('tôi quên rồi, bỏ cái tưới', [
+      { field: 'product', action: 'DEFER' },
+      { field: 'activity', action: 'DROP', item: 1 },
+    ]);
+    expect(work.draftChanges).toEqual([
+      { field: 'product', action: 'DEFER' },
+      { field: 'activity', action: 'DROP', item: 1 },
+    ]);
   });
 });

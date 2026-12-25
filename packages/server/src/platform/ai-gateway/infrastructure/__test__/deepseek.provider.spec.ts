@@ -473,6 +473,7 @@ describe('DeepSeekProvider', () => {
       String(fetchMock.mock.calls[0]?.[1]?.body),
     ) as Record<string, unknown>;
     expect(request.thinking).toEqual({ type: 'enabled' });
+    expect(request.reasoning_effort).toBe('low');
     expect(request.tool_choice).toBe('required');
   });
 

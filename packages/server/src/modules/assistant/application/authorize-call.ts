@@ -18,7 +18,11 @@ export function authorizeCall(
   tool: AssistantTool,
   unit: { id: string } | null,
   household: ContextSnapshot,
+  hasDraft = false,
 ): CallDecision {
+  if (tool.needs === 'DRAFT' && !hasDraft) {
+    return { allow: false, reason: 'NO_DRAFT' };
+  }
   if (tool.needs === 'UNIT') {
     if (!unit) {
       return { allow: false, reason: 'UNKNOWN_UNIT', ask: 'WHICH_UNIT' };

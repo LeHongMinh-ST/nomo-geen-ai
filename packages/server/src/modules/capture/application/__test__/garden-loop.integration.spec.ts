@@ -472,4 +472,163 @@ const url = integrationDatabaseUrl();
     expect(done.assistantQuestion).toContain('20 con');
     expect(done.assistantQuestion).toContain('Chưa hết thời gian cách ly');
   });
+
+  describe('một câu của LLM trên bản nháp đang mở', () => {
+    const productId = uuidv7();
+    let bedId: string;
+    beforeAll(async () => {
+      bedId = uuidv7();
+      await prisma.productionUnit.create({
+        data: {
+          id: bedId,
+          siteId,
+          domain: 'CROP',
+          speciesLabel: 'Rau muống',
+          startDate: new Date(`${day(-10)}T00:00:00+07:00`),
+        },
+      });
+      await prisma.product.create({
+        data: {
+          id: productId,
+          productKey: `LOOP_${productId}`,
+          name: `ThuocThu ${productId.slice(-6)}`,
+          activeIngredient: 'thử',
+          status: 'APPROVED',
+        },
+      });
+    });
+    afterAll(async () => {
+      await prisma.product.deleteMany({ where: { id: productId } });
+    });
+    const drafts = (sessionId: string) =>
+      prisma.entityDraft.findMany({
+        where: { sessionId },
+        orderBy: { createdAt: 'asc' },
+      });
+    const instead = (draftVersion: number) => {
+      const text = `tôi phun ThuocThu ${productId.slice(-6)} chứ có tưới đâu`;
+      return [
+        { text },
+        {
+          planned: {
+            draftVersion,
+            changes: [
+              {
+                field: 'activity' as const,
+                action: 'DROP' as const,
+                said: 'có tưới đâu',
+              },
+            ],
+            newItems: [
+              {
+                intent: 'record_input_application',
+                slots: {},
+                confidence: 1,
+                rawQuote: text,
+              },
+            ],
+          },
+        },
+      ] as const;
+    };
+
+    it('đổi tưới thành phun, giữ luống, chưa lưu gì', async () => {
+      const card = await say('log_care_event', 'Hôm nay tôi tưới rau muống');
+      expect(card.state).toBe('CONFIRMING');
+      extract.mockClear();
+      const events = () => prisma.eventLog.count({ where: { unitId: bedId } });
+      const session = await capture.submitTurn(
+        actor,
+        card.sessionId,
+        ...instead(card.draftVersion),
+      );
+      expect(session).toMatchObject({
+        state: 'CONFIRMING',
+        draftVersion: card.draftVersion + 1,
+        planned: { changed: true, problems: [], emptied: false },
+      });
+      expect(
+        (await drafts(card.sessionId)).map((draft) => draft.payload),
+      ).toEqual([
+        expect.objectContaining({
+          intent: 'record_input_application',
+          eventType: 'pesticide_application',
+          productKey: `LOOP_${productId}`,
+          unitId: bedId,
+          appliedAt: today,
+        }),
+      ]);
+      expect(extract).not.toHaveBeenCalled();
+      expect(await events()).toBe(0);
+    });
+
+    it('bản nháp đã đổi hoặc đã lưu thì không đổi gì, không mở phiên mới', async () => {
+      const card = await say('log_care_event', 'Hôm nay tôi tưới rau muống');
+      const before = await drafts(card.sessionId);
+      const sessions = () =>
+        prisma.captureSession.count({
+          where: { householdId: actor.householdId },
+        });
+      const opened = await sessions();
+      await expect(
+        capture.submitTurn(
+          actor,
+          card.sessionId,
+          ...instead(card.draftVersion - 1),
+        ),
+      ).rejects.toMatchObject({ code: 'DRAFT_VERSION_CONFLICT' });
+      expect(await drafts(card.sessionId)).toEqual(before);
+      await save(card);
+      const saved = await prisma.eventLog.findMany({
+        where: { unitId: bedId },
+      });
+      await expect(
+        capture.submitTurn(
+          actor,
+          card.sessionId,
+          ...instead(card.draftVersion),
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_CAPTURE_STATE' });
+      expect(
+        await prisma.eventLog.findMany({ where: { unitId: bedId } }),
+      ).toEqual(saved);
+      expect(await sessions()).toBe(opened);
+    });
+
+    it('câu sửa chưa đọc được thì hỏi lại, không cho lưu', async () => {
+      const card = await say('log_care_event', 'Hôm nay tôi tưới rau muống');
+      const asked = await capture.submitTurn(
+        actor,
+        card.sessionId,
+        { text: 'à hôm thứ hai ấy' },
+        {
+          planned: {
+            draftVersion: card.draftVersion,
+            changes: [{ field: 'date', action: 'SET', said: 'hôm thứ hai' }],
+            newItems: [],
+          },
+        },
+      );
+      expect(asked).toMatchObject({
+        state: 'CLARIFYING',
+        assistantQuestion: 'Mình chưa nghe rõ ngày. Bạn nói lại giúp mình nhé.',
+      });
+      await expect(save(asked)).rejects.toMatchObject({
+        code: 'INVALID_CAPTURE_STATE',
+      });
+      const fixed = await capture.submitTurn(
+        actor,
+        card.sessionId,
+        { text: 'hôm qua' },
+        {
+          planned: {
+            draftVersion: asked.draftVersion,
+            changes: [{ field: 'date', action: 'SET', said: 'hôm qua' }],
+            newItems: [],
+          },
+        },
+      );
+      expect(fixed.state).toBe('CONFIRMING');
+    });
+  });
 });

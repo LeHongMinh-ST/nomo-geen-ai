@@ -296,7 +296,7 @@ function findDates(source: string, today: string): FoundDate[] {
         (match) => addDays(daysOf(match[1], match[2])),
       ],
       [
-        /(?<!\blan\s)\bthu\s+(hai|ba|tu|nam|sau|bay|[2-7])\b(?:\s+(tuan\s+(?:sau|toi)))?/g,
+        /(?<!\b(?:lan|cai|viec|muc|luong|chuong|so)\s)\bthu\s+(hai|ba|tu|nam|sau|bay|[2-7])\b(?:\s+(tuan\s+(?:sau|toi)))?/g,
         (match) =>
           nextWeekday(today, WEEKDAYS[match[1] ?? ''] ?? 0, Boolean(match[2])),
       ],

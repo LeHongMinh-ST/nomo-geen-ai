@@ -59,6 +59,34 @@ export function isReviewReplyText(text: string): boolean {
   return REVIEW_PATTERN.test(normalized);
 }
 
+const POLITE =
+  '(?:da|a|ah|oi|u|minh|toi|em|ban|cho|giup|nhe|nha|di|vay|the|dau|luon|thoi)';
+
+/** The whole sentence only asks to see or save the draft. */
+export function isReviewCommand(text: string): boolean {
+  return wholeCommand(
+    text,
+    'xem ban nhap|xem lai|xem lai ban nhap|luu|luu lai|xong roi|du roi|hoan tat',
+  );
+}
+
+/** The whole sentence only puts the question off. */
+export function isDeferCommand(text: string): boolean {
+  return wholeCommand(
+    text,
+    'de sau|de lai sau|nhac sau|luc khac|khong biet|chua biet|khong ro|chua ro|khong can|khoi|bo qua',
+  );
+}
+
+function wholeCommand(text: string, core: string): boolean {
+  const said = normalizeText(text)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return new RegExp(
+    `^(?:${POLITE} )*(?:${core})(?: (?:${POLITE}|${core}))*$`,
+  ).test(said);
+}
+
 /** "Không cần", "khỏi" while an item is being asked means "để sau". */
 export function isSoftDeferReplyText(text: string): boolean {
   const normalized = normalizeText(text)

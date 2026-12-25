@@ -17,6 +17,7 @@ import { extractProfileSlots } from '../../../../shared/text/slot-extraction.js'
 import {
   normalizeText,
   parseVietnameseNumber,
+  spokenDecimals,
   VI_NUMBER_TOKEN_SOURCE,
 } from '../../../../shared/text/text.util.js';
 import {
@@ -29,7 +30,10 @@ import {
   parseSingleAppliedAt,
   toVnDateString,
 } from '../../../safety-decision/domain/safety-time.js';
-import type { CaptureSessionContext } from '../../domain/capture.types.js';
+import {
+  CARE_LABEL,
+  type CaptureSessionContext,
+} from '../../domain/capture.types.js';
 
 type DbDraft = EntityDraft;
 
@@ -48,17 +52,6 @@ export const SITE_TYPE_LABEL: Record<string, string> = {
   VUON: 'Vườn',
   CHUONG: 'Chuồng',
   AO: 'Ao',
-};
-
-export const CARE_LABEL: Record<string, string> = {
-  watering: 'tưới nước',
-  weeding: 'làm cỏ',
-  pruning: 'tỉa cành/lá',
-  manual_pest_removal: 'bắt sâu thủ công',
-  observation: 'quan sát',
-  feeding: 'cho ăn',
-  weighing: 'cân mẫu',
-  water_quality_check: 'đo nước',
 };
 
 const HARVEST_QUALITY_LABEL: Record<string, string> = {
@@ -816,7 +809,11 @@ export function inferProductOutputType(
   return types.length === 1 ? types[0] : undefined;
 }
 
-export function parseQuantityFromText(text: string): string | undefined {
+/** Without accents "rưới" and "ruồi" read as "rưỡi"; then only a last word is. */
+const HALF = /(?<!\p{L})rư[ỡở]i(?!\p{L})/iu;
+
+export function parseQuantityFromText(raw: string): string | undefined {
+  const text = spokenDecimals(raw);
   const normalized = normalizeText(
     // Without its accent "cân" is also "cần" and "cạn".
     text
@@ -824,14 +821,22 @@ export function parseQuantityFromText(text: string): string | undefined {
       .replace(/(?<!\p{L})(?:cân|ký|kí|ki lô|kilô)(?!\p{L})/giu, 'kg'),
   );
   const match = new RegExp(
-    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(ml|lit|l|kg|gam|g|muong|nap|binh|goi|chai|bao)\\b`,
+    `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(ml|lit|l|kg|gam|g|muong|nap|binh|goi|chai|bao)\\b(\\s+ruoi\\b)?`,
   ).exec(normalized);
   if (!match?.[1] || !match[2]) return undefined;
   const value = parseVietnameseNumber(match[1]);
   if (value === null || !Number.isFinite(value) || value <= 0) {
     return undefined;
   }
-  return `${value} ${match[2]}`;
+  // "Bốn ký rưỡi": the half comes after the unit.
+  const half =
+    match[3] !== undefined &&
+    (/[^ -~]/.test(text)
+      ? HALF.test(text.normalize('NFC'))
+      : /^\s*(?:[,.;!]|$)/.test(
+          normalized.slice(match.index + match[0].length),
+        ));
+  return `${value + (half ? 0.5 : 0)} ${match[2]}`;
 }
 
 /** When finished work happened; null when no day is named or it is still ahead. */
@@ -845,7 +850,9 @@ export function parseAppliedAtFromText(
   if (/\b(?:hom|toi|sang|chieu|trua)\s+qua\b/.test(normalized)) {
     dateStr = toVnDateString(new Date(now.getTime() - DAY_MS));
   } else if (/\b(?:hom|toi|sang|chieu|trua)\s+kia\b/.test(normalized)) {
-    dateStr = toVnDateString(new Date(now.getTime() - 2 * DAY_MS));
+    // "Hôm kìa" is one day before "hôm kia".
+    const days = /(?<!\p{L})kìa(?!\p{L})/iu.test(text.normalize('NFC')) ? 3 : 2;
+    dateStr = toVnDateString(new Date(now.getTime() - days * DAY_MS));
   } else if (
     /\b(?:hom nay|toi nay|sang nay|chieu nay|trua nay|bay gio|vua)\b/.test(
       normalized,
@@ -939,6 +946,10 @@ export function parseAppliedAtFromText(
 
 /** The day something was planted, or null when the sentence names no day. */
 export function pastDateFromText(text: string, now: Date): string | null {
+  // "Nửa tháng trước" is not a month ago.
+  if (/(?<!\p{L})nửa\s+(?:tuần|tháng|năm)/iu.test(text.normalize('NFC'))) {
+    return null;
+  }
   // Without its accent, "từ tuần trước" reads as "tư (4) tuần trước".
   const normalized = normalizeText(
     text.normalize('NFC').replace(/(?<!\p{L})từ(?!\p{L})/giu, ' '),

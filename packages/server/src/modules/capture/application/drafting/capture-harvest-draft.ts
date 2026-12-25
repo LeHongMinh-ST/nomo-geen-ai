@@ -144,7 +144,7 @@ export function harvestWords(about: AskedAbout): {
 }
 
 /** "20" after "bao nhiêu con gà?" is 20 con; "30 quả" from a hen is eggs. */
-function withAnimalUnit(text: string, about: AskedAbout): string {
+export function withAnimalUnit(text: string, about: AskedAbout): string {
   if (about.domain !== 'LIVESTOCK') return text;
   const { bareUnit } = harvestWords(about);
   const said = text.trim().replace(/[.!,;]+$/, '');
@@ -270,7 +270,13 @@ function readHarvestFacts(
 
 const SKIP =
   /^(?:(?:minh|toi)\s+)?(?:bo qua|de sau|khong ro|khong biet|chua ro|chua can|chua dem|chua dong|khong can|khong nho|skip|unknown)\b/;
-const QUALITY_VALUES = ['poor', 'temporary', 'fair', 'good', 'excellent'];
+export const QUALITY_VALUES = [
+  'poor',
+  'temporary',
+  'fair',
+  'good',
+  'excellent',
+];
 
 /**
  * Answers to the harvest questions. "Chưa cân" is a valid answer: the harvest

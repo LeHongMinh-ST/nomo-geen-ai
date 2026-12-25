@@ -77,7 +77,7 @@ async function requireCaptureSession(
   return session;
 }
 
-async function captureDraftVersionConflict(
+export async function captureDraftVersionConflict(
   repo: CaptureRepository,
   sessionId: string,
 ) {

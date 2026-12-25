@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkHeard, supportedBy } from '../heard-evidence.js';
+import { checkHeard, checkQuote, supportedBy } from '../heard-evidence.js';
 
 const VOCABULARY = [
   'cải ngọt',
@@ -131,5 +131,41 @@ describe('supportedBy', () => {
     expect(supportedBy('luống cải ngọt hôm qua', 'cải ngọt')).toBe('cải ngọt');
     expect(supportedBy('luống cải ngọt hôm qua', 'cà chua')).toBeNull();
     expect(supportedBy('luống cải ngọt', null)).toBeNull();
+  });
+});
+
+describe('checkQuote', () => {
+  it.each([
+    ['tôi bón năm cân', 'năm cân', 'quantity', null],
+    ['bốn năm cân', 'năm cân', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['mười hai kg', 'hai kg', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['mười hai kg', 'mười hai kg', 'quantity', null],
+    ['bón 1,5 kg', '5 kg', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['bón 1,5 kg', '1,5 kg', 'quantity', null],
+    ['một phẩy năm cân', 'một phẩy năm cân', 'quantity', null],
+    ['một phẩy năm cân', 'năm cân', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['bốn ký rưỡi', 'bốn ký', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['bốn ký rưỡi', 'bốn ký rưỡi', 'quantity', null],
+    ['không phải năm cân đâu', 'năm cân', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['bảy cân chứ không phải năm', 'bảy cân', 'quantity', null],
+    ['bảy cân chứ không phải năm', 'năm', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['à không phải, ba mươi con', 'ba mươi con', 'count', null],
+    ['À không phải ba mươi con', 'ba mươi con', 'count', null],
+    ['đâu có phải năm, tám ký lận', 'tám ký', 'quantity', null],
+    ['đâu có phải năm, tám ký lận', 'năm', 'quantity', 'AMBIGUOUS_QUOTE'],
+    ['hôm nay chứ có phải hôm qua đâu', 'hôm nay', 'date', null],
+    ['hôm nay chứ có phải hôm qua đâu', 'hôm qua', 'date', 'AMBIGUOUS_QUOTE'],
+    ['tôi làm cỏ chứ có tưới đâu', 'tưới', 'activity', 'AMBIGUOUS_QUOTE'],
+    ['tôi làm cỏ chứ có tưới đâu', 'làm cỏ', 'activity', null],
+    ['chuồng bốn mét nhân năm mét', 'bốn mét nhân năm mét', 'area', null],
+    [
+      'hai mươi con chuồng mười mét',
+      'hai mươi con chuồng mười mét',
+      'count',
+      'AMBIGUOUS_QUOTE',
+    ],
+    ['phân đạm', 'phân chuồng', 'product', 'NOT_HEARD'],
+  ] as const)('"%s" trích "%s" cho %s → %s', (text, said, field, expected) => {
+    expect(checkQuote(text, said, field)).toBe(expected);
   });
 });

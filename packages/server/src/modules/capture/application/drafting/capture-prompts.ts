@@ -1,10 +1,10 @@
 import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import { HOUSEHOLD_PROFILE_QUESTION_TEMPLATES } from '../../../../shared/household/household-profile.js';
+import { CARE_LABEL } from '../../domain/capture.types.js';
 import type { GardenField } from '../../domain/garden-checklist.js';
 import { countedAnimal } from '../../domain/planting-scale.js';
 import type { CaptureUnitContext } from './capture-build-context.js';
 import { type AskedAbout, harvestWords } from './capture-harvest-draft.js';
-import { CARE_LABEL } from './capture-support.js';
 
 /** Asks for the day; planned livestock use its own wording. */
 export function plannedStartQuestion(drafts?: CaptureDraftInput[]): string {

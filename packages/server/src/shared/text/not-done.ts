@@ -68,6 +68,11 @@ const NEGATION = ['không', 'chưa', 'chẳng', 'đừng', 'ko', 'k'];
 const INTENTION = ['định', 'sẽ', 'sắp', 'chuẩn bị'];
 const FUTURE_RELATIVE =
   /\b(?:mai|mốt|tuần sau|tuần tới|tháng sau|tháng tới|ngày kia|ngày mốt)\b/iu;
+/** "Mai tôi mới phun"; not "cây mai mới trồng", "hai mươi mốt mới trồng". */
+const NOT_BEFORE = new RegExp(
+  `(?<!(?:cây|mươi|bông|hoa|chậu|gốc)\\s+)${FUTURE_RELATIVE.source}.*\\smới\\s+(?<rest>.*)`,
+  'iu',
+);
 const COMPLETED = /\b(?:đã|rồi|vừa|mới)\b/iu;
 const ABSOLUTE_DATE =
   /\b(?:ngày|mùng|mong)\s+\d{1,2}(?:\s+tháng\s+\d{1,2})?\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/iu;
@@ -77,7 +82,7 @@ const NAMED_DAY =
   /\b(?:ngay|hom|mung|mong|vao)\s+(\d{1,2})(?:\s*[/-]\s*|\s+thang\s+)(\d{1,2})(?:(?:\s*[/-]\s*|\s+nam\s+)(\d{4}))?\b/;
 
 /** "Phun ngày 30/12" said on 25/12: that day has not come yet. */
-function namesFutureDay(clause: string): boolean {
+export function namesFutureDay(clause: string): boolean {
   const match = NAMED_DAY.exec(digitsInSpokenDates(normalizeText(clause)));
   if (!match?.[1] || !match[2]) return false;
   const today = toVietnamDateString();
@@ -153,6 +158,15 @@ function saidNotDone(clause: string, action?: string): boolean {
   if (hasWord(NEGATION, prefix)) return true;
   if (hasWord(INTENTION, prefix)) return true;
   if (namesFutureDay(value)) return true;
+  // "Mai tôi mới phun": here "mới" means "not before", not "just now".
+  const later = NOT_BEFORE.exec(value)?.groups?.rest;
+  if (
+    later &&
+    !hasWord(['đã', 'vừa', 'rồi'], value) &&
+    prefixBefore(later, action) === ''
+  ) {
+    return true;
+  }
   // "tưới rồi" or "ngày 20 tháng 12 tôi đã phun" reports completed work.
   if (COMPLETED.test(value)) return false;
   if (FUTURE_RELATIVE.test(value)) return true;

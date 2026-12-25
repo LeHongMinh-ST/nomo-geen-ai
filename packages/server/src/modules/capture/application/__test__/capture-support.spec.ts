@@ -252,3 +252,25 @@ describe('câu xác nhận dùng vật tư', () => {
     expect(say({})).not.toContain('lấy ');
   });
 });
+
+describe('số và ngày nói bằng lời', () => {
+  it.each([
+    ['pha 2 gói rưới gốc', '2 goi'],
+    ['bón 2 bao rưới đều', '2 bao'],
+    ['phun 10 ml ruồi vàng', '10 ml'],
+    ['bốn ký rưỡi', '4.5 kg'],
+    ['bon ky ruoi', undefined],
+    ['4 kg ruoi', '4.5 kg'],
+    ['một phẩy năm cân', '1.5 kg'],
+    ['mười hai phẩy năm cân', '12.5 kg'],
+  ])('%s → %s', (text, expected) => {
+    expect(parseQuantityFromText(text)).toBe(expected);
+  });
+
+  it('nửa tháng không phải một tháng, hôm kìa là ba ngày trước', () => {
+    const now = new Date('2026-12-25T03:00:00.000Z');
+    expect(pastDateFromText('nửa tháng trước', now)).toBeNull();
+    expect(pastDateFromText('hôm kìa', now)).toBe('2026-12-22');
+    expect(pastDateFromText('hôm kia', now)).toBe('2026-12-23');
+  });
+});

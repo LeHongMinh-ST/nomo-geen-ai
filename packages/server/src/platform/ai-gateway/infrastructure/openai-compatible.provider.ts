@@ -633,7 +633,7 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
         },
       })),
       tool_choice: 'required',
-      ...this.textChatOptions(),
+      ...this.planOptions(),
     });
     const message = response.choices?.[0]?.message;
     const calls = message?.tool_calls ?? [];
@@ -802,6 +802,11 @@ export class OpenAiCompatibleProvider implements AiProvider, ToolPlannerPort {
   /** Tham số riêng của nhà cung cấp cho hai việc chữ: hiểu ý và trả lời. */
   protected textChatOptions(): Record<string, unknown> {
     return {};
+  }
+
+  /** Chọn công cụ: mặc định như hai việc chữ. */
+  protected planOptions(): Record<string, unknown> {
+    return this.textChatOptions();
   }
 
   private modelName(): string {

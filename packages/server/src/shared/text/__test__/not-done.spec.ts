@@ -18,6 +18,7 @@ describe('reportedNotDone', () => {
     'chưa làm cỏ luống một',
     'tuần sau tôi phun thuốc',
     'mốt tôi bón phân',
+    'thuốc thì mai tôi mới phun',
     'tôi chưa xuất chuồng đàn gà',
     'mai tôi xuất chuồng đàn lợn',
     'tôi định bán đàn gà',
@@ -38,6 +39,11 @@ describe('reportedNotDone', () => {
 
   it.each([
     'chỉ làm cỏ chứ không tưới',
+    'hôm qua tôi mới phun thuốc',
+    'tôi vừa tưới cây mai mới mua',
+    'tôi vừa tưới cây mai mới trồng',
+    'tôi đã bón phân cho cây mai mới mua',
+    'tôi tưới luống hai mươi mốt mới trồng rồi',
     'tưới rồi, mai bón',
     'tưới chưa?',
     'đúng rồi, đã tưới',

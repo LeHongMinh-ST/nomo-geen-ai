@@ -42,6 +42,41 @@ const VI_NUMBER_WORD_UNITS: Record<string, number> = {
   chin: 9,
 };
 
+const DIGIT_WORDS: Record<string, number> = {
+  không: 0,
+  một: 1,
+  hai: 2,
+  ba: 3,
+  bốn: 4,
+  tư: 4,
+  năm: 5,
+  sáu: 6,
+  bảy: 7,
+  bẩy: 7,
+  tám: 8,
+  chín: 9,
+};
+const SPOKEN_DECIMAL = (() => {
+  const digit = Object.keys(DIGIT_WORDS).join('|');
+  const number = `${digit}|mốt|mười|mươi|lăm|linh|trăm|\\d+`;
+  return new RegExp(
+    `(?<!\\p{L})((?:${number})(?:\\s+(?:${number}))*)\\s+phẩy\\s+(${digit}|\\d+)(?!\\p{L})(?!\\s+(?:${number})(?!\\p{L}))`,
+    'giu',
+  );
+})();
+
+/** "Một phẩy năm cân" → "1.5 cân". Longer decimals stay as they were said. */
+export function spokenDecimals(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(SPOKEN_DECIMAL, (said, whole: string, part: string) => {
+      const left =
+        DIGIT_WORDS[whole.toLowerCase()] ?? parseVietnameseNumber(whole);
+      const right = DIGIT_WORDS[part.toLowerCase()] ?? part;
+      return left === null ? said : `${left}.${right}`;
+    });
+}
+
 export function parseVietnameseNumber(raw: string): number | null {
   const text = normalizeText(raw).replace(/\s+/g, ' ').trim();
   if (!text) return null;
@@ -132,6 +167,9 @@ const QUESTION_CUE_PATTERN =
 const ADVICE_CUE_PATTERN =
   /\bnen\s+(?:lam|tuoi|bon|phun|trong|cham soc|thu hoach|dung|mua|chon|tia|bat|phong|thay|doi)\b/;
 const NEGATED_QUESTION_TAIL = /\bkhong\s*\??$/;
+/** "Mai có mưa không nhỉ", "hái được chưa ạ": the same with a polite ending. */
+const SOFT_QUESTION_TAIL =
+  /\b(?:co\s.*\b(?:khong|ko)|duoc chua)(?:\s+(?:nhi|a|vay|the|ha|ta|day))*[.!]*$/;
 
 const HOW_TO =
   /^(?:(?:cho|xin|hoi|toi|minh|em|muon|can|biet|chi|bay|day|giup|ve|a|oi|voi|tim hieu)\s+)*(?:cach(?! ly\b| day\b)|ky thuat|kinh nghiem|quy trinh|bi quyet|huong dan)\s+\S/;
@@ -148,7 +186,8 @@ export function hasQuestionCue(text: string): boolean {
     QUESTION_CUE_PATTERN.test(normalized) ||
     HOW_TO.test(normalized) ||
     ADVICE_CUE_PATTERN.test(normalized) ||
-    NEGATED_QUESTION_TAIL.test(normalized)
+    NEGATED_QUESTION_TAIL.test(normalized) ||
+    SOFT_QUESTION_TAIL.test(normalized)
   );
 }
 

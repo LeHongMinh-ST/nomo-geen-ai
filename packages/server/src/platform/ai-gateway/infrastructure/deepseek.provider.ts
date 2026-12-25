@@ -27,6 +27,14 @@ export class DeepSeekProvider extends OpenAiCompatibleProvider {
     return { thinking: { type: 'enabled' } };
   }
 
+  /**
+   * Người dùng đang chờ ở bước này: mức mặc định (high) có câu nghĩ tới 5 giây
+   * trong khi hạn là 6 giây.
+   */
+  protected override planOptions(): Record<string, unknown> {
+    return { ...this.textChatOptions(), reasoning_effort: 'low' };
+  }
+
   /** Ảnh dùng thinking disabled theo tài liệu DeepSeek. */
   protected override imageWebSearchOptions(): Record<string, unknown> | null {
     return {

@@ -10,9 +10,16 @@ import {
 } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { CARE_EVENT_TYPES } from '../../capture/domain/capture.types.js';
+import {
+  DRAFT_FIELDS,
+  type DraftChange,
+  type DraftField,
+  fieldOfSlot,
+} from '../../capture/domain/draft-items.js';
 import type { GuardReason } from './assistant.types.js';
 import {
   checkHeard,
+  checkQuote,
   type HeardCorrection,
   supportedBy,
 } from './heard-evidence.js';
@@ -20,7 +27,7 @@ import {
 export const ASSISTANT_TOOLS_VERSION = 'assistant-tools.v1';
 
 export type ToolKind = 'READ' | 'PROPOSE' | 'ASK';
-export type ToolNeed = 'UNIT' | 'PLAN' | null;
+export type ToolNeed = 'UNIT' | 'PLAN' | 'DRAFT' | null;
 
 const correctionsSchema = z
   .array(
@@ -75,6 +82,23 @@ function tool(input: {
 }
 
 const unitArg = { unit: nullText };
+
+const changeSchema = z
+  .object({
+    field: z.enum(DRAFT_FIELDS),
+    action: z.enum(['SET', 'DEFER', 'DROP']).default('SET'),
+    said: z.string().min(1).max(200).nullable().optional(),
+    option: z.string().min(1).max(160).nullable().optional(),
+    item: z.number().int().min(1).max(20).nullable().optional(),
+  })
+  .strict();
+const MAX_CHANGES = 6;
+/** One bad change must not cost the user the rest of the sentence. */
+const draftCallSchema = z.object({
+  heard: z.string().catch(''),
+  corrections: correctionsSchema.catch([]),
+  changes: z.array(z.unknown()).catch([]),
+});
 
 /**
  * The closed set of actions the model may choose. Every tool declares its
@@ -199,6 +223,14 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     needs: 'UNIT',
   }),
   tool({
+    name: 'update_draft',
+    kind: 'PROPOSE',
+    description:
+      'Trả lời câu trợ lý đang hỏi hoặc sửa bản nháp đang mở: điền, đổi, để sau một mục, hoặc bỏ một việc. Chỉ dùng khi có BẢN NHÁP ĐANG MỞ; không dùng để thêm việc mới.',
+    args: { changes: z.array(changeSchema).min(1).max(MAX_CHANGES) },
+    needs: 'DRAFT',
+  }),
+  tool({
     name: 'ask_user',
     kind: 'ASK',
     description:
@@ -239,6 +271,24 @@ export interface ProposalCall {
   corrections: HeardCorrection[];
 }
 
+export interface ToolAudit {
+  tool: string;
+  status: 'OK' | 'DROPPED';
+  reason?: GuardReason;
+  /** Which part of the draft; never the words said. */
+  field?: DraftField;
+}
+
+export interface DraftProblem {
+  field: DraftField;
+  reason: GuardReason;
+}
+
+export interface OpenDraftQuestion {
+  pendingSlot?: string;
+  options?: Array<{ value: string; label: string }>;
+}
+
 export interface TurnWork {
   understoodText: string;
   corrections: HeardCorrection[];
@@ -248,11 +298,11 @@ export interface TurnWork {
   extraction: IntentExtractionResult;
   asks: Array<{ reason: 'UNCLEAR' | 'UNSUPPORTED' | 'NOT_DONE_YET' }>;
   unitHints: string[];
-  audit: Array<{
-    tool: string;
-    status: 'OK' | 'DROPPED';
-    reason?: GuardReason;
-  }>;
+  /** Checked answers and corrections for the open draft. */
+  draftChanges: DraftChange[];
+  /** Changes the user meant but whose words could not be trusted. */
+  draftProblems: DraftProblem[];
+  audit: ToolAudit[];
 }
 
 export function toolDefinitions(): Array<{
@@ -327,6 +377,7 @@ export function toTurnWork(
     vocabulary: readonly string[];
     mayCorrect: boolean;
     hasFarm?: boolean;
+    draft?: OpenDraftQuestion | null;
   },
 ): TurnWork {
   const parsed: Array<{
@@ -340,7 +391,9 @@ export function toTurnWork(
         `Công cụ không nằm trong danh sách: ${call.name}`,
       );
     }
-    const result = tool.args.safeParse(call.arguments);
+    const result = (
+      tool.name === 'update_draft' ? draftCallSchema : tool.args
+    ).safeParse(call.arguments);
     if (!result.success) {
       throw unprocessable(
         'AI_INVALID_OUTPUT',
@@ -362,7 +415,16 @@ export function toTurnWork(
   }> = [];
   const seen = new Set<string>();
 
+  const draftCalls = parsed.filter(({ tool }) => tool.name === 'update_draft');
+  const draftWork = readDraftCalls(
+    draftCalls.map(({ args }) => args),
+    transcript,
+    options,
+  );
+  audit.push(...draftWork.audit);
+
   for (const { tool, args } of parsed) {
+    if (tool.name === 'update_draft') continue;
     const heard = String(args.heard ?? '').trim();
     const rawCorrections = Array.isArray(args.corrections)
       ? (args.corrections as Array<{ from: string; to: string }>)
@@ -415,7 +477,7 @@ export function toTurnWork(
 
   const held = checks;
   const allCorrections: HeardCorrection[] = [];
-  for (const entry of held) {
+  for (const entry of [...held, draftWork]) {
     for (const correction of entry.corrections) {
       if (
         !allCorrections.some(
@@ -517,8 +579,102 @@ export function toTurnWork(
     extraction,
     asks,
     unitHints: [...new Set(unitHints)],
+    draftChanges: draftWork.changes,
+    draftProblems: draftWork.problems,
     audit,
   };
+}
+
+/** Keeps every change whose words hold up; the rest are reported by field. */
+function readDraftCalls(
+  calls: Array<Record<string, unknown>>,
+  transcript: string,
+  options: Parameters<typeof toTurnWork>[2],
+): {
+  changes: DraftChange[];
+  problems: DraftProblem[];
+  corrections: HeardCorrection[];
+  audit: ToolAudit[];
+} {
+  const changes: DraftChange[] = [];
+  const problems: DraftProblem[] = [];
+  const audit: ToolAudit[] = [];
+  const drop = (reason: GuardReason, field?: DraftField) =>
+    audit.push({
+      tool: 'update_draft',
+      status: 'DROPPED',
+      reason,
+      ...(field ? { field } : {}),
+    });
+  // The quotes are checked one by one, so only the corrections matter here.
+  const { corrections, understood } = checkHeard(
+    transcript,
+    {
+      heard: transcript,
+      corrections: calls.flatMap(
+        (call) => call.corrections as HeardCorrection[],
+      ),
+    },
+    options,
+  );
+  const asked = fieldOfSlot(options.draft?.pendingSlot);
+  const seen = new Set<string>();
+  for (const [index, raw] of calls
+    .flatMap((call) => call.changes as unknown[])
+    .entries()) {
+    if (index >= MAX_CHANGES) {
+      drop('OVER_BUDGET');
+      continue;
+    }
+    const parsed = changeSchema.safeParse(raw);
+    const said = parsed.data?.said?.trim();
+    if (!parsed.success || (parsed.data.action === 'SET' && !said)) {
+      drop('BAD_ARGUMENTS', parsed.data?.field);
+      if (parsed.data) {
+        problems.push({ field: parsed.data.field, reason: 'BAD_ARGUMENTS' });
+      }
+      continue;
+    }
+    const { field, action, item } = parsed.data;
+    const refused =
+      action === 'SET' && said ? checkQuote(understood, said, field) : null;
+    if (refused) {
+      drop(refused, field);
+      problems.push({ field, reason: refused });
+      continue;
+    }
+    const label = parsed.data.option?.trim();
+    const option =
+      label && asked === field
+        ? options.draft?.options?.find(
+            (entry) => sameWords(entry.label) === sameWords(label),
+          )
+        : undefined;
+    if (label && !option) drop('NOT_AN_OPTION', field);
+    const change: DraftChange = {
+      field,
+      action,
+      ...(said ? { said } : {}),
+      ...(option ? { option } : {}),
+      ...(item ? { item } : {}),
+    };
+    const key = JSON.stringify(change);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    changes.push(change);
+  }
+  if (changes.length > 0) audit.push({ tool: 'update_draft', status: 'OK' });
+  else if (calls.length > 0 && audit.length === 0) drop('BAD_ARGUMENTS');
+  return { changes, problems, corrections, audit };
+}
+
+/** The same label whatever its case, spacing or punctuation; accents count. */
+export function sameWords(value: string): string {
+  return value
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 }
 
 function mapSlots(

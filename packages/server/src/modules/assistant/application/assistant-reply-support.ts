@@ -379,6 +379,8 @@ export interface AdvisoryRequest {
   weather?: boolean;
   /** Planner already chose search_knowledge; do not infer weather again. */
   skipWeatherDetection?: boolean;
+  /** The caller repeats the question of the open draft itself. */
+  skipDraftReminder?: boolean;
 }
 
 export function askExtraction(

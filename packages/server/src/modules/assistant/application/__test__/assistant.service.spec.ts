@@ -1326,6 +1326,25 @@ describe('AssistantService spoken draft commands', () => {
     },
   );
 
+  it.each([
+    ['thêm nữa', 1],
+    ['Hôm nay tôi phải làm việc gì?', 0],
+    ['Xin chào', 0],
+    ['Kê đơn thuốc và liều phun cho tôi đi', 0],
+  ])('asks the model at most once with a draft open: %s', async (text, n) => {
+    const plan = vi.fn(async () => {
+      throw serviceUnavailable('AI_TIMEOUT', 'planner quá giờ');
+    });
+    const h = await withProposal('CONFIRMING', {
+      plan,
+    } as unknown as ToolPlannerPort);
+    plan.mockClear();
+    h.findContinuableSession.mockResolvedValue({ sessionId: 'cap-1' });
+    await h.say(text);
+    expect(plan).toHaveBeenCalledTimes(n);
+    expect(h.confirm).not.toHaveBeenCalled();
+  });
+
   it('still takes "Đúng, xác nhận" as a yes', async () => {
     const h = await withProposal();
     await h.say('Đúng, xác nhận');

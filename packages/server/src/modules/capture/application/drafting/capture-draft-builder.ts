@@ -36,11 +36,12 @@ import {
 } from '../../../knowledge/application/reference-catalog.service.js';
 import { SafetyDecisionService } from '../../../safety-decision/application/safety-decision.service.js';
 import { parseSingleAppliedAt } from '../../../safety-decision/domain/safety-time.js';
-import { CARE_EVENT_TYPES } from '../../domain/capture.types.js';
+import { CARE_EVENT_TYPES, CARE_LABEL } from '../../domain/capture.types.js';
 import {
   interpretHouseholdReply,
   refreshMissingRequired,
 } from '../../domain/capture-flow.js';
+import type { DraftChange } from '../../domain/draft-items.js';
 import { isAllowedIntent } from '../../domain/draft-validator.js';
 import { fertilizerFromText } from '../../domain/fertilizer.js';
 import {
@@ -60,6 +61,11 @@ import {
 } from '../capture-care-task-link.js';
 import type { BuildContext } from './capture-build-context.js';
 import { buildCropPlantingDrafts } from './capture-crop-planting-draft.js';
+import {
+  applyDraftChanges,
+  type DraftChangeContext,
+  type DraftChangeResult,
+} from './capture-draft-changes.js';
 import {
   applyDateCorrection,
   applyPlannedStart,
@@ -84,7 +90,7 @@ import {
 import { buildHouseholdProfileDrafts } from './capture-household-profile-draft.js';
 import { buildInputApplicationDraft } from './capture-input-application-draft.js';
 import {
-  CARE_LABEL,
+  asRecord,
   canonicalGoalValues,
   canonicalSensitiveGroupValues,
   correctedPart,
@@ -423,6 +429,62 @@ export class CaptureDraftBuilder {
       : null;
   }
 
+  /** One species the words name, or null when none or several fit. */
+  async speciesNamed(text: string): Promise<SpeciesCandidate | null> {
+    const candidates = await this.catalog.resolveSpeciesText(text);
+    if (candidates.length === 1 && !candidates[0].isGeneric) {
+      return candidates[0];
+    }
+    const entry = (await this.catalog.resolveAlias(text)).find(
+      (item) => item.kind === 'SPECIES' && !item.isGeneric,
+    );
+    if (!entry) return null;
+    const domain = asRecord(entry.metadata).domain;
+    return {
+      speciesId: entry.code ?? entry.id,
+      name: entry.name,
+      isGeneric: entry.isGeneric,
+      matchedAlias: entry.name,
+      ...(domain === 'CROP' || domain === 'LIVESTOCK' || domain === 'AQUA'
+        ? { domain }
+        : {}),
+    };
+  }
+
+  /** Changes the model pointed at; every value is read here from the words. */
+  async applyChanges(
+    drafts: CaptureDraftInput[],
+    changes: DraftChange[],
+    ctx: Omit<DraftChangeContext, 'lookups'> & {
+      householdId: string;
+      existingHousehold?: ExistingHouseholdProfile;
+    },
+  ): Promise<DraftChangeResult> {
+    const { householdId, existingHousehold, ...rest } = ctx;
+    refreshMissingRequired(drafts, existingHousehold);
+    const result = await applyDraftChanges(drafts, changes, {
+      ...rest,
+      lookups: {
+        species: (text) => this.speciesNamed(text),
+        product: (text) => this.products.findApprovedProductByText(text),
+        location: (text) => this.resolveLocationFromText(text),
+        areaRegion: (text) =>
+          this.areaRegion(text, householdId, existingHousehold),
+        press: (work, option) =>
+          this.applyChip(
+            work,
+            { slot: ctx.askedSlot ?? '', ...option },
+            householdId,
+            existingHousehold,
+            ctx.askedSlot,
+            ctx.options,
+          ),
+      },
+    });
+    refreshMissingRequired(drafts, existingHousehold);
+    return result;
+  }
+
   async applyClarificationReply(
     drafts: CaptureDraftInput[],
     text: string,
@@ -575,36 +637,7 @@ export class CaptureDraftBuilder {
       );
     if (speciesCue) {
       const cleaned = stripOptionPrefix(correctedText);
-      const candidates = await this.catalog.resolveSpeciesText(cleaned);
-      let species: SpeciesCandidate | null =
-        candidates.length === 1 && !candidates[0].isGeneric
-          ? candidates[0]
-          : null;
-      if (!species) {
-        const byAlias = await this.catalog.resolveAlias(cleaned);
-        const speciesEntry = byAlias.find(
-          (item) => item.kind === 'SPECIES' && !item.isGeneric,
-        );
-        if (speciesEntry) {
-          const domain =
-            speciesEntry.metadata &&
-            typeof speciesEntry.metadata === 'object' &&
-            'domain' in speciesEntry.metadata
-              ? String(
-                  (speciesEntry.metadata as Record<string, unknown>).domain,
-                )
-              : undefined;
-          species = {
-            speciesId: speciesEntry.code ?? speciesEntry.id,
-            name: speciesEntry.name,
-            isGeneric: speciesEntry.isGeneric,
-            matchedAlias: speciesEntry.name,
-            ...(domain === 'CROP' || domain === 'LIVESTOCK' || domain === 'AQUA'
-              ? { domain }
-              : {}),
-          };
-        }
-      }
+      let species = await this.speciesNamed(cleaned);
       if (!species && isAffirmativeReply(cleaned)) {
         const option = previousOptions.find((item) => item.label.trim());
         if (option) {
@@ -1601,25 +1634,7 @@ export class CaptureDraftBuilder {
       slotKey === 'speciesid'
     ) {
       const raw = valueText.trim() || labelText.trim();
-      const candidates = await this.catalog.resolveSpeciesText(raw);
-      let species: SpeciesCandidate | null =
-        candidates.length === 1 && !candidates[0].isGeneric
-          ? candidates[0]
-          : null;
-      if (!species) {
-        const entries = await this.catalog.resolveAlias(raw);
-        const entry = entries.find(
-          (item) => item.kind === 'SPECIES' && !item.isGeneric,
-        );
-        if (entry) {
-          species = {
-            speciesId: entry.code ?? entry.id,
-            name: entry.name,
-            isGeneric: entry.isGeneric,
-            matchedAlias: entry.name,
-          };
-        }
-      }
+      const species = await this.speciesNamed(raw);
       if (!species) return false;
       const applied = applySpeciesToDrafts(
         drafts,
