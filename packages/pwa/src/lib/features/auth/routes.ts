@@ -2,5 +2,6 @@
 export const authRoutes = {
 	login: '/login',
 	register: '/register',
+	pending: '/pending',
 	home: '/home',
 } as const;

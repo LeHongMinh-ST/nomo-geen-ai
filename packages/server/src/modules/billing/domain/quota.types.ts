@@ -33,9 +33,10 @@ export interface PlanSummary {
 }
 
 export interface BillingSnapshot {
-  plan: PlanSummary;
+  /** Null while the household has no active paid subscription. */
+  plan: PlanSummary | null;
   subscription: { id: string; startsOn: string; expiresOn: string } | null;
-  /** Last day of the contiguous paid chain; null on FREE. */
+  /** Last day of the contiguous paid chain; null when there is no active subscription. */
   paidThrough: string | null;
   usage: Record<UsageKind, QuotaState>;
 }

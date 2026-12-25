@@ -8,11 +8,13 @@ export { authCopy } from './constants';
 export { authRoutes } from './routes';
 export {
 	authState,
+	hasPlanAccess,
 	hasSession,
 	initAuth,
 	login,
 	logout,
 	refreshHousehold,
+	refreshPlanAccess,
 	register,
 	restoreSession,
 	revalidateSession,

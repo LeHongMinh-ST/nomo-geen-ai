@@ -97,7 +97,7 @@ export class PlanService {
 
   async listWithHouseholdCounts(): Promise<PlanWithHouseholdCount[]> {
     const today = dateStringToUtcDate(toVietnamDateString(this.clock.now()));
-    const [plans, activeSubs, totalHouseholds] = await Promise.all([
+    const [plans, activeSubs] = await Promise.all([
       this.prisma.plan.findMany({ orderBy: { monthlyPriceVnd: 'asc' } }),
       this.prisma.subscription.findMany({
         where: {
@@ -109,20 +109,14 @@ export class PlanService {
         select: { planId: true, householdId: true },
         distinct: ['planId', 'householdId'],
       }),
-      this.prisma.household.count({ where: { status: 'ACTIVE' } }),
     ]);
     const counts = new Map<string, number>();
-    const paidHouseholds = new Set<string>();
     for (const sub of activeSubs) {
       counts.set(sub.planId, (counts.get(sub.planId) ?? 0) + 1);
-      paidHouseholds.add(sub.householdId);
     }
     return plans.map((plan) => ({
       ...plan,
-      householdCount:
-        plan.code === 'FREE'
-          ? Math.max(0, totalHouseholds - paidHouseholds.size)
-          : (counts.get(plan.id) ?? 0),
+      householdCount: counts.get(plan.id) ?? 0,
     }));
   }
 
@@ -205,15 +199,6 @@ export class PlanService {
             ? normalizeStatus(input.status)
             : current.status,
       };
-      if (
-        current.code === 'FREE' &&
-        (next.monthlyPriceVnd !== 0 || next.status !== 'ACTIVE')
-      ) {
-        throw conflict(
-          'FREE_PLAN_LOCKED',
-          'Không thể đổi giá hoặc trạng thái của gói miễn phí.',
-        );
-      }
       const updated = await tx.plan.update({
         where: { id: planId },
         data: next,

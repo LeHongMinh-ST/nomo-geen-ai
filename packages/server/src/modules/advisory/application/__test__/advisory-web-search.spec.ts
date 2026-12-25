@@ -396,7 +396,7 @@ describe('AdvisoryService web search fallback', () => {
         limit: 5,
         resetsOn: null,
       },
-      planCode: 'FREE',
+      planCode: null,
     }));
     const { ask, charge, generateAnswer, recordNoAnswer } = setup(
       {

@@ -50,7 +50,29 @@ describeDb('QuotaService integration', () => {
     await raw.$disconnect();
   });
 
-  it('allows exactly one of 20 concurrent consumes when one free question remains', async () => {
+  async function activatePlan(
+    questionLimit: number | null,
+    scanLimit: number | null,
+  ) {
+    const plan = await createTestPlan(prisma, { questionLimit, scanLimit });
+    planIds.push(plan.id);
+    const today = toVietnamDateString(now);
+    await prisma.subscription.create({
+      data: {
+        householdId: household.householdId,
+        planId: plan.id,
+        months: 1,
+        priceVnd: 10000,
+        status: 'ACTIVE',
+        startsOn: dateStringToUtcDate(today),
+        expiresOn: dateStringToUtcDate(addDaysToDateString(today, 20)),
+      },
+    });
+    return plan;
+  }
+
+  it('allows exactly one of 20 concurrent consumes when one question remains', async () => {
+    await activatePlan(1, 1);
     const results = await Promise.all(
       Array.from({ length: 20 }, (_, index) =>
         quota.consume({
@@ -72,6 +94,7 @@ describeDb('QuotaService integration', () => {
   });
 
   it('does not charge twice for the same ref and refund is idempotent', async () => {
+    await activatePlan(5, 5);
     const input = {
       householdId: household.householdId,
       kind: 'QUESTION' as const,
@@ -105,6 +128,7 @@ describeDb('QuotaService integration', () => {
   });
 
   it('settles only a charged unanswered turn', async () => {
+    await activatePlan(5, 5);
     const charged = { ref: 'settle-1', charged: true, answered: false };
     await quota.settle(charged);
     expect(await prisma.usageCharge.count({ where: { ref: 'settle-1' } })).toBe(
@@ -127,7 +151,7 @@ describeDb('QuotaService integration', () => {
     });
   });
 
-  it('falls back to FREE after expiry without restoring used free quota', async () => {
+  it('blocks usage and reports no plan after expiry', async () => {
     const plan = await createTestPlan(prisma, {
       questionLimit: 10,
       scanLimit: 10,
@@ -159,11 +183,15 @@ describeDb('QuotaService integration', () => {
       kind: 'QUESTION',
       ref: 'after-expiry',
     });
-    expect(consumed).toMatchObject({ allowed: false, planCode: 'FREE' });
+    expect(consumed).toMatchObject({ allowed: false, planCode: null });
     const snapshot = await quota.snapshot(household.householdId);
-    expect(snapshot.plan.code).toBe('FREE');
+    expect(snapshot.plan).toBeNull();
     expect(snapshot.subscription).toBeNull();
-    expect(snapshot.usage.QUESTION).toMatchObject({ used: 1, limit: 1 });
+    expect(snapshot.usage.QUESTION).toMatchObject({
+      used: 1,
+      limit: 0,
+      resetsOn: null,
+    });
   });
 
   it('enforces limit 0 and records usage for an unlimited plan', async () => {
@@ -274,6 +302,7 @@ describeDb('QuotaService integration', () => {
   });
 
   it('skips charging entirely when QUOTA_ENFORCED is false', async () => {
+    await activatePlan(5, 5);
     enforced = false;
     await expect(
       quota.consume({

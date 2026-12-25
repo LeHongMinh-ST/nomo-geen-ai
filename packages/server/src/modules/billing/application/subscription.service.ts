@@ -213,7 +213,7 @@ export class SubscriptionService {
 
   listPurchasablePlans(): Promise<Plan[]> {
     return this.prisma.plan.findMany({
-      where: { status: 'ACTIVE', code: { not: 'FREE' } },
+      where: { status: 'ACTIVE' },
       orderBy: { monthlyPriceVnd: 'asc' },
     });
   }
@@ -229,7 +229,7 @@ export class SubscriptionService {
       if (!plan) {
         throw notFound('PLAN_NOT_FOUND', 'Không tìm thấy gói.');
       }
-      if (plan.status !== 'ACTIVE' || plan.code === 'FREE') {
+      if (plan.status !== 'ACTIVE') {
         throw conflict('PLAN_NOT_FOR_SALE', 'Gói này không còn được bán.');
       }
       const priceVnd = plan.monthlyPriceVnd * input.months;
@@ -309,7 +309,7 @@ export class SubscriptionService {
       if (!plan) {
         throw notFound('PLAN_NOT_FOUND', 'Không tìm thấy gói.');
       }
-      if (plan.status !== 'ACTIVE' || plan.code === 'FREE') {
+      if (plan.status !== 'ACTIVE') {
         throw conflict('PLAN_NOT_FOR_SALE', 'Gói này không còn được bán.');
       }
       const now = this.clock.now();
@@ -556,7 +556,7 @@ export class SubscriptionService {
     if (!plan) {
       throw notFound('PLAN_NOT_FOUND', 'Không tìm thấy gói.');
     }
-    if (plan.status !== 'ACTIVE' || plan.code === 'FREE') {
+    if (plan.status !== 'ACTIVE') {
       throw conflict('PLAN_NOT_FOR_SALE', 'Gói này không còn được bán.');
     }
     return plan;

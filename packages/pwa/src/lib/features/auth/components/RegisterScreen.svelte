@@ -69,7 +69,8 @@
 				provinceCode: '01',
 				communeCode: '00004',
 			});
-			await goto(resolve(authRoutes.home), { replaceState: true });
+			// New accounts wait on the activation screen until an admin assigns a plan.
+			await goto(resolve(authRoutes.pending), { replaceState: true });
 		} catch (error) {
 			errorMessage = apiErrorMessage(error);
 		} finally {

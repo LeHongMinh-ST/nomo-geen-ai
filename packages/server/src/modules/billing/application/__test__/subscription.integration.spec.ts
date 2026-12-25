@@ -33,7 +33,6 @@ describeDb('SubscriptionService integration', () => {
   let household: TestHousehold;
   let coBan: Plan;
   let nangCao: Plan;
-  let free: Plan;
   let now = NOW;
   let extraPlanIds: string[] = [];
 
@@ -46,10 +45,9 @@ describeDb('SubscriptionService integration', () => {
     quota = new QuotaService(prisma, config, { now: () => now });
     service = new SubscriptionService(prisma, quota, { now: () => now });
     household = await createTestHousehold(prisma, 'Hộ thuê bao');
-    [coBan, nangCao, free] = await Promise.all([
+    [coBan, nangCao] = await Promise.all([
       prisma.plan.findUniqueOrThrow({ where: { code: 'CO-BAN' } }),
       prisma.plan.findUniqueOrThrow({ where: { code: 'NANG-CAO' } }),
-      prisma.plan.findUniqueOrThrow({ where: { code: 'FREE' } }),
     ]);
     extraPlanIds = [];
   });
@@ -142,8 +140,9 @@ describeDb('SubscriptionService integration', () => {
         service.request(household.householdId, { planId: coBan.id, months }),
       ).rejects.toMatchObject({ code: 'INVALID_MONTHS' });
     }
+    const retired = await createPaidPlan({ status: 'RETIRED' });
     await expect(
-      service.request(household.householdId, { planId: free.id, months: 1 }),
+      service.request(household.householdId, { planId: retired.id, months: 1 }),
     ).rejects.toMatchObject({ code: 'PLAN_NOT_FOR_SALE' });
     const draft = await createPaidPlan({ status: 'DRAFT' });
     await expect(
@@ -172,7 +171,7 @@ describeDb('SubscriptionService integration', () => {
     });
     expect(approved.decidedAt).toBe(NOW.toISOString());
     const snapshot = await quota.snapshot(household.householdId);
-    expect(snapshot.plan.code).toBe('NANG-CAO');
+    expect(snapshot.plan?.code).toBe('NANG-CAO');
 
     await expect(
       service.approve(request.id, ADMIN_ID, {

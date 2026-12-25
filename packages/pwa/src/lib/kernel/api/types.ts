@@ -1354,7 +1354,7 @@ export interface BillingPlanSummary {
 export type BillingUsage = Record<'QUESTION' | 'SCAN', QuotaState>;
 
 export interface BillingSnapshot {
-	plan: BillingPlanSummary;
+	plan: BillingPlanSummary | null;
 	subscription: { id: string; startsOn: string; expiresOn: string } | null;
 	paidThrough: string | null;
 	usage: BillingUsage;

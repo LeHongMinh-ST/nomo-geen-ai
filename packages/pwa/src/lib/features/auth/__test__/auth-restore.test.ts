@@ -8,6 +8,7 @@ const apiMock = vi.hoisted(() => ({
 	register: vi.fn(),
 	logout: vi.fn(),
 	getHousehold: vi.fn(),
+	getBillingMe: vi.fn(),
 	refresh: vi.fn(),
 	me: vi.fn(),
 	updatePreferences: vi.fn(),
@@ -46,6 +47,16 @@ describe('auth session restore', () => {
 		vi.clearAllMocks();
 		window.localStorage.clear();
 		authState.session = null;
+		authState.planActive = false;
+		apiMock.getBillingMe.mockResolvedValue({
+			plan: null,
+			subscription: null,
+			paidThrough: null,
+			usage: {},
+			enforced: true,
+			pending: null,
+			lastDecision: null,
+		});
 		apiMock.refresh.mockRejectedValue(new Error('offline'));
 	});
 

@@ -9,13 +9,14 @@ import type {
 	NotificationsResponse,
 } from '#lib/kernel/api';
 import { queryClient } from '#lib/query/client';
-import { authState, login, logout } from '../store.svelte';
+import { authState, hasPlanAccess, login, logout } from '../store.svelte';
 
 const apiMock = vi.hoisted(() => ({
 	login: vi.fn(),
 	register: vi.fn(),
 	logout: vi.fn(),
 	getHousehold: vi.fn(),
+	getBillingMe: vi.fn(),
 	refresh: vi.fn(),
 	me: vi.fn(),
 	updatePreferences: vi.fn(),
@@ -139,6 +140,15 @@ describe('auth session query cache isolation', () => {
 			return authResponse(serverHousehold);
 		});
 		apiMock.getHousehold.mockImplementation(async () => rawHousehold(serverHousehold));
+		apiMock.getBillingMe.mockResolvedValue({
+			plan: null,
+			subscription: null,
+			paidThrough: null,
+			usage: {},
+			enforced: true,
+			pending: null,
+			lastDecision: null,
+		});
 		apiMock.logout.mockResolvedValue(undefined);
 	});
 
@@ -162,6 +172,23 @@ describe('auth session query cache isolation', () => {
 		expect(queryClient.getQueryData(notificationsQueryKey('hh-a'))).toBeUndefined();
 		expect(homeQueryKeys.household('hh-a')).not.toEqual(homeQueryKeys.household('hh-b'));
 		expect(notificationsQueryKey('hh-a')).not.toEqual(notificationsQueryKey('hh-b'));
+	});
+
+	it('sets plan access from the billing subscription on login', async () => {
+		apiMock.getBillingMe.mockResolvedValueOnce({
+			plan: null,
+			subscription: { id: 'sub-1', startsOn: '2026-12-25', expiresOn: '2027-01-24' },
+			paidThrough: '2027-01-24',
+			usage: {},
+			enforced: true,
+			pending: null,
+			lastDecision: null,
+		});
+		expect(hasPlanAccess()).toBe(false);
+		await login('a@nomogreen.local', 'MatKhau123');
+		expect(hasPlanAccess()).toBe(true);
+		await logout();
+		expect(hasPlanAccess()).toBe(false);
 	});
 
 	it('clears cached data when the API triggers the unauthenticated 401 handler', async () => {

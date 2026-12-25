@@ -152,6 +152,7 @@ describe('PlanScreen', () => {
 				.mockRejectedValueOnce(new Error('Không tải được'))
 				.mockResolvedValueOnce({
 					...structuredClone(baseMe),
+					plan: null,
 					subscription: null,
 					paidThrough: null,
 				}),
@@ -161,7 +162,7 @@ describe('PlanScreen', () => {
 		});
 		expect(await findByText('Không tải được')).toBeTruthy();
 		await fireEvent.click(await findByRole('button', { name: 'Thử lại' }));
-		expect(await findByText('Gói miễn phí')).toBeTruthy();
+		expect(await findByText('Chưa kích hoạt gói')).toBeTruthy();
 
 		const empty = makeClient({
 			getBillingPlans: vi.fn().mockResolvedValue({ plans: [], payment: null }),

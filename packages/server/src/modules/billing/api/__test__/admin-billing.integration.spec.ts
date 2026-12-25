@@ -215,7 +215,7 @@ describeDb('AdminBillingController HTTP integration', () => {
     }
   });
 
-  it('creates and updates plans; locks FREE price and unique codes', async () => {
+  it('creates and updates plans with unique codes', async () => {
     const code = `${codePrefix}-PRO`;
     const create = await app.inject({
       method: 'POST',
@@ -262,18 +262,6 @@ describeDb('AdminBillingController HTTP integration', () => {
       name: 'Gói đã sửa',
       questionLimit: null,
     });
-
-    const free = await prisma.plan.findUniqueOrThrow({
-      where: { code: 'FREE' },
-    });
-    const locked = await app.inject({
-      method: 'PATCH',
-      url: `/api/v1/admin/plans/${free.id}`,
-      headers: auth(adminToken),
-      payload: { monthlyPriceVnd: 1 },
-    });
-    expect(locked.statusCode).toBe(409);
-    expect(locked.json()).toMatchObject({ code: 'FREE_PLAN_LOCKED' });
 
     const assigned = await app.inject({
       method: 'POST',

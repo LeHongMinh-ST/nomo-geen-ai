@@ -40,7 +40,6 @@ const CODE_MESSAGES: Record<string, string> = {
 	PLAN_NOT_FOUND: 'Không tìm thấy gói.',
 	PLAN_NOT_FOR_SALE: 'Gói này không còn được bán.',
 	PLAN_CODE_TAKEN: 'Mã gói đã tồn tại.',
-	FREE_PLAN_LOCKED: 'Không thể đổi giá hoặc trạng thái của gói miễn phí.',
 	INVALID_MONTHS: 'Số tháng phải từ 1 đến 12.',
 	SUBSCRIPTION_CHANGED: 'Yêu cầu vừa được thay đổi. Vui lòng kiểm tra lại.',
 	SUBSCRIPTION_NOT_PENDING: 'Yêu cầu này đã được xử lý.',

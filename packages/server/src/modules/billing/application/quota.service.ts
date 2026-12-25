@@ -3,10 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Plan, Prisma, Subscription, UsageKind } from '@prisma/client';
 import { CLOCK, type Clock } from '../../../shared/clock/clock.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
-import {
-  notFound,
-  serviceUnavailable,
-} from '../../../shared/errors/domain-error.js';
+import { notFound } from '../../../shared/errors/domain-error.js';
 import {
   dateStringToUtcDate,
   toVietnamDateString,
@@ -24,7 +21,7 @@ import { lockHousehold } from './household-lock.js';
 type DbClient = PrismaService | Prisma.TransactionClient;
 
 interface PlanContext {
-  plan: Plan;
+  plan: Plan | null;
   subscription: Subscription | null;
   period: { start: string; nextStart: string; index: number } | null;
   resetsOn: string | null;
@@ -38,7 +35,7 @@ export interface ConsumeInput {
 
 export type ConsumeResult =
   | { allowed: true; charged: boolean }
-  | { allowed: false; state: QuotaState; planCode: string };
+  | { allowed: false; state: QuotaState; planCode: string | null };
 
 function vietnamDayStart(date: string): Date {
   return new Date(`${date}T00:00:00+07:00`);
@@ -112,7 +109,7 @@ export class QuotaService {
       context,
     );
     if (state.limit !== null && state.used >= state.limit) {
-      return { allowed: false, state, planCode: context.plan.code };
+      return { allowed: false, state, planCode: context.plan?.code ?? null };
     }
     if (!write) return { allowed: true, charged: false };
     await db.usageCharge.create({
@@ -182,7 +179,7 @@ export class QuotaService {
       }
     }
     return {
-      plan: toPlanSummary(context.plan),
+      plan: context.plan ? toPlanSummary(context.plan) : null,
       subscription:
         context.subscription?.startsOn && context.subscription.expiresOn
           ? {
@@ -240,14 +237,7 @@ export class QuotaService {
         resetsOn,
       };
     }
-    const free = await db.plan.findUnique({ where: { code: 'FREE' } });
-    if (!free) {
-      throw serviceUnavailable(
-        'FREE_PLAN_MISSING',
-        'Chưa cấu hình gói miễn phí.',
-      );
-    }
-    return { plan: free, subscription: null, period: null, resetsOn: null };
+    return { plan: null, subscription: null, period: null, resetsOn: null };
   }
 
   private async stateFor(
@@ -259,7 +249,7 @@ export class QuotaService {
   ): Promise<QuotaState> {
     const context =
       provided ?? (await this.resolvePlanContext(db, householdId, today));
-    const limit = limitOf(context.plan, kind);
+    const limit = context.plan ? limitOf(context.plan, kind) : 0;
     const used =
       context.subscription && context.period
         ? await db.usageCharge.count({

@@ -8,6 +8,7 @@ import type * as AuthStore from '../store.svelte';
 const authMocks = vi.hoisted(() => ({
 	login: vi.fn(),
 	register: vi.fn(),
+	hasPlanAccess: vi.fn(() => true),
 }));
 
 const navigationMocks = vi.hoisted(() => ({
@@ -16,7 +17,12 @@ const navigationMocks = vi.hoisted(() => ({
 
 vi.mock('../store.svelte', async (importOriginal) => {
 	const actual = await importOriginal<typeof AuthStore>();
-	return { ...actual, login: authMocks.login, register: authMocks.register };
+	return {
+		...actual,
+		login: authMocks.login,
+		register: authMocks.register,
+		hasPlanAccess: authMocks.hasPlanAccess,
+	};
 });
 
 vi.mock('$app/navigation', async (importOriginal) => {
@@ -28,6 +34,7 @@ describe('LoginScreen', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authMocks.login.mockResolvedValue(undefined);
+		authMocks.hasPlanAccess.mockReturnValue(true);
 		navigationMocks.goto.mockResolvedValue(undefined);
 	});
 
@@ -66,7 +73,7 @@ describe('LoginScreen', () => {
 		expect(authMocks.login).not.toHaveBeenCalled();
 	});
 
-	it('chuẩn hoá số 9 số/+84, gọi login và chuyển tới /home', async () => {
+	it('chuẩn hoá số 9 số/+84, gọi login và chuyển tới /home khi đã có gói', async () => {
 		const { getByRole, getByLabelText } = render(LoginScreen);
 		await fireEvent.input(getByLabelText('Số điện thoại'), {
 			target: { value: '84912345678' },
@@ -79,6 +86,22 @@ describe('LoginScreen', () => {
 		await waitFor(() => {
 			expect(authMocks.login).toHaveBeenCalledWith('0912345678', 'MatKhau123');
 			expect(navigationMocks.goto).toHaveBeenCalledWith('/home', { replaceState: true });
+		});
+	});
+
+	it('chuyển tới /pending khi tài khoản chưa được kích hoạt gói', async () => {
+		authMocks.hasPlanAccess.mockReturnValue(false);
+		const { getByRole, getByLabelText } = render(LoginScreen);
+		await fireEvent.input(getByLabelText('Số điện thoại'), {
+			target: { value: '912345678' },
+		});
+		await fireEvent.input(getByLabelText('Mật khẩu'), {
+			target: { value: 'MatKhau123' },
+		});
+		await fireEvent.click(getByRole('button', { name: 'Đăng nhập' }));
+
+		await waitFor(() => {
+			expect(navigationMocks.goto).toHaveBeenCalledWith('/pending', { replaceState: true });
 		});
 	});
 
@@ -192,7 +215,7 @@ describe('RegisterScreen', () => {
 		expect(authMocks.register).not.toHaveBeenCalled();
 	});
 
-	it('gửi đúng payload đăng ký với SĐT chuẩn hoá và chuyển tới /home', async () => {
+	it('gửi đúng payload đăng ký với SĐT chuẩn hoá và chuyển tới /pending', async () => {
 		const container = render(RegisterScreen);
 		await fillValidForm(container.getByLabelText);
 		await fireEvent.click(container.getByRole('button', { name: 'Tạo tài khoản' }));
@@ -205,7 +228,7 @@ describe('RegisterScreen', () => {
 				provinceCode: '01',
 				communeCode: '00004',
 			});
-			expect(navigationMocks.goto).toHaveBeenCalledWith('/home', { replaceState: true });
+			expect(navigationMocks.goto).toHaveBeenCalledWith('/pending', { replaceState: true });
 		});
 	});
 

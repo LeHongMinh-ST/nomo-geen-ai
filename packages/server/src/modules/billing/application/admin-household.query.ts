@@ -295,7 +295,7 @@ export class AdminBillingQueryService {
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.plan.findMany({
-        where: { status: 'ACTIVE', code: { not: 'FREE' } },
+        where: { status: 'ACTIVE' },
         orderBy: { monthlyPriceVnd: 'asc' },
       }),
     ]);

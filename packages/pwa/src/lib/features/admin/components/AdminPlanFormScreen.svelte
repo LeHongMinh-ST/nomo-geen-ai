@@ -48,8 +48,6 @@
 	let statusDialogOpen = $state(false);
 	let successMessage = $state('');
 
-	const isFree = $derived(plan?.code === 'FREE');
-
 	async function load(): Promise<void> {
 		loading = true;
 		loadError = '';
@@ -131,10 +129,10 @@
 		const payload = {
 			name: name.trim(),
 			description: description.trim() ? description.trim() : null,
-			monthlyPriceVnd: isFree ? 0 : Number(price),
+			monthlyPriceVnd: Number(price),
 			questionLimit: questionUnlimited ? null : Number(questionLimit),
 			scanLimit: scanUnlimited ? null : Number(scanLimit),
-			status: isFree ? 'ACTIVE' : status
+			status
 		} satisfies Partial<AdminPlan>;
 		try {
 			if (planId) {
@@ -155,7 +153,7 @@
 	}
 
 	async function toggleSelling(): Promise<void> {
-		if (!plan || statusSaving || isFree) return;
+		if (!plan || statusSaving) return;
 		const nextStatus: AdminPlanStatus = plan.status === 'ACTIVE' ? 'RETIRED' : 'ACTIVE';
 		statusSaving = true;
 		formError = '';
@@ -191,7 +189,7 @@
 		</div>
 		<div class="admin-actions-row">
 			<a class="admin-btn admin-btn-secondary" href={adminRoutes.plans}>Quay lại danh sách</a>
-			{#if plan && !isFree}
+			{#if plan}
 				<AdminButton
 					variant={plan.status === 'ACTIVE' ? 'danger' : 'secondary'}
 					onclick={() => (statusDialogOpen = true)}
@@ -219,9 +217,6 @@
 		{/if}
 		{#if successMessage}
 			<div class="admin-notice admin-notice-info" role="status">{successMessage}</div>
-		{/if}
-		{#if isFree}
-			<div class="admin-notice admin-notice-info">{copy.freeLocked}</div>
 		{/if}
 		{#if plan && (plan.householdCount ?? 0) > 0}
 			<div class="admin-notice admin-notice-warning">
@@ -258,7 +253,6 @@
 						min="0"
 						step="1"
 						bind:value={price}
-						disabled={isFree}
 						error={errors.price}
 						required
 					/>
@@ -266,7 +260,6 @@
 						label={copy.status}
 						bind:value={status}
 						options={STATUS_OPTIONS}
-						disabled={isFree}
 					/>
 					<div class="admin-field">
 						<span class="admin-field-label">{copy.questionLimit}</span>

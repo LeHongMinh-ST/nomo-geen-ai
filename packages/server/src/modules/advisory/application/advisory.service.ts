@@ -872,7 +872,7 @@ export class AdvisoryService {
 
   private quotaExceededAnswer(
     state: QuotaState,
-    planCode: string,
+    planCode: string | null,
     kbVersion: string,
   ): AdvisoryAnswer {
     return {

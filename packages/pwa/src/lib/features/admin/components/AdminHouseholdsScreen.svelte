@@ -72,22 +72,20 @@
 		detail?.plans.find((item) => item.plan.id === selectedPlanId) ??
 			detail?.plans[0]
 	);
-	const planOptions = $derived.by(() => {
-		const options = (detail?.plans ?? []).map((item) => ({
+	const canExtend = $derived.by(
+		() =>
+			Boolean(detail) &&
+			Boolean(activeSubscription) &&
+			(detail?.plans ?? []).some(
+				(item) => item.plan.id === activeSubscription?.planId
+			)
+	);
+	const planOptions = $derived(
+		(detail?.plans ?? []).map((item) => ({
 			value: item.plan.id,
 			label: `${item.plan.name} — ${formatVnd(item.plan.monthlyPriceVnd)}/tháng`
-		}));
-		if (
-			activeSubscription &&
-			!options.some((option) => option.value === activeSubscription.planId)
-		) {
-			options.push({
-				value: activeSubscription.planId,
-				label: activeSubscription.planName
-			});
-		}
-		return options;
-	});
+		}))
+	);
 	const monthlyPrice = $derived.by(() => {
 		if (selectedPlanOption) return selectedPlanOption.plan.monthlyPriceVnd;
 		if (
@@ -105,10 +103,10 @@
 		value: String(index + 1),
 		label: `${index + 1} tháng`
 	}));
-	const modeOptions = [
+	const modeOptions = $derived([
 		{ value: 'CUSTOM', label: detailCopy.modes.custom },
-		{ value: 'EXTEND', label: detailCopy.modes.extend }
-	];
+		...(canExtend ? [{ value: 'EXTEND', label: detailCopy.modes.extend }] : [])
+	]);
 	const suggestedAmount = $derived(
 		monthlyPrice * (Number(assignMonths) || 1)
 	);
@@ -178,17 +176,25 @@
 		detailError = '';
 		try {
 			detail = await client.getHousehold(id);
-			const firstPlan = detail.plans[0]?.plan.id ?? '';
+			// Preselect the plan the household is on; new accounts start from the
+			// first purchasable plan. Keeps the form aligned with what the user sees.
+			const currentPlanId = detail.snapshot.subscription
+				? (detail.snapshot.plan?.id ?? '')
+				: '';
+			const defaultOption =
+				detail.plans.find((item) => item.plan.id === currentPlanId) ??
+				detail.plans[0];
+			const defaultPlanId = defaultOption?.plan.id ?? '';
 			assignMode = 'CUSTOM';
-			selectedPlanId = firstPlan;
-			assignStartsOn = detail.plans[0]?.preview.startsOn ?? todayVietnamDate();
+			selectedPlanId = defaultPlanId;
+			assignStartsOn = defaultOption?.preview.startsOn ?? todayVietnamDate();
 			assignMonths = '1';
-			assignAmount = String(detail.plans[0]?.plan.monthlyPriceVnd ?? 0);
+			assignAmount = String(defaultOption?.plan.monthlyPriceVnd ?? 0);
 			assignNote = '';
 			assignError = '';
-			lastSuggestedPlan = firstPlan;
+			lastSuggestedPlan = defaultPlanId;
 			lastSuggestedMonths = '1';
-			lastStartPlan = firstPlan;
+			lastStartPlan = defaultPlanId;
 		} catch (cause) {
 			detailError = apiErrorMessage(cause);
 			detail = null;
@@ -371,7 +377,7 @@
 					<dt>{detailCopy.transferContent}</dt>
 					<dd><span class="admin-mono">{detail.household.transferContent}</span></dd>
 					<dt>{detailCopy.currentPlan}</dt>
-					<dd>{detail.snapshot.plan.name}</dd>
+					<dd>{detail.snapshot.plan?.name ?? copy.unactivated}</dd>
 					<dt>{detailCopy.expiresOn}</dt>
 					<dd>
 						{detail.snapshot.subscription
@@ -413,7 +419,7 @@
 				</div>
 			{:else}
 				<AdminPanel title={detailCopy.assignTitle}>
-					{#if detail.plans.length === 0 && !activeSubscription}
+					{#if detail.plans.length === 0}
 						<p class="admin-muted" style="margin: 0">Chưa có gói nào đang bán.</p>
 					{:else}
 						{#if assignError}
@@ -489,7 +495,7 @@
 							<AdminButton
 								variant="primary"
 								loading={assigning}
-								disabled={assignMode === 'EXTEND' && !activeSubscription}
+								disabled={assignMode === 'EXTEND' && !canExtend}
 								onclick={() => void submitAssign()}
 							>
 								{assignMode === 'EXTEND' ? detailCopy.submitExtend : detailCopy.submit}
@@ -578,7 +584,9 @@
 					</td>
 					<td data-label={copy.columns.email}>{item.email ?? '—'}</td>
 					<td data-label={copy.columns.phone}>{item.phone ?? '—'}</td>
-					<td data-label={copy.columns.plan}>{item.snapshot.plan.name}</td>
+					<td data-label={copy.columns.plan}>
+						{item.snapshot.plan?.name ?? copy.unactivated}
+					</td>
 					<td data-label={copy.columns.expiresOn}>
 						{item.snapshot.subscription
 							? formatDate(item.snapshot.subscription.expiresOn)

@@ -428,6 +428,69 @@ describe('AdminHouseholdsScreen', () => {
 		);
 	});
 
+	it('preselects the plan the household is currently on', async () => {
+		const nangCaoDetail = structuredClone(householdDetail);
+		nangCaoDetail.snapshot.plan = {
+			...nangCaoDetail.plans[0].plan,
+			description: null,
+			status: 'ACTIVE',
+			id: 'plan-nang-cao',
+			code: 'NANG-CAO',
+			name: 'Nâng cao',
+			monthlyPriceVnd: 49000,
+			questionLimit: 130,
+			scanLimit: 80,
+		};
+		nangCaoDetail.subscriptions = [
+			{
+				...nangCaoDetail.subscriptions[0],
+				planId: 'plan-nang-cao',
+				planName: 'Nâng cao',
+				planCode: 'NANG-CAO',
+				priceVnd: 49000,
+				amountVnd: 49000,
+			},
+		];
+		nangCaoDetail.plans = [
+			...nangCaoDetail.plans,
+			{
+				plan: {
+					id: 'plan-nang-cao',
+					code: 'NANG-CAO',
+					name: 'Nâng cao',
+					monthlyPriceVnd: 49000,
+					questionLimit: 130,
+					scanLimit: 80,
+				},
+				preview: {
+					startsOn: '2027-01-01',
+					carriedMonths: 0,
+					dropsCurrentPlan: false,
+				},
+			},
+		];
+		const mocks = householdsClient(nangCaoDetail);
+		const { findByText, findByRole, getByLabelText, getByRole } = render(AdminHouseholdsScreen, {
+			props: { client: mocks.client },
+		});
+		await findByText('Hộ Lan');
+		await fireEvent.click(getByRole('button', { name: 'Xem chi tiết' }));
+		expect(await findByRole('heading', { name: 'Gói hiện tại' })).toBeTruthy();
+		expect((getByLabelText(/Chọn gói/) as HTMLSelectElement).value).toBe('plan-nang-cao');
+		expect(getByRole('spinbutton', { name: /Số tiền đã nhận/ })).toHaveProperty('value', '49000');
+		expect(getByLabelText(/Ngày bắt đầu/)).toHaveProperty('value', '2027-01-01');
+		await fireEvent.click(getByRole('button', { name: 'Lưu gói cho người dùng' }));
+		await waitFor(() =>
+			expect(mocks.assignSubscription).toHaveBeenCalledWith('hh-1', {
+				planId: 'plan-nang-cao',
+				months: 1,
+				amountVnd: 49000,
+				mode: 'CUSTOM',
+				startsOn: '2027-01-01',
+			}),
+		);
+	});
+
 	it('extends the current subscription by additional months and recalculates the end date', async () => {
 		const mocks = householdsClient();
 		const { findByText, getByText, getByLabelText, getByRole } = render(AdminHouseholdsScreen, {

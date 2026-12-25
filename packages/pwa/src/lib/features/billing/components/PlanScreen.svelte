@@ -91,13 +91,13 @@
 					<span class="text-13 font-medium uppercase tracking-wide text-ink-2">
 						{copy.currentTitle}
 					</span>
-					<h2 class="m-0 text-20 leading-7 font-semibold text-ink">{me.plan.name}</h2>
+					<h2 class="m-0 text-20 leading-7 font-semibold text-ink">
+						{me.plan?.name ?? copy.noPlan}
+					</h2>
 					{#if me.subscription}
 						<p class="m-0 text-15 text-ink-2">
 							{copy.expiresOn(formatDateLabel(me.subscription.expiresOn))}
 						</p>
-					{:else}
-						<p class="m-0 text-15 text-ink-2">{copy.freePlan}</p>
 					{/if}
 					{#if me.paidThrough}
 						<p class="m-0 text-15 font-medium text-green-700">

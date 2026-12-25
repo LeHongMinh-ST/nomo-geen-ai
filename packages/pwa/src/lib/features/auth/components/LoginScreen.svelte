@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { authCopy } from '../constants';
 	import { authRoutes } from '../routes';
-	import { login } from '../store.svelte';
+	import { hasPlanAccess, login } from '../store.svelte';
 
 	let phone = $state('');
 	let password = $state('');
@@ -44,7 +44,9 @@
 		submitting = true;
 		try {
 			await login(phoneIdentifier(phone), password);
-			await goto(resolve(authRoutes.home), { replaceState: true });
+			await goto(resolve(hasPlanAccess() ? authRoutes.home : authRoutes.pending), {
+				replaceState: true,
+			});
 		} catch (error) {
 			errorMessage = apiErrorMessage(error);
 		} finally {

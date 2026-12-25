@@ -155,7 +155,6 @@ export const adminCopy = {
 			questionLimit: 'Hạn mức câu hỏi',
 			scanLimit: 'Hạn mức lượt quét',
 			status: 'Trạng thái',
-			freeLocked: 'Gói miễn phí luôn bật và có giá 0 ₫.',
 			householdsAffected: (count: number) =>
 				`Thay đổi hạn mức sẽ áp dụng từ lần trừ lượt kế tiếp cho ${count} người dùng đang dùng gói này.`,
 			stopSelling: 'Ngưng bán',
@@ -170,8 +169,10 @@ export const adminCopy = {
 	},
 	households: {
 		title: 'Người dùng',
-		subtitle: 'Tra cứu người dùng theo tên, SĐT, email hoặc mã chuyển khoản.',
+		subtitle:
+			'Tra cứu người dùng, kích hoạt gói sau thanh toán; người dùng mới đăng ký chưa có gói nằm ở đầu danh sách.',
 		searchPlaceholder: 'Tên người dùng, SĐT, email hoặc mã chuyển khoản',
+		unactivated: 'Chưa kích hoạt',
 		columns: {
 			household: 'Người dùng',
 			email: 'Email',

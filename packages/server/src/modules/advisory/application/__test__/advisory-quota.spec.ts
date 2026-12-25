@@ -33,7 +33,7 @@ function setup(
   const consume = vi.fn(async () =>
     allowed
       ? { allowed: true as const, charged: true }
-      : { allowed: false as const, state: exhaustedState, planCode: 'FREE' },
+      : { allowed: false as const, state: exhaustedState, planCode: null },
   );
   const settle = vi.fn(async () => undefined);
   const recordNoAnswer = vi.fn(async () => undefined);
@@ -116,7 +116,7 @@ describe('AdvisoryService quota', () => {
     expect(answer).toMatchObject({
       answerKind: 'FALLBACK',
       quota: exhaustedState,
-      text: 'Bạn đã dùng hết lượt hỏi miễn phí. Chọn gói để hỏi tiếp nhé.',
+      text: 'Bạn chưa kích hoạt gói dịch vụ. Vui lòng liên hệ quản trị viên NomoGreen để được hỗ trợ.',
     });
     expect(charge).toEqual({ ref: 'turn-1', charged: false, answered: false });
   });

@@ -6,12 +6,10 @@ import type { QuotaState } from './quota.types.js';
 export function quotaExceededText(
   kind: UsageKind,
   state: QuotaState,
-  planCode: string,
+  planCode: string | null,
 ): string {
-  if (planCode === 'FREE') {
-    return kind === 'QUESTION'
-      ? 'Bạn đã dùng hết lượt hỏi miễn phí. Chọn gói để hỏi tiếp nhé.'
-      : 'Bạn đã dùng hết lượt quét miễn phí. Chọn gói để quét tiếp nhé.';
+  if (!planCode) {
+    return 'Bạn chưa kích hoạt gói dịch vụ. Vui lòng liên hệ quản trị viên NomoGreen để được hỗ trợ.';
   }
   const used =
     kind === 'QUESTION'
