@@ -268,4 +268,16 @@ describe('Vietnam two-level admin unit dataset and location resolver', () => {
       name: 'Cải ngọt',
     });
   });
+
+  it('does not read a date or an amount as a province code', async () => {
+    const question = 'Giá heo hôm nay 25/12/2026, mua 25 kg';
+    expect(await catalog.resolveProvinceMentions(question)).toEqual([]);
+    expect(await catalog.resolveLocationText(question)).toMatchObject({
+      match: null,
+      ambiguous: false,
+    });
+    expect(await catalog.resolveLocationText('01|00004')).toMatchObject({
+      match: { provinceCode: '01', communeCode: '00004' },
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import { drugNames } from '../../../shared/safety/ai-output-safety.js';
-import { reportedNotDone } from '../../../shared/text/not-done.js';
+import { hasAction, reportedNotDone } from '../../../shared/text/not-done.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 
 /**
@@ -106,6 +106,35 @@ function replaceFirst(source: string, from: string, to: string): string {
   return source.normalize('NFC').replace(pattern, to);
 }
 
+const MAYBE_NOT_DONE =
+  /(?<!\p{L})(?:không|chưa|chẳng|đừng|ko|k|trừ|định|sẽ|sắp|chuẩn bị|mai|mốt|sau|tới)(?!\p{L})/iu;
+
+/**
+ * "Tưới rau muống và cải ngọt" quoted for the second bed as "tưới cải ngọt":
+ * the words of one shared job with the other beds left out. Not accepted when
+ * the sentence may say something was not done, or when another job is skipped.
+ */
+function leavesOutOtherBeds(transcript: string, heard: string): boolean {
+  const said = transcript.normalize('NFC');
+  if (MAYBE_NOT_DONE.test(said)) return false;
+  const words = comparable(heard).split(' ');
+  return words.slice(1).some((_, index) => {
+    const [start, end] = [
+      words.slice(0, index + 1),
+      words.slice(index + 1),
+    ].map((part) =>
+      part
+        .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('\\s+'),
+    );
+    const gap = new RegExp(
+      `(?<!\\p{L})${start}((?:[\\s,]+[\\p{L}\\p{N}]+){1,12}?)(?:\\s*,|\\s+(?:và|với|cùng))\\s+${end}(?!\\p{L})`,
+      'iu',
+    ).exec(said)?.[1];
+    return gap !== undefined && !hasAction(gap);
+  });
+}
+
 /**
  * Decides which parts of a model's reading may be trusted. Pure: same input
  * and vocabulary give the same answer, with no I/O or model call.
@@ -115,7 +144,10 @@ export function checkHeard(
   claim: HeardClaim,
   options: { vocabulary: readonly string[]; mayCorrect: boolean },
 ): HeardCheck {
-  if (!caseInsensitiveContains(transcript, claim.heard)) {
+  if (
+    !caseInsensitiveContains(transcript, claim.heard) &&
+    !leavesOutOtherBeds(transcript, claim.heard)
+  ) {
     return {
       ok: false,
       corrections: [],

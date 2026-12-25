@@ -32,6 +32,7 @@ export interface AskedAbout {
   domain?: string;
   speciesLabel?: string;
   outputType?: string;
+  eventType?: string;
 }
 
 /**

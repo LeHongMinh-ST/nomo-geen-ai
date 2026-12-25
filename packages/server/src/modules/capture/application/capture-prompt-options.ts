@@ -191,6 +191,14 @@ export class CapturePromptOptions {
         label: `${item.speciesLabel} - ${item.site.name}`,
       }));
     }
+    if (
+      missing.includes('product') &&
+      drafts.some((draft) => draft.payload.eventType === 'fertilizing')
+    ) {
+      return ['Phân chuồng', 'Phân NPK', 'Phân đạm', 'Phân hữu cơ'].map(
+        (label) => ({ value: label, label }),
+      );
+    }
     if (missing.includes('product')) {
       const products = await this.products.listApprovedProducts();
       const latest = new Map<string, (typeof products)[number]>();

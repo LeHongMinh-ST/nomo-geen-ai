@@ -487,7 +487,7 @@ export function describeDrafts(drafts: CaptureDraftInput[]): string {
           ? payload.unitLabel
           : 'nơi đã chọn';
       lines.push(
-        `Ghi nhận ${action} ${productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho ${unitLabel}.`,
+        `Ghi nhận ${action} ${action === 'bón phân' ? productLabel.replace(/^phân /iu, '') : productLabel} ngày ${displayDate(String(payload.appliedAt ?? '').slice(0, 10))} cho ${unitLabel}.`,
       );
     } else if (draft.entityType === 'CARE_PLAN') {
       const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
@@ -569,9 +569,17 @@ export function carePlanUnitId(
 const CORRECTION_CUE =
   /(?<!\p{L})(?:không phải|không đúng|chưa đúng|sai rồi|nói nhầm|nhầm rồi|mà là|phải là|đổi thành|sửa thành|sửa lại|à không(?!\s+có\s+gì)|ý tôi là|khong phai|ma la|doi thanh|sua thanh|sua lai|a khong(?!\s+co\s+gi)|y toi la)(?!\p{L})/iu;
 
+/** "À nhầm cải ngọt": the slip is announced first, then put right. */
+const SLIP =
+  /^\s*(?:(?:à|ờ|ừ|ơ|ấy|ôi|a|o|u|oi)[\s,.]+)*(?:(?:tôi|mình|em|toi|minh)\s+)?(?:nói\s+|noi\s+)?(?:nhầm|nham)(?:\s+(?:rồi|roi|mất|mat))?(?!\p{L})[\s,.:]*/iu;
+/** "Cải ngọt chứ không phải rau muống": the right value comes first. */
+const RIGHT_FIRST =
+  /^(.*?\p{L}.*?)(?:,\s*|\s+)(?:chứ\s+|chu\s+)?(?:không|khong)\s+(?:phải|phai)\s+\S/iu;
+
 /** "Không phải, ba mươi mét": fixes what was just said. */
 export function isCorrection(text: string): boolean {
-  return CORRECTION_CUE.test(text.normalize('NFC'));
+  const value = text.normalize('NFC');
+  return CORRECTION_CUE.test(value) || SLIP.test(value);
 }
 
 /** The new value: after "mà là", else after the comma, else the whole text. */
@@ -581,8 +589,16 @@ export function correctedPart(text: string): string {
     /(?<!\p{L})(?:(?:mà|ma|phải|phai)\s+(?:là|la)|(?:đổi|sửa|doi|sua)\s+(?:thành|thanh))\s+(.+)$/iu.exec(
       value,
     );
-  if (named?.[1]) return named[1].trim();
-  if (!isCorrection(value)) return text;
+  if (!named && !isCorrection(value)) return text;
+  const rest = named?.[1] ?? value.replace(SLIP, '');
+  const first = RIGHT_FIRST.exec(rest)?.[1]?.trim();
+  if (
+    first &&
+    !/^(?:(?:à|ờ|ừ|ơ|không|thôi|a|khong|thoi)[\s,]*)+$/iu.test(first)
+  ) {
+    return first;
+  }
+  if (rest !== value && rest.trim()) return rest.trim();
   const comma = /,\s+(.+)$/u.exec(value);
   return comma?.[1]?.trim() || text;
 }
@@ -773,7 +789,12 @@ export function inferProductOutputType(
 }
 
 export function parseQuantityFromText(text: string): string | undefined {
-  const normalized = normalizeText(text);
+  const normalized = normalizeText(
+    // Without its accent "cân" is also "cần" and "cạn".
+    text
+      .normalize('NFC')
+      .replace(/(?<!\p{L})(?:cân|ký|kí|ki lô|kilô)(?!\p{L})/giu, 'kg'),
+  );
   const match = new RegExp(
     `\\b(${VI_NUMBER_TOKEN_SOURCE})\\s*(ml|lit|l|kg|gam|g|muong|nap|binh|goi|chai|bao)\\b`,
   ).exec(normalized);

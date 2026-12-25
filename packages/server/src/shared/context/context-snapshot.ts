@@ -65,6 +65,7 @@ export interface ContextUnit {
   status: string;
   areaM2?: number | null;
   plantCount?: number | null;
+  stockCount?: number | null;
 }
 
 export interface ContextEvent {

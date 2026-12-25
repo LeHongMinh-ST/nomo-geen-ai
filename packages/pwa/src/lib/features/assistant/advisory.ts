@@ -119,7 +119,8 @@ export function answerDisclaimer(
 	if (kind === 'GROUNDED' && sources.some((source) => source.source === 'web')) {
 		return advisoryCopy.webDisclaimer;
 	}
-	return kind ? advisoryCopy.disclaimers[kind] : undefined;
+	// The other replies already say in their own words why there is no answer.
+	return kind === 'GROUNDED' || kind === 'ESCALATE' ? advisoryCopy.disclaimers[kind] : undefined;
 }
 
 export function toAiAnswerData(

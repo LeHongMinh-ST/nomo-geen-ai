@@ -206,6 +206,46 @@ describe('Advisory policy', () => {
     expect(grounded).not.toBeNull();
   });
 
+  it('keeps feed amounts the source words differently, but no drug dose', () => {
+    const answer = (conclusion: string, steps: string[], excerpt: string) =>
+      validateGroundedAnswer({
+        llmAnswer: { conclusion, steps, citedKnowledgeIds: ['kb'] },
+        retrieved: [
+          {
+            id: 'kb',
+            version: 1,
+            title: 'Nuôi gà',
+            summary: '',
+            excerpt,
+            kind: 'CARE_NOTE',
+          },
+        ],
+      });
+    expect(
+      answer(
+        'Gà đẻ ăn khoảng 110 g cám mỗi ngày, chia 2 lần.',
+        [],
+        'Gà đẻ ăn 0,11 kg/con/ngày.',
+      ),
+    ).not.toBeNull();
+    // Mixed answers keep what the source backs and lose only the rest.
+    expect(
+      answer(
+        'Bạn bón phân cho lúa 6 kg mỗi sào.',
+        ['Bón thêm 9 kg đạm.', 'Giữ ruộng đủ nước.'],
+        'Bón 6-7 kg phân mỗi sào.',
+      )?.steps,
+    ).toEqual(['Giữ ruộng đủ nước.']);
+    expect(
+      answer(
+        'Bạn trộn kháng sinh 5 g mỗi con.',
+        [],
+        'Trộn kháng sinh theo nhãn.',
+      ),
+    ).toBeNull();
+    expect(answer('Tron 5 g moi con.', [], 'Cho gà ăn cám.')).toBeNull();
+  });
+
   it('rejects citations from non-approved, non-retrieved or out-of-region items', () => {
     const result = validateGroundedAnswer({
       llmAnswer: {

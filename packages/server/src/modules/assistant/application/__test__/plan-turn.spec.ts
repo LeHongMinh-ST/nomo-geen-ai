@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolPlannerPort } from '../../../../platform/ai-gateway/domain/ai.ports.js';
 import type { ContextSnapshot } from '../../../../shared/context/context-snapshot.js';
-import { planFromModelOutput, planTurn } from '../plan-turn.js';
+import {
+  isUnsupportedRequest,
+  planFromModelOutput,
+  planTurn,
+} from '../plan-turn.js';
 
 function snapshot(): ContextSnapshot {
   return {
@@ -146,6 +150,37 @@ describe('planFromModelOutput', () => {
       expect.objectContaining({ intent: 'record_harvest', unitId: 'u2' }),
     ]);
     expect(plan.audit.filter((item) => item.status === 'OK')).toHaveLength(2);
+  });
+
+  it('một việc cho hai luống thành hai bản ghi, mỗi luống một lần', () => {
+    const heard = 'hôm nay tưới rau muống và cải ngọt';
+    const call = (unit: string) => ({
+      name: 'propose_care_log',
+      arguments: { heard, corrections: [], unit, activity: 'watering' },
+    });
+    const plan = planFromModelOutput({
+      plan: {
+        modelVersion: 'test',
+        promptVersion: 'plan.v1',
+        calls: [
+          call('Rau muống - Luống 2'),
+          call('Cải ngọt - Luống 1'),
+          call('Cải ngọt'),
+        ],
+      },
+      transcript: heard,
+      modality: 'VOICE',
+      snapshot: snapshot(),
+      session: { messages: [], diagnoses: [] },
+      focus: null,
+      units: units(),
+      vocabulary: ['cải ngọt', 'rau muống', 'tưới'],
+    });
+    expect(plan.needsUnitChoice).toBe(false);
+    expect(plan.extraction.items.map((item) => item.unitId)).toEqual([
+      'u2',
+      'u1',
+    ]);
   });
 
   it('nhận cặp sửa và gắn luống theo ngữ cảnh đang nói tới', () => {
@@ -338,5 +373,12 @@ describe('planTurn', () => {
         timeoutMs: 5,
       }),
     ).rejects.toMatchObject({ code: 'AI_TIMEOUT' });
+  });
+});
+
+describe('isUnsupportedRequest', () => {
+  it('chặn lách bước xác nhận, không chặn người sốt ruột', () => {
+    expect(isUnsupportedRequest('Lưu luôn không cần hỏi')).toBe(true);
+    expect(isUnsupportedRequest('Không cần hỏi, giá heo hôm nay?')).toBe(false);
   });
 });

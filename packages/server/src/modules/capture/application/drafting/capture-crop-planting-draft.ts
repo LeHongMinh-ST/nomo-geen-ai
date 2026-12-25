@@ -15,7 +15,11 @@ import type { ReferenceCatalogService } from '../../../knowledge/application/ref
 import { refreshMissingRequired } from '../../domain/capture-flow.js';
 import { plannedStartFromText } from '../../domain/planned-crop.js';
 import type { BuildContext } from './capture-build-context.js';
-import { slotEvidence, spokenArea } from './capture-draft-pure.js';
+import {
+  plantingEvent,
+  slotEvidence,
+  spokenArea,
+} from './capture-draft-pure.js';
 import {
   pastDateFromText,
   SITE_TYPE_LABEL,
@@ -293,38 +297,13 @@ export async function buildCropPlantingDrafts(
       warnings: [],
       status: 'DRAFT',
     },
-    {
-      operation: 'CREATE',
-      entityType: 'EVENT_LOG',
-      payload: {
-        intent: 'create_crop_planting',
-        domain,
-        eventType: domain === 'CROP' ? 'planting' : 'observation',
-        siteRef: siteLocalRef,
-        unitRef: unitLocalRef,
-        occurredAt: now,
-        note: itemText,
-        body: { note: itemText },
-      },
-      fieldProvenance: [
-        {
-          path: 'occurredAt',
-          value: now,
-          source: 'default',
-          status: 'auto',
-        },
-        {
-          path: 'note',
-          value: itemText,
-          source: ctx.source,
-          status: 'auto',
-        },
-      ],
-      missingRequired: [],
-      missingRecommended: [],
-      warnings: [],
-      status: 'DRAFT',
-    },
+    plantingEvent({
+      domain,
+      siteRef: siteLocalRef,
+      unitRef: unitLocalRef,
+      note: itemText,
+      source: ctx.source,
+    }),
   ];
   // The diary records what happened; a plan has not happened.
   if (planned) drafts.pop();

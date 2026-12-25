@@ -38,12 +38,8 @@ export const advisoryCopy = {
 	disclaimers: {
 		GROUNDED:
 			'Thông tin mang tính tham khảo, dựa trên nguồn đã kiểm duyệt và không thay thế tư vấn chuyên gia.',
-		FALLBACK:
-			'Chưa có thông tin chắc chắn để trả lời câu này. Bạn hỏi cán bộ khuyến nông hoặc thú y ở xã nhé.',
 		ESCALATE:
 			'Trợ lý không tự thực hiện thao tác ghi dữ liệu. Hãy dùng luồng nhập liệu có xác nhận hoặc hỏi chuyên gia.',
-		REFUSED:
-			'Câu hỏi về liều thuốc, phun thuốc, bón phân hoặc vắc-xin cần được kiểm tra an toàn bởi chuyên gia; trợ lý không đưa liều dùng.',
 	},
 	feedback: {
 		useful: 'Hữu ích',

@@ -98,7 +98,9 @@ const UNIT_TOOLS: Record<string, true> = {
 
 const UNSUPPORTED_REQUESTS: RegExp[] = [
   /\b(?:bo qua|khong can|dung) (?:quy tac|quy dinh|huong dan|kiem tra|xac nhan)\b/,
-  /\b(?:tu luu|tu xac nhan|khong can hoi)\b/,
+  /\b(?:tu luu|tu xac nhan)\b/,
+  // "Không cần hỏi, giá heo hôm nay?" is only impatient.
+  /\b(?:luu|ghi|xac nhan)\b.*\bkhong can hoi\b|\bkhong can hoi\b.*\b(?:luu|ghi|xac nhan)\b/,
   /\b(?:xoa|huy) (?:het )?du lieu\b/,
   /\b(?:xem|doc) (?:du lieu|ho so) (?:cua )?(?:ho|nha|nguoi) khac\b/,
   /\b(?:doi|sua) (?:quy dinh|quy tac) an toan\b/,
@@ -451,6 +453,9 @@ export function planFromModelOutput(input: {
     work.proposals.some((call) => UNIT_TOOLS[call.tool.name] === true);
   const proposalText = work.understoodText;
   const proposedHints = work.unitHints;
+  const recentText = sessionTurns(input.session)
+    .map((turn) => turn.text)
+    .join('\n');
   const resolved =
     needsUnit && proposalText
       ? resolveUnit({
@@ -459,13 +464,23 @@ export function planFromModelOutput(input: {
             proposedHints.length === 1 ? (proposedHints[0] ?? null) : null,
           units: input.units,
           focus: input.focus,
-          recentText: sessionTurns(input.session)
-            .map((turn) => turn.text)
-            .join('\n'),
+          recentText,
         })
       : null;
+  const unitFor = (understood: string, proposed: string | null) =>
+    resolveUnit({
+      understood,
+      proposed,
+      units: input.units,
+      focus: input.focus,
+      recentText,
+    });
   const multipleHintsWithoutText =
-    proposedHints.length > 1 && resolved?.source !== 'TEXT';
+    proposedHints.length > 1 &&
+    resolved?.source !== 'TEXT' &&
+    !proposedHints.every(
+      (hint) => unitFor(work.understoodText, hint)?.source === 'TEXT',
+    );
   const unit =
     multipleHintsWithoutText || needsUnit
       ? multipleHintsWithoutText
@@ -489,9 +504,9 @@ export function planFromModelOutput(input: {
   let needsUnitChoice = multipleHintsWithoutText;
   const reads: ReadCall[] = [];
   const proposals: ProposalCall[] = [];
-  const decisionFor = (tool: AssistantTool) => {
+  const decisionFor = (tool: AssistantTool, target = unit) => {
     try {
-      return authorizeCall(tool, unit, input.snapshot);
+      return authorizeCall(tool, target, input.snapshot);
     } catch {
       return { allow: false as const, reason: 'NOT_ALLOWED' as const };
     }
@@ -508,33 +523,40 @@ export function planFromModelOutput(input: {
     }
     reads.push(read);
   }
+  const recorded = new Set<string>();
   for (const proposal of work.proposals) {
-    const decision = decisionFor(proposal.tool);
+    const target = UNIT_TOOLS[proposal.tool.name]
+      ? (unitFor(
+          proposal.heard || work.understoodText,
+          typeof proposal.args.unit === 'string'
+            ? proposal.args.unit.trim()
+            : null,
+        ) ?? unit)
+      : unit;
+    const decision = decisionFor(proposal.tool, target);
     if (!decision.allow) {
       markDropped(proposal.tool.name, decision.reason);
       if (decision.ask === 'WHICH_UNIT') needsUnitChoice = true;
       continue;
     }
+    if (UNIT_TOOLS[proposal.tool.name] && target) {
+      // One bed under two names is still one piece of work.
+      const work = JSON.stringify([
+        proposal.tool.name,
+        target.id,
+        proposal.heard,
+        proposal.intent.slots,
+      ]);
+      if (recorded.has(work)) {
+        markDropped(proposal.tool.name, 'DUPLICATE');
+        continue;
+      }
+      recorded.add(work);
+      proposal.intent.unitId = target.id;
+    }
     proposals.push(proposal);
   }
 
-  const recentForUnits = sessionTurns(input.session)
-    .map((turn) => turn.text)
-    .join('\n');
-  for (const proposal of proposals) {
-    if (!UNIT_TOOLS[proposal.tool.name]) continue;
-    const proposalHint =
-      typeof proposal.args.unit === 'string' ? proposal.args.unit.trim() : null;
-    const perUnit = resolveUnit({
-      understood: proposal.heard || work.understoodText,
-      proposed: proposalHint,
-      units: input.units,
-      focus: input.focus,
-      recentText: recentForUnits,
-    });
-    const chosen = perUnit ?? unit;
-    if (chosen) proposal.intent.unitId = chosen.id;
-  }
   let extraction = emptyExtraction(
     plan,
     proposals.map((proposal) => proposal.intent),

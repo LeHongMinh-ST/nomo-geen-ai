@@ -14,10 +14,12 @@ import {
 import { displayDate } from '../../../shared/text/display-date.js';
 import { normalizeText } from '../../../shared/text/text.util.js';
 import { matchCareUnitByText } from '../../../shared/text/unit-match.js';
+import { toVietnamDateString } from '../../../shared/time/vietnam-time.js';
 import type { DiagnosisFocus } from '../../advisory/application/advisory.service.js';
 import type { TurnCharge } from '../../billing/domain/quota.types.js';
 import { isAllowedIntent } from '../../capture/domain/draft-validator.js';
 import { SPECIES_SEED } from '../../knowledge/domain/species-catalog.js';
+import { matchSpecies } from '../../knowledge/domain/species-matcher.js';
 import {
   ASSISTANT_POLICY_VERSION,
   type AssistantAnswer,
@@ -179,7 +181,8 @@ export function answerHouseholdDataQuestion(
     if (snapshot.units.length === 0)
       return fallback('cây trồng/vật nuôi đang sản xuất');
     return grounded(
-      `Hồ sơ đang ghi nhận: ${snapshot.units.map((unit) => unit.speciesLabel).join(', ')}.`,
+      describeGardenUnits(text, snapshot) ??
+        `Hồ sơ đang ghi nhận: ${snapshot.units.map((unit) => unit.speciesLabel).join(', ')}.`,
       ['units'],
     );
   }
@@ -223,6 +226,74 @@ export function answerHouseholdDataQuestion(
     ]);
   }
   return null;
+}
+
+/** Longer lists are read aloud too; the garden screen shows them all. */
+const MAX_SPOKEN_UNITS = 6;
+const ABOUT_UNITS =
+  /\b(?:trong|nuoi|tha|cay|con|dan|giong|ngay|tuoi|chuong|ao|luong|ruong|may|co gi|nhung gi)\b/;
+
+function isAnimal(unit: ContextSnapshot['units'][number]): boolean {
+  return /^(?:LIVESTOCK|AQUA)_/.test(unit.speciesId ?? '');
+}
+
+/**
+ * Every fact the garden holds about the crops and animals asked about. The
+ * planner already decided the question is about the garden, so nothing here
+ * depends on how it was worded.
+ */
+export function describeGardenUnits(
+  text: string,
+  snapshot: ContextSnapshot,
+  today: string = toVietnamDateString(),
+): string | null {
+  const active = snapshot.units.filter((unit) => unit.status === 'ACTIVE');
+  const species = matchSpecies(
+    text,
+    SPECIES_SEED.map((item) => ({
+      ...item,
+      isGeneric: item.isGeneric ?? false,
+    })),
+  );
+  const asked = active.filter(
+    (unit) =>
+      namesUnit(text, unit) ||
+      species.some((match) => match.species.code === unit.speciesId),
+  );
+  const said = normalizeText(text);
+  if (asked.length === 0 && !ABOUT_UNITS.test(said)) return null;
+  if (active.length === 0) return null;
+  // "Trồng những cây gì" leaves the chickens out, "nuôi con gì" the beds.
+  const crops = /\b(?:trong|cay|luong|ruong)\b/.test(said);
+  const animals = /\b(?:nuoi|con|chuong|ao)\b/.test(said);
+  const sameKind = active.filter(
+    (unit) => crops === animals || isAnimal(unit) === animals,
+  );
+  const shown =
+    asked.length > 0 ? asked : sameKind.length > 0 ? sameKind : active;
+  const lines = shown.slice(0, MAX_SPOKEN_UNITS).map((unit) => {
+    const animal = isAnimal(unit);
+    const site = snapshot.sites.find((item) => item.id === unit.siteId)?.name;
+    const start = toVietnamDateString(new Date(unit.startDate));
+    const days = Math.round((Date.parse(today) - Date.parse(start)) / 86400000);
+    const verb = animal ? 'nuôi' : 'trồng';
+    const facts = [
+      unit.stockCount ? `${unit.stockCount} con` : '',
+      unit.plantCount ? `${unit.plantCount} cây` : '',
+      unit.areaM2 ? `${unit.areaM2} m²` : '',
+      days < 0
+        ? `dự kiến ${verb} ngày ${displayDate(start)}`
+        : `${verb} được ${days} ngày (từ ${displayDate(start)})`,
+      animal && !unit.stockCount ? 'chưa ghi số con' : '',
+    ].filter(Boolean);
+    return `${unit.speciesLabel}${site ? ` ở ${site}` : ''}: ${facts.join(', ')}`;
+  });
+  const lead =
+    asked.length === 0 && species.length > 0
+      ? 'Hồ sơ chưa ghi cây hay con bạn hỏi. Đang có'
+      : 'Hồ sơ đang ghi';
+  const more = shown.length - lines.length;
+  return `${lead}: ${lines.join('; ')}${more > 0 ? `; và ${more} nơi khác` : ''}.`;
 }
 
 export interface RouteInput {

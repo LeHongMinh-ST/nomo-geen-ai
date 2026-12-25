@@ -94,7 +94,7 @@ function verbsFor(action?: string): readonly string[] {
   return action ? [action, ...(SAME_ACTION[action] ?? [])] : ACTION_VERBS;
 }
 
-function hasAction(clause: string, action?: string): boolean {
+export function hasAction(clause: string, action?: string): boolean {
   return verbsFor(action).some((verb) => verbPattern(verb).test(clause));
 }
 

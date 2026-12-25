@@ -30,6 +30,25 @@ function check(
 
 describe('checkHeard', () => {
   it.each([
+    ['hôm nay tưới rau muống và cải ngọt', 'hôm nay tưới cải ngọt', true],
+    ['tưới rau muống, cải ngọt và cà chua', 'tưới cà chua', true],
+    ['tưới rau muống, cải ngọt và cà chua', 'tưới cải ngọt', true],
+    ['tưới rau muống và chưa tưới cải ngọt', 'tưới cải ngọt', true],
+    ['chưa tưới rau muống và cải ngọt', 'tưới cải ngọt', false],
+    ['tưới rau muống và bón phân cải ngọt', 'tưới cải ngọt', false],
+    ['tưới rau muống và mai cải ngọt', 'tưới cải ngọt', false],
+    ['hôm nay tưới rau muống', 'hôm nay tưới cải ngọt', false],
+  ])('quote with other beds left out: %s / %s', (transcript, heard, ok) => {
+    expect(
+      checkHeard(
+        transcript,
+        { heard, corrections: [] },
+        { vocabulary: [], mayCorrect: true },
+      ).ok,
+    ).toBe(ok);
+  });
+
+  it.each([
     ['luống cải ngon', 'luống cải ngọt', { from: 'cải ngon', to: 'cải ngọt' }],
     [
       'cười luống rau muống',

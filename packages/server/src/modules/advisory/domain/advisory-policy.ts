@@ -141,7 +141,16 @@ export function validateGroundedAnswer(input: {
     .map((step) => step.trim())
     .filter((step) => step && isSafe(step))
     .slice(0, 3);
-  if (!answerDosesGrounded(conclusion, steps, citedItems)) return null;
+  // "100 g cám mỗi con" is feed, not a dose: only an answer that touches drugs
+  // or fertilizer must take every amount from the source.
+  if (touchesChemicals([conclusion, ...steps].join('\n'))) {
+    if (!dosesGrounded(conclusion, citedItems)) return null;
+    return {
+      conclusion,
+      steps: steps.filter((step) => dosesGrounded(step, citedItems)),
+      citations,
+    };
+  }
   return {
     conclusion,
     steps,
@@ -155,14 +164,21 @@ export function asksForTreatment(question: string): boolean {
   );
 }
 
-function answerDosesGrounded(
-  conclusion: string,
-  steps: string[],
+/** "Lần" and "đất pha cát" must not count, so accents are kept. */
+const CHEMICAL_CONTEXT =
+  /(?<!\p{L})(?:phun|xịt|pha(?!\s+cát)|tiêm|thuốc|hóa chất|hoá chất|hoạt chất|kháng sinh|vắc[ -]?xin|vaccine|chế phẩm|nồng độ|liều|dung dịch|bón|phân\s+(?:đạm|lân|kali)|npk|urê|ure|vôi|sát trùng|khử trùng)(?!\p{L})/iu;
+
+/** Text without accents cannot be told apart, so it gets the strict check. */
+function touchesChemicals(text: string): boolean {
+  const said = text.normalize('NFC');
+  return CHEMICAL_CONTEXT.test(said) || !/[^ -~\s]/.test(said);
+}
+
+function dosesGrounded(
+  line: string,
   citedItems: RetrievedKnowledge[],
 ): boolean {
-  const answerTokens = chemicalUseSignals(
-    [conclusion, ...steps].join('\n'),
-  ).doses;
+  const answerTokens = chemicalUseSignals(line).doses;
   if (answerTokens.length === 0) return true;
   const sourceTokens = new Set<string>();
   for (const item of citedItems) {

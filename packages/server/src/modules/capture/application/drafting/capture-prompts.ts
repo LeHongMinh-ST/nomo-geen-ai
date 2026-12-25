@@ -105,7 +105,8 @@ export async function askedAbout(
     drafts.find((item) => item.missingRequired.includes(slot)) ??
     drafts.find((item) => item.entityType === 'PRODUCTION_UNIT');
   if (!draft) return {};
-  const { outputType, speciesLabel, domain } = draft.payload;
+  const { outputType, speciesLabel, domain, eventType } = draft.payload;
+  if (slot === 'product') return { eventType: String(eventType ?? '') };
   const unitId = draft.payload.unitId ?? draft.targetId;
   const unit = unitId
     ? (await loadUnits()).find((item) => item.id === unitId)
@@ -306,7 +307,9 @@ export function askForMissingSlot(
   if (slot === 'product') {
     return {
       question:
-        'Bạn đã dùng sản phẩm nào? Đọc tên in trên bao bì giúp mình nhé.',
+        about.eventType === 'fertilizing'
+          ? 'Bạn đã bón loại phân nào? Ví dụ phân chuồng, phân NPK hoặc phân đạm.'
+          : 'Bạn đã dùng sản phẩm nào? Đọc tên in trên bao bì giúp mình nhé.',
       options,
     };
   }

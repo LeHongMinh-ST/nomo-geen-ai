@@ -133,11 +133,20 @@ const ADVICE_CUE_PATTERN =
   /\bnen\s+(?:lam|tuoi|bon|phun|trong|cham soc|thu hoach|dung|mua|chon|tia|bat|phong|thay|doi)\b/;
 const NEGATED_QUESTION_TAIL = /\bkhong\s*\??$/;
 
+const HOW_TO =
+  /^(?:(?:cho|xin|hoi|toi|minh|em|muon|can|biet|chi|bay|day|giup|ve|a|oi|voi|tim hieu)\s+)*(?:cach(?! ly\b| day\b)|ky thuat|kinh nghiem|quy trinh|bi quyet|huong dan)\s+\S/;
+
+/** "Cách nuôi vịt đẻ": wants to learn, spoken without a question mark. */
+export function asksHowTo(text: string): boolean {
+  return HOW_TO.test(normalizeText(text));
+}
+
 /** True when the utterance asks for information/advice rather than logging. */
 export function hasQuestionCue(text: string): boolean {
   const normalized = normalizeText(text);
   return (
     QUESTION_CUE_PATTERN.test(normalized) ||
+    HOW_TO.test(normalized) ||
     ADVICE_CUE_PATTERN.test(normalized) ||
     NEGATED_QUESTION_TAIL.test(normalized)
   );

@@ -376,7 +376,8 @@ export function toTurnWork(
       audit.push({ tool: tool.name, status: 'DROPPED', reason: 'NOT_HEARD' });
       continue;
     }
-    const key = `${tool.name}:${normalized(heard)}`;
+    // "Tưới rau muống và cải ngọt" is two calls with the same sentence.
+    const key = `${tool.name}:${normalized(heard)}:${normalized(String(args.unit ?? ''))}`;
     if (seen.has(key)) {
       audit.push({ tool: tool.name, status: 'DROPPED', reason: 'DUPLICATE' });
       continue;

@@ -26,6 +26,7 @@ import { SafetyDecisionService } from '../../safety-decision/application/safety-
 import { REASON } from '../../safety-decision/domain/safety-policy.js';
 import type { CaptureRepository } from '../domain/capture.repository.js';
 import { validateCaptureDrafts } from '../domain/capture-flow.js';
+import { isNamedFertilizer } from '../domain/fertilizer.js';
 import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
@@ -198,8 +199,10 @@ export async function confirmCapture(
         typeof payload.quantity === 'string' ? payload.quantity : undefined,
       actionType,
     });
+    // A fertilizer known by name only is recorded as such: the check stays
+    // unverified and opens no waiting time, so nothing is called safe later.
     const blockingReasons: string[] = [
-      REASON.PRODUCT_REQUIRED,
+      ...(isNamedFertilizer(payload) ? [] : [REASON.PRODUCT_REQUIRED]),
       REASON.PRODUCT_NOT_FOUND,
       REASON.PRODUCT_NOT_APPROVED,
       REASON.APPLIED_AT_REQUIRED,
@@ -240,6 +243,20 @@ export async function confirmCapture(
       draft.payload.occurredAt = prepared.decision.appliedAt.toISOString();
       draft.payload.timePrecision = prepared.decision.timePrecision ?? 'EXACT';
     }
+    // Only the body reaches the diary; answers given later change the payload.
+    const body = { ...asRecord(payload.body) };
+    for (const field of [
+      'productKey',
+      'productVersion',
+      'productText',
+      'outputType',
+      'appliedAt',
+      'timePrecision',
+      'quantity',
+    ]) {
+      if (payload[field] !== undefined) body[field] = payload[field];
+    }
+    payload.body = body;
     const careTaskId =
       typeof payload.careTaskId === 'string' && payload.careTaskId.trim()
         ? payload.careTaskId.trim()

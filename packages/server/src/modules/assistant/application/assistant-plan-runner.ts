@@ -35,6 +35,8 @@ import {
   AI_DAILY_LIMIT_ANSWER,
   answerHouseholdDataQuestion,
   type CoreAnswer,
+  describeGardenUnits,
+  mentionsSpecies,
   policyAnswer,
   type RoutedAnswer,
   type RouteInput,
@@ -62,6 +64,9 @@ const PLAN_FALLBACK_CODES: Record<string, true> = {
   AI_RATE_LIMITED: true,
   AI_INVALID_OUTPUT: true,
 };
+
+const SAYS_ASKING =
+  /^(?:(?:cho|a|oi|toi|minh|em|muon|can|dang)\s+)*hoi\s+(?!lai\b)\S/;
 
 export interface PlannedTurnResult {
   core: CoreAnswer;
@@ -228,6 +233,8 @@ export class AssistantPlanRunner {
       case 'read_garden': {
         const answer = answerHouseholdDataQuestion(readText, snapshot);
         if (answer) return answer.core;
+        const units = describeGardenUnits(readText, snapshot);
+        if (units) return policyAnswer(units, 'GROUNDED').core;
         return policyAnswer(
           'Mình chưa có thông tin đó trong hồ sơ vườn. Bạn nói để mình bổ sung nhé.',
           'FALLBACK',
@@ -457,15 +464,14 @@ export class AssistantPlanRunner {
         },
       };
     }
-    if (!this.deps.planner) return null;
-    if (this.deps.planner.isConfigured?.() === false) return null;
+    const { planner } = this.deps;
+    if (!planner || planner.isConfigured?.() === false) return null;
     if (isUnsupportedRequest(input.text)) {
       return this.unsupportedResult();
     }
-    let plan: TurnPlan;
-    try {
-      plan = await planTurn({
-        planner: this.deps.planner,
+    const readTurn = () =>
+      planTurn({
+        planner,
         transcript: input.text,
         modality: input.modality as 'TEXT' | 'VOICE' | 'CHIP',
         snapshot: input.snapshot,
@@ -486,6 +492,21 @@ export class AssistantPlanRunner {
         },
         householdName: input.householdName,
         today: toVietnamDateString(),
+      });
+    let plan: TurnPlan;
+    const startedAt = Date.now();
+    try {
+      plan = await readTurn().catch((error: unknown) => {
+        // A connection dropped at once is worth one more try; the older reader
+        // that takes over otherwise understands far less.
+        if (
+          error instanceof DomainError &&
+          error.code === 'AI_PROVIDER_UNAVAILABLE' &&
+          Date.now() - startedAt < 1_500
+        ) {
+          return readTurn();
+        }
+        throw error;
       });
     } catch (error) {
       const code = error instanceof DomainError ? error.code : '';
@@ -716,6 +737,22 @@ export class AssistantPlanRunner {
       };
     }
 
+    // "Tôi hỏi nuôi gà" already says it is a question; asking "hỏi hay ghi?"
+    // back would not have listened.
+    if (
+      plan.reads.length === 0 &&
+      capturedItems.length === 0 &&
+      SAYS_ASKING.test(normalizeText(input.text)) &&
+      mentionsSpecies(input.text)
+    ) {
+      plan.reads.push({
+        tool: 'search_knowledge',
+        args: {},
+        heard: input.text,
+        corrections: [],
+        understood: input.text,
+      });
+    }
     const hasWork = plan.reads.length > 0 || capturedItems.length > 0;
     const interpreted =
       normalizeText(plan.understoodText) !== normalizeText(input.text)

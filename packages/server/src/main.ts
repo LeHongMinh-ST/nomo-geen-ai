@@ -1,3 +1,4 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import multipart from '@fastify/multipart';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -7,6 +8,10 @@ import {
 } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
 import { configureApp } from './shared/config/configure-app.js';
+
+// Node gives each address 250 ms to connect, which a slow rural or mobile link
+// misses, and the AI call then fails before it was ever sent.
+setDefaultAutoSelectFamilyAttemptTimeout(1_000);
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(

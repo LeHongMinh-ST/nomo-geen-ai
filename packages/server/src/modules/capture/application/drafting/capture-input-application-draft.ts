@@ -6,6 +6,7 @@ import { inferOutputTypeFromText } from '../../../../shared/text/output-type.uti
 import { matchCareUnitByText } from '../../../../shared/text/unit-match.js';
 import type { ProductCatalogService } from '../../../knowledge/application/product-catalog.service.js';
 import { refreshMissingRequired } from '../../domain/capture-flow.js';
+import { fertilizerFromText } from '../../domain/fertilizer.js';
 import type { BuildContext } from './capture-build-context.js';
 import {
   detectInputEventType,
@@ -56,6 +57,10 @@ export async function buildInputApplicationDraft(
     siteId = matchedUnit.siteId;
   }
   const product = await products.findApprovedProductByText(ctx.text);
+  const productText =
+    product?.name ??
+    (eventType === 'fertilizing' ? fertilizerFromText(ctx.text) : null) ??
+    ctx.text;
   const applied = parseAppliedAtFromText(eventText, new Date());
   const domainOutputType = inferOutputTypeFromDomain(matchedUnit?.domain);
   const productOutputType = inferProductOutputType(product);
@@ -157,9 +162,9 @@ export async function buildInputApplicationDraft(
       ? {
           productKey: product.productKey,
           productVersion: product.version,
-          productText: product.name,
+          productText,
         }
-      : { productText: ctx.text }),
+      : { productText }),
     ...(outputType ? { outputType } : {}),
     ...(applied
       ? {
@@ -182,9 +187,9 @@ export async function buildInputApplicationDraft(
         ? {
             productKey: product.productKey,
             productVersion: product.version,
-            productText: product.name,
+            productText,
           }
-        : { productText: ctx.text }),
+        : { productText }),
       ...(applied
         ? {
             appliedAt: applied.value,

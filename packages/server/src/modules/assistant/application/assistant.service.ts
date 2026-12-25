@@ -27,6 +27,12 @@ import {
   UNSAVED_SPRAY_ANSWER,
 } from '../../../shared/safety/safety-text.js';
 import {
+  ASSISTANT_SCOPE_POLICY_VERSION,
+  asksHumanMedicine,
+  OUT_OF_SCOPE_ANSWER,
+} from '../../../shared/scope/assistant-scope.js';
+import {
+  asksHowTo,
   hasQuestionCue,
   normalizeText,
   sha256Hex,
@@ -457,7 +463,20 @@ export class AssistantService {
               text.trim().split(/\s+/).length <= 14))),
     );
 
-    if (asksForPrescription(text)) {
+    if (asksHumanMedicine(text)) {
+      primaryMode = 'ASK';
+      core = {
+        kind: 'BLOCKED',
+        blockedReason: 'OUT_OF_SCOPE',
+        policyVersion: ASSISTANT_SCOPE_POLICY_VERSION,
+        answer: {
+          text: OUT_OF_SCOPE_ANSWER,
+          citations: [],
+          answerKind: 'REFUSED',
+        },
+      };
+      promptVersion = ASSISTANT_SCOPE_POLICY_VERSION;
+    } else if (asksForPrescription(text)) {
       primaryMode = 'SAFETY_CHECK';
       core = {
         kind: 'BLOCKED',
@@ -794,6 +813,10 @@ export class AssistantService {
           selectPrimaryIntent(extraction) === 'uncertain'
         ) {
           extraction = askExtraction(text, 'assistant-follow-up.v1');
+        }
+        // Without the planner, "cách nuôi vịt đẻ" reads as a herd just started.
+        if (!pendingReply && asksHowTo(text)) {
+          extraction = askExtraction(text, 'assistant-how-to.v1');
         }
         primaryIntent = selectPrimaryIntent(extraction);
         primaryMode = resolveExtractionMode(extraction, primaryIntent);

@@ -42,6 +42,7 @@ import {
   refreshMissingRequired,
 } from '../../domain/capture-flow.js';
 import { isAllowedIntent } from '../../domain/draft-validator.js';
+import { fertilizerFromText } from '../../domain/fertilizer.js';
 import {
   type ExistingHouseholdProfile,
   sameHouseholdValue,
@@ -65,6 +66,7 @@ import {
   applyScaleToDrafts,
   applySpeciesToDrafts,
   applyStartDateFromReply,
+  markPlanted,
 } from './capture-draft-pure.js';
 import {
   applyEditReply,
@@ -92,6 +94,7 @@ import {
   isAffirmativeReply,
   isCorrection,
   parseAppliedAtFromText,
+  parseQuantityFromText,
   removeDraftField,
   setProfileDraftField,
 } from './capture-support.js';
@@ -498,7 +501,11 @@ export class CaptureDraftBuilder {
       const matched =
         matchCareUnitByText(units, correctedText) ??
         matchCareUnitByText(units, text);
-      if (matched) {
+      // With two beds on the card, "nhầm, cải ngọt" does not say which one.
+      const beds = new Set(
+        drafts.map((draft) => draft.payload.unitId).filter(Boolean),
+      );
+      if (matched && beds.size <= 1) {
         for (const draft of drafts) {
           if (
             draft.entityType === 'EVENT_LOG' &&
@@ -538,7 +545,8 @@ export class CaptureDraftBuilder {
     }
     if (
       (missing.includes('plannedStart') || askedSlot === 'plannedStart') &&
-      applyPlannedStart(drafts, plannedStartFromText(text), source, text)
+      (applyPlannedStart(drafts, plannedStartFromText(text), source, text) ||
+        markPlanted(drafts, text, source))
     ) {
       changed = true;
     }
@@ -729,7 +737,34 @@ export class CaptureDraftBuilder {
           }
         }
         changed = true;
+      } else if (applicationDraft.payload.eventType === 'fertilizing') {
+        const name = fertilizerFromText(text);
+        if (name) {
+          setProfileDraftField(
+            applicationDraft,
+            'productText',
+            name,
+            source,
+            'confirmed',
+          );
+          changed = true;
+        }
       }
+    }
+    // "Năm cân" while the product is being asked is still worth keeping.
+    const quantity =
+      applicationDraft && !applicationDraft.payload.quantity
+        ? parseQuantityFromText(text)
+        : undefined;
+    if (applicationDraft && quantity) {
+      setProfileDraftField(
+        applicationDraft,
+        'quantity',
+        quantity,
+        source,
+        'confirmed',
+      );
+      changed = true;
     }
     if (applicationDraft && missing.includes('appliedAt')) {
       const applied = parseAppliedAtFromText(text, new Date());
@@ -1032,7 +1067,9 @@ export class CaptureDraftBuilder {
     }
     if (
       correction &&
-      !changed &&
+      // "À nhầm, hôm qua tưới cải ngọt" fixes the bed and the day at once.
+      (!changed ||
+        !drafts.some((draft) => draft.entityType === 'PRODUCTION_UNIT')) &&
       applyDateCorrection(drafts, correctedText, source)
     ) {
       changed = true;

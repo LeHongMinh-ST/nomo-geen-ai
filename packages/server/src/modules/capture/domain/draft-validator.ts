@@ -33,6 +33,7 @@ import {
   type CaptureIntentCode,
   INPUT_APPLICATION_EVENT_TYPES,
 } from './capture.types.js';
+import { isNamedFertilizer } from './fertilizer.js';
 import {
   type ExistingHouseholdProfile,
   hasExistingLocation,
@@ -209,8 +210,9 @@ export function recomputeMissingRequired(
         missing.push('target');
       }
       if (
-        typeof payload.productKey !== 'string' ||
-        !payload.productKey.trim()
+        (typeof payload.productKey !== 'string' ||
+          !payload.productKey.trim()) &&
+        !isNamedFertilizer(payload)
       ) {
         missing.push('product');
       }
@@ -533,7 +535,10 @@ function validateInputApplicationDraft(draft: CaptureDraftInput): void {
       'Cần chọn đơn vị sản xuất để ghi nhận bón/phun.',
     );
   }
-  if (typeof payload.productKey !== 'string' || !payload.productKey.trim()) {
+  if (
+    (typeof payload.productKey !== 'string' || !payload.productKey.trim()) &&
+    !isNamedFertilizer(payload)
+  ) {
     throw badRequest(
       'PRODUCT_REQUIRED',
       'Cần sản phẩm đã được duyệt trong danh mục.',

@@ -510,9 +510,12 @@ function entryLocationSpans(
   entry: ReferenceEntry,
   textTokens: string[],
 ): TokenSpan[] {
-  const phrases = entry.code
-    ? [entry.code, ...locationNames(entry)]
-    : locationNames(entry);
+  // "Giá heo ngày 25/12" is not about province 25: a code counts only when a
+  // chip sends codes and nothing else.
+  const phrases =
+    entry.code && textTokens.every((token) => /\d/.test(token))
+      ? [entry.code, ...locationNames(entry)]
+      : locationNames(entry);
   return phrases.flatMap((phrase) => locationPhraseSpans(textTokens, phrase));
 }
 

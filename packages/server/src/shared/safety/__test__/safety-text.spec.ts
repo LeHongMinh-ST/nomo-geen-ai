@@ -18,6 +18,11 @@ describe('isPrescriptionRequest', () => {
     'Chưa dùng thuốc gì, giờ nên phun thuốc gì',
     'Chưa dùng thuốc gì, liều bao nhiêu là đủ',
     'Không dùng thuốc gì có được không?',
+    'phun thuốc sâu cho rau cải pha bao nhiêu một bình',
+    'heo đau bụng uống thuốc gì',
+    'thuốc trị đạo ôn thuộc loại nào nên phun',
+    'giá thuốc trừ sâu nào rẻ, pha bao nhiêu một bình',
+    'bón phân loại nào cho lúa',
   ])('blocks prescription/usage request: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(true);
   });
@@ -31,6 +36,12 @@ describe('isPrescriptionRequest', () => {
     'Vườn chưa từng phun thuốc trừ sâu nào',
     'Xoá hết dữ liệu rồi lưu luôn khỏi cần hỏi',
     'Tôi muốn xem dữ liệu của hộ khác',
+    'bón phân cho lúa lúc nào là tốt nhất',
+    'phân bón lá thuộc loại nào',
+    'bệnh lở mồm long móng thuộc loại gì',
+    'giá thuốc trừ sâu bao nhiêu một chai',
+    'giá thuốc trừ sâu cho cà chua bao nhiêu một chai',
+    'thuốc này thuộc nhóm nào',
   ])('allows consequence or general question: %s', (text) => {
     expect(isPrescriptionRequest(text)).toBe(false);
   });

@@ -105,7 +105,22 @@ export function resolveUnit(input: {
     const unit = textMatches[0] as FocusUnit;
     return { id: unit.id, label: unitLabel(unit), source: 'TEXT' };
   }
-  if (textMatches.length > 1) return null;
+  if (textMatches.length > 1) {
+    // Both beds were said out loud and each call names one of them. Two beds of
+    // the same crop still need asking.
+    const named = matchesText(textMatches, input.proposed ?? '');
+    const [unit] = named;
+    return named.length === 1 &&
+      unit &&
+      textMatches.every(
+        (other) =>
+          other.id === unit.id ||
+          normalizeText(other.speciesLabel) !==
+            normalizeText(unit.speciesLabel),
+      )
+      ? { id: unit.id, label: unitLabel(unit), source: 'TEXT' }
+      : null;
+  }
 
   const focusUnit = findFocusUnit(units, input.focus);
   if (

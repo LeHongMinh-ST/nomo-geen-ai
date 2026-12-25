@@ -612,7 +612,13 @@ export class CaptureService {
     const slot = scalePrompt ? PLANTING_SCALE_SLOT : missing[0];
     const assistantQuestion =
       missing[0] === 'plannedStart'
-        ? plannedStartQuestion(nextDrafts)
+        ? `${
+            summary.askedSlot !== 'plannedStart'
+              ? ''
+              : changed
+                ? 'Mình ghi thêm rồi. '
+                : 'Mình chưa nghe ra ngày, nếu đã làm rồi thì bạn nói ngày đã làm nhé. '
+          }${plannedStartQuestion(nextDrafts)}`
         : missing[0] === 'species' && speciesHints[0] && modality !== 'CHIP'
           ? speciesHints.length > 1
             ? `${WHICH_SPECIES}: ${speciesHints

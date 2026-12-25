@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { CaptureDraftInput } from '../../../../shared/context/capture-draft.js';
 import { SPECIES_SEED } from '../../../knowledge/domain/species-catalog.js';
 import { matchSpecies } from '../../../knowledge/domain/species-matcher.js';
 import { CaptureDraftBuilder } from '../drafting/capture-draft-builder.js';
@@ -289,5 +290,183 @@ describe('CaptureDraftBuilder new planting', () => {
     site.payload.siteType = 'RUONG';
     renameAutoNamedSite(drafts, site);
     expect(site.payload.name).toBe('Ruộng Ớt');
+  });
+});
+
+describe('CaptureDraftBuilder replies said in plain words', () => {
+  const NOW = '2026-12-25T03:00:00.000Z';
+  const units = [
+    ['unit-1', 'Rau muống'],
+    ['unit-2', 'Cải ngọt'],
+  ].map(([id, speciesLabel]) => ({
+    id: String(id),
+    speciesLabel: String(speciesLabel),
+    siteId: `site-${id}`,
+    domain: 'CROP',
+    site: { id: `site-${id}`, name: `Luống ${speciesLabel}`, type: 'LUONG' },
+  }));
+  const catalog = {
+    resolveSpeciesText: async () => [],
+    resolveAlias: async () => [],
+  };
+  const base = {
+    operation: 'CREATE' as const,
+    fieldProvenance: [],
+    missingRequired: [],
+    missingRecommended: [],
+    warnings: [],
+    status: 'DRAFT' as const,
+  };
+  const reply = async (
+    drafts: CaptureDraftInput[],
+    text: string,
+    askedSlot?: string,
+  ) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    try {
+      const builder = new CaptureDraftBuilder(
+        catalog as never,
+        { findApprovedProductByText: async () => null } as never,
+        undefined as never,
+        undefined as never,
+        undefined as never,
+      );
+      return await builder.applyClarificationReply(
+        drafts,
+        text,
+        'user_voice',
+        units,
+        [],
+        undefined,
+        [],
+        undefined,
+        askedSlot,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const watering = (): CaptureDraftInput => ({
+    ...base,
+    fieldProvenance: [],
+    entityType: 'EVENT_LOG',
+    payload: {
+      intent: 'log_care_event',
+      eventType: 'watering',
+      unitId: 'unit-1',
+      siteId: 'site-unit-1',
+      occurredAt: NOW,
+    },
+  });
+
+  it.each([
+    'à nhầm cải ngọt.',
+    'à nhầm, cải ngọt.',
+    'cải ngọt chứ không phải rau muống.',
+  ])('đổi sang luống đúng: %s', async (text) => {
+    const draft = watering();
+    expect(await reply([draft], text)).toBe(true);
+    expect(draft.payload.unitId).toBe('unit-2');
+  });
+
+  it('hai luống trên thẻ thì không gộp về một luống', async () => {
+    const first = watering();
+    const second = watering();
+    second.payload.unitId = 'unit-2';
+    await reply([first, second], 'à nhầm, cải ngọt.');
+    expect(first.payload.unitId).toBe('unit-1');
+    expect(second.payload.unitId).toBe('unit-2');
+  });
+
+  it('đổi ngày dự kiến đã có khi nói lại', async () => {
+    const unit: CaptureDraftInput = {
+      ...base,
+      fieldProvenance: [],
+      entityType: 'PRODUCTION_UNIT',
+      payload: {
+        intent: 'create_crop_planting',
+        localRef: 'unit-a',
+        speciesLabel: 'Rau cải',
+        domain: 'CROP',
+        planned: true,
+        startDate: '2026-12-26',
+      },
+    };
+    expect(await reply([unit], 'không phải, tuần sau')).toBe(true);
+    expect(unit.payload.planned).toBe(true);
+    expect(String(unit.payload.startDate) > '2026-12-26').toBe(true);
+  });
+
+  it('đổi ngày khi nói nhầm ngày', async () => {
+    const draft = watering();
+    expect(await reply([draft], 'nhầm, hôm qua mới đúng.')).toBe(true);
+    expect(draft.payload.unitId).toBe('unit-1');
+    expect(String(draft.payload.occurredAt)).toContain('2026-12-24');
+  });
+
+  it('nhận loại phân và số lượng, không nhận tên thuốc lạ', async () => {
+    const draft: CaptureDraftInput = {
+      ...base,
+      fieldProvenance: [],
+      entityType: 'EVENT_LOG',
+      payload: {
+        intent: 'record_input_application',
+        eventType: 'fertilizing',
+        unitId: 'unit-2',
+        appliedAt: '2026-12-24',
+        outputType: 'PRODUCE',
+        productText: 'tôi mới bón phân cho cải ngọt hôm qua',
+      },
+    };
+    expect(await reply([draft], 'năm cân', 'product')).toBe(true);
+    expect(draft.payload.quantity).toBe('5 kg');
+    expect(await reply([draft], 'phân npk', 'product')).toBe(true);
+    expect(draft.payload.productText).toBe('Phân NPK');
+    expect(draft.payload.productKey).toBeUndefined();
+
+    const spray = structuredClone(draft);
+    spray.payload.eventType = 'pesticide_application';
+    spray.payload.productText = 'phun thuốc';
+    expect(await reply([spray], 'thuốc lạ', 'product')).toBe(false);
+  });
+
+  it('nhận diện tích và ngày đã trồng khi đang hỏi ngày dự kiến', async () => {
+    const drafts: CaptureDraftInput[] = [
+      {
+        ...base,
+        fieldProvenance: [],
+        entityType: 'SITE',
+        payload: {
+          intent: 'create_crop_planting',
+          localRef: 'site-a',
+          siteType: 'LUONG',
+          name: 'Luống Cà chua',
+        },
+      },
+      {
+        ...base,
+        fieldProvenance: [],
+        entityType: 'PRODUCTION_UNIT',
+        payload: {
+          intent: 'create_crop_planting',
+          localRef: 'unit-a',
+          siteRef: 'site-a',
+          speciesLabel: 'Cà chua',
+          domain: 'CROP',
+          planned: true,
+        },
+      },
+    ];
+    expect(await reply(drafts, 'ba mươi mét vuông', 'plannedStart')).toBe(true);
+    expect(drafts[0]?.payload.areaM2).toBe(30);
+    expect(await reply(drafts, 'đúng rồi', 'plannedStart')).toBe(false);
+    expect(await reply(drafts, 'hôm qua', 'plannedStart')).toBe(true);
+    expect(drafts[1]?.payload).toMatchObject({ startDate: '2026-12-24' });
+    expect(drafts[1]?.payload.planned).toBeUndefined();
+    expect(drafts[2]).toMatchObject({
+      entityType: 'EVENT_LOG',
+      payload: { eventType: 'planting', unitRef: 'unit-a' },
+    });
   });
 });

@@ -38,7 +38,31 @@ const NOTHING_USED =
 const STILL_ASKING =
   /\?|\b(?:gi|nao|sao|nen|can|bao nhieu|the nao|duoc khong)\b/;
 
-export function isPrescriptionRequest(text: string): boolean {
+/** "Phân bón lá thuộc loại nào?", "bệnh này thuộc nhóm gì?" sorts things. */
+const CLASSIFIES =
+  /(?<!\p{L})thuộc\s+(?:loại|nhóm|họ|dạng|giống)(?:\s+(?:thuốc|phân|bệnh|cây))?\s+(?:nào|gì)(?!\p{L})/giu;
+const USES =
+  /\b(?:phun|xit|pha|tron|tiem|uong|dung|su dung|chon|tri|(?<!ca )chua|nen|lieu|bon (?!phan|la|goc|lot|thuc))\b/;
+/** "Bón phân lúc nào là tốt nhất?" asks when, not which one. */
+const ASKS_WHEN =
+  /\b(?:luc|khi|ngay|gio|buoi|mua|vu|thang|thoi diem|giai doan) nao\b/g;
+
+/** "Giá thuốc trừ sâu bao nhiêu một chai": money, not a dose. */
+function asksPrice(text: string, normalized: string): boolean {
+  return (
+    (/(?<!\p{L})giá(?!\p{L})/iu.test(text) ||
+      /\b(?:gia ca|gia tien|bao nhieu tien)\b/.test(normalized)) &&
+    !USES.test(normalized) &&
+    !/\b(?:gi|nao)\b/.test(normalized)
+  );
+}
+
+export function isPrescriptionRequest(rawText: string): boolean {
+  const accented = rawText.normalize('NFC');
+  if (asksPrice(accented, normalizeText(accented))) return false;
+  const text = USES.test(normalizeText(accented))
+    ? accented
+    : accented.replace(CLASSIFIES, ' ');
   // "dữ liệu", "tài liệu", "vật liệu" normalize to a `lieu` token but are
   // not doses; remove those compounds before the dose patterns run.
   const said = normalizeText(text).replace(
@@ -47,8 +71,9 @@ export function isPrescriptionRequest(text: string): boolean {
   );
   const rest = said.replace(NOTHING_USED, ' ');
   // Any question left in the sentence keeps the full, stricter reading.
-  const normalized =
-    STILL_ASKING.test(rest) || text.includes('?') ? said : rest;
+  const normalized = (
+    STILL_ASKING.test(rest) || text.includes('?') ? said : rest
+  ).replace(ASKS_WHEN, ' ');
   return PRESCRIPTION_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
@@ -104,6 +129,11 @@ export function chemicalUseSignals(
 
 const DOSE_UNIT_SOURCE =
   'ml|lit|l|kg|g|gam|mg|goi|chai|binh|nap|thia|muong|bao|tan';
+/** "6-7 kg" names both ends, so either one counts as said by the source. */
+const DOSE_RANGE = new RegExp(
+  `(\\d+(?:[.,]\\d+)?)\\s*(?:-|–|den)\\s*(\\d+(?:[.,]\\d+)?)\\s*(${DOSE_UNIT_SOURCE})\\b`,
+  'g',
+);
 const DOSE_TOKEN_PATTERN = new RegExp(
   `\\b(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?)\\s*(${DOSE_UNIT_SOURCE})\\b`,
   'g',
@@ -129,7 +159,7 @@ function canonicalDoseUnit(unit: string): string {
 }
 
 function doseTokens(text: string): string[] {
-  const normalized = normalizeText(text);
+  const normalized = normalizeText(text).replace(DOSE_RANGE, '$1 $3 $2 $3');
   const tokens: string[] = [];
   for (const match of normalized.matchAll(DOSE_TOKEN_PATTERN)) {
     const rawNumber = match[1];

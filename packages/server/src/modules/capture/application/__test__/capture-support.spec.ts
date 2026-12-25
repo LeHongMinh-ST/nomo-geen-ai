@@ -48,6 +48,8 @@ describe('Capture support parsing', () => {
 
   it('reads dotted thousands and unit quantities', () => {
     expect(parseQuantityFromText('phun 1.000 ml')).toBe('1000 ml');
+    expect(parseQuantityFromText('năm cân')).toBe('5 kg');
+    expect(parseQuantityFromText('năm cần câu')).toBeUndefined();
   });
 
   it('does not confuse bốn with bón or 4 with fertilizer', () => {
@@ -112,6 +114,27 @@ describe('planned livestock wording', () => {
     expect(describeDrafts([herd])).toContain('Dự kiến nuôi Gà');
     expect(describeDrafts([herd])).not.toContain('Dự kiến trồng');
   });
+
+  it('không đọc lặp chữ phân', () => {
+    const text = describeDrafts([
+      {
+        operation: 'CREATE',
+        entityType: 'EVENT_LOG',
+        payload: {
+          intent: 'record_input_application',
+          eventType: 'fertilizing',
+          productText: 'Phân NPK',
+          appliedAt: '2026-12-21',
+        },
+        fieldProvenance: [],
+        missingRequired: [],
+        missingRecommended: [],
+        warnings: [],
+        status: 'DRAFT',
+      },
+    ]);
+    expect(text).toContain('bón phân NPK');
+  });
 });
 
 describe('sửa bằng lời', () => {
@@ -122,6 +145,14 @@ describe('sửa bằng lời', () => {
     ['Sửa lại hôm qua', 'Sửa lại hôm qua'],
     ['À không, luống rau muống cơ', 'luống rau muống cơ'],
     ['Ý tôi là cải ngọt', 'Ý tôi là cải ngọt'],
+    ['à nhầm cải ngọt.', 'cải ngọt.'],
+    ['À nhầm, cải ngọt.', 'cải ngọt.'],
+    ['nhầm, hôm qua mới đúng.', 'hôm qua mới đúng.'],
+    ['tôi nói nhầm, cải ngọt', 'cải ngọt'],
+    ['cải ngọt chứ không phải rau muống.', 'cải ngọt'],
+    ['cải ngọt, không phải rau muống', 'cải ngọt'],
+    ['à nhầm, cải ngọt chứ không phải rau muống', 'cải ngọt'],
+    ['À không, không phải rau muống', 'không phải rau muống'],
   ])('%s → %s', (text, value) => {
     expect(isCorrection(text)).toBe(true);
     expect(correctedPart(text)).toBe(value);

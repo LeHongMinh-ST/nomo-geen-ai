@@ -939,12 +939,19 @@ export class AdvisoryService {
           promptVersion: answer.promptVersion,
         };
       }
-      if (
-        !answer.webCitations?.length ||
-        unsafeAiTextReason(text) ||
-        recommendsChemicalUse(text)
-      ) {
-        return null;
+      if (unsafeAiTextReason(text) || recommendsChemicalUse(text)) return null;
+      if (!answer.webCitations?.length) {
+        // "Bạn nuôi gà thịt hay gà đẻ?" states nothing, so it needs no source
+        // and costs no question.
+        if (!/^[^.!]*\?$/u.test(text) || text.length > 200) return null;
+        return {
+          text,
+          answerKind: 'FALLBACK',
+          citations: [],
+          kbVersion: 'web',
+          modelVersion: answer.modelVersion,
+          promptVersion: answer.promptVersion,
+        };
       }
       const quotaBlock = await this.consumeQuestionQuota(
         actor,

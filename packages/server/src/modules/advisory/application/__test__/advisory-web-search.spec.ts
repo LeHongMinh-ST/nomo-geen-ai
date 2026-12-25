@@ -448,6 +448,32 @@ describe('AdvisoryService web search fallback', () => {
     expect(recordNoAnswer).not.toHaveBeenCalled();
   });
 
+  it('passes on the question the model asks back, free of charge', async () => {
+    const consume = vi.fn(async () => ({ allowed: true, charged: true }));
+    const { ask, charge } = setup(
+      {
+        conclusion:
+          'Bạn muốn hỏi gì về nuôi gà: giống, thức ăn hay phòng bệnh?',
+        steps: [],
+        citedKnowledgeIds: [],
+        modelVersion: 'deepseek-flash',
+        promptVersion: 'web-prompt.v1',
+      },
+      {
+        quota: {
+          consume,
+          check: async () => ({ allowed: true }),
+        },
+      },
+    );
+    expect(await ask()).toMatchObject({
+      answerKind: 'FALLBACK',
+      text: 'Bạn muốn hỏi gì về nuôi gà: giống, thức ăn hay phòng bệnh?',
+    });
+    expect(consume).not.toHaveBeenCalled();
+    expect(charge.answered).toBe(false);
+  });
+
   it('rejects a web answer that recommends a chemical or has no citations', async () => {
     const { ask, charge, recordNoAnswer } = setup({
       conclusion: 'Phun thuốc liều 20ml cho cây.',

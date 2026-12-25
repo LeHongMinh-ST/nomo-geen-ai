@@ -1461,6 +1461,39 @@ describe('AssistantService tool plan orchestration', () => {
     expect(response.captureSessionId).toBeTruthy();
   });
 
+  it('retries a dropped planner once and never logs a how-to question', async () => {
+    const { serviceUnavailable } = await import(
+      '../../../../shared/errors/domain-error.js'
+    );
+    const planner: ToolPlannerPort = {
+      plan: vi.fn(async () => {
+        throw serviceUnavailable('AI_PROVIDER_UNAVAILABLE', 'mất mạng');
+      }),
+    };
+    const h = createHarness(createSnapshot(), planner);
+    h.extract.mockResolvedValue({
+      mode: 'LOG',
+      confidence: 0.95,
+      items: [
+        {
+          intent: 'create_crop_planting',
+          slots: { speciesLabel: 'Vịt', domain: 'LIVESTOCK' },
+          confidence: 0.95,
+          rawQuote: 'cách nuôi vịt đẻ.',
+        },
+      ],
+      modelVersion: 'test',
+      promptVersion: 'test',
+    });
+    const response = await h.assistant.sendMessage(ACTOR, {
+      text: 'cách nuôi vịt đẻ.',
+      modality: 'VOICE',
+    });
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    expect(response.kind).toBe('ANSWER');
+    expect(response.captureSessionId).toBeUndefined();
+  });
+
   it('runs search_knowledge for a weather-related care question without reading weather', async () => {
     const weather = { getCurrent: vi.fn(async () => ({ available: false })) };
     const planner: ToolPlannerPort = {
@@ -1555,12 +1588,10 @@ describe('AssistantService tool plan orchestration', () => {
     });
     expect(planner.plan).not.toHaveBeenCalled();
     expect(response.kind).toBe('BLOCKED');
-    expect(response.blockedReason).toBe('PRESCRIPTION_NOT_ALLOWED');
+    expect(response.blockedReason).toBe('OUT_OF_SCOPE');
     expect(response.answer?.answerKind).toBe('REFUSED');
-    expect(response.answer?.text).toContain('Mình không kê liều thuốc.');
-    expect(response.answer?.text).not.toContain(
-      'Mình chưa làm được yêu cầu này',
-    );
+    expect(response.answer?.text).toContain('Mình chỉ trả lời về trồng trọt');
+    expect(response.answer?.text).not.toContain('Mình không kê liều thuốc.');
   });
 
   it('returns one scope refusal for a planner UNSUPPORTED question', async () => {
@@ -1593,6 +1624,33 @@ describe('AssistantService tool plan orchestration', () => {
       'Mình chưa làm được yêu cầu này',
     );
   });
+
+  it.each([
+    ['Tôi hỏi nuôi gà', false],
+    ['Nuôi gà', true],
+  ])(
+    'asks back "hỏi hay ghi?" only when unsaid: %s',
+    async (text, asksBack) => {
+      const planner: ToolPlannerPort = {
+        plan: vi.fn(async () => ({
+          modelVersion: 'plan-model',
+          promptVersion: 'plan.v1',
+          calls: [
+            {
+              name: 'ask_user',
+              arguments: { heard: text, corrections: [], reason: 'UNCLEAR' },
+            },
+          ],
+        })),
+      };
+      const h = createHarness(createSnapshot(), planner);
+      const response = await h.assistant.sendMessage(ACTOR, {
+        text,
+        modality: 'VOICE',
+      });
+      expect(response.kind === 'CLARIFY').toBe(asksBack);
+    },
+  );
 
   it('keeps the old flow when the planner has no configured route', async () => {
     const plan = vi.fn(async () => ({

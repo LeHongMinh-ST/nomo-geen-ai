@@ -31,7 +31,10 @@ interface Planting {
  * Places and herds being declared. Planned crops have their own checklist, and
  * onboarding its own question budget.
  */
-function openPlantings(drafts: CaptureDraftInput[]): Planting[] {
+function openPlantings(
+  drafts: CaptureDraftInput[],
+  includePlanned = false,
+): Planting[] {
   if (drafts.some((draft) => draft.entityType === 'HOUSEHOLD_PROFILE')) {
     return [];
   }
@@ -41,7 +44,7 @@ function openPlantings(drafts: CaptureDraftInput[]): Planting[] {
         entityType === 'PRODUCTION_UNIT' &&
         operation === 'CREATE' &&
         payload.intent === 'create_crop_planting' &&
-        payload.planned !== true,
+        (includePlanned || payload.planned !== true),
     )
     .map((unit) => {
       const site = drafts.find(
@@ -77,8 +80,9 @@ function openPlantings(drafts: CaptureDraftInput[]): Planting[] {
 function plantingFor(
   drafts: CaptureDraftInput[],
   text = '',
+  includePlanned = false,
 ): Planting | undefined {
-  const plantings = openPlantings(drafts);
+  const plantings = openPlantings(drafts, includePlanned);
   const said = ` ${normalizeText(text)} `;
   const named = plantings.filter(({ unit }) => {
     const label = normalizeText(String(unit.payload.speciesLabel ?? ''));
@@ -167,7 +171,12 @@ export function plantingScaleReply(
   text: string,
   asked: boolean,
 ): { drafts: CaptureDraftInput[]; text: string } | null {
-  const planting = plantingFor(drafts, text);
+  // A garden being declared keeps "30 m²" for itself; a planned bed takes it.
+  const planting = plantingFor(
+    drafts,
+    text,
+    !drafts.some(({ entityType }) => entityType === 'FARM_PROFILE'),
+  );
   if (!planting || hasQuestionCue(text)) return null;
   const { site, unit, missing } = planting;
   let said = text.trim().replace(/[.!,;]+$/, '');

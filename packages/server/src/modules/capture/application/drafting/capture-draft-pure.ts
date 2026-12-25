@@ -11,7 +11,12 @@ import {
   saidApprox,
   usesRegionalAreaUnit,
 } from '../../../../shared/text/slot-extraction.js';
+import { toVietnamDateString } from '../../../../shared/time/vietnam-time.js';
 import type { SpeciesCandidate } from '../../../knowledge/application/reference-catalog.service.js';
+import {
+  plannedStartFromText,
+  reportsPlanted,
+} from '../../domain/planned-crop.js';
 import {
   invalidateCropDependents,
   parseAppliedAtFromText,
@@ -260,6 +265,13 @@ export function applyDateCorrection(
   text: string,
   source: 'user_voice' | 'user_text' | 'user_chip',
 ): boolean {
+  const planned = drafts.filter((draft) => draft.payload.planned === true);
+  const day = planned.length > 0 ? plannedStartFromText(text) : null;
+  if (day) {
+    // "Ngày mai trồng rau cải" - "không phải, tuần sau".
+    for (const draft of planned) delete draft.payload.startDate;
+    return applyPlannedStart(drafts, day, source, text);
+  }
   if (applyStartDateFromReply(drafts, text, source)) return true;
   if (drafts.some((draft) => draft.entityType === 'PRODUCTION_UNIT')) {
     return false;
@@ -298,6 +310,85 @@ export function applyPlannedStart(
     setProfileDraftField(draft, 'startDate', day, source, 'confirmed', {
       rawValue: rawText.trim(),
     });
+  }
+  return true;
+}
+
+/** The diary entry of a crop or herd that has started. */
+export function plantingEvent(input: {
+  domain: unknown;
+  siteRef: unknown;
+  unitRef: unknown;
+  note: string;
+  source: FieldProvenance['source'];
+}): CaptureDraftInput {
+  const { domain, siteRef, unitRef, note, source } = input;
+  const now = new Date().toISOString();
+  return {
+    operation: 'CREATE',
+    entityType: 'EVENT_LOG',
+    payload: {
+      intent: 'create_crop_planting',
+      domain,
+      eventType: domain === 'CROP' ? 'planting' : 'observation',
+      siteRef,
+      unitRef,
+      occurredAt: now,
+      note,
+      body: { note },
+    },
+    fieldProvenance: [
+      { path: 'occurredAt', value: now, source: 'default', status: 'auto' },
+      { path: 'note', value: note, source, status: 'auto' },
+    ],
+    missingRequired: [],
+    missingRecommended: [],
+    warnings: [],
+    status: 'DRAFT',
+  };
+}
+
+/**
+ * "Bạn dự kiến trồng khi nào?" - "Hôm qua": it was not a plan after all. A
+ * garden still being declared keeps its own start day.
+ */
+export function markPlanted(
+  drafts: CaptureDraftInput[],
+  text: string,
+  source: 'user_voice' | 'user_text' | 'user_chip',
+): boolean {
+  const waiting = drafts.filter(
+    (draft) => draft.payload.planned === true && !draft.payload.startDate,
+  );
+  if (
+    waiting.length === 0 ||
+    drafts.some((draft) => draft.entityType === 'FARM_PROFILE')
+  ) {
+    return false;
+  }
+  const now = new Date();
+  const day =
+    pastDateFromText(text, now) ??
+    (/(?<!\p{L})(?:trồng|gieo|nuôi|thả|xong)\s+rồi(?!\p{L})/iu.test(
+      text.normalize('NFC'),
+    ) || reportsPlanted(text, now)
+      ? toVietnamDateString(now)
+      : null);
+  if (!day) return false;
+  for (const unit of waiting) {
+    delete unit.payload.planned;
+    setProfileDraftField(unit, 'startDate', day, source, 'confirmed', {
+      rawValue: text.trim(),
+    });
+    drafts.push(
+      plantingEvent({
+        domain: unit.payload.domain,
+        siteRef: unit.payload.siteRef,
+        unitRef: unit.payload.localRef,
+        note: text.trim(),
+        source,
+      }),
+    );
   }
   return true;
 }

@@ -179,6 +179,7 @@ export class ContextBuilder {
       status: unit.status,
       areaM2: unit.areaM2,
       plantCount: unit.plantCount,
+      stockCount: unit.stockCount,
     }));
     for (const unit of units)
       refs.push({ type: 'PRODUCTION_UNIT', id: unit.id });
